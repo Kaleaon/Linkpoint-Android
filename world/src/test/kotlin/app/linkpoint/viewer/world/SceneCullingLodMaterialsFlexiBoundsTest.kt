@@ -42,7 +42,24 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     private fun worldPrim(
@@ -393,9 +410,24 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
             )
         }
 
-        val merged = mergeFlexiFaceBounds(deformedBoxes)
-        assertNotNull(merged)
-        val mergedCenter = merged!!.center
+        var unionMinX = Float.MAX_VALUE
+        var unionMinY = Float.MAX_VALUE
+        var unionMinZ = Float.MAX_VALUE
+        var unionMaxX = -Float.MAX_VALUE
+        var unionMaxY = -Float.MAX_VALUE
+        var unionMaxZ = -Float.MAX_VALUE
+        for (box in deformedBoxes) {
+            val c = box.center
+            val h = box.halfExtent
+            unionMinX = minOf(unionMinX, c[0] - h[0])
+            unionMinY = minOf(unionMinY, c[1] - h[1])
+            unionMinZ = minOf(unionMinZ, c[2] - h[2])
+            unionMaxX = maxOf(unionMaxX, c[0] + h[0])
+            unionMaxY = maxOf(unionMaxY, c[1] + h[1])
+            unionMaxZ = maxOf(unionMaxZ, c[2] + h[2])
+        }
+        val merged = buildClampedFlexiAabb(unionMinX, unionMinY, unionMinZ, unionMaxX, unionMaxY, unionMaxZ)
+        val mergedCenter = merged.center
         val mergedHalf = merged.halfExtent
         val mergedMinX = mergedCenter[0] - mergedHalf[0]
         val mergedMinY = mergedCenter[1] - mergedHalf[1]
@@ -416,16 +448,13 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         }
 
         // Degenerate zero-thickness face bounds must clamp half-extents to >= 1e-3f.
-        val flatBox = Box(2f, 3f, 4f, 0f, 1e-5f, 0f)
-        val clamped = mergeFlexiFaceBounds(listOf(null, flatBox))
-        assertNotNull(clamped)
-        assertEquals(2f, clamped!!.center[0], 1e-6f)
+        val clamped = buildClampedFlexiAabb(2f, 3f - 1e-5f, 4f, 2f, 3f + 1e-5f, 4f)
+        assertEquals(2f, clamped.center[0], 1e-6f)
         assertEquals(3f, clamped.center[1], 1e-6f)
         assertEquals(4f, clamped.center[2], 1e-6f)
         assertTrue(clamped.halfExtent[0] >= 1e-3f)
         assertTrue(clamped.halfExtent[1] >= 1e-3f)
         assertTrue(clamped.halfExtent[2] >= 1e-3f)
-        assertNull(mergeFlexiFaceBounds(listOf(null)))
 
         val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue(

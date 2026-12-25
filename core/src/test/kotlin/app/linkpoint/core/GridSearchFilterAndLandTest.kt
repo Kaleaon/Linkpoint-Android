@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.GridSearchEventDateMode
 import app.linkpoint.core.model.GridSearchFilter
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchSortOrder
@@ -19,7 +20,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,6 +74,7 @@ class GridSearchFilterAndLandTest {
         val placesQueries = CopyOnWriteArrayList<CapturedPlacesQuery>()
         val eventsQueries = CopyOnWriteArrayList<CapturedEventsQuery>()
         val classifiedQueries = CopyOnWriteArrayList<CapturedClassifiedQuery>()
+        val querySignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -176,6 +177,7 @@ class GridSearchFilterAndLandTest {
                         r.str1() // simName
                         val start = r.s32()
                         placesQueries += CapturedPlacesQuery(qid, text, flags, catByte, start)
+                        querySignal.signal()
                     }
 
                     Msg.DirFindQuery -> {
@@ -186,6 +188,7 @@ class GridSearchFilterAndLandTest {
                         val flags = r.u32()
                         val start = r.s32()
                         eventsQueries += CapturedEventsQuery(qid, text, flags, start)
+                        querySignal.signal()
                     }
 
                     Msg.DirClassifiedQuery -> {
@@ -197,6 +200,7 @@ class GridSearchFilterAndLandTest {
                         val cat = r.u32()
                         val start = r.s32()
                         classifiedQueries += CapturedClassifiedQuery(qid, text, flags, cat, start)
+                        querySignal.signal()
                     }
                 }
             }
@@ -362,6 +366,66 @@ class GridSearchFilterAndLandTest {
         )
         assertEquals(3, landFilter.activeFilterCount(GridSearchTab.LAND_SALES))
         assertEquals("u|20|jazz", GridSearchFilter(eventCategory = 20).formattedEventQueryText("  jazz  "))
+        assertEquals(0, defaultFilter.activeFilterCount(GridSearchTab.EVENTS))
+        assertEquals(
+            1,
+            GridSearchFilter(eventDateMode = GridSearchEventDateMode.BY_DATE).activeFilterCount(GridSearchTab.EVENTS),
+        )
+        assertEquals(
+            2,
+            GridSearchFilter(
+                eventCategory = 20,
+                eventDateMode = GridSearchEventDateMode.BY_DATE,
+                eventDayOffset = 1,
+            ).activeFilterCount(GridSearchTab.EVENTS),
+        )
+    }
+
+    @Test
+    fun eventDateModeFormatsUpcomingAndSignedDayOffsetsWithClamping() {
+        val upcoming = GridSearchFilter(
+            eventCategory = 20,
+            eventDateMode = GridSearchEventDateMode.UPCOMING,
+            eventDayOffset = 1,
+        )
+        assertEquals("u|20|jazz", upcoming.formattedEventQueryText("  jazz  "))
+
+        val yesterday = GridSearchFilter(
+            eventCategory = 20,
+            eventDateMode = GridSearchEventDateMode.BY_DATE,
+            eventDayOffset = -1,
+        )
+        assertEquals("-1|20|jazz", yesterday.formattedEventQueryText("jazz"))
+
+        val today = GridSearchFilter(
+            eventCategory = 0,
+            eventDateMode = GridSearchEventDateMode.BY_DATE,
+            eventDayOffset = 0,
+        )
+        assertEquals("0|0|", today.formattedEventQueryText("   "))
+
+        val tomorrow = GridSearchFilter(
+            eventCategory = 20,
+            eventDateMode = GridSearchEventDateMode.BY_DATE,
+            eventDayOffset = 1,
+        )
+        assertEquals("1|20|jazz", tomorrow.formattedEventQueryText("jazz"))
+
+        val tooFarBack = GridSearchFilter(
+            eventCategory = 20,
+            eventDateMode = GridSearchEventDateMode.BY_DATE,
+            eventDayOffset = -9999,
+        )
+        assertEquals(GridSearchFilter.EVENT_DAY_OFFSET_MIN, tooFarBack.normalized().eventDayOffset)
+        assertEquals("${GridSearchFilter.EVENT_DAY_OFFSET_MIN}|20|jazz", tooFarBack.formattedEventQueryText("jazz"))
+
+        val tooFarForward = GridSearchFilter(
+            eventCategory = 20,
+            eventDateMode = GridSearchEventDateMode.BY_DATE,
+            eventDayOffset = 9999,
+        )
+        assertEquals(GridSearchFilter.EVENT_DAY_OFFSET_MAX, tooFarForward.normalized().eventDayOffset)
+        assertEquals("${GridSearchFilter.EVENT_DAY_OFFSET_MAX}|20|jazz", tooFarForward.formattedEventQueryText("jazz"))
     }
 
     @Test
@@ -386,11 +450,10 @@ class GridSearchFilterAndLandTest {
                 session.searchDirectory(GridSearchTab.LAND_SALES, "", filter = landFilter, queryStart = 0)
 
                 // Wait for page 1 DirLandReply
-                var waited = 0
-                while (session.gridSearch.value.landSales.isEmpty() && waited < 2000) {
-                    delay(20)
-                    waited += 20
-                }
+                val _ =
+                    session.gridSearch.awaitState(what = "page 1 DirLandReply") {
+                        it.landSales.isNotEmpty()
+                    }
                 assertEquals(1, sim.landQueries.size)
                 assertEquals(0, sim.landQueries[0].queryStart)
                 assertEquals(GridSearchLandType.MAINLAND.searchType, sim.landQueries[0].searchType)
@@ -402,11 +465,10 @@ class GridSearchFilterAndLandTest {
 
                 // Page 2 replaces page 1 results and clears hasMorePages when reply has no sentinel.
                 session.searchDirectory(GridSearchTab.LAND_SALES, "", filter = landFilter, queryStart = 100)
-                waited = 0
-                while (session.gridSearch.value.landSales.firstOrNull()?.name != "Harbor View Flat Grass" && waited < 2000) {
-                    delay(20)
-                    waited += 20
-                }
+                val _ =
+                    session.gridSearch.awaitState(what = "page 2 DirLandReply") {
+                        it.landSales.firstOrNull()?.name == "Harbor View Flat Grass"
+                    }
                 assertEquals(2, sim.landQueries.size)
                 assertEquals(100, sim.landQueries[1].queryStart)
                 assertEquals(1, session.gridSearch.value.landSales.size)
@@ -421,14 +483,25 @@ class GridSearchFilterAndLandTest {
                 val eventsFilter = GridSearchFilter(includeGeneral = false, includeModerate = false, includeAdult = true, eventCategory = 20)
                 session.searchDirectory(GridSearchTab.EVENTS, "rock", filter = eventsFilter, queryStart = 100)
 
+                // Events in By Date mode (+1 / Tomorrow) with Live Music (20)
+                val byDateEventsFilter = GridSearchFilter(
+                    includeGeneral = true,
+                    includeModerate = true,
+                    includeAdult = false,
+                    eventCategory = 20,
+                    eventDateMode = GridSearchEventDateMode.BY_DATE,
+                    eventDayOffset = 1,
+                )
+                session.searchDirectory(GridSearchTab.EVENTS, "jazz", filter = byDateEventsFilter, queryStart = 0)
+
                 // Classifieds with Land Rental (2) + Adult maturity
                 val classifiedFilter = GridSearchFilter(includeGeneral = true, includeModerate = false, includeAdult = true, classifiedCategory = 2)
                 session.searchDirectory(GridSearchTab.CLASSIFIEDS, "beach", filter = classifiedFilter, queryStart = 0)
 
-                waited = 0
-                while ((sim.placesQueries.isEmpty() || sim.eventsQueries.isEmpty() || sim.classifiedQueries.isEmpty()) && waited < 2000) {
-                    delay(20)
-                    waited += 20
+                sim.querySignal.awaitCondition(what = "places, events, and classified queries") {
+                    sim.placesQueries.isNotEmpty() &&
+                        sim.eventsQueries.size >= 2 &&
+                        sim.classifiedQueries.isNotEmpty()
                 }
 
                 assertEquals(11, sim.placesQueries[0].category)
@@ -437,6 +510,10 @@ class GridSearchFilterAndLandTest {
                 assertEquals("u|20|rock", sim.eventsQueries[0].queryText)
                 assertEquals(100, sim.eventsQueries[0].queryStart)
                 assertTrue((sim.eventsQueries[0].queryFlags and GridSearchFilter.DFQ_INC_ADULT) != 0L)
+
+                assertEquals("1|20|jazz", sim.eventsQueries[1].queryText)
+                assertEquals(0, sim.eventsQueries[1].queryStart)
+                assertTrue((sim.eventsQueries[1].queryFlags and GridSearchFilter.DFQ_DATE_EVENTS) != 0L)
 
                 assertEquals(2L, sim.classifiedQueries[0].category)
                 assertEquals(

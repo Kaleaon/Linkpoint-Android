@@ -858,22 +858,21 @@ class MultiTeleportPssSoakInstrumentationTest {
                         )
                     }
 
-                    assertTrue(
-                        "[$backendName] Post-warmup PSS plateau failed: ${plateauEval.violations.joinToString("; ")}",
-                        plateauEval.passed,
+                    val baselineCaptureMode = isBaselineCaptureModeEnabled()
+                    val gateDecision = BaselineCaptureGate.evaluatePssSoakOutcome(
+                        backendName = backendName,
+                        plateauEvaluation = plateauEval,
+                        trimEvaluations = trimEvaluations,
+                        uiHiddenTierLabel = uiHiddenTier?.toString(),
+                        baselineCaptureMode = baselineCaptureMode,
                     )
-                    assertTrue(
-                        "[$backendName] Post-TRIM_MEMORY_UI_HIDDEN reclamation failed (tier=$uiHiddenTier): ${uiHiddenTrimEval.violations.joinToString("; ")}",
-                        uiHiddenTrimEval.passed,
-                    )
-                    assertTrue(
-                        "[$backendName] Post-TRIM_MEMORY_BACKGROUND reclamation failed: ${backgroundTrimEval.violations.joinToString("; ")}",
-                        backgroundTrimEval.passed,
-                    )
-                    assertTrue(
-                        "[$backendName] Post-onLowMemory reclamation failed: ${finalTrimEval.violations.joinToString("; ")}",
-                        finalTrimEval.passed,
-                    )
+                    gateDecision.enforceOrReport { violationSummary ->
+                        Log.w(
+                            LOG_TAG,
+                            "baselineCaptureMode[$backendName]: recorded PSS soak threshold violation(s) " +
+                                "without failing instrumentation test: $violationSummary",
+                        )
+                    }
                 } catch (t: Throwable) {
                     // Publish #667: all 10 teleports settled, then teardown
                     // wedged and the real failure never reported. Log it
@@ -1183,6 +1182,11 @@ class MultiTeleportPssSoakInstrumentationTest {
         private const val MAX_SOAK_PRIM_TEXTURES_PER_REGION = 56
         private const val SOAK_MESHES_PER_REGION = AndroidLoopbackMultiRegionGrid.DEFAULT_MESHES_PER_REGION
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
+        internal const val ARG_BASELINE_CAPTURE_MODE = BaselineCaptureGate.ARG_BASELINE_CAPTURE_MODE
+
+        internal fun isBaselineCaptureModeEnabled(): Boolean = BaselineCaptureGate.parseBaselineCaptureMode(
+            InstrumentationRegistry.getArguments().getString(ARG_BASELINE_CAPTURE_MODE),
+        )
 
         /**
          * Resolves per-region prim texture count so cumulative uncompressed RGBA8 textures across

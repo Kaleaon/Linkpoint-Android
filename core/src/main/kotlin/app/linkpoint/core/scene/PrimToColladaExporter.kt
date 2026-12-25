@@ -12,6 +12,7 @@ import java.io.File
 import java.io.OutputStreamWriter
 import java.io.Writer
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -72,12 +73,14 @@ object PrimToColladaExporter {
         val scale: Vec3 = Vec3(1f, 1f, 1f),
         val localId: Long = 0L,
         val parentId: Long = 0L,
+        val pbrFaces: Map<Int, ResolvedPbr> = emptyMap(),
     ) {
         companion object {
             fun fromSimObject(
                 obj: SimObject,
                 mesh: PrimMesh? = null,
                 name: String = "Prim_${obj.localId}",
+                pbrFaces: Map<Int, ResolvedPbr> = emptyMap(),
             ): PrimExportNode = PrimExportNode(
                 id = "prim_${obj.localId}",
                 name = name,
@@ -89,6 +92,7 @@ object PrimToColladaExporter {
                 scale = obj.scale,
                 localId = obj.localId,
                 parentId = obj.parentId,
+                pbrFaces = pbrFaces,
             )
 
             fun fromPrimMesh(
@@ -99,6 +103,7 @@ object PrimToColladaExporter {
                 rotation: Quat = Quat.IDENTITY,
                 scale: Vec3 = Vec3(1f, 1f, 1f),
                 id: String = "prim_0",
+                pbrFaces: Map<Int, ResolvedPbr> = emptyMap(),
             ): PrimExportNode = PrimExportNode(
                 id = id,
                 name = name,
@@ -108,6 +113,7 @@ object PrimToColladaExporter {
                 position = position,
                 rotation = rotation,
                 scale = scale,
+                pbrFaces = pbrFaces,
             )
         }
     }
@@ -140,6 +146,7 @@ object PrimToColladaExporter {
         val authoringTool: String = "Linkpoint PrimToColladaExporter",
         val assetName: String = "LinkpointPrim",
         val timestampIso: String = "2026-01-01T00:00:00Z",
+        val textureFileResolver: ((UUID) -> String?)? = null,
     ) {
         internal fun effectiveValidationMode(): ValidationMode = when {
             !validateOutput && validationMode == ValidationMode.INLINE -> ValidationMode.NONE
@@ -214,6 +221,8 @@ object PrimToColladaExporter {
         val materialName: String,
         val effectId: String,
         val appearance: FaceAppearance,
+        val imageId: String? = null,
+        val pbr: ResolvedPbr? = null,
     )
 
     /** Lightweight per-geometry-part metadata and transform plan with no geometry buffer references. */
@@ -223,11 +232,11 @@ object PrimToColladaExporter {
         val nodeId: String,
         val nodeName: String,
         val sourceNodeIndex: Int,
+        val rootNodeIndex: Int,
         val faces: List<PreparedFaceMeta>,
         val scale: Vec3,
         val worldPos: Vec3,
         val worldRot: Quat,
-        val isRoot: Boolean,
     )
 
     private val DEFAULT_APPEARANCE = FaceAppearance(
@@ -255,6 +264,79 @@ object PrimToColladaExporter {
             }
         }
         return warnings
+    }
+
+    /**
+     * Collects explicit warnings for every face in [nodes] whose [ResolvedPbr] material uses
+     * PBR-only channels or alpha modes that COLLADA 1.4.1 `<profile_COMMON><phong>` cannot
+     * represent losslessly.
+     */
+    fun collectPbrWarnings(nodes: List<PrimExportNode>): List<String> {
+        val warnings = ArrayList<String>()
+        for (node in nodes) {
+            if (node.pbrFaces.isEmpty()) continue
+            val sortedEntries = node.pbrFaces.entries.sortedBy { it.key }
+            for ((faceIndex, pbr) in sortedEntries) {
+                formatLossyPbrWarning(node.name, faceIndex, pbr)?.let { warnings += it }
+            }
+        }
+        return warnings
+    }
+
+    private fun describeLossyPbrFeatures(pbr: ResolvedPbr): List<String> {
+        val dropped = ArrayList<String>()
+        if (pbr.metallic > 0f || pbr.roughness < 1f || TextureSlot.METALLIC_ROUGHNESS in pbr.textures) {
+            dropped += "metallic/roughness"
+        }
+        if (TextureSlot.NORMAL in pbr.textures) {
+            dropped += "normal map"
+        }
+        if (TextureSlot.OCCLUSION in pbr.textures) {
+            dropped += "occlusion map"
+        }
+        if (TextureSlot.EMISSIVE in pbr.textures) {
+            dropped += "emissive map"
+        }
+        if (
+            TextureSlot.SPECULAR in pbr.textures ||
+            pbr.specularTextureId != null ||
+            pbr.specularColorTextureId != null
+        ) {
+            dropped += "specular map"
+        }
+        if (
+            pbr.hasExtendedPbrTextures ||
+            pbr.clearcoatFactor > 0f ||
+            pbr.sheenRoughnessFactor > 0f ||
+            pbr.sheenColorFactor.any { it > 0f } ||
+            pbr.anisotropyStrength > 0f ||
+            pbr.transmissionFactor > 0f ||
+            pbr.thicknessFactor > 0f ||
+            pbr.transmissionTextureId != null ||
+            pbr.thicknessTextureId != null
+        ) {
+            dropped += "extended PBR channels"
+        }
+        if (pbr.alphaMode == AlphaMode.MASK) {
+            dropped += "MASK alpha mode"
+        }
+        if (pbr.doubleSided) {
+            dropped += "double-sided rendering"
+        }
+        if (pbr.unlit) {
+            dropped += "unlit shading"
+        }
+        if (pbr.emissiveStrength.isFinite() && pbr.emissiveStrength > 1f) {
+            dropped += "HDR emissive strength"
+        }
+        return dropped
+    }
+
+    private fun formatLossyPbrWarning(primName: String, faceIndex: Int, pbr: ResolvedPbr): String? {
+        val dropped = describeLossyPbrFeatures(pbr)
+        if (dropped.isEmpty()) return null
+        return "Prim '$primName' face $faceIndex uses PBR features not losslessly supported by COLLADA 1.4.1 " +
+            "(${dropped.joinToString(", ")}); exported with diffuse/emissive approximation."
     }
 
     /** Export a single [PrimMesh] to a validated COLLADA 1.4.1 byte array. */
@@ -306,6 +388,7 @@ object PrimToColladaExporter {
         objects: List<SimObject>,
         options: ColladaExportOptions = ColladaExportOptions(),
         meshResolver: (SimObject, Int) -> PrimMesh = { obj, detail -> PrimVolume.build(obj.params, detail) },
+        pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaExportResult {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
@@ -313,6 +396,7 @@ object PrimToColladaExporter {
                 obj = obj,
                 mesh = null,
                 name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
         return exportNodesInternal(
@@ -328,6 +412,7 @@ object PrimToColladaExporter {
         writer: Writer,
         options: ColladaExportOptions = ColladaExportOptions(),
         meshResolver: (SimObject, Int) -> PrimMesh = { obj, detail -> PrimVolume.build(obj.params, detail) },
+        pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaExportSummary {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
@@ -335,6 +420,7 @@ object PrimToColladaExporter {
                 obj = obj,
                 mesh = null,
                 name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
         return exportToWriterInternal(
@@ -467,7 +553,8 @@ object PrimToColladaExporter {
 
         val warnings = ArrayList<String>()
         val worldTransforms = computeWorldTransforms(nodes)
-        val rootIndex = findRootNodeIndex(nodes)
+        val rootIndices = resolveRootNodeIndices(nodes)
+        val resolvedImages = LinkedHashMap<UUID, Pair<String, String>>()
 
         // Pass 1: Collect lightweight part & material metadata only (no vertex/normal/UV/index buffers retained).
         val parts = ArrayList<PreparedGeometryPartMeta>()
@@ -478,7 +565,7 @@ object PrimToColladaExporter {
             if (validFaceIndices.isEmpty()) continue
 
             val (worldPos, worldRot) = worldTransforms[nodeIdx]
-            val isRoot = nodeIdx == rootIndex
+            val rootNodeIndex = rootIndices[nodeIdx]
             val baseId = sanitizeXmlId(node.id.ifBlank { "prim_$nodeIdx" }) + "_$nodeIdx"
 
             val faceIndexGroups: List<Pair<String, List<Int>>> = when {
@@ -515,6 +602,36 @@ object PrimToColladaExporter {
 
                 for ((slotIdx, faceIndex) in groupFaceIndices.withIndex()) {
                     val appearance = node.textures?.face(faceIndex) ?: DEFAULT_APPEARANCE
+                    val pbr = node.pbrFaces[faceIndex]
+                    if (pbr != null) {
+                        formatLossyPbrWarning(node.name, faceIndex, pbr)?.let { warnings += it }
+                    }
+                    val diffuseTextureId: UUID? = if (pbr != null) {
+                        pbr.textures[TextureSlot.BASE_COLOR]
+                            ?.takeUnless { it == FaceAppearance.NULL_ID || it == FaceAppearance.BLANK_ID }
+                    } else if (appearance.hasTexture) {
+                        appearance.textureId
+                    } else {
+                        null
+                    }
+                    val resolvedImageId = if (diffuseTextureId != null && options.textureFileResolver != null) {
+                        val existing = resolvedImages[diffuseTextureId]
+                        if (existing != null) {
+                            existing.first
+                        } else {
+                            val relativePath = options.textureFileResolver.invoke(diffuseTextureId)
+                                ?.takeIf { it.isNotBlank() }
+                            if (relativePath != null) {
+                                val imgId = sanitizeXmlId("img_$diffuseTextureId")
+                                resolvedImages[diffuseTextureId] = imgId to relativePath
+                                imgId
+                            } else {
+                                null
+                            }
+                        }
+                    } else {
+                        null
+                    }
                     val matId = "mat_${baseId}${suffix}_f$slotIdx"
                     val effId = "eff_${baseId}${suffix}_f$slotIdx"
                     val matName = "${geomName}_Face_$faceIndex"
@@ -524,6 +641,8 @@ object PrimToColladaExporter {
                         materialName = matName,
                         effectId = effId,
                         appearance = appearance,
+                        imageId = resolvedImageId,
+                        pbr = pbr,
                     )
                     totalFaces++
                 }
@@ -534,11 +653,11 @@ object PrimToColladaExporter {
                     nodeId = nodeId,
                     nodeName = geomName,
                     sourceNodeIndex = nodeIdx,
+                    rootNodeIndex = rootNodeIndex,
                     faces = preparedFaces,
                     scale = node.scale,
                     worldPos = worldPos,
                     worldRot = worldRot,
-                    isRoot = isRoot,
                 )
             }
         }
@@ -555,8 +674,8 @@ object PrimToColladaExporter {
             out = out,
             nodes = nodes,
             parts = parts,
-            rootWorldTransform = worldTransforms[rootIndex],
-            rootName = nodes[rootIndex].name,
+            worldTransforms = worldTransforms,
+            resolvedImages = resolvedImages.values.toList(),
             options = options,
             meshProvider = meshProvider,
             onPrimMeshResolved = onPrimMeshResolved,
@@ -604,6 +723,18 @@ object PrimToColladaExporter {
     fun exportLodPackage(
         nodes: List<PrimExportNode>,
         options: ColladaExportOptions = ColladaExportOptions(),
+    ): ColladaLodPackage = exportLodPackageInternal(
+        nodes = nodes,
+        options = options,
+        tierMeshProvider = { _, node, detail -> resolvePrimMesh(node, detail) },
+        hasCustomMeshResolver = false,
+    )
+
+    private fun exportLodPackageInternal(
+        nodes: List<PrimExportNode>,
+        options: ColladaExportOptions,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): ColladaLodPackage {
         require(nodes.isNotEmpty()) { "At least one prim node is required for LOD package export" }
 
@@ -611,23 +742,23 @@ object PrimToColladaExporter {
         val physicsHulls = arrayOfNulls<PrimMesh>(nodes.size)
         val prevTriCounts = IntArray(nodes.size)
         val prevFaceCounts = IntArray(nodes.size)
-        // Retain at most one tier's PrimMesh only for nodes that cannot be rebuilt directly from PrimParams.
+        // Retain at most one tier's PrimMesh for nodes that cannot be rebuilt directly from PrimParams.
         val carriedMeshes = arrayOfNulls<PrimMesh>(nodes.size)
 
         val highRes = exportNodesInternal(
             nodes = nodes,
             options = options.copy(detail = highDetail),
-            meshProvider = { _, node, detail -> resolvePrimMesh(node, detail) },
+            meshProvider = tierMeshProvider,
             onPrimMeshResolved = { idx, highMesh ->
                 physicsHulls[idx] = buildPhysicsHullPrimMesh(highMesh, nodes[idx].name)
                 prevTriCounts[idx] = totalTriangles(highMesh)
                 prevFaceCounts[idx] = highMesh.faces.size
-                if (nodes[idx].params == null) {
+                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
                     carriedMeshes[idx] = highMesh
                 }
             },
         )
-        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls)
+        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls, tierMeshProvider)
 
         val medRes = exportLowerLodTierInMemory(
             nodes = nodes,
@@ -639,6 +770,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
         val lowRes = exportLowerLodTierInMemory(
             nodes = nodes,
@@ -650,6 +783,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
         val lowestRes = exportLowerLodTierInMemory(
             nodes = nodes,
@@ -661,6 +796,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
         carriedMeshes.fill(null)
 
@@ -688,6 +825,8 @@ object PrimToColladaExporter {
     fun exportLinksetLodPackage(
         objects: List<SimObject>,
         options: ColladaExportOptions = ColladaExportOptions(),
+        meshResolver: ((SimObject, Int) -> PrimMesh)? = null,
+        pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaLodPackage {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
@@ -695,9 +834,19 @@ object PrimToColladaExporter {
                 obj = obj,
                 mesh = null,
                 name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
-        return exportLodPackage(nodes, options)
+        return if (meshResolver != null) {
+            exportLodPackageInternal(
+                nodes = nodes,
+                options = options,
+                tierMeshProvider = { idx, _, detail -> meshResolver(objects[idx], detail) },
+                hasCustomMeshResolver = true,
+            )
+        } else {
+            exportLodPackage(nodes, options)
+        }
     }
 
     /**
@@ -712,6 +861,20 @@ object PrimToColladaExporter {
         nodes: List<PrimExportNode>,
         outputDirectory: File,
         options: ColladaExportOptions = ColladaExportOptions(),
+    ): ColladaLodFilePackage = exportLodPackageToDirectoryInternal(
+        nodes = nodes,
+        outputDirectory = outputDirectory,
+        options = options,
+        tierMeshProvider = { _, node, detail -> resolvePrimMesh(node, detail) },
+        hasCustomMeshResolver = false,
+    )
+
+    private fun exportLodPackageToDirectoryInternal(
+        nodes: List<PrimExportNode>,
+        outputDirectory: File,
+        options: ColladaExportOptions,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): ColladaLodFilePackage {
         require(nodes.isNotEmpty()) { "At least one prim node is required for LOD package export" }
         val _ = outputDirectory.mkdirs()
@@ -720,7 +883,7 @@ object PrimToColladaExporter {
         val physicsHulls = arrayOfNulls<PrimMesh>(nodes.size)
         val prevTriCounts = IntArray(nodes.size)
         val prevFaceCounts = IntArray(nodes.size)
-        // Retain at most one tier's PrimMesh only for nodes that require decimation from the previous tier.
+        // Retain at most one tier's PrimMesh for nodes that require decimation from the previous tier.
         val carriedMeshes = arrayOfNulls<PrimMesh>(nodes.size)
 
         val highFile = File(outputDirectory, "high_lod.dae")
@@ -728,17 +891,17 @@ object PrimToColladaExporter {
             nodes = nodes,
             outputFile = highFile,
             options = options.copy(detail = highDetail),
-            meshProvider = { _, node, detail -> resolvePrimMesh(node, detail) },
+            meshProvider = tierMeshProvider,
             onPrimMeshResolved = { idx, highMesh ->
                 physicsHulls[idx] = buildPhysicsHullPrimMesh(highMesh, nodes[idx].name)
                 prevTriCounts[idx] = totalTriangles(highMesh)
                 prevFaceCounts[idx] = highMesh.faces.size
-                if (nodes[idx].params == null) {
+                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
                     carriedMeshes[idx] = highMesh
                 }
             },
         )
-        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls)
+        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls, tierMeshProvider)
 
         val medFile = File(outputDirectory, "medium_lod.dae")
         val medSummary = exportLowerLodTierToFile(
@@ -752,6 +915,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
 
         val lowFile = File(outputDirectory, "low_lod.dae")
@@ -766,6 +931,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
 
         val lowestFile = File(outputDirectory, "lowest_lod.dae")
@@ -780,6 +947,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
         carriedMeshes.fill(null)
 
@@ -811,6 +980,8 @@ object PrimToColladaExporter {
         objects: List<SimObject>,
         outputDirectory: File,
         options: ColladaExportOptions = ColladaExportOptions(),
+        meshResolver: ((SimObject, Int) -> PrimMesh)? = null,
+        pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaLodFilePackage {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
@@ -818,19 +989,31 @@ object PrimToColladaExporter {
                 obj = obj,
                 mesh = null,
                 name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
-        return exportLodPackageToDirectory(nodes, outputDirectory, options)
+        return if (meshResolver != null) {
+            exportLodPackageToDirectoryInternal(
+                nodes = nodes,
+                outputDirectory = outputDirectory,
+                options = options,
+                tierMeshProvider = { idx, _, detail -> meshResolver(objects[idx], detail) },
+                hasCustomMeshResolver = true,
+            )
+        } else {
+            exportLodPackageToDirectory(nodes, outputDirectory, options)
+        }
     }
 
     private fun populateMissingPhysicsHulls(
         nodes: List<PrimExportNode>,
         highDetail: Int,
         physicsHulls: Array<PrimMesh?>,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
     ) {
         for (i in nodes.indices) {
             if (physicsHulls[i] == null) {
-                val highMesh = resolvePrimMesh(nodes[i], highDetail)
+                val highMesh = tierMeshProvider(i, nodes[i], highDetail)
                 physicsHulls[i] = buildPhysicsHullPrimMesh(highMesh, nodes[i].name)
             }
         }
@@ -846,6 +1029,7 @@ object PrimToColladaExporter {
             mesh = requireNotNull(physicsHulls[i]) { "Missing physics hull for node ${n.name}" },
             params = null,
             textures = null,
+            pbrFaces = emptyMap(),
         )
     }
 
@@ -859,6 +1043,8 @@ object PrimToColladaExporter {
         prevTriCounts: IntArray,
         prevFaceCounts: IntArray,
         carriedMeshes: Array<PrimMesh?>,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): ColladaExportResult {
         val tierDetail = MeshLod.primDetailForTier(detailTier)
         val prevDetail = MeshLod.primDetailForTier(prevDetailTier)
@@ -870,6 +1056,7 @@ object PrimToColladaExporter {
         for (i in nodes.indices) {
             if (carriedMeshes[i] != null) {
                 val built = buildLowerLodMeshForNode(
+                    nodeIndex = i,
                     node = nodes[i],
                     prevMesh = carriedMeshes[i],
                     prevDetail = prevDetail,
@@ -878,6 +1065,8 @@ object PrimToColladaExporter {
                     detail = tierDetail,
                     targetRatio = targetRatio,
                     gridCells = gridCells,
+                    tierMeshProvider = tierMeshProvider,
+                    hasCustomMeshResolver = hasCustomMeshResolver,
                 )
                 carriedMeshes[i] = built.mesh
                 nextCarried[i] = built.mesh
@@ -890,6 +1079,7 @@ object PrimToColladaExporter {
             meshProvider = { idx, node, detail ->
                 nextCarried[idx] ?: run {
                     val built = buildLowerLodMeshForNode(
+                        nodeIndex = idx,
                         node = node,
                         prevMesh = null,
                         prevDetail = prevDetail,
@@ -898,6 +1088,8 @@ object PrimToColladaExporter {
                         detail = detail,
                         targetRatio = targetRatio,
                         gridCells = gridCells,
+                        tierMeshProvider = tierMeshProvider,
+                        hasCustomMeshResolver = hasCustomMeshResolver,
                     )
                     if (built.wasDecimated) {
                         nextCarried[idx] = built.mesh
@@ -908,7 +1100,7 @@ object PrimToColladaExporter {
             onPrimMeshResolved = { idx, mesh ->
                 nextTriCounts[idx] = totalTriangles(mesh)
                 nextFaceCounts[idx] = mesh.faces.size
-                if (nodes[idx].params == null) {
+                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
                     nextCarried[idx] = mesh
                 }
             },
@@ -933,6 +1125,8 @@ object PrimToColladaExporter {
         prevTriCounts: IntArray,
         prevFaceCounts: IntArray,
         carriedMeshes: Array<PrimMesh?>,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): ColladaExportSummary {
         val tierDetail = MeshLod.primDetailForTier(detailTier)
         val prevDetail = MeshLod.primDetailForTier(prevDetailTier)
@@ -944,6 +1138,7 @@ object PrimToColladaExporter {
         for (i in nodes.indices) {
             if (carriedMeshes[i] != null) {
                 val built = buildLowerLodMeshForNode(
+                    nodeIndex = i,
                     node = nodes[i],
                     prevMesh = carriedMeshes[i],
                     prevDetail = prevDetail,
@@ -952,6 +1147,8 @@ object PrimToColladaExporter {
                     detail = tierDetail,
                     targetRatio = targetRatio,
                     gridCells = gridCells,
+                    tierMeshProvider = tierMeshProvider,
+                    hasCustomMeshResolver = hasCustomMeshResolver,
                 )
                 carriedMeshes[i] = built.mesh
                 nextCarried[i] = built.mesh
@@ -965,6 +1162,7 @@ object PrimToColladaExporter {
             meshProvider = { idx, node, detail ->
                 nextCarried[idx] ?: run {
                     val built = buildLowerLodMeshForNode(
+                        nodeIndex = idx,
                         node = node,
                         prevMesh = null,
                         prevDetail = prevDetail,
@@ -973,6 +1171,8 @@ object PrimToColladaExporter {
                         detail = detail,
                         targetRatio = targetRatio,
                         gridCells = gridCells,
+                        tierMeshProvider = tierMeshProvider,
+                        hasCustomMeshResolver = hasCustomMeshResolver,
                     )
                     if (built.wasDecimated) {
                         nextCarried[idx] = built.mesh
@@ -983,7 +1183,7 @@ object PrimToColladaExporter {
             onPrimMeshResolved = { idx, mesh ->
                 nextTriCounts[idx] = totalTriangles(mesh)
                 nextFaceCounts[idx] = mesh.faces.size
-                if (nodes[idx].params == null) {
+                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
                     nextCarried[idx] = mesh
                 }
             },
@@ -1133,8 +1333,8 @@ object PrimToColladaExporter {
         out: BufferedWriter,
         nodes: List<PrimExportNode>,
         parts: List<PreparedGeometryPartMeta>,
-        rootWorldTransform: Pair<Vec3, Quat>,
-        rootName: String,
+        worldTransforms: List<Pair<Vec3, Quat>>,
+        resolvedImages: List<Pair<String, String>>,
         options: ColladaExportOptions,
         meshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
         onPrimMeshResolved: ((Int, PrimMesh) -> Unit)?,
@@ -1155,6 +1355,19 @@ object PrimToColladaExporter {
         out.write("    <unit name=\"meter\" meter=\"1.0\"/>\n")
         out.write("    <up_axis>Z_UP</up_axis>\n")
         out.write("  </asset>\n")
+
+        // <library_images>
+        if (resolvedImages.isNotEmpty()) {
+            out.write("  <library_images>\n")
+            for ((imageId, relativePath) in resolvedImages) {
+                val idAttr = XmlSupport.escapeXml(imageId, escapeQuotes = true)
+                val pathXml = XmlSupport.escapeXml(relativePath)
+                out.write("    <image id=\"$idAttr\" name=\"$idAttr\">\n")
+                out.write("      <init_from>$pathXml</init_from>\n")
+                out.write("    </image>\n")
+            }
+            out.write("  </library_images>\n")
+        }
 
         // <library_effects>
         out.write("  <library_effects>\n")
@@ -1188,16 +1401,19 @@ object PrimToColladaExporter {
             while (partEnd < parts.size && parts[partEnd].sourceNodeIndex == nodeIdx) {
                 partEnd++
             }
+            val node = nodes[nodeIdx]
             val nodeParts = parts.subList(partCursor, partEnd)
-            val rawMesh = meshProvider(nodeIdx, nodes[nodeIdx], options.detail)
+            val rawMesh = meshProvider(nodeIdx, node, options.detail)
             onPrimMeshResolved?.invoke(nodeIdx, rawMesh)
             val normalizedFaces = extractNormalizedFaces(rawMesh)
-            val faceGroups = partitionFacesForPolicy(normalizedFaces, options.faceLimitPolicy)
+            val planarFaces = PlanarUvProjector.applyIfNeeded(normalizedFaces, node.scale, node.textures)
+            val transformedFaces = applyFaceAppearanceUvTransforms(planarFaces, node.textures)
+            val faceGroups = partitionFacesForPolicy(transformedFaces, options.faceLimitPolicy)
             check(faceGroups.size == nodeParts.size) {
                 "Geometry part count mismatch for node $nodeIdx: expected ${nodeParts.size}, got ${faceGroups.size}"
             }
 
-            val primCentroid = if (inlineFaceReports != null) computeFacesCentroid(normalizedFaces) else null
+            val primCentroid = if (inlineFaceReports != null) computeFacesCentroid(transformedFaces) else null
             for (i in nodeParts.indices) {
                 val partMeta = nodeParts[i]
                 val groupFaces = faceGroups[i]
@@ -1225,7 +1441,7 @@ object PrimToColladaExporter {
         // <library_visual_scenes>
         out.write("  <library_visual_scenes>\n")
         out.write("    <visual_scene id=\"Scene\" name=\"Scene\">\n")
-        writeVisualSceneNodes(out, parts, rootWorldTransform, rootName, options)
+        writeVisualSceneNodes(out, nodes, parts, worldTransforms, options)
         out.write("    </visual_scene>\n")
         out.write("  </library_visual_scenes>\n")
 
@@ -1237,34 +1453,78 @@ object PrimToColladaExporter {
     }
 
     private fun writeEffect(out: BufferedWriter, face: PreparedFaceMeta) {
-        val app = face.appearance
-        val r = app.color.getOrElse(0) { 1f }.coerceIn(0f, 1f)
-        val g = app.color.getOrElse(1) { 1f }.coerceIn(0f, 1f)
-        val b = app.color.getOrElse(2) { 1f }.coerceIn(0f, 1f)
-        val a = app.color.getOrElse(3) { 1f }.coerceIn(0f, 1f)
-        val emitFactor = if (app.fullbright) 1f else app.glow.coerceIn(0f, 1f)
-        val er = (r * emitFactor).coerceIn(0f, 1f)
-        val eg = (g * emitFactor).coerceIn(0f, 1f)
-        val eb = (b * emitFactor).coerceIn(0f, 1f)
-        val specStrength = when (app.shininess.coerceIn(0, 3)) {
-            1 -> 0.25f
-            2 -> 0.55f
-            3 -> 0.85f
-            else -> 0.05f
-        }
-        val shininessVal = when (app.shininess.coerceIn(0, 3)) {
-            1 -> 32f
-            2 -> 64f
-            3 -> 128f
-            else -> 0f
+        val pbr = face.pbr
+        val r: Float
+        val g: Float
+        val b: Float
+        val a: Float
+        val er: Float
+        val eg: Float
+        val eb: Float
+        val specStrength: Float
+        val shininessVal: Float
+        if (pbr != null) {
+            r = pbr.baseColor.getOrElse(0) { 1f }.coerceIn(0f, 1f)
+            g = pbr.baseColor.getOrElse(1) { 1f }.coerceIn(0f, 1f)
+            b = pbr.baseColor.getOrElse(2) { 1f }.coerceIn(0f, 1f)
+            val rawAlpha = pbr.baseColor.getOrElse(3) { 1f }.coerceIn(0f, 1f)
+            a = if (pbr.alphaMode == AlphaMode.OPAQUE) 1f else rawAlpha
+            val strength = if (pbr.emissiveStrength.isFinite()) pbr.emissiveStrength.coerceAtLeast(0f) else 1f
+            er = (pbr.emissive.getOrElse(0) { 0f } * strength).coerceIn(0f, 1f)
+            eg = (pbr.emissive.getOrElse(1) { 0f } * strength).coerceIn(0f, 1f)
+            eb = (pbr.emissive.getOrElse(2) { 0f } * strength).coerceIn(0f, 1f)
+            val smoothness = 1f - pbr.roughness.coerceIn(0f, 1f)
+            specStrength = (smoothness * 0.5f).coerceIn(0f, 1f)
+            shininessVal = (smoothness * 128f).coerceIn(0f, 128f)
+        } else {
+            val app = face.appearance
+            r = app.color.getOrElse(0) { 1f }.coerceIn(0f, 1f)
+            g = app.color.getOrElse(1) { 1f }.coerceIn(0f, 1f)
+            b = app.color.getOrElse(2) { 1f }.coerceIn(0f, 1f)
+            a = app.color.getOrElse(3) { 1f }.coerceIn(0f, 1f)
+            val emitFactor = if (app.fullbright) 1f else app.glow.coerceIn(0f, 1f)
+            er = (r * emitFactor).coerceIn(0f, 1f)
+            eg = (g * emitFactor).coerceIn(0f, 1f)
+            eb = (b * emitFactor).coerceIn(0f, 1f)
+            specStrength = when (app.shininess.coerceIn(0, 3)) {
+                1 -> 0.25f
+                2 -> 0.55f
+                3 -> 0.85f
+                else -> 0.05f
+            }
+            shininessVal = when (app.shininess.coerceIn(0, 3)) {
+                1 -> 32f
+                2 -> 64f
+                3 -> 128f
+                else -> 0f
+            }
         }
         val effId = XmlSupport.escapeXml(face.effectId, escapeQuotes = true)
+        val imageId = face.imageId?.let { XmlSupport.escapeXml(it, escapeQuotes = true) }
+        val surfaceSid = if (imageId != null) "$effId-surface" else null
+        val samplerSid = if (imageId != null) "$effId-sampler" else null
         out.write("    <effect id=\"$effId\">\n")
         out.write("      <profile_COMMON>\n")
+        if (imageId != null && surfaceSid != null && samplerSid != null) {
+            out.write("        <newparam sid=\"$surfaceSid\">\n")
+            out.write("          <surface type=\"2D\">\n")
+            out.write("            <init_from>$imageId</init_from>\n")
+            out.write("          </surface>\n")
+            out.write("        </newparam>\n")
+            out.write("        <newparam sid=\"$samplerSid\">\n")
+            out.write("          <sampler2D>\n")
+            out.write("            <source>$surfaceSid</source>\n")
+            out.write("          </sampler2D>\n")
+            out.write("        </newparam>\n")
+        }
         out.write("        <technique sid=\"common\">\n")
         out.write("          <phong>\n")
         out.write("            <emission><color sid=\"emission\">${fmt(er)} ${fmt(eg)} ${fmt(eb)} 1</color></emission>\n")
-        out.write("            <diffuse><color sid=\"diffuse\">${fmt(r)} ${fmt(g)} ${fmt(b)} ${fmt(a)}</color></diffuse>\n")
+        if (samplerSid != null) {
+            out.write("            <diffuse><texture texture=\"$samplerSid\" texcoord=\"UVMap\"/></diffuse>\n")
+        } else {
+            out.write("            <diffuse><color sid=\"diffuse\">${fmt(r)} ${fmt(g)} ${fmt(b)} ${fmt(a)}</color></diffuse>\n")
+        }
         out.write(
             "            <specular><color sid=\"specular\">" +
                 "${fmt(specStrength)} ${fmt(specStrength)} ${fmt(specStrength)} 1" +
@@ -1403,36 +1663,94 @@ object PrimToColladaExporter {
 
     private fun writeVisualSceneNodes(
         out: BufferedWriter,
+        nodes: List<PrimExportNode>,
         parts: List<PreparedGeometryPartMeta>,
-        rootWorldTransform: Pair<Vec3, Quat>,
-        rootName: String,
+        worldTransforms: List<Pair<Vec3, Quat>>,
         options: ColladaExportOptions,
     ) {
-        val (rootWorldPos, rootWorldRot) = rootWorldTransform
-        val rootInvRot = rootWorldRot.inverse()
-        val useHierarchy = options.transformMode == TransformMode.LOCAL_HIERARCHY && parts.size > 1
+        val primaryRootIndex = parts.first().rootNodeIndex
+        val (primaryRootPos, primaryRootRot) = worldTransforms[primaryRootIndex]
+        val primaryInvRot = primaryRootRot.inverse()
 
-        if (useHierarchy) {
-            val framePos = if (options.centerLinksetAtRoot) Vec3.ZERO else rootWorldPos
-            val frameRot = if (options.centerLinksetAtRoot) Quat.IDENTITY else rootWorldRot
-            val frameName = XmlSupport.escapeXml("${rootName}_LinksetRoot", escapeQuotes = true)
-            out.write("      <node id=\"linkset_root\" name=\"$frameName\" type=\"NODE\">\n")
-            writeColladaMatrix(out, "        ", framePos, frameRot, Vec3(1f, 1f, 1f))
+        if (options.transformMode == TransformMode.LOCAL_HIERARCHY) {
+            val partsByRoot = LinkedHashMap<Int, ArrayList<PreparedGeometryPartMeta>>()
             for (part in parts) {
-                val localPos = if (part.isRoot) Vec3.ZERO else rootInvRot.rotate(part.worldPos - rootWorldPos)
-                val localRot = if (part.isRoot) Quat.IDENTITY else (rootInvRot * part.worldRot).normalized()
-                writeGeometryNode(out, "        ", part, localPos, localRot, part.scale)
+                val group = partsByRoot.getOrPut(part.rootNodeIndex) { ArrayList() }
+                val _ = group.add(part)
             }
-            out.write("      </node>\n")
+            val linksetGroupCount = partsByRoot.values.count { it.size > 1 }
+            for ((groupRootIdx, groupParts) in partsByRoot) {
+                if (groupParts.size > 1) {
+                    val rootNode = nodes[groupRootIdx]
+                    val (groupRootPos, groupRootRot) = worldTransforms[groupRootIdx]
+                    val groupRootInvRot = groupRootRot.inverse()
+                    val framePos = if (options.centerLinksetAtRoot) {
+                        if (groupRootIdx == primaryRootIndex) {
+                            Vec3.ZERO
+                        } else {
+                            primaryInvRot.rotate(groupRootPos - primaryRootPos)
+                        }
+                    } else {
+                        groupRootPos
+                    }
+                    val frameRot = if (options.centerLinksetAtRoot) {
+                        if (groupRootIdx == primaryRootIndex) {
+                            Quat.IDENTITY
+                        } else {
+                            (primaryInvRot * groupRootRot).normalized()
+                        }
+                    } else {
+                        groupRootRot
+                    }
+                    val rawFrameId = if (linksetGroupCount == 1) {
+                        "linkset_root"
+                    } else {
+                        val baseRootId = sanitizeXmlId(rootNode.id.ifBlank { "prim_$groupRootIdx" })
+                        "linkset_root_${baseRootId}_$groupRootIdx"
+                    }
+                    val frameId = XmlSupport.escapeXml(rawFrameId, escapeQuotes = true)
+                    val frameName = XmlSupport.escapeXml("${rootNode.name}_LinksetRoot", escapeQuotes = true)
+                    out.write("      <node id=\"$frameId\" name=\"$frameName\" type=\"NODE\">\n")
+                    writeColladaMatrix(out, "        ", framePos, frameRot, Vec3(1f, 1f, 1f))
+                    for (part in groupParts) {
+                        val isGroupRoot = part.sourceNodeIndex == groupRootIdx
+                        val localPos = if (isGroupRoot) Vec3.ZERO else groupRootInvRot.rotate(part.worldPos - groupRootPos)
+                        val localRot = if (isGroupRoot) Quat.IDENTITY else (groupRootInvRot * part.worldRot).normalized()
+                        writeGeometryNode(out, "        ", part, localPos, localRot, part.scale)
+                    }
+                    out.write("      </node>\n")
+                } else {
+                    val part = groupParts[0]
+                    val pos = if (options.centerLinksetAtRoot) {
+                        if (part.sourceNodeIndex == primaryRootIndex) {
+                            Vec3.ZERO
+                        } else {
+                            primaryInvRot.rotate(part.worldPos - primaryRootPos)
+                        }
+                    } else {
+                        part.worldPos
+                    }
+                    val rot = if (options.centerLinksetAtRoot) {
+                        if (part.sourceNodeIndex == primaryRootIndex) {
+                            Quat.IDENTITY
+                        } else {
+                            (primaryInvRot * part.worldRot).normalized()
+                        }
+                    } else {
+                        part.worldRot
+                    }
+                    writeGeometryNode(out, "      ", part, pos, rot, part.scale)
+                }
+            }
         } else {
             for (part in parts) {
                 val pos = if (options.centerLinksetAtRoot) {
-                    rootInvRot.rotate(part.worldPos - rootWorldPos)
+                    primaryInvRot.rotate(part.worldPos - primaryRootPos)
                 } else {
                     part.worldPos
                 }
                 val rot = if (options.centerLinksetAtRoot) {
-                    (rootInvRot * part.worldRot).normalized()
+                    (primaryInvRot * part.worldRot).normalized()
                 } else {
                     part.worldRot
                 }
@@ -1608,6 +1926,59 @@ object PrimToColladaExporter {
         return out
     }
 
+    private fun applyFaceAppearanceUvTransforms(
+        faces: List<MeshFace>,
+        textures: TextureEntry?,
+    ): List<MeshFace> {
+        if (textures == null || faces.isEmpty()) return faces
+        var anyChanged = false
+        val out = ArrayList<MeshFace>(faces.size)
+        val tmpUv = FloatArray(2)
+        for (face in faces) {
+            val appearance = textures.face(face.faceIndex)
+            val repeatU = if (appearance.repeatU.isFinite()) appearance.repeatU else 1f
+            val repeatV = if (appearance.repeatV.isFinite()) appearance.repeatV else 1f
+            val offsetU = if (appearance.offsetU.isFinite()) appearance.offsetU else 0f
+            val offsetV = if (appearance.offsetV.isFinite()) appearance.offsetV else 0f
+            val rotation = if (appearance.rotation.isFinite()) appearance.rotation else 0f
+            if (repeatU == 1f && repeatV == 1f && offsetU == 0f && offsetV == 0f && rotation == 0f) {
+                val _ = out.add(face)
+                continue
+            }
+            val vCount = face.vertexCount
+            val transformedUvs = FloatArray(vCount * 2)
+            for (v in 0 until vCount) {
+                val u = sanitizeFloat(face.uvs.getOrElse(v * 2) { 0f })
+                val w = sanitizeFloat(face.uvs.getOrElse(v * 2 + 1) { 0f })
+                PlanarUvProjector.applyTextureEntryTransform(
+                    u = u,
+                    v = w,
+                    repeatU = repeatU,
+                    repeatV = repeatV,
+                    offsetU = offsetU,
+                    offsetV = offsetV,
+                    rotation = rotation,
+                    outUv = tmpUv,
+                )
+                transformedUvs[v * 2] = sanitizeFloat(tmpUv[0])
+                transformedUvs[v * 2 + 1] = sanitizeFloat(tmpUv[1])
+            }
+            anyChanged = true
+            val _ = out.add(
+                MeshFace(
+                    faceIndex = face.faceIndex,
+                    positions = face.positions,
+                    normals = face.normals,
+                    uvs = transformedUvs,
+                    indices = face.indices,
+                    skinJoints = face.skinJoints,
+                    skinWeights = face.skinWeights,
+                ),
+            )
+        }
+        return if (anyChanged) out else faces
+    }
+
     private fun sanitizeOrComputeNormals(
         positions: FloatArray,
         rawNormals: FloatArray,
@@ -1685,6 +2056,7 @@ object PrimToColladaExporter {
     )
 
     private fun buildLowerLodMeshForNode(
+        nodeIndex: Int,
         node: PrimExportNode,
         prevMesh: PrimMesh?,
         prevDetail: Int,
@@ -1693,27 +2065,33 @@ object PrimToColladaExporter {
         detail: Int,
         targetRatio: Float,
         gridCells: Int,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): BuiltLodMesh {
-        val fromParams = node.params != null
-        val candidate = if (fromParams) {
-            PrimVolume.build(node.params, detail = detail)
-        } else {
-            val higher = prevMesh ?: resolvePrimMesh(node, prevDetail)
-            decimatePrimMesh(higher, targetRatio = targetRatio, gridCells = gridCells)
+        val fromParams = !hasCustomMeshResolver && node.mesh == null && node.params != null
+        val candidate = when {
+            hasCustomMeshResolver -> tierMeshProvider(nodeIndex, node, detail)
+
+            fromParams -> PrimVolume.build(requireNotNull(node.params), detail = detail)
+
+            else -> {
+                val higher = prevMesh ?: tierMeshProvider(nodeIndex, node, prevDetail)
+                decimatePrimMesh(higher, targetRatio = targetRatio, gridCells = gridCells)
+            }
         }
         val candidateTris = totalTriangles(candidate)
         return if (candidateTris < prevTris) {
-            BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams)
+            BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams && !hasCustomMeshResolver)
         } else if (prevTris > prevFaces * 2) {
-            val higher = prevMesh ?: resolvePrimMesh(node, prevDetail)
+            val higher = prevMesh ?: tierMeshProvider(nodeIndex, node, prevDetail)
             val decimated = decimatePrimMesh(higher, targetRatio = targetRatio, gridCells = gridCells)
             if (totalTriangles(decimated) <= prevTris) {
                 BuiltLodMesh(mesh = decimated, wasDecimated = true)
             } else {
-                BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams)
+                BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams && !hasCustomMeshResolver)
             }
         } else {
-            BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams)
+            BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams && !hasCustomMeshResolver)
         }
     }
 
@@ -2038,15 +2416,26 @@ object PrimToColladaExporter {
         }
     }
 
-    private fun findRootNodeIndex(nodes: List<PrimExportNode>): Int {
-        val localIds = HashSet<Long>(nodes.size)
-        for (n in nodes) {
+    private fun resolveRootNodeIndices(nodes: List<PrimExportNode>): IntArray {
+        val indexByLocalId = HashMap<Long, Int>(nodes.size)
+        for ((idx, n) in nodes.withIndex()) {
             if (n.localId != 0L) {
-                val _ = localIds.add(n.localId)
+                indexByLocalId[n.localId] = idx
             }
         }
-        val rootIdx = nodes.indexOfFirst { it.parentId == 0L || it.parentId !in localIds }
-        return if (rootIdx >= 0) rootIdx else 0
+        return IntArray(nodes.size) { nodeIdx ->
+            var curIdx = nodeIdx
+            var depth = 0
+            while (depth < 8) {
+                val parentId = nodes[curIdx].parentId
+                if (parentId == 0L) break
+                val parentIdx = indexByLocalId[parentId] ?: break
+                if (parentIdx == curIdx) break
+                curIdx = parentIdx
+                depth++
+            }
+            curIdx
+        }
     }
 
     // ---- Formatting & ID helpers -----------------------------------------------------------------

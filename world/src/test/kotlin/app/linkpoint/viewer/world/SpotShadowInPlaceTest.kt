@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.POINT_SHADOW_BULB_RADIUS_METERS
+import app.linkpoint.core.scene.POINT_SHADOW_MAP_SIZE_MAX
+import app.linkpoint.core.scene.POINT_SHADOW_MAP_SIZE_MIN
 import app.linkpoint.core.scene.SPOT_SHADOW_BULB_RADIUS_METERS
 import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_DEFAULT
 import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_MAX
 import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_MIN
+import app.linkpoint.core.scene.resolvePointShadowContactShadows
 import app.linkpoint.core.scene.resolveSpotShadowContactShadows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,6 +124,69 @@ class SpotShadowInPlaceTest {
                 mapSize = SPOT_SHADOW_MAP_SIZE_MIN,
                 falloffMeters = 12f,
                 contactShadows = batterySaverDisabled,
+            ).screenSpaceContactShadows,
+        )
+    }
+
+    @Test
+    fun `buildPointShadowOptions configures compact cube mapSize, shadowFar, biases, and contactShadows`() {
+        val highEnd = buildPointShadowOptions(
+            mapSize = POINT_SHADOW_MAP_SIZE_MAX,
+            falloffMeters = 14.5f,
+            contactShadows = true,
+        )
+        assertEquals(POINT_SHADOW_MAP_SIZE_MAX, highEnd.mapSize)
+        assertEquals(0.001f, highEnd.constantBias, 1e-6f)
+        assertEquals(1.0f, highEnd.normalBias, 1e-6f)
+        assertEquals(POINT_SHADOW_BULB_RADIUS_METERS, highEnd.shadowBulbRadius, 1e-6f)
+        assertEquals(14.5f, highEnd.shadowFar, 1e-6f)
+        assertTrue(highEnd.screenSpaceContactShadows)
+
+        val standard = buildPointShadowOptions(
+            mapSize = POINT_SHADOW_MAP_SIZE_MIN,
+            falloffMeters = 8.0f,
+            contactShadows = false,
+        )
+        assertEquals(POINT_SHADOW_MAP_SIZE_MIN, standard.mapSize)
+        assertEquals(8.0f, standard.shadowFar, 1e-6f)
+        assertFalse(standard.screenSpaceContactShadows)
+
+        // Never allows 1024px or non-power-of-two point shadow map sizes.
+        assertEquals(
+            POINT_SHADOW_MAP_SIZE_MAX,
+            buildPointShadowOptions(mapSize = 1024, falloffMeters = 10f, contactShadows = false).mapSize,
+        )
+        assertEquals(
+            POINT_SHADOW_MAP_SIZE_MIN,
+            buildPointShadowOptions(mapSize = 300, falloffMeters = 10f, contactShadows = false).mapSize,
+        )
+        assertEquals(
+            POINT_SHADOW_MAP_SIZE_MIN,
+            buildPointShadowOptions(mapSize = 0, falloffMeters = 10f, contactShadows = false).mapSize,
+        )
+    }
+
+    @Test
+    fun `buildPointShadowOptions clamps small and non-finite falloffMeters and respects thermal gating`() {
+        for (falloff in listOf(-5f, 0f, 0.25f, 0.99f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val opts = buildPointShadowOptions(
+                mapSize = POINT_SHADOW_MAP_SIZE_MIN,
+                falloffMeters = falloff,
+                contactShadows = false,
+            )
+            assertEquals("Expected point shadowFar clamped to 1f for falloff=$falloff", 1f, opts.shadowFar, 1e-6f)
+        }
+
+        val thermalDisabled = resolvePointShadowContactShadows(
+            shadowDetail = 3,
+            thermalThrottling = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertFalse(
+            buildPointShadowOptions(
+                mapSize = POINT_SHADOW_MAP_SIZE_MIN,
+                falloffMeters = 12f,
+                contactShadows = thermalDisabled,
             ).screenSpaceContactShadows,
         )
     }

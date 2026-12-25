@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -46,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -173,13 +172,13 @@ fun MyEnvironmentsPickerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.my_environments_title),
         modifier = Modifier.testTag("my_environments_picker_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -272,7 +271,7 @@ fun MyEnvironmentsPickerSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(vertical = 16.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
                         .testTag("my_environments_empty"),
                 )
             } else {
@@ -291,7 +290,7 @@ fun MyEnvironmentsPickerSheet(
                         val kindIcon = when (kind) {
                             EnvironmentSettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
                             EnvironmentSettingsKind.WATER -> Icons.Filled.Water
-                            EnvironmentSettingsKind.DAY_CYCLE -> Icons.Filled.Schedule
+                            EnvironmentSettingsKind.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                         }
                         val kindLabel = when (kind) {
                             EnvironmentSettingsKind.SKY -> stringResource(R.string.my_environments_filter_sky)
@@ -336,7 +335,7 @@ fun MyEnvironmentsPickerSheet(
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                                         ) {
                                             Icon(
                                                 imageVector = LinkpointIcons.Status.Confirm,
@@ -410,7 +409,7 @@ fun MyEnvironmentsPickerSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("my_environments_use_shared"),
                 ) {
-                    Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.my_environments_use_shared))
                 }

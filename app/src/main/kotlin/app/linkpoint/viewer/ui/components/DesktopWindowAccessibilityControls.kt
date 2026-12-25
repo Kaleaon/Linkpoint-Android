@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,19 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,13 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
@@ -177,17 +167,6 @@ internal fun DesktopWindowGeometryPopover(
     val density = LocalDensity.current
     val offsetYPx = with(density) { 48.dp.roundToPx() }
     val popoverFocusRequester = remember(panelId) { FocusRequester() }
-    val performUiAudio = rememberUiAudioPerformer()
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
-    var dismissHandled by remember(panelId) { mutableStateOf(false) }
-
-    fun dismissWithAudio() {
-        if (dismissHandled) return
-        dismissHandled = true
-        currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
-        currentOnDismiss()
-    }
 
     val popoverTitle = stringResource(R.string.desktop_floater_geometry_popover_title, windowTitle)
     val moveSectionLabel = stringResource(R.string.desktop_floater_geometry_section_move)
@@ -221,11 +200,13 @@ internal fun DesktopWindowGeometryPopover(
         onRectChange(updated)
     }
 
-    Popup(
+    ThemedPopup(
         alignment = Alignment.TopEnd,
         offset = IntOffset(0, offsetYPx),
-        onDismissRequest = { dismissWithAudio() },
+        onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
+        autoEmitOpen = true,
+        lifecycleKey = panelId,
     ) {
         LaunchedEffect(panelId) {
             popoverFocusRequester.requestFocus()
@@ -240,18 +221,10 @@ internal fun DesktopWindowGeometryPopover(
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)
-                .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
-                        dismissWithAudio()
-                        true
-                    } else {
-                        false
-                    }
-                }
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -411,10 +384,10 @@ internal fun DesktopWindowGeometryPopover(
 
                 ThemedHorizontalDivider()
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = {
@@ -430,7 +403,7 @@ internal fun DesktopWindowGeometryPopover(
                         Text(text = resetLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
-                        onClick = { dismissWithAudio() },
+                        onClick = { dismiss() },
                         variant = ThemedButtonVariant.PRIMARY,
                         playInteractionSound = false,
                         modifier = Modifier

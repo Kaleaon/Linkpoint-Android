@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -102,7 +103,7 @@ internal fun PlacesCreateFolderDialog(
                 .testTag("places_create_folder_name_input"),
         )
         if (destinationFolders.size > 1) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
             LandmarkDestinationFolderPicker(
                 label = stringResource(R.string.world_places_create_folder_parent_label),
                 selectedPath = selectedParentLabel,

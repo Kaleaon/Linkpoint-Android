@@ -1,28 +1,65 @@
 name: Set up Android GMD API 34 ATD system image
 description: >-
-  Prepares user-owned Android SDK system-images directories and installs
-  system-images;android-34;aosp_atd;x86_64 via sdkmanager on every run,
-  then verifies package.xml and source.properties. The image is deliberately
-  NOT cached: restoring it from actions/cache left AGP's managed-device
-  setup task dying with MissingValueException (Publish #588-#591), while a
-  fresh sdkmanager install (cache miss, Publish #586) works.
+  Prepares user-owned Android SDK system-images and GMD cache directories,
+  caches the verified system-images;android-34;aosp_atd;x86_64 image together
+  with accepted SDK licenses and pre-warmed ~/.android/avd/gradle-managed AVD
+  state keyed on runner OS, AGP version, testedAbi, and system-image revision,
+  runs a post-restore validation gate (package.xml, source.properties,
+  system.img, accepted licenses, and sdkmanager --list_installed recognition),
+  and self-heals via a fresh sdkmanager install on any validation mismatch.
+
+inputs:
+  image-revision:
+    description: 'System-image revision token included in the GMD cache key to invalidate stale snapshots'
+    required: false
+    default: 'rev1'
 
 outputs:
   dir:
     description: 'Path to the Android SDK root directory (ANDROID_HOME)'
     value: ${{ steps.locate-android-gmd.outputs.dir }}
+  cache-hit:
+    description: 'Whether the validated GMD cache key hit during restore'
+    value: ${{ steps.cache-android-gmd.outputs.cache-hit }}
 
 runs:
   using: composite
   steps:
-    - name: Prepare Android GMD system image directories
+    - name: Prepare Android GMD directories and resolve cache key
       id: locate-android-gmd
       shell: bash
+      env:
+        INPUT_IMAGE_REVISION: ${{ inputs.image-revision }}
+        RUNNER_OS_NAME: ${{ runner.os }}
       run: |
         set -euo pipefail
+        VERSIONS_TOML="${VERSIONS_TOML:-gradle/libs.versions.toml}"
+        APP_GRADLE_KTS="${APP_GRADLE_KTS:-app/build.gradle.kts}"
+
+        AGP_VERSION="$(sed -nE 's/^[[:space:]]*agp[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$VERSIONS_TOML" | head -n 1)"
+        if [ -z "$AGP_VERSION" ]; then
+          echo "ERROR: Could not parse agp version from $VERSIONS_TOML." >&2
+          exit 1
+        fi
+
+        TESTED_ABI="$(sed -nE 's/^[[:space:]]*testedAbi[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$APP_GRADLE_KTS" | head -n 1)"
+        if [ -z "$TESTED_ABI" ]; then
+          TESTED_ABI="x86_64"
+        fi
+        if [ "$TESTED_ABI" != "x86_64" ]; then
+          echo "ERROR: Expected testedAbi = \"x86_64\" in $APP_GRADLE_KTS, found '$TESTED_ABI'." >&2
+          exit 1
+        fi
+
+        IMAGE_REVISION="${INPUT_IMAGE_REVISION:-rev1}"
+        RUNNER_OS_TOKEN="${RUNNER_OS_NAME:-Linux}"
         SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-        IMAGE_SUBPATH="system-images/android-34/aosp_atd/x86_64"
+        IMAGE_SUBPATH="system-images/android-34/aosp_atd/${TESTED_ABI}"
         IMAGE_DIR="$SDK_DIR/$IMAGE_SUBPATH"
+        GMD_CACHE_DIR="${GMD_CACHE_DIR:-${HOME}/.cache/android-gmd}"
+        AVD_DIR="${GMD_AVD_DIR:-${HOME}/.android/avd/gradle-managed}"
+        CACHE_KEY="android-gmd-v4-${RUNNER_OS_TOKEN}-agp-${AGP_VERSION}-api34-aosp-atd-${TESTED_ABI}-${IMAGE_REVISION}"
+
         if command -v sudo >/dev/null 2>&1; then
           sudo mkdir -p \
             "$SDK_DIR/system-images/android-34/aosp_atd" \
@@ -46,23 +83,52 @@ runs:
             rm -f "$IMAGE_DIR"
           fi
         fi
-        echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
-        echo "image_dir=$IMAGE_DIR" >> "$GITHUB_OUTPUT"
 
-    - name: Install Android API 34 ATD x86_64 system image
+        mkdir -p "$GMD_CACHE_DIR" "$AVD_DIR"
+        {
+          echo "dir=$SDK_DIR"
+          echo "image_dir=$IMAGE_DIR"
+          echo "cache_dir=$GMD_CACHE_DIR"
+          echo "avd_dir=$AVD_DIR"
+          echo "agp_version=$AGP_VERSION"
+          echo "tested_abi=$TESTED_ABI"
+          echo "image_revision=$IMAGE_REVISION"
+          echo "cache_key=$CACHE_KEY"
+        } >> "$GITHUB_OUTPUT"
+
+    # Never cache $SDK_DIR/system-images/android-34/aosp_atd/x86_64 directly
+    # in-place (commit 8003e9d57c proved naive in-place restoration breaks
+    # :app:pixel6Api34AtdSetup with MissingValueException). Instead, cache the
+    # verified system image, accepted licenses, and pre-warmed AVD state in
+    # user-owned directories and validate with sdkmanager --list_installed
+    # before accepting a cache hit.
+    - name: Cache validated Android GMD system image, licenses, and AVD state
+      id: cache-android-gmd
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.locate-android-gmd.outputs.cache_dir }}/system-image
+          ${{ steps.locate-android-gmd.outputs.cache_dir }}/licenses
+          ${{ steps.locate-android-gmd.outputs.avd_dir }}
+        key: ${{ steps.locate-android-gmd.outputs.cache_key }}
+
+    - name: Validate or install Android API 34 ATD x86_64 system image
+      id: install-android-gmd
       shell: bash
       env:
+        GMD_CACHE_HIT: ${{ steps.cache-android-gmd.outputs.cache-hit }}
         SDK_DIR: ${{ steps.locate-android-gmd.outputs.dir }}
         IMAGE_DIR: ${{ steps.locate-android-gmd.outputs.image_dir }}
+        GMD_CACHE_DIR: ${{ steps.locate-android-gmd.outputs.cache_dir }}
+        AVD_DIR: ${{ steps.locate-android-gmd.outputs.avd_dir }}
+        TESTED_ABI: ${{ steps.locate-android-gmd.outputs.tested_abi }}
       run: |
         set -euo pipefail
+        PACKAGE_ID="system-images;android-34;aosp_atd;${TESTED_ABI}"
         SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
         echo "sdkmanager: $SDKMANAGER"
         test -n "$SDKMANAGER"
-        yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-        if [ -L "$IMAGE_DIR" ]; then
-          rm -f "$IMAGE_DIR"
-        fi
+
         cleanup_gmd_paths() {
           if command -v sudo >/dev/null 2>&1; then
             sudo rm -rf "$@" 2>/dev/null || rm -rf "$@" 2>/dev/null || true
@@ -70,30 +136,106 @@ runs:
             rm -rf "$@" 2>/dev/null || true
           fi
         }
-        # Always install fresh via sdkmanager. A cache-restored image made
-        # :app:pixel6Api34AtdSetup fail with MissingValueException on every
-        # Publish from #588 on; the sdkmanager-installed image works (#586).
-        gmd_installed=false
-        for attempt in 1 2 3; do
+
+        stage_copy_tree() {
+          local src="$1"
+          local dst="$2"
+          mkdir -p "$dst"
+          cp -al "$src/." "$dst/" 2>/dev/null || cp -a "$src/." "$dst/"
+        }
+
+        validate_gmd_install() {
+          if [ ! -d "$IMAGE_DIR" ] || [ -L "$IMAGE_DIR" ]; then
+            echo "[setup-android-gmd] Validation failed: $IMAGE_DIR is missing or a symlink." >&2
+            return 1
+          fi
+          if [ ! -s "$IMAGE_DIR/package.xml" ]; then
+            echo "[setup-android-gmd] Validation failed: missing or empty $IMAGE_DIR/package.xml." >&2
+            return 1
+          fi
+          if [ ! -s "$IMAGE_DIR/source.properties" ]; then
+            echo "[setup-android-gmd] Validation failed: missing or empty $IMAGE_DIR/source.properties." >&2
+            return 1
+          fi
+          if [ ! -s "$IMAGE_DIR/system.img" ]; then
+            echo "[setup-android-gmd] Validation failed: missing or empty $IMAGE_DIR/system.img." >&2
+            return 1
+          fi
+          if ! grep -Fq "AndroidVersion.ApiLevel=34" "$IMAGE_DIR/source.properties" \
+            || ! grep -Fq "SystemImage.TagId=aosp_atd" "$IMAGE_DIR/source.properties" \
+            || ! grep -Fq "SystemImage.Abi=${TESTED_ABI}" "$IMAGE_DIR/source.properties"; then
+            echo "[setup-android-gmd] Validation failed: $IMAGE_DIR/source.properties metadata mismatch." >&2
+            return 1
+          fi
+          if [ ! -f "$SDK_DIR/licenses/android-sdk-license" ]; then
+            echo "[setup-android-gmd] Validation failed: missing $SDK_DIR/licenses/android-sdk-license." >&2
+            return 1
+          fi
+          if ! "$SDKMANAGER" --sdk_root="$SDK_DIR" --list_installed 2>/dev/null | grep -Fq "$PACKAGE_ID"; then
+            echo "[setup-android-gmd] Validation failed: sdkmanager --list_installed does not recognize $PACKAGE_ID." >&2
+            return 1
+          fi
+          return 0
+        }
+
+        cache_valid=false
+        if [ "$GMD_CACHE_HIT" = "true" ] \
+          && [ -d "$GMD_CACHE_DIR/system-image" ] \
+          && [ -d "$GMD_CACHE_DIR/licenses" ]; then
           cleanup_gmd_paths "$IMAGE_DIR" "$SDK_DIR/.temp"
-          if "$SDKMANAGER" "system-images;android-34;aosp_atd;x86_64" \
-            && [ -d "$IMAGE_DIR" ] \
-            && [ ! -L "$IMAGE_DIR" ] \
-            && [ -f "$IMAGE_DIR/package.xml" ] \
-            && [ -f "$IMAGE_DIR/source.properties" ]; then
-            gmd_installed=true
-            break
+          stage_copy_tree "$GMD_CACHE_DIR/system-image" "$IMAGE_DIR"
+          mkdir -p "$SDK_DIR/licenses"
+          cp -a "$GMD_CACHE_DIR/licenses/." "$SDK_DIR/licenses/"
+          if [ -d "$AVD_DIR" ]; then
+            find "$AVD_DIR" -name '*.lock' -delete 2>/dev/null || true
           fi
-          echo "sdkmanager attempt $attempt failed for system-images;android-34;aosp_atd;x86_64." >&2
-          if [ "$attempt" -lt 3 ]; then
-            sleep $((attempt * 5))
+          if validate_gmd_install; then
+            cache_valid=true
+            echo "[setup-android-gmd] Using validated cached $PACKAGE_ID at $IMAGE_DIR."
+          else
+            echo "[setup-android-gmd] WARNING: Cached GMD state failed validation; wiping stale state and falling back to fresh sdkmanager install." >&2
+            cleanup_gmd_paths \
+              "$IMAGE_DIR" \
+              "$SDK_DIR/.temp" \
+              "$GMD_CACHE_DIR/system-image" \
+              "$GMD_CACHE_DIR/licenses" \
+              "$AVD_DIR"
+            mkdir -p "$GMD_CACHE_DIR" "$AVD_DIR"
           fi
-        done
-        if [ "$gmd_installed" != "true" ]; then
-          echo "Failed to install Android API 34 ATD x86_64 system image after 3 attempts." >&2
-          exit 1
         fi
+
+        if [ "$cache_valid" != "true" ]; then
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          if [ -L "$IMAGE_DIR" ]; then
+            rm -f "$IMAGE_DIR"
+          fi
+
+          gmd_installed=false
+          for attempt in 1 2 3; do
+            cleanup_gmd_paths "$IMAGE_DIR" "$SDK_DIR/.temp"
+            if "$SDKMANAGER" --sdk_root="$SDK_DIR" "$PACKAGE_ID" \
+              && validate_gmd_install; then
+              gmd_installed=true
+              break
+            fi
+            echo "sdkmanager attempt $attempt failed for $PACKAGE_ID." >&2
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 5))
+            fi
+          done
+          if [ "$gmd_installed" != "true" ]; then
+            echo "Failed to install Android API 34 ATD ${TESTED_ABI} system image after 3 attempts." >&2
+            exit 1
+          fi
+
+          rm -rf "$GMD_CACHE_DIR/system-image" "$GMD_CACHE_DIR/licenses"
+          stage_copy_tree "$IMAGE_DIR" "$GMD_CACHE_DIR/system-image"
+          mkdir -p "$GMD_CACHE_DIR/licenses" "$AVD_DIR"
+          cp -a "$SDK_DIR/licenses/." "$GMD_CACHE_DIR/licenses/"
+        fi
+
         test -d "$IMAGE_DIR"
         test ! -L "$IMAGE_DIR"
-        test -f "$IMAGE_DIR/package.xml"
-        test -f "$IMAGE_DIR/source.properties"
+        test -s "$IMAGE_DIR/package.xml"
+        test -s "$IMAGE_DIR/source.properties"
+        test -s "$IMAGE_DIR/system.img"

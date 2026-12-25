@@ -2,6 +2,7 @@ package app.linkpoint.viewer.chat
 
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.LanguagePackDownloadState
@@ -550,11 +551,17 @@ class ChatTranslationController(
     /** Returns the cached ML Kit language pack byte usage (zero-I/O). */
     fun cachedStorageBytes(): Long = governance?.cachedStorageBytes() ?: 0L
 
+    /** Returns the estimated ML Kit language pack bytes reclaimable by Clear All Grids (zero-I/O). */
+    fun reclaimableStorageBytes(): Long = governance?.reclaimableStorageBytes() ?: 0L
+
+    /** Returns an atomic zero-I/O snapshot of total and reclaimable ML Kit language pack bytes. */
+    fun externalStorageSnapshot(): ExternalStorageSnapshot = governance?.externalStorageSnapshot() ?: ExternalStorageSnapshot(sharedReclaimableBytes = 0L)
+
     /** Refreshes the cached ML Kit language pack byte usage snapshot off the UI thread. */
     suspend fun refreshStorageSnapshot(): Long {
         val downloaded = runCatching { engine.listDownloadedModels() }.getOrDefault(_downloadedModels.value)
         _downloadedModels.value = downloaded
-        return governance?.refreshStorageSnapshot(downloadedModelCount = downloaded.size) ?: 0L
+        return governance?.refreshStorageSnapshot(downloadedModels = downloaded) ?: 0L
     }
 
     fun downloadLanguagePack(
@@ -583,7 +590,7 @@ class ChatTranslationController(
                     governance?.recordUsage(normalized)
                     _packDownloadStates.update { it + (normalized to LanguagePackDownloadState.Downloaded(normalized)) }
                     _downloadedModels.update { it + normalized }
-                    val _ = governance?.refreshStorageSnapshot(downloadedModelCount = _downloadedModels.value.size)
+                    val _ = governance?.refreshStorageSnapshot(downloadedModels = _downloadedModels.value)
                 },
                 onFailure = { err ->
                     _packDownloadStates.update {
@@ -609,7 +616,7 @@ class ChatTranslationController(
                     governance?.removeUsage(normalized)
                     _downloadedModels.update { it - normalized }
                     _packDownloadStates.update { it - normalized }
-                    val _ = governance?.refreshStorageSnapshot(downloadedModelCount = _downloadedModels.value.size)
+                    val _ = governance?.refreshStorageSnapshot(downloadedModels = _downloadedModels.value)
                 },
                 onFailure = { err ->
                     _packDownloadStates.update {
@@ -654,7 +661,7 @@ class ChatTranslationController(
             }
         }
         if (removedCount == 0) return PurgeResult()
-        val afterBytes = governance?.refreshStorageSnapshot(downloadedModelCount = remainingDownloaded.size) ?: 0L
+        val afterBytes = governance?.refreshStorageSnapshot(downloadedModels = remainingDownloaded) ?: 0L
         val measuredFreed = (beforeBytes - afterBytes).coerceAtLeast(0L)
         val reportedFreed = if (measuredFreed > 0L) measuredFreed else estimatedFreed
         return PurgeResult(filesRemoved = removedCount, bytesFreed = reportedFreed)
@@ -696,7 +703,7 @@ class ChatTranslationController(
                 removedCount++
             }
         }
-        val _ = governance?.refreshStorageSnapshot(downloadedModelCount = remainingDownloaded.size)
+        val _ = governance?.refreshStorageSnapshot(downloadedModels = remainingDownloaded)
         return removedCount
     }
 
@@ -797,7 +804,7 @@ class ChatTranslationController(
             try {
                 val downloaded = engine.listDownloadedModels()
                 _downloadedModels.value = downloaded
-                val _ = governance?.refreshStorageSnapshot(downloadedModelCount = downloaded.size)
+                val _ = governance?.refreshStorageSnapshot(downloadedModels = downloaded)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

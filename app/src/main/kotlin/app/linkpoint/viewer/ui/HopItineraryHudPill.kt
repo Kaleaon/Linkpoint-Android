@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
@@ -41,8 +40,13 @@ import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.CrossGridHopStopPrompt
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -72,14 +76,21 @@ fun HopItineraryHudPill(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
     maxWidth: Dp = 440.dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     reducedMotionOverride: Boolean? = null,
 ) {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val reducedMotion = reducedMotionOverride ?: rememberReducedMotionEnabled()
     val nextStop = itinerary.nextActionableStop()
     val isDeferredRetry = nextStop?.status == HopStopStatus.DEFERRED
     val progressLabel = "${itinerary.visitedCount}/${itinerary.stops.size}"
+    val buttonMinSize = (48.dp * clampedScale).coerceAtLeast(48.dp)
+    val iconSize = 16.dp * clampedScale
+    val densityTokens = look.densityTokens
+    val scaledSpacing = densityTokens.listSpacing * clampedScale
+    val scaledHorizontalPadding = LocalLinkpointDensity.current.listSpacing * clampedScale
 
     val stopHeadline = when {
         itinerary.isCompleted -> stringResource(R.string.hop_itinerary_hud_completed)
@@ -88,29 +99,38 @@ fun HopItineraryHudPill(
         else -> nextStop.title
     }
 
+    val pillContainerColor = cs.hudOverlaySurface(look)
     ThemedSurface(
         modifier = modifier
-            .widthIn(max = maxWidth)
+            .widthIn(max = maxWidth * clampedScale)
             .fillMaxWidth()
             .testTag("hop_itinerary_hud_pill"),
         role = ThemedSurfaceRole.PANEL,
         shape = look.panelShape,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
+        containerColor = pillContainerColor,
         contentColor = cs.onSurface,
-        border = look.borderStroke(
-            color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),
-            width = look.controlBorderWidth,
-        ),
+        border = if (look.look.card == CardStyle.TONAL) {
+            null
+        } else {
+            look.borderStroke(
+                color = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.primary,
+                    surfaceBackground = pillContainerColor,
+                ),
+                width = look.controlBorderWidth,
+            )
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = scaledHorizontalPadding, vertical = 6.dp * clampedScale),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(scaledSpacing),
             ) {
                 ThemedIconButton(
                     onClick = onToggleCollapsed,
@@ -118,7 +138,7 @@ fun HopItineraryHudPill(
                         if (collapsed) R.string.a11y_state_collapsed else R.string.a11y_state_expanded,
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                         .testTag("hop_hud_collapse_toggle"),
                 ) {
                     Icon(
@@ -176,17 +196,17 @@ fun HopItineraryHudPill(
                 ThemedButton(
                     onClick = onNextStop,
                     enabled = nextStop != null,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = scaledHorizontalPadding, vertical = 0.dp),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                         .testTag("hop_hud_next_stop"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Explore,
+                        imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(iconSize),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(4.dp * clampedScale))
                     Text(
                         text = stringResource(
                             if (isDeferredRetry) {
@@ -222,24 +242,24 @@ fun HopItineraryHudPill(
                     Spacer(Modifier.height(4.dp))
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 6.dp,
-                        verticalSpacing = 6.dp,
+                        horizontalSpacing = 6.dp * clampedScale,
+                        verticalSpacing = 6.dp * clampedScale,
                     ) {
                         ThemedButton(
                             onClick = onSkipStop,
                             enabled = nextStop != null && itinerary.pendingCount > 0,
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = scaledHorizontalPadding, vertical = 0.dp),
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                                 .testTag("hop_hud_skip"),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.SkipNext,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(iconSize),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(4.dp * clampedScale))
                             Text(
                                 text = stringResource(R.string.hop_itinerary_hud_skip),
                                 style = MaterialTheme.typography.labelMedium,
@@ -250,17 +270,17 @@ fun HopItineraryHudPill(
                         ThemedButton(
                             onClick = onTogglePause,
                             variant = ThemedButtonVariant.TONAL,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = scaledHorizontalPadding, vertical = 0.dp),
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                                 .testTag("hop_hud_pause"),
                         ) {
                             Icon(
                                 imageVector = if (paused) LinkpointIcons.Media.Play else Icons.Filled.Pause,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(iconSize),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(4.dp * clampedScale))
                             Text(
                                 text = stringResource(
                                     if (paused) R.string.hop_itinerary_hud_resume else R.string.hop_itinerary_hud_pause,
@@ -273,17 +293,17 @@ fun HopItineraryHudPill(
                         ThemedButton(
                             onClick = onExit,
                             variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = scaledHorizontalPadding, vertical = 0.dp),
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                                 .testTag("hop_hud_exit"),
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(iconSize),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(4.dp * clampedScale))
                             Text(
                                 text = stringResource(R.string.hop_itinerary_hud_exit),
                                 style = MaterialTheme.typography.labelMedium,

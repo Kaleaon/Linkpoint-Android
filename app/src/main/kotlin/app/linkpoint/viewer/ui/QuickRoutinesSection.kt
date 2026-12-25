@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -103,7 +104,7 @@ fun QuickRoutinesSection(
             ThemedButton(
                 onClick = { showStudio = true },
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("quick_routines_manage_button"),
@@ -144,7 +145,7 @@ fun QuickRoutinesSection(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = errorColors.container,
-                borderColor = cs.error.copy(alpha = 0.5f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
@@ -153,7 +154,7 @@ fun QuickRoutinesSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -167,7 +168,7 @@ fun QuickRoutinesSection(
                         onClick = { host.resetMcpKillSwitch() },
                         variant = ThemedButtonVariant.TEXT,
                         colors = ButtonDefaults.textButtonColors(contentColor = errorColors.content),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_routines_kill_switch_reset_button"),
@@ -202,7 +203,7 @@ fun QuickRoutinesSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    borderColor = cs.primary.copy(alpha = 0.5f),
+                    borderColor = cs.primary,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(progressText)
@@ -211,7 +212,7 @@ fun QuickRoutinesSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -235,7 +236,7 @@ fun QuickRoutinesSection(
                                 containerColor = cs.errorContainer,
                                 contentColor = cs.onErrorContainer,
                             ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("quick_routine_stop_button"),
@@ -255,7 +256,7 @@ fun QuickRoutinesSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                    borderColor = cs.secondary.copy(alpha = 0.45f),
+                    borderColor = cs.secondary,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(st.summary)
@@ -264,7 +265,7 @@ fun QuickRoutinesSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Row(
@@ -294,7 +295,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.undoLastQuickRoutine() },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_undo_button"),
@@ -305,7 +306,7 @@ fun QuickRoutinesSection(
                             ThemedButton(
                                 onClick = { host.dismissQuickRoutineStatus() },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("quick_routine_dismiss_button"),
@@ -329,7 +330,7 @@ fun QuickRoutinesSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    borderColor = cs.error.copy(alpha = 0.5f),
+                    borderColor = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(cancelledText)
@@ -338,7 +339,7 @@ fun QuickRoutinesSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Row(
@@ -368,7 +369,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.startQuickRoutine(targetRoutine) },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_retry_button"),
@@ -380,7 +381,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.undoLastQuickRoutine() },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_undo_button"),
@@ -391,7 +392,7 @@ fun QuickRoutinesSection(
                             ThemedButton(
                                 onClick = { host.dismissQuickRoutineStatus() },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("quick_routine_dismiss_button"),
@@ -422,7 +423,7 @@ fun QuickRoutinesSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    borderColor = cs.error.copy(alpha = 0.6f),
+                    borderColor = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(failedText)
@@ -431,7 +432,7 @@ fun QuickRoutinesSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Row(
@@ -461,7 +462,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.startQuickRoutine(targetRoutine) },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_retry_button"),
@@ -473,7 +474,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.undoLastQuickRoutine() },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_undo_button"),
@@ -484,7 +485,7 @@ fun QuickRoutinesSection(
                             ThemedButton(
                                 onClick = { host.dismissQuickRoutineStatus() },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("quick_routine_dismiss_button"),
@@ -629,7 +630,7 @@ private fun QuickRoutineCard(
     val borderColor = if (isRunning) {
         cs.primary
     } else {
-        cs.outlineVariant.copy(alpha = 0.5f)
+        cs.outlineVariant
     }
     val stepCountLabel = if (isRunning) {
         pluralStringResource(R.plurals.quick_routines_step_count_running, routine.steps.size, routine.steps.size)
@@ -649,7 +650,7 @@ private fun QuickRoutineCard(
             .testTag("quick_routine_card_${routine.id}"),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Icon(

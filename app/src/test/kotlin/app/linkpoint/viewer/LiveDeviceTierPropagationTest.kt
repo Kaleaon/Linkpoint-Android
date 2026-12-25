@@ -21,6 +21,7 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.LindenLedgerRecord
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxStore
@@ -132,6 +133,9 @@ class LiveDeviceTierPropagationTest {
         val host = ViewerHost(app, prefs)
         assertEquals(DeviceTier.STANDARD, host.memoryBudgetProfile.deviceTier)
         assertEquals(AssetStreamingTier.STANDARD.meshMaxConcurrent, host.meshes.maxConcurrent)
+        assertEquals(DeviceTierDefaults.STANDARD.worldMapTileBitmapCacheEntries, host.mapTileLoader.maxMemoryEntries)
+        assertEquals(MapTileLoader.DEFAULT_MAX_TILE_DIMENSION_PX, host.mapTileLoader.maxTileDimensionPx)
+        assertFalse(host.mapTileLoader.preferRgb565)
 
         host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
 
@@ -174,6 +178,10 @@ class LiveDeviceTierPropagationTest {
         assertEquals(host.memoryBudgetProfile.legacyMaterialCacheEntries, host.legacyMaterials.maxEntries)
         assertEquals(host.memoryBudgetProfile.animCacheBytes, host.animations.maxCachedBytes)
         assertEquals(host.memoryBudgetProfile.soundRawCacheBytes, host.sounds.maxCacheBytes)
+        assertEquals(DeviceTierDefaults.CONSTRAINED.worldMapTileBitmapCacheEntries, host.mapTileLoader.maxMemoryEntries)
+        assertEquals(host.memoryBudgetProfile.mapTileCacheBytes, host.mapTileLoader.maxMemoryBytes)
+        assertEquals(MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX, host.mapTileLoader.maxTileDimensionPx)
+        assertTrue(host.mapTileLoader.preferRgb565)
     }
 
     @Test
@@ -931,6 +939,49 @@ class LiveDeviceTierPropagationTest {
             assertTrue(host.audioSettings.value.environmentAcousticsEnabled)
             assertTrue(prefs.environmentAcousticsEnabled)
             assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES, host.soundController.maxBinauralSources)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun `ViewerHost wires voiceLiveCaptions tier limits and runtime reclassification`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val constrainedSp = app.getSharedPreferences("live_tier_voice_captions_constrained_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = constrainedSp.edit().clear().commit()
+        val constrainedHost = ViewerHost(app, Prefs(constrainedSp, DeviceTierDefaults.CONSTRAINED))
+        try {
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+                constrainedHost.voiceLiveCaptions.maxStoredSegments,
+            )
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_VOICE_CAPTION_RING_BUFFER_BYTES,
+                constrainedHost.voiceLiveCaptions.ringBufferCapacityBytes,
+            )
+        } finally {
+            constrainedHost.close()
+        }
+
+        val standardSp = app.getSharedPreferences("live_tier_voice_captions_standard_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = standardSp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(standardSp, DeviceTierDefaults.STANDARD))
+        try {
+            assertEquals(
+                DeviceTierDefaults.STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+                host.voiceLiveCaptions.maxStoredSegments,
+            )
+            assertEquals(
+                DeviceTierDefaults.STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES,
+                host.voiceLiveCaptions.ringBufferCapacityBytes,
+            )
+
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+                host.voiceLiveCaptions.maxStoredSegments,
+            )
         } finally {
             host.close()
         }

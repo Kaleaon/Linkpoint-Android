@@ -541,7 +541,6 @@ class ShellErgonomicsAndA11yContractTest {
                 "val packGeometry: LpPackGeometry",
                 "val destinationBadges: Map<NavDestination, Int> = emptyMap()",
                 "internal fun resolvePackRailBaseWidth(",
-                "internal fun rememberPackRailWidth(",
                 "internal fun resolveShellChromeElevation(",
                 "internal fun resolveShellRuleWidth(",
                 "internal fun ShellTabBadge(",
@@ -723,6 +722,16 @@ class ShellErgonomicsAndA11yContractTest {
                 assertTrue("$sig wide rail must use ScrollableShellRail", body.contains("ScrollableShellRail("))
             }
         }
+        val railItemDestinationRegex =
+            Regex("""(?:railItemModifier|AdaptiveM3NavigationRailItem)\([^)]*\bdestination\s*=""")
+        for ((sig, body) in allShellBodies) {
+            if (body.contains("useRailLabel = true")) {
+                assertTrue(
+                    "$sig renders useRailLabel = true and must wire destination = on railItemModifier or call railTabFullLabelSemantics",
+                    railItemDestinationRegex.containsMatchIn(body) || body.contains("railTabFullLabelSemantics("),
+                )
+            }
+        }
         val m3Body = sliceFunction(designPackSrc, "internal fun M3ExpressiveShell(")
         assertTrue(
             "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
@@ -733,8 +742,8 @@ class ShellErgonomicsAndA11yContractTest {
             m3Body.contains("pinnedScrollBehavior"),
         )
         assertTrue(
-            "internal fun M3ExpressiveShell( must set scrolledContainerColor on TopAppBar",
-            m3Body.contains("scrolledContainerColor"),
+            "internal fun M3ExpressiveShell( must compute scrolled top bar color via resolveM3ExpressiveScrolledTopBarColor",
+            m3Body.contains("resolveM3ExpressiveScrolledTopBarColor"),
         )
         assertTrue(
             "internal fun M3ExpressiveShell( must attach nestedScroll to ShellScaffoldFrame",
@@ -925,13 +934,13 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue(
             "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, railItemModifier, and activeHaloShape",
             Regex(
-                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp\)[\s\S]*?\.railItemModifier\(selected\s*=\s*active\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
+                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp\)[\s\S]*?\.railItemModifier\(selected\s*=\s*active,\s*destination\s*=\s*dest\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
             ).find(pspBody) != null,
         )
         assertTrue(
             "PspXmbShell compact crossbar must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and non-zero horizontal padding",
             Regex(
-                """shell_psp_xmb_crossbar[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?horizontal\s*=\s*if\s*\(isScrollable\)\s*10\.dp\s*else\s*2\.dp""",
+                """shell_psp_xmb_crossbar[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?horizontal\s*=\s*if\s*\(isScrollable\)\s*LocalLinkpointDensity\.current\.listSpacing\s*else\s*2\.dp""",
             ).find(pspBody) != null,
         )
         assertNull(
@@ -950,8 +959,9 @@ class ShellErgonomicsAndA11yContractTest {
         // 6. All 21 shells honor toolbarHeightDp (via ShellHeaderRow or explicit toolbarHeightDp on custom top bars).
         assertTrue(
             "ShellHeaderRow must enforce state.packGeometry.toolbarHeightDp.dp minimum height",
-            Regex("""internal fun ShellHeaderRow\([\s\S]{0,1200}\.heightIn\(min\s*=\s*state\.packGeometry\.toolbarHeightDp\.dp\)""")
-                .find(rootSrc) != null,
+            Regex(
+                """internal fun ShellHeaderRow\([\s\S]{0,1200}minHeight:\s*Dp\s*=\s*state\.packGeometry\.toolbarHeightDp\.dp[\s\S]{0,1200}\.heightIn\(min\s*=\s*minHeight\)""",
+            ).find(rootSrc) != null,
         )
         for ((src, sig) in listOf(
             rootSrc to "private fun PolishedGlassShell(",

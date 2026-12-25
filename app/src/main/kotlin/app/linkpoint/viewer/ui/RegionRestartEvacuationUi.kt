@@ -41,6 +41,7 @@ import app.linkpoint.core.model.RegionRestartAlertParser
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -155,8 +156,8 @@ internal fun RegionRestartCountdownBadge(
     ) {
         Column(
             modifier = Modifier.padding(
-                horizontal = if (compact) 10.dp else 12.dp,
-                vertical = if (compact) 6.dp else 8.dp,
+                horizontal = if (compact) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.screenPadding,
+                vertical = if (compact) 6.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -237,7 +238,7 @@ internal fun RegionRestartLandmarkPicker(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {

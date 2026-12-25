@@ -45,6 +45,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         imeVisible,
         isInPip,
         theaterCockpitActive,
+        desktopFloaterOpen,
     ) {
         val shouldCapture = PointerCapturePolicy.shouldCapture(
             isMouselook = camMode == CameraMode.MOUSELOOK,
@@ -55,6 +56,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             isInPip = isInPip,
             dockedPanelOpen = dockedPanelOpen,
             theaterCockpitActive = theaterCockpitActive,
+            desktopFloaterOpen = desktopFloaterOpen,
         )
         pointerCaptureTracker.onPolicyUpdated(shouldCapture)
         mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(
@@ -69,8 +71,8 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             theaterCockpitTab = TouchCockpitTab.TRACKPAD
         }
     }
-    LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
-        if (shouldRestoreViewportFocusAfterOverlayClose(
+    LaunchedEffect(isActive, anyOverlayOpen, desktopFloaterFocused, surfaceViewRef, hudTouchRestoreNonce) {
+        if (!desktopFloaterFocused && shouldRestoreViewportFocusAfterOverlayClose(
                 isActive = isActive,
                 isTouchMode = inputModeManager.inputMode == InputMode.Touch,
                 anyOverlayOpen = anyOverlayOpen,
@@ -81,7 +83,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         }
     }
     LaunchedEffect(isActive, imeVisible) {
-        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen) {
+        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen && !desktopFloaterFocused) {
             requestViewportFocus(clearComposeFocus = true)
         }
         wasImeVisible = imeVisible
@@ -90,7 +92,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         host.worldInput.viewportFocused = isActive && viewportHoldsFocus
     }
     LaunchedEffect(viewportFocusReturnNonce) {
-        if (viewportFocusReturnNonce > 0 && isActive && !anyOverlayOpen && !host.worldInput.textInputFocused && !imeVisible) {
+        if (viewportFocusReturnNonce > 0 && isActive && !anyOverlayOpen && !desktopFloaterFocused && !host.worldInput.textInputFocused && !imeVisible) {
             requestViewportFocus(clearComposeFocus = true)
         }
     }
@@ -119,7 +121,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                     includeMeshIntegrityCheck = true,
                     includeAllRegionObjects = true,
                 )
-                val finalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
+                val rawFinalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
                     host.resolveNamesForObjects(initial.missingNameRequests, maxRequests = 500, timeoutMs = 1500L)
                     renderer.captureSceneDiagnostics(
                         includeMeshIntegrityCheck = true,
@@ -127,6 +129,11 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                     )
                 } else {
                     initial
+                }
+                val finalSnap = if (rawFinalSnap.avatarComplexity == null) {
+                    host.avatarComplexitySummarySnapshot()?.let { rawFinalSnap.copy(avatarComplexity = it) } ?: rawFinalSnap
+                } else {
+                    rawFinalSnap
                 }
                 sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
                 sceneJson = SceneDiagnosticsFormatter.toJson(finalSnap)
@@ -164,7 +171,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
     )
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || visualLensTarget != null || inspectAvatarAttachmentsTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -185,7 +192,11 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
 
                 camControlsExpanded -> camControlsExpanded = false
 
+                arSpatialInspectorSubject != null -> arSpatialInspectorSubject = null
+
                 visualLensTarget != null -> visualLensTarget = null
+
+                inspectAvatarAttachmentsTarget != null -> inspectAvatarAttachmentsTarget = null
 
                 sharedMediaTarget != null -> {
                     sharedMediaTarget = null

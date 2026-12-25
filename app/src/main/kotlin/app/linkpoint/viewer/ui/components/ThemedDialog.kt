@@ -41,6 +41,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -67,6 +70,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
@@ -102,6 +106,8 @@ internal data class ModalChromeTokens(
 
 private const val MODAL_FROSTED_GLASS_ALPHA = 0.88f
 private const val MODAL_FROSTED_GLASS_REFRACTION = 0.95f
+
+val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
 
 /**
  * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
@@ -181,8 +187,8 @@ internal fun modalChromeTokens(
         style.headerBackground != Color.Transparent &&
         style.headerBackground.alpha < 1f
     ) {
-        val anchorInk = if (isLight) Color.Black else Color.White
-        val anchorTintTarget = if (isLight) Color.White else Color.Black
+        val anchorInk = ColorContrast.anchorInk(isLight)
+        val anchorTintTarget = ColorContrast.anchorInk(!isLight)
         val headerAlpha = style.headerBackground.alpha
         val opaqueHeader = style.headerBackground.copy(alpha = 1f)
         fun isHeaderFeasible(candidate: Color): Boolean = frostedBodyEnvelope.all { bg ->
@@ -438,7 +444,7 @@ internal fun modalChromeTokens(
 fun ThemedModalDialog(
     onDismissRequest: () -> Unit,
     paneTitle: String,
-    properties: DialogProperties = DialogProperties(decorFitsSystemWindows = false),
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
@@ -504,11 +510,12 @@ fun ThemedModalDialog(
         SyncDialogWindowDimBehind(dimBehind = dimBehind)
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
+                val dialogView = LocalView.current
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
                     !rememberImeVisible()
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
                         true
                     } else if (
                         isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -592,6 +599,78 @@ fun ThemedModalDialog(
 }
 
 /**
+ * Semantic modal dialog archetype controlling responsive width breakpoints and reading-measure
+ * opt-out for [ThemedDialog].
+ */
+enum class AdaptiveDialogArchetype {
+    /** Standard confirmation, form, or short-content modal (`460.dp`, honors reading measure). */
+    STANDARD,
+
+    /**
+     * Wide creative studio or multi-step wizard modal (`460.dp` on phones `< 600.dp` or compact
+     * height `< 480.dp`, `720.dp` on `600..1023.dp`, `860.dp` on `>= 1024.dp`, opting out of
+     * editorial reading measure).
+     */
+    CREATIVE_STUDIO,
+}
+
+/** Resolved sizing specification for [ThemedDialog]. */
+@Immutable
+data class AdaptiveDialogSpec(
+    val maxWidth: Dp,
+    val maxHeight: Dp,
+    val applyReadingMeasure: Boolean,
+)
+
+internal val ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP: Dp = DEFAULT_DIALOG_MAX_WIDTH
+internal val ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP: Dp = 680.dp
+internal val ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP: Dp = 720.dp
+internal val ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP: Dp = 860.dp
+
+/**
+ * Pure, JVM-testable breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp],
+ * and optional foldable [safePaneWidthDp] to an [AdaptiveDialogSpec].
+ *
+ * Compact-height viewports (`< 480.dp`) and phone widths (`< 600.dp`) keep the narrow `460.dp`
+ * width ceiling. When [safePaneWidthDp] is specified (separating foldable posture), [maxWidth] is
+ * clamped to [safePaneWidthDp].
+ */
+fun resolveAdaptiveDialogSpec(
+    windowWidthDp: Dp,
+    archetype: AdaptiveDialogArchetype,
+    windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
+    safePaneWidthDp: Dp = Dp.Unspecified,
+): AdaptiveDialogSpec {
+    val baseSpec = when (archetype) {
+        AdaptiveDialogArchetype.STANDARD -> AdaptiveDialogSpec(
+            maxWidth = ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP,
+            maxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
+            applyReadingMeasure = true,
+        )
+
+        AdaptiveDialogArchetype.CREATIVE_STUDIO -> {
+            val width = when {
+                windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
+                windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
+                windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP
+                else -> ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP
+            }
+            AdaptiveDialogSpec(
+                maxWidth = width,
+                maxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
+                applyReadingMeasure = false,
+            )
+        }
+    }
+    if (safePaneWidthDp == Dp.Unspecified || safePaneWidthDp <= 0.dp) {
+        return baseSpec
+    }
+    return baseSpec.copy(
+        maxWidth = baseSpec.maxWidth.coerceAtMost(safePaneWidthDp),
+    )
+}
+
+/**
  * Shared layout-pack-native modal dialog replacing raw Material 3 `AlertDialog` across Linkpoint.
  *
  * Applies [LocalLinkpointLook] and [panelChromeStyle] (shape, contrast-verified border, pack
@@ -616,10 +695,11 @@ fun ThemedDialog(
     headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
     equalWidthButtons: Boolean = false,
-    maxWidth: Dp = 460.dp,
-    maxHeight: Dp = 680.dp,
+    archetype: AdaptiveDialogArchetype = AdaptiveDialogArchetype.STANDARD,
+    maxWidth: Dp? = null,
+    maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
-    applyReadingMeasure: Boolean = true,
+    applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = title,
@@ -665,6 +745,7 @@ fun ThemedDialog(
         accentColor = accentColor,
         scrollableBody = scrollableBody,
         equalWidthButtons = equalWidthButtons,
+        archetype = archetype,
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
@@ -712,10 +793,11 @@ internal fun ThemedDialog(
     tonalElevation: Dp = Dp.Unspecified,
     scrollableBody: Boolean = true,
     equalWidthButtons: Boolean = false,
-    maxWidth: Dp = 460.dp,
-    maxHeight: Dp = 680.dp,
+    archetype: AdaptiveDialogArchetype = AdaptiveDialogArchetype.STANDARD,
+    maxWidth: Dp? = null,
+    maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
-    applyReadingMeasure: Boolean = true,
+    applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = "",
@@ -738,6 +820,10 @@ internal fun ThemedDialog(
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val density = LocalDensity.current
+    val containerSize = LocalWindowInfo.current.containerSize
+    val windowWidthDp = with(density) { containerSize.width.toDp() }
+    val windowHeightDp = with(density) { containerSize.height.toDp() }
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
     val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
@@ -817,11 +903,24 @@ internal fun ThemedDialog(
                     },
                     paneTestTag = "hinge_safe_dialog_pane",
                 ) { safePane ->
-                    val baseMaxWidth = if (maxWidth != Dp.Unspecified) {
-                        if (applyReadingMeasure) {
-                            resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+                    val adaptiveDialogSpec = resolveAdaptiveDialogSpec(
+                        windowWidthDp = windowWidthDp,
+                        archetype = archetype,
+                        windowHeightDp = windowHeightDp,
+                        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                    )
+                    val effectiveMaxWidth = maxWidth ?: adaptiveDialogSpec.maxWidth
+                    val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
+                    val effectiveApplyReadingMeasure = applyReadingMeasure ?: if (maxWidth != null) {
+                        maxWidth != Dp.Unspecified && maxWidth <= DEFAULT_DIALOG_MAX_WIDTH
+                    } else {
+                        adaptiveDialogSpec.applyReadingMeasure
+                    }
+                    val baseMaxWidth = if (effectiveMaxWidth != Dp.Unspecified) {
+                        if (effectiveApplyReadingMeasure) {
+                            resolvedLook.measure?.coerceAtMost(effectiveMaxWidth) ?: effectiveMaxWidth
                         } else {
-                            maxWidth
+                            effectiveMaxWidth
                         }
                     } else {
                         Dp.Unspecified
@@ -836,15 +935,16 @@ internal fun ThemedDialog(
                         baseMaxWidth
                     }
                     val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
-                        if (maxHeight != Dp.Unspecified) {
-                            maxHeight.coerceAtMost(safePane.paneHeightDp)
+                        if (effectiveMaxHeight != Dp.Unspecified) {
+                            effectiveMaxHeight.coerceAtMost(safePane.paneHeightDp)
                         } else {
                             safePane.paneHeightDp
                         }
                     } else {
-                        maxHeight
+                        effectiveMaxHeight
                     }
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
+                    val dialogView = LocalView.current
                     val baseModifier = modifier
                         .safeAreaChromePadding()
                         .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
@@ -868,7 +968,7 @@ internal fun ThemedDialog(
                         )
                         .accessibleOverlayPane(paneTitleText)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
                                 true
                             } else if (
                                 isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -922,6 +1022,7 @@ internal fun ThemedDialog(
                                         .fillMaxWidth()
                                         .weight(1f, fill = fillMaxHeight)
                                         .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                        // guardrail-allow-literal-padding: layout pack density clamp bounds
                                         .padding(
                                             horizontal = resolvedBodyHorizontalPad,
                                             vertical = if (pack.look.head == HeadStyle.SWEEP) {
@@ -983,6 +1084,7 @@ internal fun ThemedDialog(
                         bevelShadow = 3.dp,
                         isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
                         flatOverlayChrome = style.flatOverlayChrome,
+                        suppressTonalElevation = style.suppressTonalElevation,
                     )
                     val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
                         tonalElevation
@@ -998,11 +1100,22 @@ internal fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        PanelSpineContainer(
-                            spine = style.spine,
-                            accentColor = accentColor,
-                            content = dialogColumn,
-                        )
+                        FrostedBackdropScope(
+                            active = resolveChromeSurfaceDecorationKind(
+                                pack = pack,
+                                glassEnabled = glassEnabled,
+                            ) == ChromeSurfaceDecorationKind.FROSTED,
+                            containerTint = cs.surfaceContainerHigh,
+                            rawContentColor = resolvedContentColor,
+                            glassAlpha = 0.88f,
+                            refractionStrength = 0.95f,
+                        ) {
+                            PanelSpineContainer(
+                                spine = style.spine,
+                                accentColor = accentColor,
+                                content = dialogColumn,
+                            )
+                        }
                     }
                 }
             }

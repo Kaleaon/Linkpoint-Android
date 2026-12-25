@@ -49,6 +49,7 @@ class BackgroundNotificationManagerTest {
         data class PostedConversation(
             val snapshot: UnreadConversationSnapshot,
             val onlyAlertOnce: Boolean,
+            val silent: Boolean = false,
         )
 
         var channelsRegisteredCount = 0
@@ -78,10 +79,14 @@ class BackgroundNotificationManagerTest {
             val _ = queuedDirectReplySnapshots.add(snapshot)
         }
 
-        override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+        override fun postConversation(
+            snapshot: UnreadConversationSnapshot,
+            onlyAlertOnce: Boolean,
+            silent: Boolean,
+        ) {
             postedConversations[snapshot.notificationId] = snapshot
             conversationPostHistory += snapshot
-            conversationPostRecords += PostedConversation(snapshot, onlyAlertOnce)
+            conversationPostRecords += PostedConversation(snapshot, onlyAlertOnce, silent)
         }
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) {
@@ -121,6 +126,7 @@ class BackgroundNotificationManagerTest {
         ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
         notifyVipFriendIm: MutableStateFlow<Boolean> = MutableStateFlow(true),
         isVipFriend: (UUID) -> Boolean = { false },
+        isPrivacyShieldActive: () -> Boolean = { false },
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -147,6 +153,7 @@ class BackgroundNotificationManagerTest {
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
             isGroupMuted = isGroupMuted,
             ioDispatcher = ioDispatcher,
+            isPrivacyShieldActive = isPrivacyShieldActive,
             chatFlow = chatFlow ?: session.chat,
             reconnectRestoreWatermarkFlow = reconnectRestoreWatermarkFlow ?: session.reconnectRestoreWatermark,
             notifyVipFriendIm = notifyVipFriendIm,
@@ -927,7 +934,7 @@ class BackgroundNotificationManagerTest {
         assertTrue(viewerHost.contains("val backgroundNotifications = BackgroundNotificationManager("))
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onAppForegrounded()"))
-        assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
+        assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
         assertTrue(viewerHost.contains("chatTabTarget.value = (++chatNavSeq) to 0"))
         assertTrue(viewerHost.contains("groupNoticeTarget.value = groupId"))
         assertTrue(viewerHost.contains("startGroupNoticeChatLogging()"))
@@ -1263,7 +1270,7 @@ class BackgroundNotificationManagerTest {
         val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
-        assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
+        assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
         assertFalse(viewerHost.contains("viewer.notifications"))
     }
 
@@ -1493,12 +1500,20 @@ class BackgroundNotificationManagerTest {
             listOf(false, false, false, false, true),
             poster.conversationPostRecords.map { it.onlyAlertOnce },
         )
+        assertEquals(
+            listOf(false, false, false, false, false),
+            poster.conversationPostRecords.map { it.silent },
+        )
     }
 
     @Test
     fun `AndroidBackgroundNotificationPoster postConversation wires setOnlyAlertOnce`() {
         val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
-        assertTrue(source.contains("fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)"))
+        assertTrue(
+            source.contains(
+                "fun postConversation(\n        snapshot: UnreadConversationSnapshot,\n        onlyAlertOnce: Boolean = false,\n        silent: Boolean = false,\n    )",
+            ),
+        )
         assertTrue(source.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
     }
 
@@ -2371,30 +2386,54 @@ class BackgroundNotificationManagerTest {
             entry = GroupChatEntry(3L, openGroup, UUID.randomUUID(), "Carol", "Status update", false, nowMs),
         )
 
+        // Incoming group notice to open group bubble -> also silent with unread count 0.
+        nowMs += BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS + 10_000L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = openGroup,
+                groupName = "Builders",
+                senderName = "Carol",
+                subject = "Meeting",
+                body = "Starts soon",
+                timestampMs = nowMs,
+            ),
+        )
+
         // Incoming IM for a different, non-open thread -> alerts normally with unread count 1 and no suppression.
         manager.onIncomingChatEntry(
             ChatEntry(4L, ChatKind.IM, otherPeer, "Bob", "Ping from Bob", sessionId = otherPeer, timestampMs = nowMs),
         )
 
-        assertEquals(4, poster.conversationPostRecords.size)
+        assertEquals(5, poster.conversationPostRecords.size)
         val openImFirst = poster.conversationPostRecords[0]
         val openImSecond = poster.conversationPostRecords[1]
         val openGroupRecord = poster.conversationPostRecords[2]
-        val otherImRecord = poster.conversationPostRecords[3]
+        val openGroupNoticeRecord = poster.conversationPostRecords[3]
+        val otherImRecord = poster.conversationPostRecords[4]
 
         assertTrue("First open-bubble IM must use onlyAlertOnce=true", openImFirst.onlyAlertOnce)
+        assertTrue("First open-bubble IM must use silent=true", openImFirst.silent)
         assertTrue("First open-bubble IM must suppress shade chrome", openImFirst.snapshot.suppressBubbleNotification)
         assertEquals(0, openImFirst.snapshot.totalUnreadCount)
 
         assertTrue("Open-bubble IM past cooldown must still use onlyAlertOnce=true", openImSecond.onlyAlertOnce)
+        assertTrue("Open-bubble IM past cooldown must still use silent=true", openImSecond.silent)
         assertTrue("Open-bubble IM past cooldown must still suppress shade chrome", openImSecond.snapshot.suppressBubbleNotification)
         assertEquals(0, openImSecond.snapshot.totalUnreadCount)
 
         assertTrue("Open-bubble group chat must use onlyAlertOnce=true", openGroupRecord.onlyAlertOnce)
+        assertTrue("Open-bubble group chat must use silent=true", openGroupRecord.silent)
         assertTrue("Open-bubble group chat must suppress shade chrome", openGroupRecord.snapshot.suppressBubbleNotification)
         assertEquals(0, openGroupRecord.snapshot.totalUnreadCount)
 
+        assertTrue("Open-bubble group notice must use onlyAlertOnce=true", openGroupNoticeRecord.onlyAlertOnce)
+        assertTrue("Open-bubble group notice must use silent=true", openGroupNoticeRecord.silent)
+        assertTrue("Open-bubble group notice must suppress shade chrome", openGroupNoticeRecord.snapshot.suppressBubbleNotification)
+        assertEquals(0, openGroupNoticeRecord.snapshot.totalUnreadCount)
+
         assertFalse("Non-open IM must alert normally", otherImRecord.onlyAlertOnce)
+        assertFalse("Non-open IM must not be silent", otherImRecord.silent)
         assertFalse("Non-open IM must not suppress shade chrome", otherImRecord.snapshot.suppressBubbleNotification)
         assertEquals(1, otherImRecord.snapshot.totalUnreadCount)
 
@@ -3330,6 +3369,7 @@ class BackgroundNotificationManagerTest {
         assertEquals("Ready to review?", initial.messages.single().text)
         assertEquals("Alice", initial.messages.single().senderName)
         assertFalse(poster.conversationPostRecords.last().onlyAlertOnce)
+        assertFalse(poster.conversationPostRecords.last().silent)
 
         // Open the conference in a floating chat bubble; subsequent incoming messages must be silent & suppressed.
         manager.registerOpenBubbleConversation(bubbleToken, confKey)
@@ -3352,6 +3392,7 @@ class BackgroundNotificationManagerTest {
         assertEquals("Joining now", whileOpen.messages.last().text)
         assertEquals("Bob", whileOpen.messages.last().senderName)
         assertTrue(poster.conversationPostRecords.last().onlyAlertOnce)
+        assertTrue(poster.conversationPostRecords.last().silent)
 
         manager.unregisterOpenBubbleConversation(bubbleToken)
     }
@@ -3587,5 +3628,129 @@ class BackgroundNotificationManagerTest {
         assertTrue(manager.canChannelBypassDnd())
         assertTrue(manager.canChannelBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM))
         assertFalse(manager.canChannelBypassDnd(BackgroundNotificationChannel.PRIVATE_IM))
+    }
+
+    @Test
+    fun `onPrivacyShieldStateChanged silently reposts active cards and redacts pre-shield summary lines`() {
+        var shieldActive = false
+        val (manager, poster, _) = createTestFixture(
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val aliceId = UUID.randomUUID()
+        val bobId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(101L, ChatKind.IM, aliceId, "Alice", "Secret rendezvous at 9pm", sessionId = aliceId, timestampMs = 1_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(102L, ChatKind.IM, aliceId, "Alice", "Bring the passphrase", sessionId = aliceId, timestampMs = 2_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(103L, ChatKind.IM, bobId, "Bob", "Private offer details", sessionId = bobId, timestampMs = 3_000L),
+        )
+
+        val preShieldSummary = poster.latestSummary
+        assertNotNull(preShieldSummary)
+        assertEquals(3, preShieldSummary!!.totalUnreadCount)
+        assertEquals(2, preShieldSummary.conversationCount)
+        assertEquals(
+            listOf("Bob: Private offer details", "Alice (2): Bring the passphrase"),
+            preShieldSummary.inboxLines,
+        )
+        val postsBeforeShield = poster.conversationPostRecords.size
+
+        // Activate Privacy Shield and trigger the silent refresh hook.
+        shieldActive = true
+        manager.onPrivacyShieldStateChanged(true)
+        kotlinx.coroutines.runBlocking { manager.awaitPendingIpc() }
+
+        val refreshRecords = poster.conversationPostRecords.drop(postsBeforeShield)
+        assertEquals(2, refreshRecords.size)
+        assertTrue("All refreshed conversation cards must set onlyAlertOnce = true", refreshRecords.all { it.onlyAlertOnce })
+        assertEquals(
+            setOf(manager.store.snapshotFor("im:$aliceId")!!.notificationId, manager.store.snapshotFor("im:$bobId")!!.notificationId),
+            refreshRecords.map { it.snapshot.notificationId }.toSet(),
+        )
+
+        val redactedSummary = poster.latestSummary
+        assertNotNull(redactedSummary)
+        assertEquals(3, redactedSummary!!.totalUnreadCount)
+        assertEquals(2, redactedSummary.conversationCount)
+        assertEquals(
+            listOf(
+                PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY,
+                PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY,
+            ),
+            redactedSummary.inboxLines,
+        )
+        assertNull(redactedSummary.deepLink.displayName)
+
+        // Turning Privacy Shield off must not re-post or re-expose plaintext cards.
+        val postsAfterActivation = poster.conversationPostRecords.size
+        shieldActive = false
+        manager.onPrivacyShieldStateChanged(false)
+        kotlinx.coroutines.runBlocking { manager.awaitPendingIpc() }
+        assertEquals(postsAfterActivation, poster.conversationPostRecords.size)
+        assertEquals(redactedSummary, poster.latestSummary)
+    }
+
+    @Test
+    fun `syncSummary redacts pre-shield single-conversation summary and scrubs deepLink displayName`() {
+        var shieldActive = false
+        val (manager, poster, _) = createTestFixture(
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val aliceId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(201L, ChatKind.IM, aliceId, "Alice Secret", "Before shield text", sessionId = aliceId, timestampMs = 1_000L),
+        )
+        assertEquals("Alice Secret", poster.latestSummary?.deepLink?.displayName)
+
+        shieldActive = true
+        manager.onPrivacyShieldStateChanged(true)
+        kotlinx.coroutines.runBlocking { manager.awaitPendingIpc() }
+
+        val redactedSummary = poster.latestSummary
+        assertNotNull(redactedSummary)
+        assertEquals(1, redactedSummary!!.totalUnreadCount)
+        assertEquals(1, redactedSummary.conversationCount)
+        assertEquals(listOf(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY), redactedSummary.inboxLines)
+        assertNull("Single-conversation summary deepLink displayName must be scrubbed", redactedSummary.deepLink.displayName)
+        assertEquals(NotificationDestination.PRIVATE_IM, redactedSummary.deepLink.destination)
+        assertEquals(aliceId, redactedSummary.deepLink.targetId)
+
+        // Subsequent IM while shield is active preserves unread counts and keeps summary redacted.
+        val bobId = UUID.randomUUID()
+        manager.onIncomingChatEntry(
+            ChatEntry(202L, ChatKind.IM, bobId, "Bob Secret", "During shield text", sessionId = bobId, timestampMs = 2_000L),
+        )
+        val updatedSummary = poster.latestSummary
+        assertNotNull(updatedSummary)
+        assertEquals(2, updatedSummary!!.totalUnreadCount)
+        assertEquals(2, updatedSummary.conversationCount)
+        assertTrue(updatedSummary.inboxLines.all { it == PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY })
+        assertNull(updatedSummary.deepLink.displayName)
+    }
+
+    @Test
+    fun `cancelPrimaryBackgroundNotifications clears primary cards and cancels summary when no companion alerts remain`() {
+        val (manager, poster, _) = createTestFixture()
+        val peerId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(301L, ChatKind.IM, peerId, "Alice", "Primary IM", sessionId = peerId, timestampMs = 1_000L),
+        )
+        manager.onNewWorldAlert("offer:primary-only", "Teleport lure from Alice", 2_000L)
+        assertEquals(2, poster.postedConversations.size)
+        assertNotNull(poster.latestSummary)
+
+        manager.cancelPrimaryBackgroundNotifications()
+        kotlinx.coroutines.runBlocking { manager.awaitPendingIpc() }
+
+        assertTrue(poster.postedConversations.isEmpty())
+        assertNull(poster.latestSummary)
+        assertTrue(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID in poster.cancelledIds)
+        assertFalse(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID in poster.cancelledIds)
     }
 }

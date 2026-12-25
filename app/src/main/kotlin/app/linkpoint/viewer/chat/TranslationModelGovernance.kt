@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.TranslationResult
 import java.io.File
@@ -93,11 +94,47 @@ class TranslationModelGovernance(
         putAll(lruStore.load())
     }
 
+    private data class StorageSnapshot(
+        val totalBytes: Long = 0L,
+        val downloadedModels: Set<String> = emptySet(),
+    )
+
     @Volatile
-    private var cachedStorageBytesSnapshot: Long = 0L
+    private var storageSnapshot: StorageSnapshot = StorageSnapshot()
 
     /** Returns the last asynchronously computed ML Kit language pack byte usage (zero-I/O). */
-    fun cachedStorageBytes(): Long = cachedStorageBytesSnapshot
+    fun cachedStorageBytes(): Long = storageSnapshot.totalBytes
+
+    /**
+     * Returns the estimated ML Kit language pack bytes reclaimable by Clear All Grids (zero-I/O),
+     * excluding protected `"en"` and the current configured target language pack.
+     */
+    fun reclaimableStorageBytes(): Long = computeReclaimableBytes(storageSnapshot)
+
+    /**
+     * Returns an atomic zero-I/O [ExternalStorageSnapshot] pairing total on-disk translation pack
+     * bytes with the reclaimable share for Clear All Grids.
+     */
+    fun externalStorageSnapshot(): ExternalStorageSnapshot {
+        val snapshot = storageSnapshot
+        return ExternalStorageSnapshot(
+            sharedBytes = snapshot.totalBytes,
+            sharedReclaimableBytes = computeReclaimableBytes(snapshot),
+        )
+    }
+
+    private fun computeReclaimableBytes(snapshot: StorageSnapshot): Long {
+        val totalBytes = snapshot.totalBytes.coerceAtLeast(0L)
+        if (totalBytes <= 0L) return 0L
+        val downloaded = snapshot.downloadedModels
+        if (downloaded.isEmpty()) return 0L
+        val evictable = selectLowDiskEvictionCandidates(downloaded)
+        return when {
+            evictable.isEmpty() -> 0L
+            evictable.size >= downloaded.size -> totalBytes
+            else -> (totalBytes * evictable.size.toLong()) / downloaded.size.toLong()
+        }
+    }
 
     /** Returns the normalized set of languages that must never be automatically evicted. */
     fun protectedLanguages(): Set<String> {
@@ -182,9 +219,17 @@ class TranslationModelGovernance(
 
     /**
      * Scans ML Kit model directories off the UI thread (falling back to an estimate based on
-     * [downloadedModelCount] when directories are inaccessible) and updates [cachedStorageBytes].
+     * [downloadedModels] or [downloadedModelCount] when directories are inaccessible) and updates
+     * the volatile storage snapshot read by [cachedStorageBytes] and [reclaimableStorageBytes].
      */
-    fun refreshStorageSnapshot(downloadedModelCount: Int? = null): Long {
+    fun refreshStorageSnapshot(
+        downloadedModelCount: Int? = null,
+        downloadedModels: Set<String>? = null,
+    ): Long {
+        val normalizedModels = downloadedModels
+            ?.mapNotNull { SupportedTranslationLanguages.normalizeCode(it) }
+            ?.toSet()
+        val effectiveCount = normalizedModels?.size ?: downloadedModelCount
         val dirs = runCatching { modelDirectoriesProvider() }.getOrDefault(emptyList())
         var measured = 0L
         for (dir in dirs) {
@@ -195,18 +240,35 @@ class TranslationModelGovernance(
         val effective = when {
             measured > 0L -> measured
 
-            downloadedModelCount != null && downloadedModelCount > 0 -> {
-                downloadedModelCount.toLong() * ESTIMATED_BYTES_PER_PACK
+            effectiveCount != null && effectiveCount > 0 -> {
+                effectiveCount.toLong() * ESTIMATED_BYTES_PER_PACK
             }
 
             else -> 0L
         }
-        cachedStorageBytesSnapshot = effective
+        val trackedModels = when {
+            normalizedModels != null -> normalizedModels
+            effective == 0L || downloadedModelCount == 0 -> emptySet()
+            else -> storageSnapshot.downloadedModels
+        }
+        storageSnapshot = StorageSnapshot(
+            totalBytes = effective,
+            downloadedModels = trackedModels,
+        )
         return effective
     }
 
-    internal fun setCachedStorageBytesForTest(bytes: Long) {
-        cachedStorageBytesSnapshot = bytes.coerceAtLeast(0L)
+    internal fun setCachedStorageBytesForTest(
+        bytes: Long,
+        downloadedModels: Set<String> = storageSnapshot.downloadedModels,
+    ) {
+        val normalizedModels = downloadedModels
+            .mapNotNull { SupportedTranslationLanguages.normalizeCode(it) }
+            .toSet()
+        storageSnapshot = StorageSnapshot(
+            totalBytes = bytes.coerceAtLeast(0L),
+            downloadedModels = normalizedModels,
+        )
     }
 
     companion object {

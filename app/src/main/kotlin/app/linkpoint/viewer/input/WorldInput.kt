@@ -936,6 +936,11 @@ class WorldInputController(
     /** Observable state mirror of [textInputFocused] for Compose effects such as pointer-capture gating. */
     val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
 
+    private val _overlayOpenState = MutableStateFlow(false)
+
+    /** Observable state mirror of [overlayOpen] for Compose consumers such as shell shortcut gating. */
+    val overlayOpenState: StateFlow<Boolean> = _overlayOpenState.asStateFlow()
+
     private val _connectedGamepads = MutableStateFlow<List<String>>(emptyList())
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
 
@@ -998,6 +1003,7 @@ class WorldInputController(
         set(value) {
             val prev = _overlayOpen
             _overlayOpen = value
+            _overlayOpenState.value = value
             if (!prev && value) clearHeld()
         }
 
@@ -1097,6 +1103,12 @@ class WorldInputController(
             clearHeld()
         }
     }
+
+    private fun canControlWorld(requireViewportFocus: Boolean = true): Boolean = _windowHasFocus.value &&
+        _worldActive &&
+        !_textInputFocused &&
+        !_overlayOpen &&
+        (!requireViewportFocus || _viewportFocused)
 
     /** Optional callback invoked synchronously whenever [setPointerCaptured] updates pointer capture state. */
     var onPointerCaptureChangedListener: ((hasCapture: Boolean) -> Unit)? = null
@@ -1309,7 +1321,7 @@ class WorldInputController(
         onTriggered: (ActiveGesture) -> Unit,
     ): Boolean {
         if (captureListener != null) return false
-        if (!_worldActive || _textInputFocused || _overlayOpen || !_viewportFocused) return false
+        if (!canControlWorld()) return false
         val cfg = _config.value
         if (!cfg.keyboardEnabled) return false
         // Existing WorldAction bindings always take priority over gesture hotkeys.
@@ -1414,7 +1426,7 @@ class WorldInputController(
     fun dispatchMouseScrollDirect(vscroll: Float): Boolean {
         if (!vscroll.isFinite() || vscroll == 0f) return false
         if (captureListener != null) return false
-        if (!_worldActive || _textInputFocused || _overlayOpen) return false
+        if (!canControlWorld(requireViewportFocus = false)) return false
         val deltaMeters = -vscroll * MOUSE_SCROLL_ZOOM_METERS_PER_TICK
         val _ = _mouseScrollZoom.tryEmit(deltaMeters)
         return true
@@ -1439,7 +1451,7 @@ class WorldInputController(
     ): Boolean {
         val canCapture = captureListener != null
         val canPreview = visualMapperActive
-        val canControlWorld = _worldActive && !_textInputFocused && !_overlayOpen && _viewportFocused && _config.value.gamepadEnabled
+        val canControlWorld = canControlWorld() && _config.value.gamepadEnabled
         if (!canCapture && !canPreview && !canControlWorld) return false
 
         val dz = _config.value.stickDeadzone
@@ -1675,7 +1687,7 @@ class WorldInputController(
             // ownership on the matching hardware ACTION_DOWN without double-firing actions or capture.
             if (!fromVirtualHatOrTrigger && action == KeyEvent.ACTION_DOWN && virtualHeldPadButtons.remove(keyCode)) {
                 syncVirtualAxisReleased(keyCode)
-                val consumed = captureListener != null || (_worldActive && !_textInputFocused && !_overlayOpen && _viewportFocused && _config.value.gamepadEnabled)
+                val consumed = captureListener != null || (canControlWorld() && _config.value.gamepadEnabled)
                 if (consumed && captureListener == null) {
                     lastGamepadHardwareMs = clockMs()
                     _activeInputModality.value = InputModality.GAMEPAD
@@ -1733,7 +1745,7 @@ class WorldInputController(
         }
 
         // In the visual controller mapper (when not in 3D world), observe live highlights without eating Compose navigation.
-        if (!_worldActive || _textInputFocused || _overlayOpen || !_viewportFocused) return false
+        if (!canControlWorld()) return false
 
         val cfg = _config.value
         if (isGamepad && !cfg.gamepadEnabled) return false

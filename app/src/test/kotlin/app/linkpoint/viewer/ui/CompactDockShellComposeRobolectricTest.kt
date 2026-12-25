@@ -13,9 +13,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -35,6 +38,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -408,6 +412,19 @@ class CompactDockShellComposeRobolectricTest {
 
         val railNode = composeRule.onNodeWithTag("shell_compact_rail")
         val _ = railNode.assertIsDisplayed()
+        val railFitMetrics = composeRule
+            .onNode(
+                SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey) and
+                    hasAnyAncestor(hasTestTag("shell_compact_rail")),
+            )
+            .fetchSemanticsNode()
+            .config[ShellRailFitMetricsKey]
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, railFitMetrics.headerHeight)
+        assertEquals(653.dp, railFitMetrics.totalHeight)
+        assertTrue(
+            "Compact 412dp rail with merged header must require scroll",
+            railFitMetrics.requiresScroll,
+        )
         val headerNode = composeRule.onNodeWithTag("shell_compact_rail_header")
         val _ = headerNode.assertIsDisplayed()
         composeRule.onNodeWithTag("shell_compact_topbar").assertDoesNotExist()
@@ -487,5 +504,34 @@ class CompactDockShellComposeRobolectricTest {
         assertTrue("Compact 412dp rail with merged header must require scroll", compactMetrics.requiresScroll)
         assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, compactMetrics.headerHeight)
         assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, compactMetrics.itemHeight)
+
+        val boundaryWithMergedFloor = computeFitRailMetrics(
+            availableHeight = 640.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = merged.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = merged.minHeaderHeight,
+            extraFixedHeight = merged.extraFixedHeight,
+        )
+        assertTrue(
+            "48dp merged header floor must keep requiresScroll true at 640dp",
+            boundaryWithMergedFloor.requiresScroll,
+        )
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, boundaryWithMergedFloor.headerHeight)
+        assertEquals(652.75.dp, boundaryWithMergedFloor.totalHeight)
+
+        val boundaryWithDefaultFloor = computeFitRailMetrics(
+            availableHeight = 640.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = merged.baseHeaderHeight,
+            baseGap = 4.dp,
+            extraFixedHeight = merged.extraFixedHeight,
+        )
+        assertFalse(
+            "Default 28dp header floor flips requiresScroll to false at 640dp",
+            boundaryWithDefaultFloor.requiresScroll,
+        )
     }
 }

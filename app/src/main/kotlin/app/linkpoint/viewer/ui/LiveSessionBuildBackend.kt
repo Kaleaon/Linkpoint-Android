@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -16,6 +17,8 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GeometrySnapAlignMove
 import app.linkpoint.core.scene.GeometrySnapTarget
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
@@ -27,6 +30,8 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -41,6 +46,7 @@ import java.util.UUID
 class LiveSessionBuildBackend(
     private val session: ViewerSession,
     override val disconnectedMessage: String = DEFAULT_DISCONNECTED_MESSAGE,
+    private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
 ) : BuildMutationBackend {
 
     override val scene: SceneStore
@@ -257,12 +263,32 @@ class LiveSessionBuildBackend(
         localId: Long,
         params: PrimParams,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
-        session.updateObjectShape(localId, params)
+    ): Boolean {
+        if (session.scene.get(localId)?.sculpt?.kind == SculptKind.MESH) return false
+        return runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            session.updateObjectShape(localId, params)
+        }
+    }
+
+    override fun updateObjectSculpt(
+        localId: Long,
+        sculpt: SculptInfo?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (sculpt?.kind == SculptKind.MESH || session.scene.get(localId)?.sculpt?.kind == SculptKind.MESH) {
+            return false
+        }
+        return runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            session.updateObjectSculpt(localId, sculpt)
+        }
     }
 
     override fun updateObjectTextureEntry(
@@ -304,6 +330,36 @@ class LiveSessionBuildBackend(
             }
         }
         return if (sent) result else null
+    }
+
+    override suspend fun commitLegacyMaterialEdit(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return false
+        }
+        if (material != null && LocalTextureRegistry.containsSyntheticUuid(material)) {
+            onError(SYNTHETIC_LOCAL_TEXTURE_ERROR_MESSAGE)
+            return false
+        }
+        if (session.capabilities.value[BuildStudioTextureLogic.RENDER_MATERIALS_CAP].isNullOrBlank()) {
+            onError(MISSING_RENDER_MATERIALS_CAP_MESSAGE)
+            return false
+        }
+        val ok = session.commitLegacyFaceMaterials(
+            localId = localId,
+            faceIndices = faceIndices,
+            material = material,
+            legacyMaterialFetcher = legacyMaterialFetcher,
+        )
+        if (!ok) {
+            onError(LEGACY_MATERIAL_COMMIT_FAILED_MESSAGE)
+        }
+        return ok
     }
 
     override suspend fun applyBaseMaterial(
@@ -468,6 +524,18 @@ class LiveSessionBuildBackend(
         session.updateObjectClickAction(localId, clickAction)
     }
 
+    override fun updateObjectMaterial(
+        localId: Long,
+        material: Int,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectMaterial(localId, material)
+    }
+
     override fun updateObjectSale(
         localId: Long,
         saleType: Int,
@@ -624,5 +692,11 @@ class LiveSessionBuildBackend(
     companion object {
         const val DEFAULT_DISCONNECTED_MESSAGE: String = "Not connected to a simulator"
         const val DEFAULT_TASK_PERMISSION_ERROR_MESSAGE: String = "You do not have modify permission for this object."
+        const val SYNTHETIC_LOCAL_TEXTURE_ERROR_MESSAGE: String =
+            "Local preview textures cannot be saved to simulator materials. Upload the texture first."
+        const val MISSING_RENDER_MATERIALS_CAP_MESSAGE: String =
+            "This region does not advertise the RenderMaterials capability."
+        const val LEGACY_MATERIAL_COMMIT_FAILED_MESSAGE: String =
+            "Failed to apply legacy material to simulator."
     }
 }

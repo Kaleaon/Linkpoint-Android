@@ -8,7 +8,7 @@ under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
-     components/ThemedDialog.kt and components/AccessibleControls.kt.
+     components/ThemedDialog.kt and components/AccessibleModalOverlayHost.kt.
   2. Raw Material IconButton(...) and DropdownMenuItem(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
      components/ThemedControls.kt.
@@ -47,9 +47,9 @@ under app/src/test/kotlin/:
      single-family consistency via LinkpointIcons).
  13. Legacy raw Icons.* references under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
-     allowlist in tools/ci/raw_material_icons_allowlist.txt, exceeding an
-     allowlisted file's site budget, or leaving stale zero-count allowlist
-     entries behind.
+     sharded allowlist in tools/ci/raw_material_icons_allowlist/, exceeding an
+     allowlisted file's site budget, or leaving stale zero-count shard files
+     behind.
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, and :media-audio): forbids package-level
      wildcards, forbids excluded mutable, Bitmap-backed, or array-backed
@@ -60,12 +60,24 @@ under app/src/test/kotlin/:
  15. Parameterless hudOverlaySurface() declarations or calls under
      app/src/main/kotlin/ (enforcing look-aware hudOverlaySurface(look) usage
      so Brutalist overlays stay opaque).
+ 16. WorldOverlaySheetHost.kt modal tool sheet scroll contract: every
+     ActiveWorldTool branch embedded in the non-menu WorldModalToolSheet host
+     must explicitly declare a vertical scroll strategy (ThemedToolPanel
+     scrollableBody = true, verticalScroll(...), or a weighted LazyColumn).
+ 17. Filament delegate effectiveDrawDistanceMeters() wiring:
+     WorldRendererParticleDelegate.kt, WorldRendererSceneSyncDelegate.kt, and
+     WorldRendererEnvironmentDelegate.kt must pass effectiveDrawDistanceMeters()
+     (directly or via a local binding) rather than raw drawDistanceMeters to
+     particleStepCoordinator.step(), gizmoController.updateFrame(),
+     predictivePreloadCoordinator.scheduleAsync()/run(), and
+     FilamentRenderPolicy.resolveViewFog()/resolveAerialFog().
 """
 
 from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping
+import json
 import re
 import sys
 from pathlib import Path
@@ -93,8 +105,22 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
-RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist.txt")
+RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
+ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
+
+_ICON_REGISTRY_ROLE_OBJECT_NAMES: dict[str, str] = {
+    "action": "Action",
+    "avatar": "Avatar",
+    "communication": "Comms",
+    "inventory": "Inventory",
+    "layout": "Layout",
+    "media": "Media",
+    "navigation": "Nav",
+    "status": "Status",
+    "system": "System",
+    "world": "World",
+}
 
 EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
     {
@@ -114,7 +140,7 @@ EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
 ALLOWED_RAW_DIALOG_FILES = frozenset(
     {
         "components/ThemedDialog.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     }
 )
 ALLOWED_RAW_CONTROLS_FILES = frozenset(
@@ -1349,50 +1375,158 @@ def find_material_icon_family_and_direction_violations(source: str, rel_ui_path:
     return violations
 
 
+def raw_material_icons_allowlist_shard_name(repo_rel_path: str) -> str:
+    """Return the deterministic lowercase ASCII shard filename for an allowlisted UI Kotlin file."""
+    ui_prefix = f"{UI_KOTLIN_REL_PATH.as_posix()}/"
+    trimmed = repo_rel_path.removeprefix(ui_prefix)
+    if trimmed.endswith(".kt"):
+        trimmed = trimmed[:-3]
+    normalized = trimmed.replace("/", "__").lower()
+    sanitized = re.sub(r"[^a-z0-9_-]+", "_", normalized).strip("_")
+    return f"{sanitized}.txt"
+
+
 def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse tools/ci/raw_material_icons_allowlist.txt into ({repo_rel_path: max_sites}, errors)."""
+    """Parse tools/ci/raw_material_icons_allowlist/ shards into ({repo_rel_path: max_sites}, errors)."""
     allowlist: dict[str, int] = {}
     errors: list[str] = []
-    rel_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
-    for line_no, raw_line in enumerate(allowlist_path.read_text(encoding="utf-8").splitlines(), start=1):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        parts = stripped.split()
-        if len(parts) != 2:
+    if not allowlist_path.exists():
+        return allowlist, errors
+
+    rel_dir_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
+    if not allowlist_path.is_dir():
+        errors.append(
+            f"{rel_dir_display}: expected a directory of per-file allowlist shards"
+        )
+        return allowlist, errors
+
+    shard_entries = sorted(allowlist_path.iterdir(), key=lambda p: p.name)
+    for shard_path in shard_entries:
+        shard_display = f"{rel_dir_display}/{shard_path.name}"
+        if not shard_path.is_file():
             errors.append(
-                f"{rel_display}:{line_no}: malformed allowlist entry '{stripped}' "
-                f"(expected '<repo-relative-path> <positive-int>')"
+                f"{shard_display}: unexpected subdirectory inside {rel_dir_display}/ "
+                f"(store flat '<shard>.txt' files directly in {rel_dir_display}/)"
             )
             continue
-        file_path, budget_str = parts
-        try:
-            budget = int(budget_str)
-        except ValueError:
+        if shard_path.suffix != ".txt":
             errors.append(
-                f"{rel_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
-                f"(expected a positive integer)"
+                f"{shard_display}: unexpected non-.txt allowlist shard file"
             )
             continue
-        if budget <= 0:
+
+        file_entries: list[tuple[int, str, int]] = []
+        has_parse_error = False
+        for line_no, raw_line in enumerate(
+            shard_path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split()
+            if len(parts) != 2:
+                errors.append(
+                    f"{shard_display}:{line_no}: malformed allowlist entry '{stripped}' "
+                    f"(expected '<repo-relative-path> <positive-int>')"
+                )
+                has_parse_error = True
+                continue
+            file_path, budget_str = parts
+            try:
+                budget = int(budget_str)
+            except ValueError:
+                errors.append(
+                    f"{shard_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
+                    f"(expected a positive integer)"
+                )
+                has_parse_error = True
+                continue
+            if budget <= 0:
+                errors.append(
+                    f"{shard_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
+                    f"(got {budget}); delete {shard_display} instead"
+                )
+                has_parse_error = True
+                continue
+            file_entries.append((line_no, file_path, budget))
+
+        if not file_entries:
+            if not has_parse_error:
+                errors.append(
+                    f"{shard_display}: empty allowlist shard file; delete {shard_display}"
+                )
+            continue
+
+        if len(file_entries) > 1:
             errors.append(
-                f"{rel_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
-                f"(got {budget}); remove zero-count entries instead"
+                f"{shard_display}: allowlist shard must contain exactly 1 entry "
+                f"(found {len(file_entries)}); split entries into separate shard files"
             )
-            continue
-        if file_path in allowlist:
-            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry '{file_path}'")
-            continue
-        allowlist[file_path] = budget
+
+        for line_no, file_path, budget in file_entries:
+            expected_shard = raw_material_icons_allowlist_shard_name(file_path)
+            if shard_path.name != expected_shard:
+                errors.append(
+                    f"{shard_display}:{line_no}: shard filename '{shard_path.name}' does not match "
+                    f"expected '{expected_shard}' for '{file_path}'"
+                )
+            if file_path in allowlist:
+                errors.append(
+                    f"{shard_display}:{line_no}: duplicate allowlist entry '{file_path}'"
+                )
+                continue
+            allowlist[file_path] = budget
+
     return allowlist, errors
+
+
+def _to_pascal_case(slug: str) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in slug.split("_") if part)
+
+
+def load_icon_registry_material_names(
+    icon_registry_path: Path,
+) -> tuple[dict[str, tuple[str, ...]], list[str]]:
+    """Parse icon-registry.v1.json into ({androidMaterial.name: (LinkpointIcons.*, ...)}, errors)."""
+    rel_display = ICON_REGISTRY_REL_PATH.as_posix()
+    try:
+        parsed = json.loads(icon_registry_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {}, [f"{rel_display}: failed to parse icon registry JSON ({exc})"]
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("icons"), list):
+        return {}, [f"{rel_display}: missing or invalid 'icons' array"]
+
+    mapping: dict[str, list[str]] = {}
+    for entry in parsed["icons"]:
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("key")
+        role = entry.get("semanticRole")
+        android_material = entry.get("androidMaterial")
+        if not isinstance(android_material, dict):
+            continue
+        mat_name = android_material.get("name")
+        if not isinstance(mat_name, str) or not mat_name.strip():
+            continue
+        mat_name = mat_name.strip()
+        suggestion = "LinkpointIcons"
+        if isinstance(key, str) and "." in key and isinstance(role, str):
+            obj_name = _ICON_REGISTRY_ROLE_OBJECT_NAMES.get(role.strip())
+            prop_name = _to_pascal_case(key.split(".", 1)[1].strip())
+            if obj_name and prop_name:
+                suggestion = f"LinkpointIcons.{obj_name}.{prop_name}"
+        mapping.setdefault(mat_name, []).append(suggestion)
+
+    return {name: tuple(sorted(set(targets))) for name, targets in mapping.items()}, []
 
 
 def find_raw_material_icons_violations(
     source: str,
     repo_rel_path: str,
     allowlist: Mapping[str, int] | None = None,
+    registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int]:
-    """Find forbidden or over-budget raw Icons.* references in a UI Kotlin file.
+    """Find forbidden, registry-mapped, or over-budget raw Icons.* references in a UI Kotlin file.
 
     Returns (violations, observed_ref_count).
     """
@@ -1402,10 +1536,26 @@ def find_raw_material_icons_violations(
     if count == 0:
         return [], 0
 
+    violations: list[str] = []
+    mapped_match_starts: set[int] = set()
+    if registry_material_names:
+        for match in matches:
+            icon_name = match.group(3)
+            targets = registry_material_names.get(icon_name)
+            if targets is not None:
+                mapped_match_starts.add(match.start())
+                line = source.count("\n", 0, match.start()) + 1
+                suggestion = " or ".join(targets) if targets else "LinkpointIcons"
+                violations.append(
+                    f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
+                    f"icon-registry.v1.json; use {suggestion} instead"
+                )
+
     budget = allowlist.get(repo_rel_path) if allowlist is not None else None
     if budget is None:
-        violations: list[str] = []
         for match in matches:
+            if match.start() in mapped_match_starts:
+                continue
             line = source.count("\n", 0, match.start()) + 1
             violations.append(
                 f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
@@ -1415,12 +1565,12 @@ def find_raw_material_icons_violations(
 
     if count > budget:
         first_line = source.count("\n", 0, matches[0].start()) + 1
-        return [
+        violations.append(
             f"{repo_rel_path}:{first_line}: raw Icons.* reference count ({count}) exceeds "
             f"allowlist budget ({budget}); use LinkpointIcons instead of adding raw Icons.* calls"
-        ], count
+        )
 
-    return [], count
+    return violations, count
 
 
 def find_stale_raw_material_icons_allowlist_entries(
@@ -1429,13 +1579,16 @@ def find_stale_raw_material_icons_allowlist_entries(
 ) -> list[str]:
     """Report allowlisted UI files that now have 0 raw Icons.* calls (or no longer exist)."""
     violations: list[str] = []
-    allowlist_rel = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
     for rel_path, budget in sorted(allowlist.items()):
         observed = observed_counts.get(rel_path, 0)
         if observed == 0:
+            shard_rel = (
+                RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+                / raw_material_icons_allowlist_shard_name(rel_path)
+            ).as_posix()
             violations.append(
                 f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
-                f"remove it from {allowlist_rel}"
+                f"delete {shard_rel}"
             )
     return violations
 
@@ -1461,13 +1614,262 @@ def find_parameterless_hud_overlay_surface_violations(
     return violations
 
 
+_WORLD_MODAL_TOOL_SHEET_CALL_RE = re.compile(r"\bWorldModalToolSheet\s*\(")
+_ACTIVE_WORLD_TOOL_BRANCH_RE = re.compile(r"\bActiveWorldTool\.([A-Z0-9_]+)\s*->")
+_COMPOSABLE_CALL_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\s*\(")
+_THEMED_TOOL_PANEL_CALL_RE = re.compile(r"\bThemedToolPanel\s*\(")
+_SCROLLABLE_BODY_TRUE_RE = re.compile(r"\bscrollableBody\s*=\s*true\b")
+_SCROLLABLE_BODY_EMBEDDED_RE = re.compile(r"\bscrollableBody\s*=\s*embeddedInSheet\b")
+_EMBEDDED_IN_SHEET_TRUE_RE = re.compile(r"\bembeddedInSheet\s*=\s*true\b")
+_VERTICAL_SCROLL_CALL_RE = re.compile(r"\.\s*verticalScroll\s*\(")
+_LAZY_COLUMN_CALL_RE = re.compile(r"\bLazyColumn\s*\(")
+_WEIGHT_1F_RE = re.compile(r"\.\s*weight\s*\(\s*1(?:\.0*)?[fF]\b")
+
+
+def _extract_function_body(masked: str, func_name: str) -> str | None:
+    """Return the masked body block `{ ... }` of `fun <func_name>(...)` if found."""
+    pattern = re.compile(rf"\bfun\s+{re.escape(func_name)}\s*\(")
+    match = pattern.search(masked)
+    if match is None:
+        return None
+    open_paren = masked.find("(", match.start())
+    if open_paren < 0:
+        return None
+    after_params = _skip_balanced_parens(masked, open_paren)
+    open_brace = masked.find("{", after_params)
+    if open_brace < 0:
+        return None
+    end_brace = _skip_balanced_braces(masked, open_brace)
+    return masked[open_brace:end_brace]
+
+
+def _body_declares_explicit_vertical_scroll(
+    masked_body: str,
+    *,
+    embedded_in_sheet_true: bool = False,
+) -> bool:
+    """Return True if a sheet body sets ThemedToolPanel scrollableBody=true (or embeddedInSheet when true), verticalScroll, or weighted LazyColumn."""
+    if _VERTICAL_SCROLL_CALL_RE.search(masked_body):
+        return True
+    for panel_match in _THEMED_TOOL_PANEL_CALL_RE.finditer(masked_body):
+        open_paren = masked_body.find("(", panel_match.start())
+        if open_paren < 0:
+            continue
+        end_paren = _skip_balanced_parens(masked_body, open_paren)
+        panel_args = masked_body[open_paren:end_paren]
+        if _SCROLLABLE_BODY_TRUE_RE.search(panel_args):
+            return True
+        if embedded_in_sheet_true and _SCROLLABLE_BODY_EMBEDDED_RE.search(panel_args):
+            return True
+    for lazy_match in _LAZY_COLUMN_CALL_RE.finditer(masked_body):
+        open_paren = masked_body.find("(", lazy_match.start())
+        if open_paren < 0:
+            continue
+        end_paren = _skip_balanced_parens(masked_body, open_paren)
+        if _WEIGHT_1F_RE.search(masked_body[open_paren:end_paren]):
+            return True
+    return False
+
+
+def find_world_modal_tool_sheet_scroll_contract_violations(
+    ui_sources: Mapping[str, str],
+) -> list[str]:
+    """Verify every embedded ActiveWorldTool modal sheet in WorldOverlaySheetHost declares an explicit scroll strategy."""
+    host_rel = "WorldOverlaySheetHost.kt"
+    host_source = ui_sources.get(host_rel)
+    if host_source is None:
+        return []
+
+    masked_host = mask_kotlin_strings_and_comments(host_source)
+    host_match = _WORLD_MODAL_TOOL_SHEET_CALL_RE.search(masked_host)
+    if host_match is None:
+        return []
+    open_paren = masked_host.find("(", host_match.start())
+    after_args = _skip_balanced_parens(masked_host, open_paren)
+    lambda_open = masked_host.find("{", after_args)
+    if lambda_open < 0:
+        return []
+    lambda_end = _skip_balanced_braces(masked_host, lambda_open)
+    modal_block = masked_host[lambda_open:lambda_end]
+
+    # Locate the inner `when (activeTool)` inside the non-TOOLS_MENU `else ->` branch.
+    else_idx = modal_block.find("else ->")
+    if else_idx < 0:
+        return []
+    inner_when_idx = modal_block.find("when (activeTool)", else_idx)
+    if inner_when_idx < 0:
+        return []
+    inner_open = modal_block.find("{", inner_when_idx)
+    if inner_open < 0:
+        return []
+    inner_end = _skip_balanced_braces(modal_block, inner_open)
+    inner_when_block = modal_block[inner_open:inner_end]
+    inner_when_abs_offset = lambda_open + inner_open
+
+    masked_ui: dict[str, str] = {
+        rel: mask_kotlin_strings_and_comments(src) for rel, src in ui_sources.items()
+    }
+
+    violations: list[str] = []
+    branches = list(_ACTIVE_WORLD_TOOL_BRANCH_RE.finditer(inner_when_block))
+    for idx, branch in enumerate(branches):
+        tool_name = branch.group(1)
+        branch_start = branch.end()
+        branch_end = (
+            branches[idx + 1].start()
+            if idx + 1 < len(branches)
+            else len(inner_when_block)
+        )
+        branch_slice = inner_when_block[branch_start:branch_end]
+        # Skip non-composable helper tokens like `Modifier`, `ActiveWorldTool`, `Unit`, `SplitCockpitPane`.
+        sheet_name: str | None = None
+        for call_match in _COMPOSABLE_CALL_RE.finditer(branch_slice):
+            candidate = call_match.group(1)
+            if candidate not in {"Modifier", "ActiveWorldTool", "Unit", "SplitCockpitPane"}:
+                sheet_name = candidate
+                break
+        if sheet_name is None:
+            continue
+
+        line = host_source.count("\n", 0, inner_when_abs_offset + branch.start()) + 1
+        found_rel: str | None = None
+        found_body: str | None = None
+        for rel, masked_src in masked_ui.items():
+            body = _extract_function_body(masked_src, sheet_name)
+            if body is not None:
+                found_rel = rel
+                found_body = body
+                break
+
+        if found_rel is None or found_body is None:
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
+                f"ActiveWorldTool.{tool_name} references modal sheet '{sheet_name}' "
+                "whose definition was not found under app/src/main/kotlin/app/linkpoint/viewer/ui/"
+            )
+            continue
+
+        embedded_in_sheet_true = bool(_EMBEDDED_IN_SHEET_TRUE_RE.search(branch_slice))
+        has_scroll = _body_declares_explicit_vertical_scroll(
+            found_body,
+            embedded_in_sheet_true=embedded_in_sheet_true,
+        )
+        if not has_scroll:
+            # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
+            content_name = f"{sheet_name}Content"
+            if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
+                content_body = _extract_function_body(masked_ui[found_rel], content_name)
+                if content_body is not None:
+                    has_scroll = _body_declares_explicit_vertical_scroll(
+                        content_body,
+                        embedded_in_sheet_true=embedded_in_sheet_true,
+                    )
+
+        if not has_scroll:
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
+                f"ActiveWorldTool.{tool_name} embeds '{sheet_name}' ({found_rel}) inside "
+                "WorldModalToolSheet without an explicit vertical scroll strategy "
+                "(set ThemedToolPanel scrollableBody = true, apply verticalScroll(...), "
+                "or host a weighted LazyColumn)"
+            )
+
+    return violations
+
+
+_FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS: tuple[tuple[str, str, str], ...] = (
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt",
+        "particleStepCoordinator.step",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "gizmoController.updateFrame",
+        "farPlane",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "predictivePreloadCoordinator.scheduleAsync",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "predictivePreloadCoordinator.run",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "FilamentRenderPolicy.resolveViewFog",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "FilamentRenderPolicy.resolveAerialFog",
+        "drawDistanceMeters",
+    ),
+)
+
+_EFFECTIVE_DRAW_DISTANCE_LOCAL_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*effectiveDrawDistanceMeters\s*\(\s*\)"
+)
+
+
+def find_filament_effective_draw_distance_violations(
+    main_sources: Mapping[str, str],
+) -> list[str]:
+    """Verify Filament delegates pass effectiveDrawDistanceMeters() instead of raw drawDistanceMeters."""
+    violations: list[str] = []
+    for rel_path, call_name, arg_name in _FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments(source)
+        effective_locals = set(_EFFECTIVE_DRAW_DISTANCE_LOCAL_RE.findall(masked))
+        call_re = re.compile(rf"\b{re.escape(call_name)}\s*\(")
+        matches = list(call_re.finditer(masked))
+        if not matches:
+            violations.append(
+                f"{rel_path}: expected call to {call_name}(...) passing "
+                f"{arg_name} = effectiveDrawDistanceMeters()"
+            )
+            continue
+        arg_re = re.compile(
+            rf"\b{re.escape(arg_name)}\s*=\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*\(\s*\))?)"
+        )
+        for match in matches:
+            open_idx = match.end() - 1
+            close_idx = _skip_balanced_parens(masked, open_idx)
+            raw_args = masked[open_idx + 1 : close_idx - 1]
+            top_level_args = _strip_nested_groups(raw_args)
+            arg_match = arg_re.search(top_level_args)
+            line = source.count("\n", 0, match.start()) + 1
+            if arg_match is None:
+                violations.append(
+                    f"{rel_path}:{line}: {call_name}(...) must pass "
+                    f"{arg_name} = effectiveDrawDistanceMeters()"
+                )
+                continue
+            rhs_raw = raw_args[arg_match.start(1) :]
+            if re.match(r"effectiveDrawDistanceMeters\s*\(\s*\)", rhs_raw):
+                continue
+            rhs = re.sub(r"\s+", "", arg_match.group(1))
+            if rhs not in effective_locals:
+                violations.append(
+                    f"{rel_path}:{line}: {call_name}(...) passes {arg_name} = {rhs} "
+                    "instead of effectiveDrawDistanceMeters() (breaks AdaptiveFrameGovernor scaling)"
+                )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
+    registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int, int]:
-    """Run all fourteen static Kotlin source invariants.
+    """Run all static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -1504,7 +1906,7 @@ def check_repo(
         effective_raw_icons_allowlist = raw_material_icons_allowlist
     else:
         raw_icons_allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-        if raw_icons_allowlist_path.is_file():
+        if raw_icons_allowlist_path.exists():
             parsed_raw_icons, raw_icons_errors = load_raw_material_icons_allowlist(
                 raw_icons_allowlist_path
             )
@@ -1513,15 +1915,31 @@ def check_repo(
         else:
             effective_raw_icons_allowlist = {}
 
+    effective_registry_material_names: Mapping[str, tuple[str, ...]]
+    if registry_material_names is not None:
+        effective_registry_material_names = registry_material_names
+    else:
+        icon_registry_path = repo_root / ICON_REGISTRY_REL_PATH
+        if icon_registry_path.is_file():
+            parsed_registry_names, registry_errors = load_icon_registry_material_names(
+                icon_registry_path
+            )
+            violations.extend(registry_errors)
+            effective_registry_material_names = parsed_registry_names
+        else:
+            effective_registry_material_names = {}
+
     ui_files = sorted(
         (p for p in ui_dir.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(ui_dir).as_posix(),
     )
     observed_raw_icon_counts: dict[str, int] = {}
+    ui_sources: dict[str, str] = {}
     for kt_file in ui_files:
         rel_ui = kt_file.relative_to(ui_dir).as_posix()
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
+        ui_sources[rel_ui] = source
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
@@ -1529,7 +1947,10 @@ def check_repo(
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
-            source, rel_repo, effective_raw_icons_allowlist
+            source,
+            rel_repo,
+            effective_raw_icons_allowlist,
+            registry_material_names=effective_registry_material_names,
         )
         violations.extend(raw_icon_violations)
         if raw_icon_count > 0:
@@ -1546,6 +1967,7 @@ def check_repo(
             observed_raw_icon_counts, effective_raw_icons_allowlist
         )
     )
+    violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
 
     main_files = sorted(
         (p for d in main_dirs for p in d.rglob("*.kt") if p.is_file()),
@@ -1577,6 +1999,7 @@ def check_repo(
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
     )
+    violations.extend(find_filament_effective_draw_distance_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -1601,7 +2024,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 15 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 17 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

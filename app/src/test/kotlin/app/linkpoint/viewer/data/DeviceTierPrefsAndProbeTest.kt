@@ -14,6 +14,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
@@ -265,7 +266,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `DeviceCapabilityProbe classifies constrained, standard, and high-end hardware profiles`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
         val shadowPm = shadowOf(context.packageManager)
 
@@ -309,13 +310,21 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(DeviceTier.CONSTRAINED, DeviceCapabilityProbe.probeDeviceTier(context))
         shadowPm.setSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, true)
 
-        // 12 GiB non-low-RAM device -> HIGH_END.
+        // 12 GiB non-low-RAM device without cached flagship GPU or mediaPerformanceClass >= 33 -> STANDARD.
         shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12L * DeviceTierThresholds.BYTES_PER_GIB })
-        assertEquals(DeviceTier.HIGH_END, DeviceCapabilityProbe.probeDeviceTier(context))
+        assertEquals(DeviceTier.STANDARD, DeviceCapabilityProbe.probeDeviceTier(context))
 
-        // 12 GiB device with cached weak GPU renderer -> CONSTRAINED without EGL probe.
+        // 12 GiB device with cached flagship GPU renderer -> HIGH_END without EGL probe,
+        // and cached weak GPU renderer -> CONSTRAINED without EGL probe.
         val appPrefs = Prefs(context)
         try {
+            appPrefs.cachedGpuRenderer = "Adreno (TM) 740"
+            appPrefs.cachedGpuRendererFingerprint = Build.FINGERPRINT.orEmpty().trim()
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+            val flagshipGpuProfile = DeviceCapabilityProbe.probeHardwareProfile(context)
+            assertEquals("Adreno (TM) 740", flagshipGpuProfile.gpuRenderer)
+            assertEquals(DeviceTier.HIGH_END, DeviceCapabilityProbe.probeDeviceTier(context))
+
             appPrefs.cachedGpuRenderer = "PowerVR Rogue GE8320"
             appPrefs.cachedGpuRendererFingerprint = Build.FINGERPRINT.orEmpty().trim()
             RenderBackendProbe.resetGpuRendererCacheForTests()
@@ -332,7 +341,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `ViewerHost derives textureMemoryTier from deviceTier without re-probing ActivityManager`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = app.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
 
         // Configure ActivityManager as a flagship device, then verify a CONSTRAINED host still gets CONSTRAINED.
@@ -534,7 +543,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `DeviceCapabilityProbe probeHardwareProfile avoids EGL probe on cold startup and reads warm cache`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
         val shadowPm = shadowOf(context.packageManager)
 
@@ -557,6 +566,16 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(2, coldProfile.glesMinor)
             assertEquals("", coldProfile.gpuRenderer)
             assertEquals("", appPrefs.cachedGpuRenderer)
+            assertEquals(DeviceTier.STANDARD, DeviceCapabilityProbe.probeDeviceTier(context))
+
+            // Warm cache: when a flagship GPU renderer is cached for this Build.FINGERPRINT,
+            // probeHardwareProfile(context) promotes 12 GiB to HIGH_END without touching EGL.
+            appPrefs.cachedGpuRenderer = "Adreno (TM) 740"
+            appPrefs.cachedGpuRendererFingerprint = Build.FINGERPRINT.orEmpty().trim()
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+
+            val warmFlagshipProfile = DeviceCapabilityProbe.probeHardwareProfile(context)
+            assertEquals("Adreno (TM) 740", warmFlagshipProfile.gpuRenderer)
             assertEquals(DeviceTier.HIGH_END, DeviceCapabilityProbe.probeDeviceTier(context))
 
             // Warm cache: when a weak GPU renderer is already cached for this Build.FINGERPRINT,
@@ -578,7 +597,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `async weak GPU probe reclassifies 6 GiB device to CONSTRAINED and preserves user-persisted keys`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = app.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
         val shadowPm = shadowOf(app.packageManager)
         shadowAm.setIsLowRamDevice(false)
@@ -707,6 +726,98 @@ class DeviceTierPrefsAndProbeTest {
     }
 
     @Test
+    fun `async GPU probe re-evaluates full tier classifier for HIGH_END to STANDARD, HIGH_END to CONSTRAINED, and STANDARD to HIGH_END`() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val am = baseContext.getSystemService(ActivityManager::class.java)!!
+        val shadowAm = shadowOf(am)
+        val shadowPm = shadowOf(baseContext.packageManager)
+        shadowAm.setIsLowRamDevice(false)
+        shadowAm.setMemoryClass(512)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 8L * DeviceTierThresholds.BYTES_PER_GIB })
+        shadowAm.setDeviceConfigurationInfo(ConfigurationInfo().apply { reqGlEsVersion = 0x00030002 })
+        shadowPm.setSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, true)
+
+        val eightGibBaseProfile = DeviceHardwareProfile(
+            isLowRamDevice = false,
+            totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 512,
+            largeMemoryClassMb = 512,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            mediaPerformanceClass = 0,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanSupported = true,
+            vulkanMajor = 1,
+            vulkanMinor = 1,
+            gpuRenderer = "",
+        )
+
+        class TransitionCase(
+            val label: String,
+            val initialDefaults: DeviceTierDefaults,
+            val probedGpu: String,
+            val expectedTier: DeviceTier,
+            val expectedShadowDetail: Int,
+        )
+
+        val cases = listOf(
+            TransitionCase(
+                label = "high_end_to_standard_mali_g57_mc2",
+                initialDefaults = DeviceTierDefaults.HIGH_END,
+                probedGpu = "Mali-G57 MC2",
+                expectedTier = DeviceTier.STANDARD,
+                expectedShadowDetail = 1,
+            ),
+            TransitionCase(
+                label = "high_end_to_constrained_adreno_612",
+                initialDefaults = DeviceTierDefaults.HIGH_END,
+                probedGpu = "Adreno (TM) 612",
+                expectedTier = DeviceTier.CONSTRAINED,
+                expectedShadowDetail = 0,
+            ),
+            TransitionCase(
+                label = "standard_to_high_end_adreno_740",
+                initialDefaults = DeviceTierDefaults.STANDARD,
+                probedGpu = "Adreno (TM) 740",
+                expectedTier = DeviceTier.HIGH_END,
+                expectedShadowDetail = SHADOW_DETAIL_DEFAULT,
+            ),
+        )
+
+        for (tc in cases) {
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+            val testApp = object : LinkpointApp() {
+                override fun initNativeGraphics() {}
+                override fun getApplicationContext(): Context = this
+                override fun probeDeviceHardwareProfile(): DeviceHardwareProfile = eightGibBaseProfile
+                fun attachAndCreate(base: Context) {
+                    attachBaseContext(base)
+                    onCreate()
+                }
+            }
+            testApp.attachAndCreate(baseContext)
+
+            val sp = freshSharedPreferences("runtime_reclass_${tc.label}")
+            val prefs = Prefs(sp, tc.initialDefaults)
+            prefs.drawDistanceMeters = 192f
+
+            RenderBackendProbe.gpuRendererEglProbeOverrideForTests = { tc.probedGpu }
+            val probeDispatcher = StandardTestDispatcher()
+            val host = ViewerHost(testApp, prefs, renderBackendProbeDispatcher = probeDispatcher)
+            probeDispatcher.scheduler.advanceUntilIdle()
+
+            assertNull("probe failed for ${tc.label}: ${host.renderBackendProbeFailure}", host.renderBackendProbeFailure)
+            assertEquals("unexpected tier for ${tc.label}", tc.expectedTier, host.deviceTier)
+            assertEquals("unexpected StateFlow tier for ${tc.label}", tc.expectedTier, host.deviceTierState.value)
+            assertEquals("unexpected unset shadowDetail for ${tc.label}", tc.expectedShadowDetail, host.shadowDetail.value)
+            assertEquals("user-persisted drawDistance must survive ${tc.label}", 192f, host.drawDistanceMeters.value, 0.001f)
+            assertFalse("unset shadow_detail must not be persisted for ${tc.label}", sp.contains("shadow_detail"))
+
+            host.scope.cancel()
+        }
+    }
+
+    @Test
     fun `GraphicsSettings tier label and recommended preset derive consistently from canonical DeviceTier`() {
         assertEquals(R.string.settings_graphics_tier_low_ram, resolveDetectedTierLabelRes(DeviceTier.CONSTRAINED, isLowRamDevice = true))
         assertEquals(R.string.settings_graphics_tier_budget, resolveDetectedTierLabelRes(DeviceTier.CONSTRAINED, isLowRamDevice = false))
@@ -783,6 +894,64 @@ class DeviceTierPrefsAndProbeTest {
             )
             assertEquals(
                 "Expected Vulkan in Auto mode for capable $renderer",
+                FilamentBackendApi.VULKAN,
+                status.activeFilamentApi,
+            )
+            assertFalse(status.fallbackOccurred)
+        }
+    }
+
+    @Test
+    fun `Vulkan-capable budget GPUs classify as CONSTRAINED while remaining eligible for Vulkan Auto mode`() {
+        val vulkanCapableBudgetRenderers = listOf(
+            "Adreno (TM) 612",
+            "Adreno (TM) 613",
+            "Adreno (TM) 702",
+            "Mali-G57 MC1",
+            "IMG BXM-8-256",
+            "IMG BXE-2-32",
+        )
+        for (renderer in vulkanCapableBudgetRenderers) {
+            val profile = DeviceHardwareProfile(
+                totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB,
+                memoryClassMb = 256,
+                maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+                gpuRenderer = renderer,
+            )
+            assertEquals(
+                "Expected CONSTRAINED graphics tier for $renderer",
+                DeviceTier.CONSTRAINED,
+                classifyDeviceTier(profile),
+            )
+
+            val capability = VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = renderer,
+            )
+            assertFalse(
+                "Expected $renderer not to be Vulkan-driver-denylisted",
+                RenderBackendProbe.isVulkanDriverDenylisted(capability),
+            )
+            val status = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                vulkanCapability = capability,
+            )
+            assertEquals(
+                "Expected Vulkan in Auto mode for non-denylisted budget GPU $renderer",
                 FilamentBackendApi.VULKAN,
                 status.activeFilamentApi,
             )

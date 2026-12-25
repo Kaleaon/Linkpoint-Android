@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.annotation.SuppressLint
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.InboundShareStager
 import java.io.File
 import java.nio.file.Files
@@ -119,6 +120,74 @@ internal object BulkUploadSpooler {
         val _ = activeSpoolDirPaths.remove(canonical)
         if (!dir.exists()) return false
         return runCatching { dir.deleteRecursively() }.getOrDefault(false)
+    }
+
+    /** Returns total bytes currently occupied by regular files under `cacheDir/bulk_upload_spool/`. */
+    fun spooledBytesUsed(cacheDir: File): Long {
+        val spoolRoot = File(cacheDir, SPOOL_DIR_NAME)
+        if (!spoolRoot.isDirectory) return 0L
+        var total = 0L
+        for (entry in spoolRoot.walkTopDown()) {
+            if (entry.isFile) {
+                total += entry.length().coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes from stale spool files and directories under
+     * `cacheDir/bulk_upload_spool/` oldest-first, preserving [keepDirPath] and any directory
+     * currently registered in [activeSpoolDirPaths], and removing empty stale spool directories.
+     */
+    fun reclaimStaleBytes(
+        cacheDir: File,
+        bytesToFree: Long,
+        keepDirPath: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val spoolRoot = File(cacheDir, SPOOL_DIR_NAME)
+        if (!spoolRoot.isDirectory) return PurgeResult()
+        val keepDirCanonical = keepDirPath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path -> canonicalPathOrAbsolute(File(path)) }
+
+        val candidates = ArrayList<File>()
+        val staleDirs = ArrayList<File>()
+        for (entry in spoolRoot.listFiles().orEmpty()) {
+            val candidatePath = canonicalPathOrAbsolute(entry)
+            if (entry.isDirectory) {
+                if ((keepDirCanonical != null && candidatePath == keepDirCanonical) || candidatePath in activeSpoolDirPaths) {
+                    continue
+                }
+                val _ = staleDirs.add(entry)
+                for (child in entry.listFiles().orEmpty()) {
+                    if (child.isFile) {
+                        val _ = candidates.add(child)
+                    }
+                }
+            } else if (entry.isFile) {
+                val _ = candidates.add(entry)
+            }
+        }
+
+        candidates.sortBy { it.lastModified() }
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for (file in candidates) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                filesRemoved++
+                bytesFreed += size
+            }
+        }
+        for (dir in staleDirs) {
+            if (dir.listFiles().orEmpty().isEmpty()) {
+                val _ = runCatching { dir.delete() }
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     /**

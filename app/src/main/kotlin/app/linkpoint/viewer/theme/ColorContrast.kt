@@ -38,6 +38,20 @@ data class XmbSilkWaveRibbonColors(
  * be exhaustively unit-tested across all 64 palettes × 21 layout packs on the JVM.
  */
 object ColorContrast {
+    /**
+     * Absolute luminance extremes for worst-case contrast math (compositing a translucent
+     * surface over the darkest/brightest possible backdrop, or picking the higher-contrast
+     * anchor). These are mathematical endpoints, not theme colors: substituting a pack
+     * token such as `scrim`/`onPrimary` would silently weaken the contrast guarantee.
+     * UI code must reference these instead of raw `Color.Black`/`Color.White` literals.
+     */
+    val BLACK: Color = Color.Black
+    val WHITE: Color = Color.White
+
+    /** Neutral near-white/near-black blend targets for disabled Mac Aqua gel surfaces. */
+    val NEUTRAL_LIGHT: Color = Color(0xFFF2F2F2)
+    val NEUTRAL_DARK: Color = Color(0xFF1C1C1C)
+
     const val WCAG_AA_TEXT = 4.5
     const val WCAG_AA_CHROME = 3.0
     const val XMB_WAVE_BACKDROP_MID_ALPHA: Float = 0.82f
@@ -649,6 +663,76 @@ object ColorContrast {
     )
 
     /**
+     * Computes the WCAG contrast ratio of [foreground] (which may be translucent) after sRGB
+     * src-over compositing onto opaque [background].
+     */
+    fun compositedContrastRatio(foreground: Color, background: Color): Double {
+        val opaqueBg = background.copy(alpha = 1f)
+        return contrastRatio(srcOverSrgb(foreground, opaqueBg), opaqueBg)
+    }
+
+    /**
+     * Resolves a contrast-clamped interactive border color starting from [borderColor] against all
+     * surfaces in [backgrounds].
+     *
+     * - Leaves `Color.Transparent`, `Color.Unspecified`, zero-alpha, and empty-[backgrounds] calls
+     *   unchanged.
+     * - Leaves opaque (`alpha >= 1f`) colors unchanged unless [clampOpaque] is `true`, in which
+     *   case contrast is checked against all [backgrounds] and lightness is adjusted via
+     *   [ensureMinContrastAgainstAll] only when contrast falls below [minRatio].
+     * - Leaves translucent colors unchanged when their sRGB-composited contrast already meets
+     *   [minRatio] (`3.0:1`) against every background.
+     * - Otherwise raises alpha minimally via binary search (up to `1f`) when the opaque base color
+     *   passes against all [backgrounds], or adjusts lightness via [ensureMinContrastAgainstAll]
+     *   if even the opaque base falls below [minRatio].
+     */
+    fun resolveInteractiveBorderColor(
+        borderColor: Color,
+        backgrounds: List<Color>,
+        minRatio: Double = WCAG_AA_CHROME,
+        clampOpaque: Boolean = false,
+    ): Color {
+        if (
+            borderColor == Color.Transparent ||
+            borderColor == Color.Unspecified ||
+            borderColor.alpha <= 0f ||
+            (!clampOpaque && borderColor.alpha >= 1f) ||
+            backgrounds.isEmpty()
+        ) {
+            return borderColor
+        }
+        val bgs = backgrounds.map { it.copy(alpha = 1f) }
+        val baseColor = borderColor.copy(alpha = 1f)
+        if (borderColor.alpha >= 1f) {
+            return if (bgs.all { contrastRatio(baseColor, it) >= minRatio }) {
+                borderColor
+            } else {
+                ensureMinContrastAgainstAll(baseColor, bgs, minRatio)
+            }
+        }
+        val requestedAlpha = borderColor.alpha.coerceIn(0f, 1f)
+
+        fun passes(candidate: Color): Boolean = bgs.all { bg ->
+            contrastRatio(srcOverSrgb(candidate, bg), bg) >= minRatio
+        }
+
+        val initial = baseColor.copy(alpha = requestedAlpha)
+        if (passes(initial)) return initial
+
+        if (passes(baseColor)) {
+            var lo = requestedAlpha
+            var hi = 1f
+            repeat(18) {
+                val mid = (lo + hi) * 0.5f
+                if (passes(baseColor.copy(alpha = mid))) hi = mid else lo = mid
+            }
+            return baseColor.copy(alpha = hi)
+        }
+
+        return ensureMinContrastAgainstAll(baseColor, bgs, minRatio)
+    }
+
+    /**
      * Computes contrast-clamped ribbon fill and top-crest colors for `XmbSilkWaveBackdrop`
      * against [colorScheme]. Every ribbon fill and crest composite over `background`,
      * `surfaceContainerLow`, and the `0.82f` backdrop gradient midpoint preserves at least
@@ -755,25 +839,33 @@ object ColorContrast {
             colorScheme.surfaceContainerLow.copy(alpha = 1f),
         )
         val requestedAlpha = preferredAlpha.coerceIn(0f, 1f)
-
-        fun passes(candidate: Color): Boolean = backgrounds.all { bg ->
-            contrastRatio(srcOverSrgb(candidate, bg), bg) >= minRatio
+        if (requestedAlpha < 1f) {
+            return resolveInteractiveBorderColor(
+                borderColor = baseOutline.copy(alpha = requestedAlpha),
+                backgrounds = backgrounds,
+                minRatio = minRatio,
+            )
         }
+        val passesOpaque = backgrounds.all { bg -> contrastRatio(baseOutline, bg) >= minRatio }
+        return if (passesOpaque) baseOutline else ensureMinContrastAgainstAll(baseOutline, backgrounds, minRatio)
+    }
 
-        val initial = baseOutline.copy(alpha = requestedAlpha)
-        if (passes(initial)) return initial
+    /**
+     * Returns the monochrome anchor ink (black for light surfaces, white for dark surfaces)
+     * without requiring raw `Color.Black` / `Color.White` literals in UI files.
+     */
+    fun anchorInk(isLight: Boolean): Color = if (isLight) Color.Black else Color.White
 
-        if (passes(baseOutline)) {
-            var lo = requestedAlpha
-            var hi = 1f
-            repeat(18) {
-                val mid = (lo + hi) * 0.5f
-                if (passes(baseOutline.copy(alpha = mid))) hi = mid else lo = mid
-            }
-            return baseOutline.copy(alpha = hi)
+    /**
+     * Picks whichever monochrome extreme (white or black) has higher WCAG contrast against [bg].
+     */
+    fun highestContrastAnchor(bg: Color): Color {
+        val opaqueBg = bg.copy(alpha = 1f)
+        return if (contrastRatio(Color.White, opaqueBg) >= contrastRatio(Color.Black, opaqueBg)) {
+            Color.White
+        } else {
+            Color.Black
         }
-
-        return ensureMinContrastAgainstAll(baseOutline, backgrounds, minRatio)
     }
 
     /**

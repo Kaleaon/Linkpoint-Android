@@ -830,6 +830,629 @@ class PrimToColladaExporterTest {
         }
     }
 
+    @Test
+    fun faceAppearanceUvTransformsAndPlanarProjectionAreAppliedOnExport() {
+        val rawMesh = PrimVolume.build(PrimParams(), detail = 24)
+        val scale = Vec3(4f, 2f, 6f)
+        val rotRad = (Math.PI / 2.0).toFloat()
+        val textures = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.BLANK_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+            ),
+            faces = mapOf(
+                0 to FaceAppearance(
+                    textureId = FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 2f,
+                    repeatV = 3f,
+                    glow = 0f,
+                    offsetU = 0.25f,
+                    offsetV = -0.1f,
+                    rotation = rotRad,
+                ),
+                1 to FaceAppearance(
+                    textureId = FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 0.5f,
+                    repeatV = 0.5f,
+                    glow = 0f,
+                    offsetU = 0.1f,
+                    offsetV = 0.2f,
+                    rotation = 0f,
+                    texGen = FaceAppearance.TEX_GEN_PLANAR,
+                ),
+                2 to FaceAppearance(
+                    textureId = FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = Float.NaN,
+                    repeatV = Float.POSITIVE_INFINITY,
+                    glow = 0f,
+                    offsetU = Float.NaN,
+                    offsetV = Float.NEGATIVE_INFINITY,
+                    rotation = Float.NaN,
+                ),
+            ),
+        )
+
+        val result = PrimToColladaExporter.exportPrimMesh(
+            mesh = rawMesh,
+            name = "UvTransformBox",
+            textures = textures,
+            scale = scale,
+        )
+        val doc = ColladaDomParser.parseDocument(result.daeBytes)
+        val parsed = ColladaDomParser.parseGeometries(doc)
+        assertEquals(rawMesh.faces.size, parsed.size)
+
+        // Face 0: repeat + offset + rotation on default UVs
+        val rawFace0 = rawMesh.faces[0]
+        val parsedFace0 = parsed[0]
+        val parsedUvs0 = requireNotNull(parsedFace0.uvs)
+        assertEquals(rawFace0.indices.size, parsedFace0.indices.size)
+        val expectedUv = FloatArray(2)
+        for (k in rawFace0.indices.indices) {
+            val rawV = rawFace0.indices[k]
+            val parsedV = parsedFace0.indices[k]
+            PlanarUvProjector.applyTextureEntryTransform(
+                u = rawFace0.uvs[rawV * 2],
+                v = rawFace0.uvs[rawV * 2 + 1],
+                repeatU = 2f,
+                repeatV = 3f,
+                offsetU = 0.25f,
+                offsetV = -0.1f,
+                rotation = rotRad,
+                outUv = expectedUv,
+            )
+            assertEquals("face0 u[$k]", expectedUv[0], parsedUvs0[parsedV * 2], 1e-4f)
+            assertEquals("face0 v[$k]", expectedUv[1], parsedUvs0[parsedV * 2 + 1], 1e-4f)
+        }
+
+        // Face 1: planar projection with prim scale followed by repeat + offset
+        val projectedFace1 = PlanarUvProjector.projectFace(rawMesh.faces[1], scale)
+        val parsedFace1 = parsed[1]
+        val parsedUvs1 = requireNotNull(parsedFace1.uvs)
+        assertEquals(projectedFace1.indices.size, parsedFace1.indices.size)
+        for (k in projectedFace1.indices.indices) {
+            val rawV = projectedFace1.indices[k]
+            val parsedV = parsedFace1.indices[k]
+            PlanarUvProjector.applyTextureEntryTransform(
+                u = projectedFace1.uvs[rawV * 2],
+                v = projectedFace1.uvs[rawV * 2 + 1],
+                repeatU = 0.5f,
+                repeatV = 0.5f,
+                offsetU = 0.1f,
+                offsetV = 0.2f,
+                rotation = 0f,
+                outUv = expectedUv,
+            )
+            assertEquals("face1 planar u[$k]", expectedUv[0], parsedUvs1[parsedV * 2], 1e-4f)
+            assertEquals("face1 planar v[$k]", expectedUv[1], parsedUvs1[parsedV * 2 + 1], 1e-4f)
+        }
+
+        // Face 2: non-finite transforms fall back to identity (repeat=1, offset=0, rot=0) with finite UVs
+        val rawFace2 = rawMesh.faces[2]
+        val parsedFace2 = parsed[2]
+        val parsedUvs2 = requireNotNull(parsedFace2.uvs)
+        assertEquals(rawFace2.indices.size, parsedFace2.indices.size)
+        for (k in rawFace2.indices.indices) {
+            val rawV = rawFace2.indices[k]
+            val parsedV = parsedFace2.indices[k]
+            assertTrue("face2 u[$k] finite", parsedUvs2[parsedV * 2].isFinite())
+            assertTrue("face2 v[$k] finite", parsedUvs2[parsedV * 2 + 1].isFinite())
+            assertEquals("face2 fallback u[$k]", rawFace2.uvs[rawV * 2], parsedUvs2[parsedV * 2], 1e-4f)
+            assertEquals("face2 fallback v[$k]", rawFace2.uvs[rawV * 2 + 1], parsedUvs2[parsedV * 2 + 1], 1e-4f)
+        }
+    }
+
+    @Test
+    fun textureFileResolverEmitsLibraryImagesAndDiffuseTextureWithFlatColorFallback() {
+        val texResolved = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val texMissing = UUID.fromString("12345678-1234-1234-1234-1234567890ab")
+        val textures = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.BLANK_ID,
+                color = floatArrayOf(0.5f, 0.4f, 0.3f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+            ),
+            faces = mapOf(
+                0 to FaceAppearance(
+                    textureId = texResolved,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                1 to FaceAppearance(
+                    textureId = texResolved,
+                    color = floatArrayOf(0.9f, 0.9f, 0.9f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                2 to FaceAppearance(
+                    textureId = texMissing,
+                    color = floatArrayOf(0.2f, 0.7f, 0.4f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+            ),
+        )
+
+        val texturedResult = PrimToColladaExporter.exportPrimParams(
+            params = PrimParams(),
+            name = "TexturedBox",
+            textures = textures,
+            options = PrimToColladaExporter.ColladaExportOptions(
+                assetName = "TexturedBox",
+                textureFileResolver = { id ->
+                    if (id == texResolved) "textures/$id.png" else null
+                },
+            ),
+        )
+        val xml = texturedResult.daeBytes.toString(Charsets.UTF_8)
+        assertTrue(
+            "library_images should appear before library_effects",
+            xml.indexOf("<library_images>") in 0 until xml.indexOf("<library_effects>"),
+        )
+
+        val doc = ColladaDomParser.parseDocument(texturedResult.daeBytes)
+        val images = doc.getElementsByTagName("image")
+        assertEquals("Shared texture UUID must be deduplicated in library_images", 1, images.length)
+        val imgEl = images.item(0) as Element
+        val imgId = imgEl.getAttribute("id")
+        assertEquals("textures/$texResolved.png", XmlSupport.firstChildByTag(imgEl, "init_from")?.textContent?.trim())
+
+        val effects = doc.getElementsByTagName("effect")
+        assertTrue(effects.length >= 6)
+        // Faces 0 and 1 bind the resolved texture via surface + sampler2D + diffuse/texture
+        for (faceIdx in listOf(0, 1)) {
+            val eff = effects.item(faceIdx) as Element
+            val profile = requireNotNull(XmlSupport.firstChildByTag(eff, "profile_COMMON"))
+            val newparams = XmlSupport.childElementsByTag(profile, "newparam")
+            assertEquals(2, newparams.size)
+            val surface = requireNotNull(XmlSupport.firstChildByTag(newparams[0], "surface"))
+            assertEquals("2D", surface.getAttribute("type"))
+            assertEquals(imgId, XmlSupport.firstChildByTag(surface, "init_from")?.textContent?.trim())
+            val sampler = requireNotNull(XmlSupport.firstChildByTag(newparams[1], "sampler2D"))
+            assertEquals(newparams[0].getAttribute("sid"), XmlSupport.firstChildByTag(sampler, "source")?.textContent?.trim())
+
+            val phong = requireNotNull(
+                XmlSupport.firstChildByTag(
+                    XmlSupport.firstChildByTag(profile, "technique"),
+                    "phong",
+                ),
+            )
+            val diffuse = requireNotNull(XmlSupport.firstChildByTag(phong, "diffuse"))
+            val textureEl = requireNotNull(XmlSupport.firstChildByTag(diffuse, "texture"))
+            assertEquals(newparams[1].getAttribute("sid"), textureEl.getAttribute("texture"))
+            assertEquals("UVMap", textureEl.getAttribute("texcoord"))
+            assertNull(XmlSupport.firstChildByTag(diffuse, "color"))
+        }
+
+        // Face 2 (resolver returned null) and Face 3 (BLANK_ID) fall back to diffuse/color
+        for (faceIdx in listOf(2, 3)) {
+            val eff = effects.item(faceIdx) as Element
+            val profile = requireNotNull(XmlSupport.firstChildByTag(eff, "profile_COMMON"))
+            assertTrue(XmlSupport.childElementsByTag(profile, "newparam").isEmpty())
+            val phong = requireNotNull(
+                XmlSupport.firstChildByTag(
+                    XmlSupport.firstChildByTag(profile, "technique"),
+                    "phong",
+                ),
+            )
+            val diffuse = requireNotNull(XmlSupport.firstChildByTag(phong, "diffuse"))
+            assertNotNull(XmlSupport.firstChildByTag(diffuse, "color"))
+            assertNull(XmlSupport.firstChildByTag(diffuse, "texture"))
+        }
+
+        // Exporting without a textureFileResolver omits library_images and keeps flat colors
+        val flatResult = PrimToColladaExporter.exportPrimParams(
+            params = PrimParams(),
+            name = "FlatBox",
+            textures = textures,
+        )
+        val flatDoc = ColladaDomParser.parseDocument(flatResult.daeBytes)
+        assertEquals(0, flatDoc.getElementsByTagName("library_images").length)
+        val gltf = ColladaToGltfConverter.convert(flatResult.daeBytes, "FlatBox.dae")
+        assertEquals(0.2f, gltf.materials[2].baseColorFactor[0], 1e-3f)
+        assertEquals(0.7f, gltf.materials[2].baseColorFactor[1], 1e-3f)
+    }
+
+    @Test
+    fun localHierarchySeparatesUnlinkedRootsMultipleLinksetsAndHandlesParentCycles() {
+        // 1. Two unlinked standalone prims must emit 2 top-level nodes with no linkset_root wrapper.
+        val soloA = SimObject(
+            localId = 500L,
+            parentId = 0L,
+            position = Vec3(1f, 2f, 3f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+        )
+        val soloB = SimObject(
+            localId = 501L,
+            parentId = 0L,
+            position = Vec3(5f, 6f, 7f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(2f, 2f, 2f),
+            params = PrimParams(pathCurve = 0x10, profileCurve = 0),
+        )
+        val soloRes = PrimToColladaExporter.exportLinkset(
+            objects = listOf(soloA, soloB),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                transformMode = PrimToColladaExporter.TransformMode.LOCAL_HIERARCHY,
+            ),
+        )
+        val soloDoc = ColladaDomParser.parseDocument(soloRes.daeBytes)
+        val soloScene = soloDoc.getElementsByTagName("visual_scene").item(0) as Element
+        val soloTopNodes = XmlSupport.childElementsByTag(soloScene, "node")
+        assertEquals(2, soloTopNodes.size)
+        assertFalse(soloTopNodes.any { it.getAttribute("id").startsWith("linkset_root") })
+        assertTrue(soloTopNodes.all { XmlSupport.childElementsByTag(it, "node").isEmpty() })
+        val soloBMat = ColladaDomParser.parseFloatList(
+            XmlSupport.firstChildByTag(soloTopNodes[1], "matrix")!!.textContent,
+        )
+        assertEquals(5f, soloBMat[3], 1e-4f)
+        assertEquals(6f, soloBMat[7], 1e-4f)
+        assertEquals(7f, soloBMat[11], 1e-4f)
+
+        // 2. Two independent linksets in one scene get distinct linkset root IDs.
+        val root1 = SimObject(
+            localId = 600L,
+            parentId = 0L,
+            position = Vec3(10f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+        )
+        val child1 = SimObject(
+            localId = 601L,
+            parentId = 600L,
+            position = Vec3(1f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+        val root2 = SimObject(
+            localId = 700L,
+            parentId = 0L,
+            position = Vec3(20f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+        )
+        val child2 = SimObject(
+            localId = 701L,
+            parentId = 700L,
+            position = Vec3(0f, 2f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+        val multiLinksetRes = PrimToColladaExporter.exportLinkset(
+            objects = listOf(root1, child1, root2, child2),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                transformMode = PrimToColladaExporter.TransformMode.LOCAL_HIERARCHY,
+            ),
+        )
+        val multiDoc = ColladaDomParser.parseDocument(multiLinksetRes.daeBytes)
+        val multiScene = multiDoc.getElementsByTagName("visual_scene").item(0) as Element
+        val multiTopNodes = XmlSupport.childElementsByTag(multiScene, "node")
+        assertEquals(2, multiTopNodes.size)
+        val id0 = multiTopNodes[0].getAttribute("id")
+        val id1 = multiTopNodes[1].getAttribute("id")
+        assertTrue("Expected unique linkset root IDs, got $id0 and $id1", id0 != id1)
+        assertEquals(2, XmlSupport.childElementsByTag(multiTopNodes[0], "node").size)
+        assertEquals(2, XmlSupport.childElementsByTag(multiTopNodes[1], "node").size)
+
+        // 3. One linkset + one standalone prim keeps id="linkset_root" for the single linkset.
+        val mixedRes = PrimToColladaExporter.exportLinkset(
+            objects = listOf(root1, child1, soloB),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                transformMode = PrimToColladaExporter.TransformMode.LOCAL_HIERARCHY,
+            ),
+        )
+        val mixedDoc = ColladaDomParser.parseDocument(mixedRes.daeBytes)
+        val mixedScene = mixedDoc.getElementsByTagName("visual_scene").item(0) as Element
+        val mixedTopNodes = XmlSupport.childElementsByTag(mixedScene, "node")
+        assertEquals(2, mixedTopNodes.size)
+        assertEquals("linkset_root", mixedTopNodes[0].getAttribute("id"))
+        assertEquals(2, XmlSupport.childElementsByTag(mixedTopNodes[0], "node").size)
+        assertTrue(XmlSupport.childElementsByTag(mixedTopNodes[1], "node").isEmpty())
+
+        // 4. Cyclic parentId chain terminates cleanly via the 8-level depth cap.
+        val cyclicA = SimObject(
+            localId = 800L,
+            parentId = 801L,
+            position = Vec3(1f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+        )
+        val cyclicB = SimObject(
+            localId = 801L,
+            parentId = 800L,
+            position = Vec3(0f, 1f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+        )
+        val cyclicRes = PrimToColladaExporter.exportLinkset(
+            objects = listOf(cyclicA, cyclicB),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                transformMode = PrimToColladaExporter.TransformMode.LOCAL_HIERARCHY,
+            ),
+        )
+        assertEquals(2, cyclicRes.summary.geometryCount)
+        assertTrue(requireNotNull(cyclicRes.summary.validation).diagnostics.isHealthy)
+    }
+
+    @Test
+    fun pbrFacesMapDiffuseBaseColorTextureEmissiveAndEmitLossyPbrWarnings() {
+        val baseColorTexId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val normalTexId = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
+        val pbrFace0 = ResolvedPbr.resolve(
+            base = GltfMaterial(
+                baseColor = floatArrayOf(0.2f, 0.7f, 0.4f, 0.5f),
+                metallicFactor = 0.8f,
+                roughnessFactor = 0.25f,
+                emissive = floatArrayOf(0.3f, 0.1f, 0.8f),
+                alphaMode = AlphaMode.BLEND,
+                textures = mapOf(TextureSlot.NORMAL to normalTexId),
+            ),
+            override = null,
+        )
+        val pbrFace1 = ResolvedPbr.resolve(
+            base = GltfMaterial(
+                baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+                metallicFactor = 0f,
+                roughnessFactor = 1f,
+                alphaMode = AlphaMode.MASK,
+                doubleSided = true,
+                textures = mapOf(TextureSlot.BASE_COLOR to baseColorTexId),
+            ),
+            override = null,
+        )
+        val pbrFace2Lossless = ResolvedPbr.resolve(
+            base = GltfMaterial(
+                baseColor = floatArrayOf(0.9f, 0.3f, 0.1f, 0.4f),
+                metallicFactor = 0f,
+                roughnessFactor = 1f,
+                emissive = floatArrayOf(0f, 0f, 0f),
+                alphaMode = AlphaMode.OPAQUE,
+            ),
+            override = null,
+        )
+
+        val node = PrimToColladaExporter.PrimExportNode(
+            id = "pbr_box",
+            name = "PbrBox",
+            params = PrimParams(),
+            pbrFaces = mapOf(
+                0 to pbrFace0,
+                1 to pbrFace1,
+                2 to pbrFace2Lossless,
+            ),
+        )
+
+        val preflightWarnings = PrimToColladaExporter.collectPbrWarnings(listOf(node))
+        assertEquals(2, preflightWarnings.size)
+        assertTrue(preflightWarnings[0].contains("face 0"))
+        assertTrue(preflightWarnings[0].contains("metallic/roughness"))
+        assertTrue(preflightWarnings[0].contains("normal map"))
+        assertTrue(preflightWarnings[1].contains("face 1"))
+        assertTrue(preflightWarnings[1].contains("MASK alpha mode"))
+        assertTrue(preflightWarnings[1].contains("double-sided rendering"))
+
+        val resolvedTextures = ArrayList<UUID>()
+        val result = PrimToColladaExporter.exportNodes(
+            nodes = listOf(node),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                textureFileResolver = { id ->
+                    val _ = resolvedTextures.add(id)
+                    if (id == baseColorTexId) "textures/$id.png" else null
+                },
+            ),
+        )
+        val xml = result.daeBytes.toString(Charsets.UTF_8)
+
+        assertEquals(listOf(baseColorTexId), resolvedTextures)
+        assertTrue(xml.contains("<init_from>textures/$baseColorTexId.png</init_from>"))
+        assertTrue(xml.contains("<diffuse><color sid=\"diffuse\">0.2 0.7 0.4 0.5</color></diffuse>"))
+        assertTrue(xml.contains("<emission><color sid=\"emission\">0.3 0.1 0.8 1</color></emission>"))
+        assertTrue(xml.contains("<diffuse><color sid=\"diffuse\">0.9 0.3 0.1 1</color></diffuse>"))
+        assertTrue(result.summary.warnings.any { it.contains("face 0") && it.contains("normal map") })
+        assertTrue(result.summary.warnings.any { it.contains("face 1") && it.contains("MASK alpha mode") })
+        assertFalse(result.summary.warnings.any { it.contains("face 2") })
+    }
+
+    @Test
+    fun exportLinksetLodPackageToDirectoryUsesCustomMeshResolverAndDecimatesWhenLowerLodMissing() {
+        val sphereParams = PrimParams(pathCurve = 0x20, profileCurve = 5)
+        val highSphere = PrimVolume.build(sphereParams, detail = MeshLod.primDetailForTier(3))
+        val highSphereTris = highSphere.faces.sumOf { it.indices.size / 3 }
+        val boxPrim = SimObject(
+            localId = 9001L,
+            fullId = UUID(0L, 9001L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+        )
+        val boxTris = PrimVolume.build(boxPrim.params, detail = MeshLod.primDetailForTier(3))
+            .faces
+            .sumOf { it.indices.size / 3 }
+        assertTrue("Sphere should have far more triangles than box", highSphereTris > boxTris * 4)
+
+        // 1. Custom meshResolver returning the same high-LOD mesh for every detail (simulating missing lower LOD blocks)
+        val singleLodDir = Files.createTempDirectory("collada_custom_single_lod_").toFile()
+        try {
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = listOf(boxPrim),
+                outputDirectory = singleLodDir,
+                meshResolver = { _, _ -> highSphere },
+            )
+            assertEquals(highSphereTris, pkg.highLod.summary.triangleCount)
+            assertTrue(
+                "mediumLod (${pkg.mediumLod.summary.triangleCount}) should decimate from custom mesh (< $highSphereTris)",
+                pkg.mediumLod.summary.triangleCount < highSphereTris,
+            )
+            assertTrue(
+                "mediumLod (${pkg.mediumLod.summary.triangleCount}) should not revert to 12-tri box",
+                pkg.mediumLod.summary.triangleCount > boxTris,
+            )
+            assertTrue(pkg.lowLod.summary.triangleCount <= pkg.mediumLod.summary.triangleCount)
+            assertTrue(pkg.lowestLod.summary.triangleCount <= pkg.lowLod.summary.triangleCount)
+            assertTrue(pkg.physicsConvex.summary.triangleCount >= 4)
+            assertTrue(requireNotNull(pkg.physicsConvex.summary.validation).diagnostics.isHealthy)
+        } finally {
+            val _ = singleLodDir.deleteRecursively()
+        }
+
+        // 2. Custom meshResolver returning distinct meshes per detail tier
+        val multiLodDir = Files.createTempDirectory("collada_custom_multi_lod_").toFile()
+        try {
+            val queriedDetails = ArrayList<Int>()
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = listOf(boxPrim),
+                outputDirectory = multiLodDir,
+                meshResolver = { _, detail ->
+                    val _ = queriedDetails.add(detail)
+                    PrimVolume.build(sphereParams, detail = detail)
+                },
+            )
+            assertEquals(highSphereTris, pkg.highLod.summary.triangleCount)
+            assertTrue(MeshLod.primDetailForTier(2) in queriedDetails)
+            assertTrue(MeshLod.primDetailForTier(1) in queriedDetails)
+            assertTrue(MeshLod.primDetailForTier(0) in queriedDetails)
+            assertTrue(pkg.mediumLod.summary.triangleCount < pkg.highLod.summary.triangleCount)
+            assertTrue(pkg.lowLod.summary.triangleCount < pkg.mediumLod.summary.triangleCount)
+            assertTrue(pkg.lowestLod.summary.triangleCount < pkg.lowLod.summary.triangleCount)
+        } finally {
+            val _ = multiLodDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun scaledPrimPreservesBoundsAcrossColladaConverterGlbAndEncoder() {
+        val mesh = PrimVolume.build(PrimParams(), detail = 24)
+        val result = PrimToColladaExporter.exportPrimMesh(
+            mesh = mesh,
+            name = "ScaledBox",
+            scale = Vec3(2f, 3f, 4f),
+        )
+
+        // 1. Direct COLLADA parse (Z-up) preserves exact (2, 3, 4) meters.
+        val daeModel = MeshUploadEncoder.parseCollada(result.daeBytes, "ScaledBox.dae")
+        val daePkg = MeshUploadEncoder.encodeMultiLodPackage(daeModel)
+        assertEquals(2f, daePkg.boundsSize[0], 1e-3f)
+        assertEquals(3f, daePkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, daePkg.boundsSize[2], 1e-3f)
+
+        // 2. ColladaToGltfConverter (default Z-up -> Y-up) -> MeshUploadEncoder.parseGlb -> encodeMultiLodPackage.
+        // Z-up (2, 3, 4) rotates to Y-up (2, 4, 3) and must not be double-transformed on GLB re-parse.
+        val gltfYUp = ColladaToGltfConverter.convert(result.daeBytes, "ScaledBox.dae")
+        assertTrue(gltfYUp.diagnostics.isHealthy)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in gltfYUp.diagnostics.anomalies)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in gltfYUp.diagnostics.anomalies)
+        val glbYUpModel = MeshUploadEncoder.parseGlb(gltfYUp.glbBytes, "ScaledBox.glb")
+        val glbYUpPkg = MeshUploadEncoder.encodeMultiLodPackage(glbYUpModel)
+        assertEquals(2f, glbYUpPkg.boundsSize[0], 1e-3f)
+        assertEquals(4f, glbYUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(3f, glbYUpPkg.boundsSize[2], 1e-3f)
+
+        // 3. ColladaToGltfConverter with convertToYUp = false preserves exact (2, 3, 4).
+        val gltfZUp = ColladaToGltfConverter.convert(
+            result.daeBytes,
+            "ScaledBox.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = true),
+        )
+        val glbZUpModel = MeshUploadEncoder.parseGlb(gltfZUp.glbBytes, "ScaledBox.glb")
+        val glbZUpPkg = MeshUploadEncoder.encodeMultiLodPackage(glbZUpModel)
+        assertEquals(2f, glbZUpPkg.boundsSize[0], 1e-3f)
+        assertEquals(3f, glbZUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, glbZUpPkg.boundsSize[2], 1e-3f)
+    }
+
+    @Test
+    fun multiPrimLinksetPreservesChildOffsetsAndRotationsAcrossParsers() {
+        val rootRot = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val root = SimObject(
+            localId = 500L,
+            parentId = 0L,
+            position = Vec3(10f, 20f, 30f),
+            rotation = rootRot,
+            scale = Vec3(4f, 2f, 1f),
+            params = PrimParams(),
+        )
+        // Child at local offset (5, 0, 1) with +90 deg local yaw swaps its X/Y extents from (1, 3, 2) to (3, 1, 2).
+        // Combined root [-2, 2] x [-1, 1] x [-0.5, 0.5] and child [3.5, 6.5] x [-0.5, 0.5] x [0, 2]
+        // yields Z-up bounds [-2, 6.5] x [-1, 1] x [-0.5, 2] -> size (8.5, 2.0, 2.5).
+        val child = SimObject(
+            localId = 501L,
+            parentId = 500L,
+            position = Vec3(5f, 0f, 1f),
+            rotation = Quat.fromEulerDegrees(0f, 0f, 90f),
+            scale = Vec3(1f, 3f, 2f),
+            params = PrimParams(),
+        )
+
+        val linksetRes = PrimToColladaExporter.exportLinkset(
+            objects = listOf(root, child),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                transformMode = PrimToColladaExporter.TransformMode.LOCAL_HIERARCHY,
+                centerLinksetAtRoot = true,
+            ),
+        )
+
+        val daeModel = MeshUploadEncoder.parseCollada(linksetRes.daeBytes, "Linkset.dae")
+        val daePkg = MeshUploadEncoder.encodeMultiLodPackage(daeModel)
+        assertEquals(8.5f, daePkg.boundsSize[0], 1e-3f)
+        assertEquals(2.0f, daePkg.boundsSize[1], 1e-3f)
+        assertEquals(2.5f, daePkg.boundsSize[2], 1e-3f)
+
+        // Verify child submeshes (second prim's 6 faces) are actually centered around (5, 0, 1), not origin.
+        val childSubs = daeModel.submeshes.drop(daeModel.submeshes.size / 2)
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        for (sm in childSubs) {
+            var i = 0
+            while (i + 2 < sm.positions.size) {
+                val x = sm.positions[i]
+                val z = sm.positions[i + 2]
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (z < minZ) minZ = z
+                if (z > maxZ) maxZ = z
+                i += 3
+            }
+        }
+        assertEquals(3.5f, minX, 1e-3f)
+        assertEquals(6.5f, maxX, 1e-3f)
+        assertEquals(0.0f, minZ, 1e-3f)
+        assertEquals(2.0f, maxZ, 1e-3f)
+
+        // Round-trip through ColladaToGltfConverter (Y-up) -> parseGlb -> encodeMultiLodPackage.
+        val gltf = ColladaToGltfConverter.convert(linksetRes.daeBytes, "Linkset.dae")
+        assertTrue(
+            gltf.diagnostics.faceReports.all { it.windingMismatchTriangleCount == 0 && it.zeroOrNaNNormalCount == 0 },
+        )
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in gltf.diagnostics.anomalies)
+        val glbPkg = MeshUploadEncoder.encodeMultiLodPackage(MeshUploadEncoder.parseGlb(gltf.glbBytes, "Linkset.glb"))
+        assertEquals(8.5f, glbPkg.boundsSize[0], 1e-3f)
+        assertEquals(2.5f, glbPkg.boundsSize[1], 1e-3f)
+        assertEquals(2.0f, glbPkg.boundsSize[2], 1e-3f)
+    }
+
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {
         val out = FloatArray(16)
         for (r in 0 until 4) {

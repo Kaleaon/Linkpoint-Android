@@ -134,7 +134,8 @@ internal class FilamentLegacyBumpCache(
     }
 
     companion object {
-        internal fun isDisallowedLuminanceBumpDiffuseId(diffuseTextureId: UUID): Boolean = AvatarTextureSlots.isBomSentinel(diffuseTextureId) ||
+        internal fun isDisallowedLuminanceBumpDiffuseId(diffuseTextureId: UUID): Boolean = (diffuseTextureId.mostSignificantBits == 0L && diffuseTextureId.leastSignificantBits == 0L) ||
+            AvatarTextureSlots.isBomSentinel(diffuseTextureId) ||
             AvatarTextureSlots.isInvisibleTexture(diffuseTextureId)
 
         internal inline fun <T> resolveLuminanceBump(

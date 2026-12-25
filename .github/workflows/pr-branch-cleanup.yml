@@ -1,9 +1,11 @@
 name: PR Branch Cleanup & Post-Merge Guard
 
 # Event-driven remote branch hygiene using tools/ci/prune_merged_branches.py:
-# 1. On `pull_request` (`closed`): deletes the closed/merged same-repository head
-#    branch when it is not protected, backs no other open pull request, and still
-#    points to the closed pull request head SHA. Logs a 40-character recovery SHA.
+# 1. On `pull_request` (`closed`) when unmerged: deletes the closed same-repository
+#    head branch when it is not protected, backs no other open pull request, and
+#    still points to the closed pull request head SHA. Logs a 40-character recovery
+#    SHA. Merged pull requests rely on GitHub's native delete-branch-on-merge
+#    setting, with `branch-hygiene.yml` as the 4-hour reconciliation fallback.
 # 2. On manual `workflow_dispatch` (daily automated recovery runs in `branch-hygiene.yml`):
 #    checks (with bounded API calls) whether the branch has no open pull request
 #    and matches an already-merged pull request. Evaluates tree equivalence against
@@ -39,6 +41,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action == 'closed' &&
+      !github.event.pull_request.merged &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5

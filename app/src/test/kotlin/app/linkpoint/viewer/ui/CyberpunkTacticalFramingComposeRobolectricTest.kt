@@ -1,39 +1,66 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.content.ComponentName
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.speech.RecognitionService
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolveCyberpunkTelemetrySegments
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -41,6 +68,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 
 /**
  * Behavioral Robolectric Compose UI and WCAG 2.2 AA contrast guardrail tests for Cyberpunk
@@ -299,6 +327,466 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 .assertHeightIsAtLeast(64.dp)
             val _ = composeRule.onNodeWithTag("more_menu_list")
                 .performScrollToNode(hasTestTag("more_item_my_profile"))
+        }
+    }
+
+    @Test
+    fun themedDropdownMenuAppliesCyberpunkCornerTicksAndPreservesTouchTargets() {
+        assertEquals(
+            "CYBERPUNK must resolve CYBERPUNK_CORNER_TICKS for dropdown/panel chrome",
+            SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
+            LookResolver.toolPanelChromeFor(LayoutPacks.CYBERPUNK).surfaceCornerFrame,
+        )
+        assertEquals(
+            "DEFAULT must resolve NONE for dropdown/panel chrome",
+            SurfaceCornerFrame.NONE,
+            LookResolver.toolPanelChromeFor(LayoutPacks.DEFAULT).surfaceCornerFrame,
+        )
+
+        var palette by mutableStateOf(cyberpunkTestPalettes.first())
+        var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var itemClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ThemedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text("Tactical Diagnostics") },
+                            onClick = { itemClicks++ },
+                            modifier = Modifier.testTag("cyberpunk_dropdown_item"),
+                        )
+                    }
+                }
+            }
+        }
+
+        var expectedClicks = 0
+        for (targetPalette in cyberpunkTestPalettes) {
+            for (targetPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.PIP_BOY, LayoutPacks.DEFAULT)) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    layout = targetPack
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("cyberpunk_dropdown_item")
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+                    .performClick()
+                composeRule.waitForIdle()
+                expectedClicks++
+                assertEquals(
+                    "Dropdown item click must fire for ${targetPalette.key}/${targetPack.key}",
+                    expectedClicks,
+                    itemClicks,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun loginCardShellRendersCyberpunkFramingAndPreservesBorderAcrossPalettes() {
+        for (targetPalette in cyberpunkTestPalettes) {
+            val cs = buildLinkpointColorScheme(targetPalette, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(
+                LayoutPacks.CYBERPUNK,
+                cs,
+                buildLinkpointExtraColors(targetPalette, LayoutPacks.CYBERPUNK),
+            )
+            assertNotNull(
+                "CYBERPUNK LoginCardShell must preserve look.cardBorder (${targetPalette.key})",
+                resolveLoginCardShellBorder(LayoutPacks.CYBERPUNK, look),
+            )
+            val opaqueCardBg = look.cardSurface.copy(alpha = 1f)
+            val tactical = cyberpunkTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = opaqueCardBg,
+            )
+            assertTrue(
+                "LoginCardShell border contrast < 3.0:1 for ${targetPalette.key}",
+                ColorContrast.contrastRatio(tactical.border, opaqueCardBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "LoginCardShell tick contrast < 3.0:1 for ${targetPalette.key}",
+                ColorContrast.contrastRatio(tactical.tick, opaqueCardBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        var palette by mutableStateOf(cyberpunkTestPalettes.first())
+        var pack by mutableStateOf(LayoutPacks.CYBERPUNK)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                LoginCardShell(
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    glassEnabled = false,
+                    modifier = Modifier.testTag("cyberpunk_login_card_shell_test"),
+                ) {
+                    Text("Night City Grid Credentials")
+                }
+            }
+        }
+
+        for (targetPalette in cyberpunkTestPalettes) {
+            for (targetPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE, LayoutPacks.DEFAULT)) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    pack = targetPack
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("cyberpunk_login_card_shell_test").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun appearancePreviewCardRendersCyberpunkChamferFramingAcrossPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var palette by mutableStateOf(cyberpunkTestPalettes.first())
+
+        for (targetPalette in cyberpunkTestPalettes) {
+            val cs = buildLinkpointColorScheme(targetPalette, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(
+                LayoutPacks.CYBERPUNK,
+                cs,
+                buildLinkpointExtraColors(targetPalette, LayoutPacks.CYBERPUNK),
+            )
+            assertEquals(
+                "CYBERPUNK must resolve PreviewCardChrome.CYBERPUNK_CHAMFER (${targetPalette.key})",
+                PreviewCardChrome.CYBERPUNK_CHAMFER,
+                look.previewCardChrome,
+            )
+            assertNotNull(
+                "CYBERPUNK preview card must retain its border (${targetPalette.key})",
+                previewCardBorder(look, cs, LayoutPacks.CYBERPUNK, glassEnabled = false),
+            )
+        }
+
+        app.host.setLayout(LayoutPacks.CYBERPUNK.key)
+        app.host.setPalette(cyberpunkTestPalettes.first().key)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.CYBERPUNK) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        for (targetPalette in cyberpunkTestPalettes) {
+            composeRule.runOnIdle {
+                app.host.setPalette(targetPalette.key)
+                palette = targetPalette
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun worldChatBarExpandedFeedAndDictationButtonHonorCyberpunkFramingAndShapes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val shadowPm = Shadows.shadowOf(app.packageManager)
+        val serviceInfo = ServiceInfo().apply {
+            packageName = app.packageName
+            name = "app.linkpoint.viewer.CyberpunkTestRecognitionService"
+        }
+        shadowPm.addOrUpdateService(serviceInfo)
+        shadowPm.addIntentFilterForService(
+            ComponentName(serviceInfo.packageName, serviceInfo.name),
+            IntentFilter(RecognitionService.SERVICE_INTERFACE),
+        )
+
+        for (targetPalette in cyberpunkTestPalettes) {
+            val cs = buildLinkpointColorScheme(targetPalette, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(
+                LayoutPacks.CYBERPUNK,
+                cs,
+                buildLinkpointExtraColors(targetPalette, LayoutPacks.CYBERPUNK),
+            )
+            assertTrue(
+                "CYBERPUNK buttonShape must be CutCornerShape for ${targetPalette.key}, got ${look.buttonShape}",
+                look.buttonShape is CutCornerShape,
+            )
+        }
+
+        var palette by mutableStateOf(cyberpunkTestPalettes.first())
+        var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var voicePaletteClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                    onOpenCommandPaletteVoice = { voicePaletteClicks++ },
+                    compactLayout = false,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_history_toggle").performClick()
+        composeRule.waitForIdle()
+
+        var expectedLongClicks = 0
+        for (targetPalette in cyberpunkTestPalettes) {
+            for (targetPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.DEFAULT)) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    layout = targetPack
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("world_chat_feed").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("world_chat_open_full")
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_chat_dictate")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                    .performTouchInput { longClick() }
+                composeRule.waitForIdle()
+                expectedLongClicks++
+                assertEquals(
+                    "Long-press dictation callback must fire for ${targetPalette.key}/${targetPack.key}",
+                    expectedLongClicks,
+                    voicePaletteClicks,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun worldRenderStatsOverlayRendersCyberpunkHudSurfaceAcrossPalettes() {
+        val statsFlow = MutableStateFlow(
+            WorldStats(fps = 60, targetFps = 60, drawn = 140, objectsInRegion = 260, vramUsedMb = 144),
+        )
+        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        var palette by mutableStateOf(cyberpunkTestPalettes.first())
+        var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = false,
+                        showRenderStats = true,
+                        latestWorldStatsFlow = statsFlow,
+                        preloadTelemetryFlow = preloadFlow,
+                        vramBudgetMb = 512,
+                        developerMode = false,
+                        onDisablePerfMonitor = {},
+                    )
+                }
+            }
+        }
+
+        for (targetPalette in cyberpunkTestPalettes) {
+            for (targetPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE, LayoutPacks.PIP_BOY, LayoutPacks.DEFAULT)) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    layout = targetPack
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("world_render_stats_overlay").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun adaptiveNonWorldSplitHostRendersCyberpunkRailBarAndHingeWith48dpTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var palette by mutableStateOf(cyberpunkTestPalettes.first())
+        var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var splitMode by mutableStateOf(SplitCockpitMode.WIDE_HORIZONTAL)
+        var sidePaneVisible by mutableStateOf(true)
+        var toggleClicks = 0
+
+        fun pumpFrames() {
+            repeat(4) {
+                Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.CHAT,
+                        splitMode = splitMode,
+                        posture = WindowPostureState(),
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 411f,
+                        containerHeightPx = 891f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { toggleClicks++ },
+                    ) {
+                        Text("Primary Pane")
+                    }
+                }
+            }
+        }
+
+        var expectedClicks = 0
+        for (targetPalette in cyberpunkTestPalettes) {
+            val cs = buildLinkpointColorScheme(targetPalette, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(
+                LayoutPacks.CYBERPUNK,
+                cs,
+                buildLinkpointExtraColors(targetPalette, LayoutPacks.CYBERPUNK),
+            )
+            val panelBg = look.panelSurface.copy(alpha = 1f)
+            val tactical = cyberpunkTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = panelBg,
+            )
+            assertTrue(
+                "Split host divider contrast < 3.0:1 for ${targetPalette.key}",
+                ColorContrast.contrastRatio(tactical.divider, panelBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Split host icon tint contrast < 4.5:1 for ${targetPalette.key}",
+                ColorContrast.contrastRatio(tactical.labelColor, panelBg) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // Expanded WIDE_HORIZONTAL
+            composeRule.runOnUiThread {
+                palette = targetPalette
+                layout = LayoutPacks.CYBERPUNK
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+                sidePaneVisible = true
+            }
+            pumpFrames()
+            val _ = composeRule.onNodeWithTag("non_world_split_host").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("non_world_split_primary_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            pumpFrames()
+            expectedClicks++
+            assertEquals(expectedClicks, toggleClicks)
+
+            // Collapsed WIDE_HORIZONTAL mounts 48dp sidePaneToggleRail
+            composeRule.runOnUiThread { sidePaneVisible = false }
+            pumpFrames()
+            val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            pumpFrames()
+            expectedClicks++
+            assertEquals(expectedClicks, toggleClicks)
+
+            // Expanded TABLETOP mounts hinge spacer
+            composeRule.runOnUiThread {
+                splitMode = SplitCockpitMode.TABLETOP
+                sidePaneVisible = true
+            }
+            pumpFrames()
+            val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+
+            // Collapsed TABLETOP mounts 48dp sidePaneToggleBar
+            composeRule.runOnUiThread { sidePaneVisible = false }
+            pumpFrames()
+            val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            pumpFrames()
+            expectedClicks++
+            assertEquals(expectedClicks, toggleClicks)
+        }
+    }
+
+    @Test
+    fun commandPaletteRowsHonorCyberpunkBadgeShapeAndTouchTargetsAcrossPalettes() {
+        val policy = McpPolicyController()
+        var palette by mutableStateOf(cyberpunkTestPalettes.first())
+        var startedRoutineId: String? = null
+
+        for (targetPalette in cyberpunkTestPalettes) {
+            val cs = buildLinkpointColorScheme(targetPalette, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(
+                LayoutPacks.CYBERPUNK,
+                cs,
+                buildLinkpointExtraColors(targetPalette, LayoutPacks.CYBERPUNK),
+            )
+            assertTrue(
+                "CYBERPUNK badgeShape must be CutCornerShape for ${targetPalette.key}, got ${look.badgeShape}",
+                look.badgeShape is CutCornerShape,
+            )
+        }
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.CYBERPUNK) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
+                    onStartRoutine = {
+                        startedRoutineId = it.id
+                        QuickRoutineStartResult.Started
+                    },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+
+        val firstRoutineId = BuiltInRoutines.ALL.first().id
+        val firstRoutineEntryId = "routine:$firstRoutineId"
+        for (targetPalette in cyberpunkTestPalettes) {
+            composeRule.runOnIdle {
+                startedRoutineId = null
+                palette = targetPalette
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("command_palette_row_$firstRoutineEntryId")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(56.dp)
+            val _ = composeRule.onNodeWithTag("command_palette_run_$firstRoutineEntryId")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Routine run callback must fire for ${targetPalette.key}",
+                firstRoutineId,
+                startedRoutineId,
+            )
         }
     }
 }

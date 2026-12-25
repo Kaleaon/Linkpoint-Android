@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +35,20 @@ data class SplitSpecularKey(
     val specularColorTextureTransform: TextureTransform,
     val targetMaxDimension: Int,
 )
+
+/**
+ * True for texture ids that must never be fetched or packed as a split-specular source: the null
+ * UUID, a Bakes on Mesh sentinel, or a built-in invisible texture. A `SPLIT` key carrying one of
+ * these in either slot has no real source texture for that channel, so packing is refused and
+ * callers keep the progressive single-channel fallback instead of fetching a sentinel.
+ */
+fun isDisallowedSplitSpecularTextureId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+    AvatarTextureSlots.isBomSentinel(id) ||
+    AvatarTextureSlots.isInvisibleTexture(id)
+
+/** True when either source id in this key is disallowed; see [isDisallowedSplitSpecularTextureId]. */
+fun SplitSpecularKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(specularTextureId) ||
+    isDisallowedSplitSpecularTextureId(specularColorTextureId)
 
 /**
  * Output of [packSplitSpecularRgba]: a bottom-up `RGBA8` [TextureData] whose RGB channels come from
@@ -418,16 +435,29 @@ private fun sampleBilinearAlpha(
  * textures, shared across Filament (`WorldRenderer`) and OpenGL ES 3.0 (`GlesWorldRenderer`).
  */
 class SplitSpecularPackCache(
-    val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    val maxBytes: Long = DEFAULT_MAX_BYTES,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxBytes: Long = DEFAULT_MAX_BYTES,
     private val workerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val ownsScope: Boolean = true,
+    initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
 ) {
     private val lock = Any()
     private val lru = LinkedHashMap<SplitSpecularKey, PackedSpecularResult>(16, 0.75f, true)
     private val inFlight = HashSet<SplitSpecularKey>()
+    private val pendingWorkerWaiters = ArrayDeque<CompletableDeferred<Unit>>()
+    private var activeWorkers: Int = 0
     private var currentBytes: Long = 0L
+    private var clearGeneration: Long = 0L
     private val completedGeneration = AtomicLong(0L)
+
+    @Volatile var maxEntries: Int = maxEntries.coerceAtLeast(1)
+        private set
+
+    @Volatile var maxBytes: Long = maxBytes.coerceAtLeast(1L)
+        private set
+
+    @Volatile var maxConcurrentWorkers: Int = initialMaxConcurrentWorkers.coerceAtLeast(1)
+        private set
 
     /** Monotonically increasing counter incremented whenever a background pack completes. */
     val readyGeneration: Long
@@ -440,11 +470,12 @@ class SplitSpecularPackCache(
         get() = synchronized(lock) { currentBytes }
 
     /** Peek a packed result without triggering background work. */
-    fun get(key: SplitSpecularKey): PackedSpecularResult? = synchronized(lock) { lru[key] }
+    fun get(key: SplitSpecularKey): PackedSpecularResult? = if (key.hasDisallowedTextureId()) null else synchronized(lock) { lru[key] }
 
     /** Directly insert a pre-packed result (used by tests and synchronous helpers). */
-    fun put(key: SplitSpecularKey, result: PackedSpecularResult): List<SplitSpecularKey> = synchronized(lock) {
-        putLocked(key, result)
+    fun put(key: SplitSpecularKey, result: PackedSpecularResult): List<SplitSpecularKey> {
+        if (key.hasDisallowedTextureId()) return emptyList()
+        return synchronized(lock) { putLocked(key, result) }
     }
 
     /**
@@ -457,12 +488,15 @@ class SplitSpecularPackCache(
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((SplitSpecularKey) -> Unit)? = null,
     ): PackedSpecularResult? {
+        if (key.hasDisallowedTextureId()) return null
+        var jobGeneration = 0L
         val shouldDispatch = synchronized(lock) {
             lru[key]?.let { return it }
             if (key in inFlight) {
                 false
             } else {
                 val _ = inFlight.add(key)
+                jobGeneration = clearGeneration
                 true
             }
         }
@@ -470,23 +504,35 @@ class SplitSpecularPackCache(
 
         val _ = workerScope.launch {
             try {
-                val colorData = fetchUncompressed(key.specularColorTextureId, key.targetMaxDimension)
-                val alphaData = fetchUncompressed(key.specularTextureId, key.targetMaxDimension)
-                if (colorData != null && alphaData != null) {
-                    val packed = packSplitSpecularRgba(
-                        colorData = colorData,
-                        alphaData = alphaData,
-                        colorTransform = key.specularColorTextureTransform,
-                        alphaTransform = key.specularTextureTransform,
-                        maxDimension = key.targetMaxDimension,
-                    )
-                    if (packed != null) {
-                        synchronized(lock) {
-                            val _ = putLocked(key, packed)
+                acquireWorkerPermit()
+                try {
+                    val colorData = fetchUncompressed(key.specularColorTextureId, key.targetMaxDimension)
+                    val alphaData = fetchUncompressed(key.specularTextureId, key.targetMaxDimension)
+                    if (colorData != null && alphaData != null) {
+                        val packed = packSplitSpecularRgba(
+                            colorData = colorData,
+                            alphaData = alphaData,
+                            colorTransform = key.specularColorTextureTransform,
+                            alphaTransform = key.specularTextureTransform,
+                            maxDimension = key.targetMaxDimension,
+                        )
+                        if (packed != null) {
+                            val stored = synchronized(lock) {
+                                if (clearGeneration == jobGeneration) {
+                                    val _ = putLocked(key, packed)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            if (stored) {
+                                val _ = completedGeneration.incrementAndGet()
+                                onReady?.invoke(key)
+                            }
                         }
-                        val _ = completedGeneration.incrementAndGet()
-                        onReady?.invoke(key)
                     }
+                } finally {
+                    releaseWorkerPermit()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -494,17 +540,74 @@ class SplitSpecularPackCache(
                 // Transient decode or network failure: leave uncached so future frames can retry.
             } finally {
                 synchronized(lock) {
-                    val _ = inFlight.remove(key)
+                    if (clearGeneration == jobGeneration) {
+                        val _ = inFlight.remove(key)
+                    }
                 }
             }
         }
         return null
     }
 
-    /** Clears all cached CPU-packed results and resets byte accounting. */
+    /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */
+    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
+        synchronized(lock) {
+            maxEntries = newMaxEntries.coerceAtLeast(1)
+            maxBytes = newMaxBytes.coerceAtLeast(1L)
+            val _ = evictToLimitsLocked(
+                targetEntries = maxEntries,
+                targetBytes = maxBytes,
+                keepAtLeastOne = false,
+            )
+        }
+    }
+
+    /** Evicts cached CPU-packed results under OS memory pressure (all if [aggressive], half otherwise). */
+    fun trimMemory(aggressive: Boolean) {
+        synchronized(lock) {
+            if (aggressive) {
+                lru.clear()
+                currentBytes = 0L
+            } else {
+                val targetEntries = minOf(maxEntries / 2, lru.size / 2)
+                val targetBytes = minOf(maxBytes / 2L, currentBytes / 2L)
+                val _ = evictToLimitsLocked(
+                    targetEntries = targetEntries,
+                    targetBytes = targetBytes,
+                    keepAtLeastOne = false,
+                )
+            }
+        }
+    }
+
+    /** Adjusts the maximum concurrent packing jobs for [deviceTier] (1 worker on [DeviceTier.CONSTRAINED]). */
+    fun updateWorkerConcurrency(
+        deviceTier: DeviceTier,
+        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+    ) {
+        val nextLimit = SharedTextureStreamer.workerCountForDeviceTier(
+            deviceTier = deviceTier,
+            availableProcessors = availableProcessors,
+        ).coerceAtLeast(1)
+        val toWake = ArrayList<CompletableDeferred<Unit>>()
+        synchronized(lock) {
+            maxConcurrentWorkers = nextLimit
+            while (activeWorkers < maxConcurrentWorkers && pendingWorkerWaiters.isNotEmpty()) {
+                activeWorkers++
+                val _ = toWake.add(pendingWorkerWaiters.removeFirst())
+            }
+        }
+        for (waiter in toWake) {
+            val _ = waiter.complete(Unit)
+        }
+    }
+
+    /** Clears all cached CPU-packed results, resets byte accounting, and invalidates in-flight jobs. */
     fun clear() {
         synchronized(lock) {
+            clearGeneration++
             lru.clear()
+            inFlight.clear()
             currentBytes = 0L
         }
     }
@@ -517,15 +620,67 @@ class SplitSpecularPackCache(
         }
     }
 
+    private suspend fun acquireWorkerPermit() {
+        val waiter: CompletableDeferred<Unit>? = synchronized(lock) {
+            if (activeWorkers < maxConcurrentWorkers) {
+                activeWorkers++
+                null
+            } else {
+                CompletableDeferred<Unit>().also { pendingWorkerWaiters.addLast(it) }
+            }
+        }
+        if (waiter != null) {
+            try {
+                waiter.await()
+            } catch (e: CancellationException) {
+                val handedOff = synchronized(lock) {
+                    val removed = pendingWorkerWaiters.remove(waiter)
+                    !removed && waiter.isCompleted
+                }
+                if (handedOff) {
+                    releaseWorkerPermit()
+                }
+                throw e
+            }
+        }
+    }
+
+    private fun releaseWorkerPermit() {
+        val nextToWake: CompletableDeferred<Unit>? = synchronized(lock) {
+            if (activeWorkers <= maxConcurrentWorkers && pendingWorkerWaiters.isNotEmpty()) {
+                pendingWorkerWaiters.removeFirst()
+            } else {
+                activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
+                null
+            }
+        }
+        val _ = nextToWake?.complete(Unit)
+    }
+
     private fun putLocked(key: SplitSpecularKey, result: PackedSpecularResult): List<SplitSpecularKey> {
         lru.remove(key)?.let { previous ->
             currentBytes = (currentBytes - previous.estimatedBytes).coerceAtLeast(0L)
         }
         lru[key] = result
         currentBytes += result.estimatedBytes
+        return evictToLimitsLocked(
+            targetEntries = maxEntries,
+            targetBytes = maxBytes,
+            keepAtLeastOne = true,
+        )
+    }
+
+    private fun evictToLimitsLocked(
+        targetEntries: Int,
+        targetBytes: Long,
+        keepAtLeastOne: Boolean,
+    ): List<SplitSpecularKey> {
         val evicted = ArrayList<SplitSpecularKey>()
         val iter = lru.entries.iterator()
-        while (iter.hasNext() && (lru.size > maxEntries || (currentBytes > maxBytes && lru.size > 1))) {
+        while (
+            iter.hasNext() &&
+            (lru.size > targetEntries || (currentBytes > targetBytes && (!keepAtLeastOne || lru.size > 1)))
+        ) {
             val eldest = iter.next()
             currentBytes = (currentBytes - eldest.value.estimatedBytes).coerceAtLeast(0L)
             evicted += eldest.key
@@ -535,7 +690,7 @@ class SplitSpecularPackCache(
     }
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int = 32
-        const val DEFAULT_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES
     }
 }

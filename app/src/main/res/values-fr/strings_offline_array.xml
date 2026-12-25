@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">Répétition linéaire</string>
-    <string name="offline_array_hint">Décalez chaque copie du groupe lié selon les axes du monde.</string>
-    <string name="offline_array_count">Copies supplémentaires (1–64)</string>
-    <string name="offline_array_step">Pas %1$s (m)</string>
     <string name="offline_array_add">Ajouter (%1$d)</string>
+    <string name="offline_array_count">Copies supplémentaires (1–64)</string>
+    <string name="offline_array_hint">Décalez chaque copie du groupe lié selon les axes du monde.</string>
     <string name="offline_array_invalid">Vérifiez la quantité, les limites de la région et le pas (1 mm minimum). Maximum 512 éléments selon la place disponible.</string>
+    <string name="offline_array_step">Pas %1$s (m)</string>
+    <string name="offline_array_title">Répétition linéaire</string>
 </resources>

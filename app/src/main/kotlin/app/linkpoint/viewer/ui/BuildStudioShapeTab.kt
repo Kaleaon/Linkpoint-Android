@@ -1,10 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -12,13 +22,97 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.UUID
+
+internal enum class PrimHollowShape(
+    val bits: Int,
+    @param:StringRes val labelRes: Int,
+    val testTag: String,
+) {
+    DEFAULT(0x00, R.string.world_build_studio_hollow_shape_default, "build_hollow_shape_default"),
+    CIRCLE(0x10, R.string.world_build_studio_hollow_shape_circle, "build_hollow_shape_circle"),
+    SQUARE(0x20, R.string.world_build_studio_hollow_shape_square, "build_hollow_shape_square"),
+    TRIANGLE(0x30, R.string.world_build_studio_hollow_shape_triangle, "build_hollow_shape_triangle"),
+}
+
+internal enum class SculptStitchingType(
+    val code: Int,
+    @param:StringRes val labelRes: Int,
+    val testTag: String,
+) {
+    SPHERE(1, R.string.world_build_studio_sculpt_stitching_sphere, "build_sculpt_stitching_sphere"),
+    TORUS(2, R.string.world_build_studio_sculpt_stitching_torus, "build_sculpt_stitching_torus"),
+    PLANE(3, R.string.world_build_studio_sculpt_stitching_plane, "build_sculpt_stitching_plane"),
+    CYLINDER(4, R.string.world_build_studio_sculpt_stitching_cylinder, "build_sculpt_stitching_cylinder"),
+}
+
+internal object BuildStudioShapeLogic {
+    const val PROFILE_CURVE_MASK: Int = 0x0F
+    const val HOLLOW_SHAPE_MASK: Int = 0xF0
+    const val PATH_CURVE_CIRCLE: Int = 0x20
+    const val PATH_CURVE_CIRCLE2: Int = 0x30
+    const val PROFILE_HALF_CIRCLE: Int = 5
+
+    const val SCULPT_TYPE_MASK: Int = 0x07
+    const val LL_SCULPT_FLAG_INVERT: Int = 0x40
+    const val LL_SCULPT_FLAG_MIRROR: Int = 0x80
+
+    val HOLE_SIZE_X_RANGE: ClosedFloatingPointRange<Float> = 0.05f..1.0f
+    val HOLE_SIZE_Y_RANGE: ClosedFloatingPointRange<Float> = 0.05f..0.5f
+    val REVOLUTIONS_RANGE: ClosedFloatingPointRange<Float> = 1.0f..4.0f
+    val RADIUS_OFFSET_RANGE: ClosedFloatingPointRange<Float> = -1.0f..1.0f
+    val SKEW_RANGE: ClosedFloatingPointRange<Float> = -0.95f..0.95f
+
+    /** Preserves the hollow-shape high nibble (`profileCurve and 0xF0`) while switching to [preset]. */
+    fun applyPresetPreservingHollow(current: PrimParams, preset: PrimPreset): PrimParams = current.copy(
+        pathCurve = preset.pathCurve,
+        profileCurve = (current.profileCurve and HOLLOW_SHAPE_MASK) or (preset.profileCurve and PROFILE_CURVE_MASK),
+        pathScaleX = (200 - preset.pathScaleX) * 0.01f,
+        pathScaleY = (200 - preset.pathScaleY) * 0.01f,
+    )
+
+    /** Replaces only the hollow-shape high nibble while keeping the profile shape low nibble intact. */
+    fun withHollowShape(current: PrimParams, hollowShape: PrimHollowShape): PrimParams = current.copy(
+        profileCurve = (current.profileCurve and PROFILE_CURVE_MASK) or (hollowShape.bits and HOLLOW_SHAPE_MASK),
+    )
+
+    /** Returns true when [params] represent a circular-path prim (`Torus`, `Tube`, or `Ring`). */
+    fun isCircularPathPrim(params: PrimParams): Boolean {
+        val profileKind = params.profileCurve and PROFILE_CURVE_MASK
+        val isCircularPath = params.pathCurve == PATH_CURVE_CIRCLE || params.pathCurve == PATH_CURVE_CIRCLE2
+        return isCircularPath && profileKind != PROFILE_HALF_CIRCLE
+    }
+
+    fun encodeSculptType(stitchingCode: Int, mirror: Boolean, invert: Boolean): Int {
+        val base = stitchingCode.coerceIn(1, 4) and SCULPT_TYPE_MASK
+        val mirrorBit = if (mirror) LL_SCULPT_FLAG_MIRROR else 0
+        val invertBit = if (invert) LL_SCULPT_FLAG_INVERT else 0
+        return base or mirrorBit or invertBit
+    }
+
+    fun decodeStitchingCode(sculpt: SculptInfo?): Int {
+        val raw = (sculpt?.type ?: SculptStitchingType.SPHERE.code) and SCULPT_TYPE_MASK
+        return if (raw in 1..4) raw else SculptStitchingType.SPHERE.code
+    }
+
+    fun decodeMirrorFlag(sculpt: SculptInfo?): Boolean = sculpt != null && (sculpt.type and LL_SCULPT_FLAG_MIRROR) != 0
+
+    fun decodeInvertFlag(sculpt: SculptInfo?): Boolean = sculpt != null && (sculpt.type and LL_SCULPT_FLAG_INVERT) != 0
+}
 
 @Composable
 internal fun BuildStudioShapeTab(
@@ -26,82 +120,477 @@ internal fun BuildStudioShapeTab(
     selectedObject: SimObject,
     shapeParams: PrimParams,
     onShapeParamsChange: (PrimParams) -> Unit,
+    sculptInfo: SculptInfo? = selectedObject.sculpt,
+    onSculptInfoChange: (SculptInfo?) -> Unit = {},
     isConnected: Boolean = backend.canMutate,
+    canModifyObject: Boolean = true,
+    readOnlyMsg: String = stringResource(R.string.world_build_studio_features_read_only),
+    assetDisplayNames: Map<UUID, String> = emptyMap(),
+    historyRevision: Int = 0,
     host: ViewerHost? = null,
-    onRecordShapeEdit: ((PrimParams) -> Unit)? = null,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
+    onRecordShapeEdit: ((PrimParams, SculptInfo?) -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val resources = LocalContext.current.resources
-    ThemedSectionTitle(stringResource(R.string.world_build_section_prim_type_preset))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        for (preset in PrimPreset.entries) {
-            ThemedChip(
-                selected =
-                shapeParams.pathCurve == preset.pathCurve &&
-                    (shapeParams.profileCurve and 0x0F) == preset.profileCurve,
-                enabled = isConnected,
-                onClick = {
-                    val nextParams =
-                        shapeParams.copy(
-                            pathCurve = preset.pathCurve,
-                            profileCurve = preset.profileCurve,
-                            pathScaleX = (200 - preset.pathScaleX) * 0.01f,
-                            pathScaleY = (200 - preset.pathScaleY) * 0.01f,
-                        )
-                    if (backend.updateObjectShape(selectedObject.localId, nextParams, onError = { onStatus(it, true) })) {
-                        onRecordShapeEdit?.invoke(nextParams)
-                        onShapeParamsChange(nextParams)
-                        onStatus(resources.getString(R.string.world_build_studio_status_changed_shape, preset.label), false)
-                    }
-                },
-                label = { Text(stringResource(preset.labelRes())) },
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+
+    val isMeshObject = selectedObject.sculpt?.kind == SculptKind.MESH || sculptInfo?.kind == SculptKind.MESH
+    val canEdit = isConnected && canModifyObject && !isMeshObject
+
+    val initialIsSculpt = !isMeshObject && sculptInfo?.kind == SculptKind.SCULPT
+    var isSculptMode by remember(selectedObject.localId, initialIsSculpt, historyRevision) {
+        mutableStateOf(initialIsSculpt)
+    }
+
+    var sculptUuid by remember(selectedObject.localId, sculptInfo, historyRevision) {
+        mutableStateOf(
+            sculptInfo?.takeIf { it.kind == SculptKind.SCULPT }?.assetId?.toString().orEmpty(),
+        )
+    }
+    var pickedSculptName by remember(selectedObject.localId, sculptInfo, historyRevision) {
+        mutableStateOf<String?>(null)
+    }
+    var sculptUuidError by remember(selectedObject.localId, sculptInfo, historyRevision) {
+        mutableStateOf<String?>(null)
+    }
+    var sculptStitching by remember(selectedObject.localId, sculptInfo, historyRevision) {
+        mutableIntStateOf(BuildStudioShapeLogic.decodeStitchingCode(sculptInfo))
+    }
+    var sculptMirror by remember(selectedObject.localId, sculptInfo, historyRevision) {
+        mutableStateOf(BuildStudioShapeLogic.decodeMirrorFlag(sculptInfo))
+    }
+    var sculptInvert by remember(selectedObject.localId, sculptInfo, historyRevision) {
+        mutableStateOf(BuildStudioShapeLogic.decodeInvertFlag(sculptInfo))
+    }
+
+    val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
+    val sculptPickerTitle = stringResource(R.string.world_build_studio_sculpt_map_picker_title)
+    val sculptUpdatedMsg = stringResource(R.string.world_build_studio_sculpt_status_updated)
+
+    if (isMeshObject) {
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_shape_mesh_readonly_notice"),
+        ) {
+            Text(
+                text = stringResource(R.string.world_build_studio_shape_mesh_read_only),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(density.listSpacing),
+            )
+        }
+    } else if (!canModifyObject) {
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_shape_readonly_notice"),
+        ) {
+            Text(
+                text = readOnlyMsg,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(density.listSpacing),
             )
         }
     }
-    ShapeSlider(stringResource(R.string.world_build_studio_hollow), shapeParams.profileHollow, 0f..0.95f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(profileHollow = it))
+
+    ThemedSectionTitle(stringResource(R.string.world_build_section_prim_type_preset))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        for (preset in PrimPreset.entries) {
+            ThemedChip(
+                selected = !isSculptMode &&
+                    shapeParams.pathCurve == preset.pathCurve &&
+                    (shapeParams.profileCurve and BuildStudioShapeLogic.PROFILE_CURVE_MASK) == preset.profileCurve,
+                enabled = canEdit,
+                onClick = {
+                    val nextParams = BuildStudioShapeLogic.applyPresetPreservingHollow(shapeParams, preset)
+                    val clearingSculpt = sculptInfo?.kind == SculptKind.SCULPT
+                    val shapeOk = backend.updateObjectShape(
+                        selectedObject.localId,
+                        nextParams,
+                        onError = { onStatus(it, true) },
+                    )
+                    if (shapeOk) {
+                        val sculptOk = if (clearingSculpt) {
+                            backend.updateObjectSculpt(
+                                selectedObject.localId,
+                                null,
+                                onError = { onStatus(it, true) },
+                            )
+                        } else {
+                            true
+                        }
+                        if (sculptOk) {
+                            isSculptMode = false
+                            if (clearingSculpt) {
+                                onSculptInfoChange(null)
+                            }
+                            onRecordShapeEdit?.invoke(nextParams, if (clearingSculpt) null else sculptInfo)
+                            onShapeParamsChange(nextParams)
+                            onStatus(
+                                resources.getString(
+                                    R.string.world_build_studio_status_changed_shape,
+                                    resources.getString(preset.labelRes()),
+                                ),
+                                false,
+                            )
+                        }
+                    }
+                },
+                label = { Text(stringResource(preset.labelRes())) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_prim_preset_${preset.name.lowercase()}"),
+            )
+        }
+        ThemedChip(
+            selected = isSculptMode,
+            enabled = canEdit,
+            onClick = { isSculptMode = true },
+            label = { Text(stringResource(R.string.world_build_studio_prim_type_sculpted)) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_prim_preset_sculpted"),
+        )
     }
-    ShapeSlider(stringResource(R.string.world_build_studio_path_cut_begin), shapeParams.pathBegin, 0f..0.95f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f)))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_path_cut_end), shapeParams.pathEnd, 0.05f..1f, defaultValue = 1f, host = host) {
-        onShapeParamsChange(shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f)))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_profile_cut_begin), shapeParams.profileBegin, 0f..0.95f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f)))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_profile_cut_end), shapeParams.profileEnd, 0.05f..1f, defaultValue = 1f, host = host) {
-        onShapeParamsChange(shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f)))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_twist), shapeParams.twist, -1f..1f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(twist = it))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_twist_begin), shapeParams.twistBegin, -1f..1f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(twistBegin = it))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_taper_x), shapeParams.taperX, -1f..1f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(taperX = it))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_taper_y), shapeParams.taperY, -1f..1f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(taperY = it))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_top_shear_x), shapeParams.shearX, -0.5f..0.5f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(shearX = it))
-    }
-    ShapeSlider(stringResource(R.string.world_build_studio_top_shear_y), shapeParams.shearY, -0.5f..0.5f, defaultValue = 0f, host = host) {
-        onShapeParamsChange(shapeParams.copy(shearY = it))
-    }
-    ThemedButton(
-        enabled = isConnected,
-        onClick = {
-            if (backend.updateObjectShape(selectedObject.localId, shapeParams, onError = { onStatus(it, true) })) {
-                onRecordShapeEdit?.invoke(shapeParams)
-                onStatus(resources.getString(R.string.world_build_studio_status_sent_shape_update), false)
+
+    if (isSculptMode && !isMeshObject) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_sculpt_controls"),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_sculpt_map_label))
+            val resolvedSculptName = remember(assetDisplayNames, sculptUuid, pickedSculptName) {
+                pickedSculptName ?: BuildStudioTextureLogic.resolveAssetDisplayName(
+                    assetDisplayNames,
+                    BuildStudioTextureLogic.parseRequiredUuid(sculptUuid),
+                )
             }
-        },
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_shape"),
-    ) { Text(stringResource(R.string.world_build_studio_apply_shape_parameters)) }
+            if (!resolvedSculptName.isNullOrBlank()) {
+                Text(
+                    text = resolvedSculptName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("build_sculpt_map_name"),
+                )
+            }
+            ThemedTextField(
+                value = sculptUuid,
+                onValueChange = {
+                    sculptUuid = it
+                    pickedSculptName = null
+                    sculptUuidError = null
+                },
+                label = { Text(stringResource(R.string.world_build_studio_sculpt_map_label)) },
+                singleLine = true,
+                enabled = canEdit,
+                isError = sculptUuidError != null,
+                errorMessage = sculptUuidError,
+                supportingText = sculptUuidError?.let { err -> { Text(err) } },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                    .testTag("build_sculpt_map_uuid"),
+            )
+            ThemedButton(
+                enabled = canEdit,
+                variant = ThemedButtonVariant.OUTLINED,
+                onClick = {
+                    onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, sculptPickerTitle) { pickedId, pickedName ->
+                        sculptUuid = pickedId.toString()
+                        pickedSculptName = pickedName
+                        sculptUuidError = null
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_sculpt_pick_texture"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_sculpt_map_pick))
+            }
+
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_sculpt_stitching))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                for (stitching in SculptStitchingType.entries) {
+                    ThemedChip(
+                        selected = sculptStitching == stitching.code,
+                        enabled = canEdit,
+                        onClick = { sculptStitching = stitching.code },
+                        label = { Text(stringResource(stitching.labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(stitching.testTag),
+                    )
+                }
+            }
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_studio_sculpt_mirror),
+                checked = sculptMirror,
+                enabled = canEdit,
+                onCheckedChange = { sculptMirror = it },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_sculpt_mirror"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_studio_sculpt_invert),
+                checked = sculptInvert,
+                enabled = canEdit,
+                onCheckedChange = { sculptInvert = it },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_sculpt_invert"),
+            )
+
+            ThemedButton(
+                enabled = canEdit,
+                onClick = {
+                    val parsedId = BuildStudioTextureLogic.parseRequiredUuid(sculptUuid)
+                    val isNil = parsedId == null || (parsedId.mostSignificantBits == 0L && parsedId.leastSignificantBits == 0L)
+                    if (isNil) {
+                        sculptUuidError = invalidUuidMsg
+                        onStatus(invalidUuidMsg, true)
+                        return@ThemedButton
+                    }
+                    sculptUuidError = null
+                    val nextSculpt = SculptInfo(
+                        assetId = parsedId,
+                        type = BuildStudioShapeLogic.encodeSculptType(
+                            stitchingCode = sculptStitching,
+                            mirror = sculptMirror,
+                            invert = sculptInvert,
+                        ),
+                    )
+                    if (backend.updateObjectSculpt(selectedObject.localId, nextSculpt, onError = { onStatus(it, true) })) {
+                        onSculptInfoChange(nextSculpt)
+                        onRecordShapeEdit?.invoke(shapeParams, nextSculpt)
+                        onStatus(sculptUpdatedMsg, false)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_apply_sculpt"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_sculpt_apply))
+            }
+        }
+    } else {
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_hollow),
+            value = shapeParams.profileHollow,
+            range = 0f..0.95f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+            modifier = Modifier.testTag("build_shape_slider_hollow"),
+        ) {
+            onShapeParamsChange(shapeParams.copy(profileHollow = it))
+        }
+
+        ThemedSectionTitle(stringResource(R.string.world_build_studio_hollow_shape))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            val activeHollowBits = shapeParams.profileCurve and BuildStudioShapeLogic.HOLLOW_SHAPE_MASK
+            for (hollowShape in PrimHollowShape.entries) {
+                ThemedChip(
+                    selected = activeHollowBits == hollowShape.bits,
+                    enabled = canEdit,
+                    onClick = {
+                        onShapeParamsChange(BuildStudioShapeLogic.withHollowShape(shapeParams, hollowShape))
+                    },
+                    label = { Text(stringResource(hollowShape.labelRes)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(hollowShape.testTag),
+                )
+            }
+        }
+
+        if (BuildStudioShapeLogic.isCircularPathPrim(shapeParams)) {
+            ShapeSlider(
+                label = stringResource(R.string.world_build_studio_hole_size_x),
+                value = shapeParams.pathScaleX,
+                range = BuildStudioShapeLogic.HOLE_SIZE_X_RANGE,
+                defaultValue = 1.0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_hole_size_x"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(pathScaleX = it))
+            }
+            ShapeSlider(
+                label = stringResource(R.string.world_build_studio_hole_size_y),
+                value = shapeParams.pathScaleY,
+                range = BuildStudioShapeLogic.HOLE_SIZE_Y_RANGE,
+                defaultValue = 0.25f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_hole_size_y"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(pathScaleY = it))
+            }
+            ShapeSlider(
+                label = stringResource(R.string.world_build_studio_revolutions),
+                value = shapeParams.revolutions,
+                range = BuildStudioShapeLogic.REVOLUTIONS_RANGE,
+                defaultValue = 1.0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_revolutions"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(revolutions = it))
+            }
+            ShapeSlider(
+                label = stringResource(R.string.world_build_studio_radius_offset),
+                value = shapeParams.radiusOffset,
+                range = BuildStudioShapeLogic.RADIUS_OFFSET_RANGE,
+                defaultValue = 0.0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_radius_offset"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(radiusOffset = it))
+            }
+            ShapeSlider(
+                label = stringResource(R.string.world_build_studio_skew),
+                value = shapeParams.skew,
+                range = BuildStudioShapeLogic.SKEW_RANGE,
+                defaultValue = 0.0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_skew"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(skew = it))
+            }
+        }
+
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_path_cut_begin),
+            value = shapeParams.pathBegin,
+            range = 0f..0.95f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f)))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_path_cut_end),
+            value = shapeParams.pathEnd,
+            range = 0.05f..1f,
+            defaultValue = 1f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f)))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_profile_cut_begin),
+            value = shapeParams.profileBegin,
+            range = 0f..0.95f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f)))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_profile_cut_end),
+            value = shapeParams.profileEnd,
+            range = 0.05f..1f,
+            defaultValue = 1f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f)))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_twist),
+            value = shapeParams.twist,
+            range = -1f..1f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(twist = it))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_twist_begin),
+            value = shapeParams.twistBegin,
+            range = -1f..1f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(twistBegin = it))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_taper_x),
+            value = shapeParams.taperX,
+            range = -1f..1f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(taperX = it))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_taper_y),
+            value = shapeParams.taperY,
+            range = -1f..1f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(taperY = it))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_top_shear_x),
+            value = shapeParams.shearX,
+            range = -0.5f..0.5f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(shearX = it))
+        }
+        ShapeSlider(
+            label = stringResource(R.string.world_build_studio_top_shear_y),
+            value = shapeParams.shearY,
+            range = -0.5f..0.5f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(shearY = it))
+        }
+        ThemedButton(
+            enabled = canEdit,
+            onClick = {
+                if (backend.updateObjectShape(selectedObject.localId, shapeParams, onError = { onStatus(it, true) })) {
+                    onRecordShapeEdit?.invoke(shapeParams, sculptInfo)
+                    onStatus(resources.getString(R.string.world_build_studio_status_sent_shape_update), false)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_apply_shape"),
+        ) { Text(stringResource(R.string.world_build_studio_apply_shape_parameters)) }
+    }
 }

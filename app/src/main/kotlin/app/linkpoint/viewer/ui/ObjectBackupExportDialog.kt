@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -442,7 +444,7 @@ private fun OxpBackupSummaryCard(
                     color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                 )
                 ThemedStatusBadge(
                     label = badgeLabel,
@@ -734,8 +736,16 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                     outcome.failedAssetsCount > 0 || outcome.failedContentsCount > 0 ->
                         stringResource(
                             R.string.world_oxp_backup_failed_downloads_detail,
-                            outcome.failedAssetsCount,
-                            outcome.failedContentsCount,
+                            pluralStringResource(
+                                R.plurals.world_oxp_backup_failed_downloads_assets,
+                                outcome.failedAssetsCount,
+                                outcome.failedAssetsCount,
+                            ),
+                            pluralStringResource(
+                                R.plurals.world_oxp_backup_failed_downloads_contents,
+                                outcome.failedContentsCount,
+                                outcome.failedContentsCount,
+                            ),
                         )
 
                     else -> cause.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")

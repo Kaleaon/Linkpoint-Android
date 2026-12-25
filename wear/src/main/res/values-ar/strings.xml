@@ -129,7 +129,7 @@
         <item quantity="many">%1$d روتينًا متاحًا</item>
         <item quantity="other">%1$d روتين متاح</item>
     </plurals>
-    <string name="wear_offer_confirm_group_fee_body">هل تريد الانضمام إلى %1$s مقابل L$%2$d؟</string>
+    <string name="wear_offer_confirm_group_fee_body">هل تريد الانضمام إلى %1$s مقابل &#x2066;L$%2$d&#x2069;؟</string>
     <string name="wear_offer_confirm_group_fee_title">الانضمام إلى مجموعة مدفوعة؟</string>
     <string name="wear_offer_confirm_lure_body">هل تقبل دعوة الانتقال من %1$s؟</string>
     <string name="wear_offer_confirm_lure_title">قبول الانتقال؟</string>
@@ -140,7 +140,7 @@
     <string name="wear_offer_kind_lure">دعوة انتقال</string>
     <string name="wear_offer_kind_tp_request">طلب انتقال</string>
     <string name="wear_offers_empty">لا توجد عروض معلقة</string>
-    <string name="wear_offers_fee_linden">الرسوم: L$%1$d</string>
+    <string name="wear_offers_fee_linden">الرسوم: &#x2066;L$%1$d&#x2069;</string>
     <string name="wear_offers_title">العروض المعلقة</string>
     <string name="wear_outfits_active_badge">نشط</string>
     <string name="wear_outfits_empty">لا توجد أزياء محفوظة</string>

@@ -459,8 +459,14 @@ class AndroidSpatialAudioEngine(
         val pcm: ShortArray,
         val loop: Boolean,
         var framePos: Int = 0,
-        val gains: FloatArray = FloatArray(Spatial51Panning.CHANNEL_COUNT),
+        @Volatile var gains: FloatArray = FloatArray(Spatial51Panning.CHANNEL_COUNT),
     )
+
+    internal enum class MixBlockResult {
+        ACTIVE,
+        IDLE,
+        RELEASED,
+    }
 
     private val lock = Any()
     private val voices = HashMap<Int, ActiveVoice>()
@@ -469,6 +475,9 @@ class AndroidSpatialAudioEngine(
     private var cacheGeneration: Long = 0L
     private var released = false
     private var renderThread: Thread? = null
+    private val mixSnapshot = ArrayList<ActiveVoice>(maxVoices.coerceAtLeast(1))
+    private val mixFinishedVoices = ArrayList<ActiveVoice>(4)
+    private val mixFinishedChannels = ArrayList<Int>(4)
 
     @Volatile private var onVoiceFinished: (Int) -> Unit = {}
 
@@ -492,6 +501,9 @@ class AndroidSpatialAudioEngine(
         val pcm = cached ?: decodeOgg(oggFile) ?: return false
         if (pcm.isEmpty()) return false
 
+        val initialGains = FloatArray(Spatial51Panning.CHANNEL_COUNT)
+        Spatial51Panning.computeGains(initialSpatial, initialGains)
+
         synchronized(lock) {
             if (released || cacheGeneration != decodeGen) return false
             if (soundId !in pcmCache) {
@@ -500,8 +512,14 @@ class AndroidSpatialAudioEngine(
             if (channel !in voices && voices.size >= maxVoices) {
                 return false
             }
-            val voice = ActiveVoice(channel = channel, soundId = soundId, pcm = pcm, loop = loop)
-            Spatial51Panning.computeGains(initialSpatial, voice.gains)
+            val voice =
+                ActiveVoice(
+                    channel = channel,
+                    soundId = soundId,
+                    pcm = pcm,
+                    loop = loop,
+                    gains = initialGains,
+                )
             voices[channel] = voice
             ensureRenderThreadLocked()
         }
@@ -512,9 +530,11 @@ class AndroidSpatialAudioEngine(
         channel: Int,
         spatial: ChannelSpatialState,
     ) {
+        val nextGains = FloatArray(Spatial51Panning.CHANNEL_COUNT)
+        Spatial51Panning.computeGains(spatial, nextGains)
         synchronized(lock) {
             val v = voices[channel] ?: return
-            Spatial51Panning.computeGains(spatial, v.gains)
+            v.gains = nextGains
         }
     }
 
@@ -652,83 +672,36 @@ class AndroidSpatialAudioEngine(
             return
         }
 
-        val mixFloat = FloatArray(MIX_FRAMES * Spatial51Panning.CHANNEL_COUNT)
-        val outPcm = ShortArray(MIX_FRAMES * Spatial51Panning.CHANNEL_COUNT)
-        val finished = ArrayList<Int>(4)
+        val mixFloat = FloatArray(MIX_BUFFER_SAMPLES)
+        val outPcm = ShortArray(MIX_BUFFER_SAMPLES)
         var idleBlocks = 0
 
         try {
             track.play()
             while (true) {
-                finished.clear()
-                mixFloat.fill(0f)
-                val hasActive: Boolean
-                synchronized(lock) {
-                    if (released) {
-                        return
-                    }
-                    hasActive = voices.isNotEmpty()
-                    if (hasActive) {
-                        val iter = voices.entries.iterator()
-                        while (iter.hasNext()) {
-                            val (ch, v) = iter.next()
-                            val g0 = v.gains[0]
-                            val g1 = v.gains[1]
-                            val g2 = v.gains[2]
-                            val g3 = v.gains[3]
-                            val g4 = v.gains[4]
-                            val g5 = v.gains[5]
-                            var pos = v.framePos
-                            val len = v.pcm.size
-                            var done = false
-                            for (f in 0 until MIX_FRAMES) {
-                                if (pos >= len) {
-                                    if (v.loop) {
-                                        pos = 0
-                                    } else {
-                                        done = true
-                                        break
-                                    }
+                when (mixBlock(mixFloat)) {
+                    MixBlockResult.RELEASED -> return
+
+                    MixBlockResult.IDLE -> {
+                        idleBlocks++
+                        if (idleBlocks >= IDLE_BLOCKS_BEFORE_SHUTDOWN) {
+                            synchronized(lock) {
+                                if (voices.isEmpty()) {
+                                    renderThread = null
+                                    return
                                 }
-                                val sample = v.pcm[pos++].toFloat()
-                                val base = f * Spatial51Panning.CHANNEL_COUNT
-                                mixFloat[base] += sample * g0
-                                mixFloat[base + 1] += sample * g1
-                                mixFloat[base + 2] += sample * g2
-                                mixFloat[base + 3] += sample * g3
-                                mixFloat[base + 4] += sample * g4
-                                mixFloat[base + 5] += sample * g5
                             }
-                            v.framePos = pos
-                            if (done) {
-                                iter.remove()
-                                finished += ch
-                            }
+                            idleBlocks = 0
                         }
+                        outPcm.fill(0)
                     }
-                }
 
-                for (ch in finished) {
-                    onVoiceFinished(ch)
-                }
-
-                if (!hasActive) {
-                    idleBlocks++
-                    if (idleBlocks >= IDLE_BLOCKS_BEFORE_SHUTDOWN) {
-                        synchronized(lock) {
-                            if (voices.isEmpty()) {
-                                renderThread = null
-                                return
-                            }
-                        }
+                    MixBlockResult.ACTIVE -> {
                         idleBlocks = 0
-                    }
-                    outPcm.fill(0)
-                } else {
-                    idleBlocks = 0
-                    for (i in outPcm.indices) {
-                        val clamped = mixFloat[i].coerceIn(-32768f, 32767f)
-                        outPcm[i] = clamped.roundToInt().toShort()
+                        for (i in outPcm.indices) {
+                            val clamped = mixFloat[i].coerceIn(-32768f, 32767f)
+                            outPcm[i] = clamped.roundToInt().toShort()
+                        }
                     }
                 }
 
@@ -753,6 +726,109 @@ class AndroidSpatialAudioEngine(
                 }
             }
         }
+    }
+
+    internal fun mixBlock(
+        mixFloat: FloatArray,
+        onMidMix: (() -> Unit)? = null,
+    ): MixBlockResult {
+        require(mixFloat.size >= MIX_BUFFER_SAMPLES) {
+            "mixFloat size (${mixFloat.size}) must be >= $MIX_BUFFER_SAMPLES"
+        }
+        mixFloat.fill(0f, 0, MIX_BUFFER_SAMPLES)
+        mixFinishedChannels.clear()
+
+        val hasActive =
+            synchronized(lock) {
+                if (released) {
+                    return MixBlockResult.RELEASED
+                }
+                if (voices.isEmpty()) {
+                    false
+                } else {
+                    mixSnapshot.clear()
+                    for (v in voices.values) {
+                        mixSnapshot += v
+                    }
+                    true
+                }
+            }
+        if (!hasActive) {
+            return MixBlockResult.IDLE
+        }
+
+        var releasedDuringCommit = false
+        try {
+            mixFinishedVoices.clear()
+            for (voiceIndex in 0 until mixSnapshot.size) {
+                val v = mixSnapshot[voiceIndex]
+                val gains = v.gains
+                val g0 = gains[0]
+                val g1 = gains[1]
+                val g2 = gains[2]
+                val g3 = gains[3]
+                val g4 = gains[4]
+                val g5 = gains[5]
+                var pos = v.framePos
+                val pcm = v.pcm
+                val len = pcm.size
+                var done = false
+                for (f in 0 until MIX_FRAMES) {
+                    if (pos >= len) {
+                        if (v.loop) {
+                            pos = 0
+                        } else {
+                            done = true
+                            break
+                        }
+                    }
+                    val sample = pcm[pos++].toFloat()
+                    val base = f * Spatial51Panning.CHANNEL_COUNT
+                    mixFloat[base] += sample * g0
+                    mixFloat[base + 1] += sample * g1
+                    mixFloat[base + 2] += sample * g2
+                    mixFloat[base + 3] += sample * g3
+                    mixFloat[base + 4] += sample * g4
+                    mixFloat[base + 5] += sample * g5
+                    if (voiceIndex == 0 && f == 0) {
+                        onMidMix?.invoke()
+                    }
+                }
+                v.framePos = pos
+                if (done) {
+                    mixFinishedVoices += v
+                }
+            }
+
+            if (mixFinishedVoices.isNotEmpty()) {
+                synchronized(lock) {
+                    if (released) {
+                        releasedDuringCommit = true
+                    } else {
+                        for (i in 0 until mixFinishedVoices.size) {
+                            val v = mixFinishedVoices[i]
+                            if (voices[v.channel] === v) {
+                                val _ = voices.remove(v.channel)
+                                mixFinishedChannels += v.channel
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            mixSnapshot.clear()
+            mixFinishedVoices.clear()
+        }
+
+        if (releasedDuringCommit) {
+            mixFinishedChannels.clear()
+            return MixBlockResult.RELEASED
+        }
+        for (i in 0 until mixFinishedChannels.size) {
+            onVoiceFinished(mixFinishedChannels[i])
+        }
+        mixFinishedChannels.clear()
+        return MixBlockResult.ACTIVE
     }
 
     private fun createSpatialAudioTrack(): AudioTrack? = runCatching {
@@ -783,6 +859,7 @@ class AndroidSpatialAudioEngine(
         private const val TAG = "SpatialAudioEngine"
         private const val DEFAULT_MAX_VOICES = 8
         private const val MIX_FRAMES = 960 // 20 ms at 48 kHz
+        internal const val MIX_BUFFER_SAMPLES = MIX_FRAMES * Spatial51Panning.CHANNEL_COUNT
         private const val IDLE_BLOCKS_BEFORE_SHUTDOWN = 25 // ~500 ms idle before releasing AudioTrack
         private const val MAX_CACHED_SOUNDS = 16
         const val DEFAULT_MAX_PCM_CACHE_BYTES = 16L * 1024L * 1024L // 16 MB default standalone decoded PCM budget

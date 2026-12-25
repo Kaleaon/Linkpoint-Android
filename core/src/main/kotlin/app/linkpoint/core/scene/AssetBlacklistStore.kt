@@ -248,6 +248,31 @@ class AssetBlacklistStore(
         true
     }
 
+    /**
+     * Re-inserts previously cleared temporary [entries] preserving their original timestamps and
+     * region names, skipping invalid/self targets and any UUIDs already present in [permanent] or
+     * [temporary]. Returns the number of entries restored.
+     */
+    fun restoreTemporary(
+        entries: Collection<AssetBlacklistEntry>,
+        selfAvatarId: UUID? = null,
+    ): Int {
+        if (entries.isEmpty()) return 0
+        synchronized(lock) {
+            var restored = 0
+            for (entry in entries) {
+                if (!isValidTarget(entry.id, selfAvatarId)) continue
+                if (entry.id in permanent || entry.id in temporary) continue
+                temporary[entry.id] = entry
+                restored++
+            }
+            if (restored > 0) {
+                publishLocked()
+            }
+            return restored
+        }
+    }
+
     /** Replace the permanent blacklist entries (e.g. after switching accounts or grids). */
     fun loadPermanent(
         entries: List<AssetBlacklistEntry>,

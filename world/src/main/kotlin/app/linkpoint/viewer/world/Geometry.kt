@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshTangentFrames
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
 import com.google.android.filament.Box
@@ -12,9 +13,6 @@ import java.nio.ByteOrder
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * Reference-counted ownership handle for a Filament [VertexBuffer]/[IndexBuffer] pair shared across
@@ -166,7 +164,6 @@ class GpuFace(
 object Geometry {
     internal const val STRIDE = 12 + 8 + 8 // position (FLOAT3), tangent frame quaternion (SHORT4), uv (FLOAT2)
     internal const val SKIN_STRIDE = 4 + 4 // BONE_INDICES (4 x ubyte) + BONE_WEIGHTS (4 x normalized ubyte)
-    private const val QUAT_SHORT_SCALE = 32767f
     private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
 
     /**
@@ -1066,166 +1063,6 @@ object Geometry {
         ?: uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool))
 
     /**
-     * Encode an orthonormalized TBN frame `(T, B, N)` with [handedness] (`>= 0f` right-handed,
-     * `< 0f` left-handed / mirrored UV) into a Filament-compatible `SHORT4` normalized quaternion.
-     *
-     * Orthonormalizes `T` against `N` via Gram-Schmidt, constructs right-handed `B = cross(N, T)`
-     * so `[T, B, N]` is a proper rotation matrix, converts it to a unit quaternion, and encodes
-     * [handedness] in the sign of `qw` (clamped away from zero so Filament always reads the
-     * intended handedness after `SHORT4` quantization). Falls back to
-     * [packNormalToTangentQuatShort4] if `T` is near zero or parallel to `N`.
-     */
-    internal fun packTangentFrameToShort4(
-        nxIn: Float,
-        nyIn: Float,
-        nzIn: Float,
-        txIn: Float,
-        tyIn: Float,
-        tzIn: Float,
-        handedness: Float,
-        out: ByteBuffer,
-    ) {
-        val nLenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
-        val nx: Float
-        val ny: Float
-        val nz: Float
-        if (nLenSq.isFinite() && nLenSq > 1e-12f) {
-            val invN = 1f / sqrt(nLenSq)
-            nx = nxIn * invN
-            ny = nyIn * invN
-            nz = nzIn * invN
-        } else {
-            nx = 0f
-            ny = 0f
-            nz = 1f
-        }
-
-        // Gram-Schmidt orthonormalize T against N.
-        val nDotT = nx * txIn + ny * tyIn + nz * tzIn
-        var tx = txIn - nx * nDotT
-        var ty = tyIn - ny * nDotT
-        var tz = tzIn - nz * nDotT
-        val tLenSq = tx * tx + ty * ty + tz * tz
-        if (!tLenSq.isFinite() || tLenSq <= 1e-12f) {
-            packNormalToTangentQuatShort4(nx, ny, nz, out)
-            return
-        }
-        val invT = 1f / sqrt(tLenSq)
-        tx *= invT
-        ty *= invT
-        tz *= invT
-
-        packOrthonormalTbnToShort4(nx, ny, nz, tx, ty, tz, handedness, out)
-    }
-
-    private fun packOrthonormalTbnToShort4(
-        nx: Float,
-        ny: Float,
-        nz: Float,
-        tx: Float,
-        ty: Float,
-        tz: Float,
-        handedness: Float,
-        out: ByteBuffer,
-    ) {
-        // Right-handed B = cross(N, T) so [T, B, N] has determinant +1.
-        val bx = ny * tz - nz * ty
-        val by = nz * tx - nx * tz
-        val bz = nx * ty - ny * tx
-
-        // Convert 3x3 rotation matrix with columns (T, B, N) to unit quaternion (qx, qy, qz, qw).
-        val m00 = tx
-        val m01 = bx
-        val m02 = nx
-        val m10 = ty
-        val m11 = by
-        val m12 = ny
-        val m20 = tz
-        val m21 = bz
-        val m22 = nz
-        val trace = m00 + m11 + m22
-        var qx: Float
-        var qy: Float
-        var qz: Float
-        var qw: Float
-        if (trace > 0f) {
-            val s = sqrt(trace + 1f) * 2f
-            qw = 0.25f * s
-            qx = (m21 - m12) / s
-            qy = (m02 - m20) / s
-            qz = (m10 - m01) / s
-        } else if (m00 > m11 && m00 > m22) {
-            val s = sqrt(1f + m00 - m11 - m22) * 2f
-            qw = (m21 - m12) / s
-            qx = 0.25f * s
-            qy = (m01 + m10) / s
-            qz = (m02 + m20) / s
-        } else if (m11 > m22) {
-            val s = sqrt(1f + m11 - m00 - m22) * 2f
-            qw = (m02 - m20) / s
-            qx = (m01 + m10) / s
-            qy = 0.25f * s
-            qz = (m12 + m21) / s
-        } else {
-            val s = sqrt(1f + m22 - m00 - m11) * 2f
-            qw = (m10 - m01) / s
-            qx = (m02 + m20) / s
-            qy = (m12 + m21) / s
-            qz = 0.25f * s
-        }
-
-        // Normalize quaternion.
-        val qLen = sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-        if (qLen.isFinite() && qLen > 1e-6f) {
-            val invQ = 1f / qLen
-            qx *= invQ
-            qy *= invQ
-            qz *= invQ
-            qw *= invQ
-        } else {
-            qx = 0f
-            qy = 0f
-            qz = 0f
-            qw = 1f
-        }
-        // Canonicalize to qw >= 0, clamp qw away from zero, then flip sign for left-handed frames.
-        if (qw < 0f) {
-            qx = -qx
-            qy = -qy
-            qz = -qz
-            qw = -qw
-        }
-        val minBias = 1f / QUAT_SHORT_SCALE
-        if (qw < minBias) {
-            qw = minBias
-            val scale = sqrt((1f - minBias * minBias).coerceAtLeast(0f))
-            val xyzLen = sqrt(qx * qx + qy * qy + qz * qz)
-            if (xyzLen > 1e-6f) {
-                val k = scale / xyzLen
-                qx *= k
-                qy *= k
-                qz *= k
-            }
-        }
-        val rightHanded = handedness >= 0f
-        if (!rightHanded) {
-            qx = -qx
-            qy = -qy
-            qz = -qz
-            qw = -qw
-        }
-        out.putShort((qx * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort())
-        out.putShort((qy * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort())
-        out.putShort((qz * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort())
-        val qwShort = if (rightHanded) {
-            (qw * QUAT_SHORT_SCALE).roundToInt().coerceIn(1, 32767).toShort()
-        } else {
-            (qw * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, -1).toShort()
-        }
-        out.putShort(qwShort)
-    }
-
-    /**
      * Encode a unit surface normal `(nx, ny, nz)` into a Filament-compatible right-handed TBN
      * quaternion packed as 4 signed normalized 16-bit integers (`SHORT4`) in pure Kotlin,
      * eliminating JNI `SurfaceOrientation` allocations on dynamic CPU-skinned / flex updates.
@@ -1235,50 +1072,7 @@ object Geometry {
         nyIn: Float,
         nzIn: Float,
         out: ByteBuffer,
-    ) {
-        val lenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
-        val nx: Float
-        val ny: Float
-        val nz: Float
-        if (lenSq.isFinite() && lenSq > 1e-12f) {
-            val inv = 1f / sqrt(lenSq)
-            nx = nxIn * inv
-            ny = nyIn * inv
-            nz = nzIn * inv
-        } else {
-            nx = 0f
-            ny = 0f
-            nz = 1f
-        }
-
-        // Build orthonormal right-handed basis [T, B, N] from N.
-        var tx: Float
-        var ty: Float
-        var tz: Float
-        if (abs(nz) < 0.999f) {
-            // cross((0, 0, 1), N) = (-ny, nx, 0)
-            tx = -ny
-            ty = nx
-            tz = 0f
-        } else {
-            // cross((1, 0, 0), N) = (0, -nz, ny)
-            tx = 0f
-            ty = -nz
-            tz = ny
-        }
-        val tLen = sqrt(tx * tx + ty * ty + tz * tz)
-        if (tLen > 1e-6f) {
-            val invT = 1f / tLen
-            tx *= invT
-            ty *= invT
-            tz *= invT
-        } else {
-            tx = 1f
-            ty = 0f
-            tz = 0f
-        }
-        packOrthonormalTbnToShort4(nx, ny, nz, tx, ty, tz, handedness = 1f, out = out)
-    }
+    ) = MeshTangentFrames.packNormalToTangentQuatShort4(nxIn, nyIn, nzIn, out)
 
     /**
      * Allocation-free dynamic vertex packer that accumulates UV-aligned tangent frames from
@@ -1344,118 +1138,14 @@ object Geometry {
             } else {
                 FloatArray(floatCount)
             }
-            tBuf.fill(0f, 0, floatCount)
-            bBuf.fill(0f, 0, floatCount)
-            var sawDegenerateUv = false
-            var t = 0
-            while (t + 2 < indices.size) {
-                val i0 = indices[t]
-                val i1 = indices[t + 1]
-                val i2 = indices[t + 2]
-                t += 3
-                if (i0 < 0 || i0 >= vertexCount || i1 < 0 || i1 >= vertexCount || i2 < 0 || i2 >= vertexCount) {
-                    continue
-                }
-                val p0 = i0 * 3
-                val p1 = i1 * 3
-                val p2 = i2 * 3
-                val e1x = positions[p1] - positions[p0]
-                val e1y = positions[p1 + 1] - positions[p0 + 1]
-                val e1z = positions[p1 + 2] - positions[p0 + 2]
-                val e2x = positions[p2] - positions[p0]
-                val e2y = positions[p2 + 1] - positions[p0 + 1]
-                val e2z = positions[p2 + 2] - positions[p0 + 2]
-
-                val uv0 = i0 * 2
-                val uv1 = i1 * 2
-                val uv2 = i2 * 2
-                val du1 = uvs[uv1] - uvs[uv0]
-                val dv1 = uvs[uv1 + 1] - uvs[uv0 + 1]
-                val du2 = uvs[uv2] - uvs[uv0]
-                val dv2 = uvs[uv2 + 1] - uvs[uv0 + 1]
-
-                val det = du1 * dv2 - du2 * dv1
-                if (!det.isFinite() || abs(det) <= 1e-12f) {
-                    sawDegenerateUv = true
-                    continue
-                }
-                val invDet = 1f / det
-                val tx = (dv2 * e1x - dv1 * e2x) * invDet
-                val ty = (dv2 * e1y - dv1 * e2y) * invDet
-                val tz = (dv2 * e1z - dv1 * e2z) * invDet
-                val bx = (-du2 * e1x + du1 * e2x) * invDet
-                val by = (-du2 * e1y + du1 * e2y) * invDet
-                val bz = (-du2 * e1z + du1 * e2z) * invDet
-
-                tBuf[p0] += tx
-                tBuf[p0 + 1] += ty
-                tBuf[p0 + 2] += tz
-                tBuf[p1] += tx
-                tBuf[p1 + 1] += ty
-                tBuf[p1 + 2] += tz
-                tBuf[p2] += tx
-                tBuf[p2 + 1] += ty
-                tBuf[p2 + 2] += tz
-
-                bBuf[p0] += bx
-                bBuf[p0 + 1] += by
-                bBuf[p0 + 2] += bz
-                bBuf[p1] += bx
-                bBuf[p1 + 1] += by
-                bBuf[p1 + 2] += bz
-                bBuf[p2] += bx
-                bBuf[p2 + 1] += by
-                bBuf[p2 + 2] += bz
-            }
-            if (sawDegenerateUv) {
-                var dt = 0
-                while (dt + 2 < indices.size) {
-                    val i0 = indices[dt]
-                    val i1 = indices[dt + 1]
-                    val i2 = indices[dt + 2]
-                    dt += 3
-                    if (i0 < 0 || i0 >= vertexCount || i1 < 0 || i1 >= vertexCount || i2 < 0 || i2 >= vertexCount) {
-                        continue
-                    }
-                    val p0 = i0 * 3
-                    val p1 = i1 * 3
-                    val p2 = i2 * 3
-                    val has0 = tBuf[p0] != 0f || tBuf[p0 + 1] != 0f || tBuf[p0 + 2] != 0f
-                    val has1 = tBuf[p1] != 0f || tBuf[p1 + 1] != 0f || tBuf[p1 + 2] != 0f
-                    val has2 = tBuf[p2] != 0f || tBuf[p2 + 1] != 0f || tBuf[p2 + 2] != 0f
-                    val src = when {
-                        has0 -> p0
-                        has1 -> p1
-                        has2 -> p2
-                        else -> -1
-                    }
-                    if (src < 0) continue
-                    if (!has0) {
-                        tBuf[p0] = tBuf[src]
-                        tBuf[p0 + 1] = tBuf[src + 1]
-                        tBuf[p0 + 2] = tBuf[src + 2]
-                        bBuf[p0] = bBuf[src]
-                        bBuf[p0 + 1] = bBuf[src + 1]
-                        bBuf[p0 + 2] = bBuf[src + 2]
-                    }
-                    if (!has1) {
-                        tBuf[p1] = tBuf[src]
-                        tBuf[p1 + 1] = tBuf[src + 1]
-                        tBuf[p1 + 2] = tBuf[src + 2]
-                        bBuf[p1] = bBuf[src]
-                        bBuf[p1 + 1] = bBuf[src + 1]
-                        bBuf[p1 + 2] = bBuf[src + 2]
-                    }
-                    if (!has2) {
-                        tBuf[p2] = tBuf[src]
-                        tBuf[p2 + 1] = tBuf[src + 1]
-                        tBuf[p2 + 2] = tBuf[src + 2]
-                        bBuf[p2] = bBuf[src]
-                        bBuf[p2 + 1] = bBuf[src + 1]
-                        bBuf[p2 + 2] = bBuf[src + 2]
-                    }
-                }
-            }
+            MeshTangentFrames.accumulateUvTangentsInto(
+                vertexCount = vertexCount,
+                positions = positions,
+                uvs = uvs,
+                indices = indices,
+                outTangents = tBuf,
+                outBitangents = bBuf,
+            )
             tangents = tBuf
             bitangents = bBuf
         }
@@ -1475,49 +1165,7 @@ object Geometry {
             val nxIn = if (p3 + 2 < normals.size) normals[p3] else 0f
             val nyIn = if (p3 + 2 < normals.size) normals[p3 + 1] else 0f
             val nzIn = if (p3 + 2 < normals.size) normals[p3 + 2] else 1f
-            if (tangents != null && bitangents != null) {
-                val txIn = tangents[p3]
-                val tyIn = tangents[p3 + 1]
-                val tzIn = tangents[p3 + 2]
-                val nLenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
-                val nx: Float
-                val ny: Float
-                val nz: Float
-                if (nLenSq.isFinite() && nLenSq > 1e-12f) {
-                    val invN = 1f / sqrt(nLenSq)
-                    nx = nxIn * invN
-                    ny = nyIn * invN
-                    nz = nzIn * invN
-                } else {
-                    nx = 0f
-                    ny = 0f
-                    nz = 1f
-                }
-                val nDotT = nx * txIn + ny * tyIn + nz * tzIn
-                val otx = txIn - nx * nDotT
-                val oty = tyIn - ny * nDotT
-                val otz = tzIn - nz * nDotT
-                val tLenSq = otx * otx + oty * oty + otz * otz
-                if (tLenSq.isFinite() && tLenSq > 1e-12f) {
-                    val invT = 1f / sqrt(tLenSq)
-                    val tx = otx * invT
-                    val ty = oty * invT
-                    val tz = otz * invT
-                    val cx = ny * tz - nz * ty
-                    val cy = nz * tx - nx * tz
-                    val cz = nx * ty - ny * tx
-                    val handedness = if (cx * bitangents[p3] + cy * bitangents[p3 + 1] + cz * bitangents[p3 + 2] < 0f) {
-                        -1f
-                    } else {
-                        1f
-                    }
-                    packOrthonormalTbnToShort4(nx, ny, nz, tx, ty, tz, handedness, out)
-                } else {
-                    packNormalToTangentQuatShort4(nx, ny, nz, out)
-                }
-            } else {
-                packNormalToTangentQuatShort4(nxIn, nyIn, nzIn, out)
-            }
+            MeshTangentFrames.packVertexTangentShort4(nxIn, nyIn, nzIn, tangents, bitangents, p3, out)
             val u2 = i * 2
             val u = if (u2 + 1 < uvs.size) uvs[u2] else 0f
             val v = if (u2 + 1 < uvs.size) uvs[u2 + 1] else 0f
@@ -1606,6 +1254,56 @@ object Geometry {
         )
         gpuFace.vb.setBufferAt(engine, 0, data.duplicate().order(ByteOrder.nativeOrder()))
         return true
+    }
+
+    /**
+     * Re-upload morphed bind-pose vertex positions and tangent frames into stream 0 of a
+     * consolidated multi-face [VertexBuffer] (such as a dedicated GPU-skinned system avatar body)
+     * without touching skin weights (stream 1) or the index buffer.
+     *
+     * When [ownedFaces] is provided, only indices where `ownedFaces[i]` is `true` are validated
+     * against their shared dedicated [VertexBuffer] and packed into stream 0, leaving shared
+     * unmorphed faces (`FACE_UPPER`, `FACE_LOWER`) untouched.
+     */
+    fun updateConsolidatedVertices(
+        engine: Engine,
+        gpuFaces: List<GpuFace>,
+        faces: List<MeshFace>,
+        stagingPool: NativeBufferPool? = null,
+        ownedFaces: BooleanArray? = null,
+    ): Boolean {
+        if (gpuFaces.isEmpty() || gpuFaces.size != faces.size) return false
+        var sharedVb: VertexBuffer? = null
+        var totalVertices = 0
+        for (i in faces.indices) {
+            if (ownedFaces != null && (i >= ownedFaces.size || !ownedFaces[i])) continue
+            val gf = gpuFaces[i]
+            val f = faces[i]
+            if (sharedVb == null) {
+                sharedVb = gf.vb
+            } else if (gf.vb !== sharedVb) {
+                return false
+            }
+            if (f.vertexCount != gf.vertexCount || f.vertexCount <= 0) return false
+            totalVertices += f.vertexCount
+        }
+        val targetVb = sharedVb ?: return false
+        if (totalVertices <= 0) return false
+        val pool = stagingPool ?: defaultScratchPool
+        val vertexBytes = totalVertices * STRIDE
+        val vertexSlab = pool.acquire(vertexBytes)
+        return try {
+            for (i in faces.indices) {
+                if (ownedFaces != null && (i >= ownedFaces.size || !ownedFaces[i])) continue
+                val _ = packFaceVerticesInto(faces[i], vertexSlab)
+            }
+            vertexSlab.flip()
+            submitVertexBuffer(engine, targetVb, 0, vertexSlab, vertexBytes, pool)
+            true
+        } catch (t: Throwable) {
+            pool.release(vertexSlab)
+            throw t
+        }
     }
 
     /** Re-upload skinned or flex vertex positions and normals into an existing [GpuFace] with zero steady-state allocations or JNI tangent builds. */

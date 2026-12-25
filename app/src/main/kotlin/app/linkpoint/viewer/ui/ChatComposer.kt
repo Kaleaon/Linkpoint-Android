@@ -6,13 +6,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -28,6 +28,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -47,6 +48,8 @@ import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.resolveStargateChromeFramingSpec
+import app.linkpoint.viewer.ui.components.stargateChromeSurfaceFrame
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -68,6 +71,9 @@ internal fun Composer(
     leadingOverflowActions: List<AdaptiveActionItem> = emptyList(),
     replyTranslateEnabled: Boolean = false,
     onToggleReplyTranslate: (() -> Unit)? = null,
+    roleplayStripExpanded: Boolean = false,
+    onToggleRoleplayStrip: (() -> Unit)? = null,
+    roleplayStrip: (@Composable () -> Unit)? = null,
     smartReplyBanner: (@Composable () -> Unit)? = null,
     previewBanner: (@Composable () -> Unit)? = null,
     onSend: (String) -> Unit,
@@ -190,7 +196,8 @@ internal fun Composer(
             if (isFocused) onFocusChange(false)
         }
     }
-    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val pack = LocalLinkpointLayout.current
+    val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isCommandPromptChrome = look.isCommandPromptChrome
@@ -205,28 +212,49 @@ internal fun Composer(
     } else {
         null
     }
-    val composerBarModifier = if (isPipBoy) {
-        Modifier
-            .fillMaxWidth()
-            .shellOverlayBottomPadding()
-            .pipBoyCornerBrackets(
-                color = resolvePipBoyTacticalAccentColor(
-                    accentColor = cs.primary,
-                    surfaceBackground = composerContainerColor,
-                ),
-            )
-            .testTag("chat_composer_bar")
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .shellOverlayBottomPadding()
-            .testTag("chat_composer_bar")
+    val stargateBarChrome = resolveStargateChromeFramingSpec(
+        pack = pack,
+        colorScheme = cs,
+        containerColor = composerContainerColor,
+        border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
+        chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
+    )
+    val composerBarModifier = when {
+        isPipBoy ->
+            Modifier
+                .fillMaxWidth()
+                .shellOverlayBottomPadding()
+                .pipBoyCornerBrackets(
+                    color = resolvePipBoyTacticalAccentColor(
+                        accentColor = cs.primary,
+                        surfaceBackground = composerContainerColor,
+                    ),
+                )
+                .testTag("chat_composer_bar")
+
+        stargateBarChrome.isStargateFrame ->
+            Modifier
+                .fillMaxWidth()
+                .shellOverlayBottomPadding()
+                .stargateChromeSurfaceFrame(
+                    pack = pack,
+                    colorScheme = cs,
+                    containerColor = composerContainerColor,
+                    chamferSize = stargateBarChrome.chamferSize,
+                )
+                .testTag("chat_composer_bar")
+
+        else ->
+            Modifier
+                .fillMaxWidth()
+                .shellOverlayBottomPadding()
+                .testTag("chat_composer_bar")
     }
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = composerContainerColor,
-        border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
+        border = stargateBarChrome.surfaceBorder,
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {
@@ -234,7 +262,9 @@ internal fun Composer(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ThemedHorizontalDivider()
+            ThemedHorizontalDivider(
+                color = stargateBarChrome.tacticalColors?.divider ?: Color.Unspecified,
+            )
             Column(
                 modifier = Modifier
                     .widthIn(max = readingMeasure)
@@ -247,13 +277,16 @@ internal fun Composer(
                 ChatAutoReplaceUndoBanner(
                     edit = autoReplace.pendingUndo,
                     onUndo = autoReplace.onUndo,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
                 smartReplyBanner?.invoke()
                 previewBanner?.invoke()
+                if (roleplayStripExpanded) {
+                    roleplayStrip?.invoke()
+                }
                 ChatComposerAssistStrip(
                     controller = composerAssist,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
                 val isListening = dictationState is DictationState.Listening
                 val dictateStateLabel = if (isListening) {
@@ -268,6 +301,7 @@ internal fun Composer(
                 }
                 val historyRecallLabel = stringResource(R.string.social_chat_history_prev_cd)
                 val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
+                val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
                 val composerSecondaryActions = buildList {
                     if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
                         add(
@@ -310,7 +344,7 @@ internal fun Composer(
                         add(
                             AdaptiveActionItem(
                                 label = replyTranslateLabel,
-                                icon = Icons.Filled.Translate,
+                                icon = LinkpointIcons.System.Locale,
                                 selected = replyTranslateEnabled,
                                 iconTint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
                                 onClick = onToggleReplyTranslate,
@@ -318,9 +352,21 @@ internal fun Composer(
                             ),
                         )
                     }
+                    if (onToggleRoleplayStrip != null) {
+                        add(
+                            AdaptiveActionItem(
+                                label = roleplayToggleLabel,
+                                icon = LinkpointIcons.System.EffectsSparkle,
+                                selected = roleplayStripExpanded,
+                                iconTint = if (roleplayStripExpanded) cs.primary else cs.onSurfaceVariant,
+                                onClick = onToggleRoleplayStrip,
+                                testTag = "chat_composer_roleplay_toggle",
+                            ),
+                        )
+                    }
                 }
                 AdaptiveComposerInputBar(
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                     horizontalSpacing = 6.dp,
                     leadingContent = leadingControl,
                     leadingOverflowActions = leadingOverflowActions,

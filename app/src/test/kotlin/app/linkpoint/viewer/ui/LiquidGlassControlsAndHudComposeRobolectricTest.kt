@@ -14,12 +14,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -28,12 +31,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -418,8 +424,8 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
         var stringInput by mutableStateOf("Hello")
         var valueInput by mutableStateOf(TextFieldValue("World"))
         var filterSelected by mutableStateOf(false)
-        var assistClicks by mutableStateOf(0)
-        var selectedTab by mutableStateOf(0)
+        var assistClicks by mutableIntStateOf(0)
+        var selectedTab by mutableIntStateOf(0)
         var frostedTextFieldContainer = Color.Unspecified
         var frostedTextFieldUnfocusedBorder = Color.Unspecified
         var opaqueTextFieldContainer = Color.Unspecified
@@ -577,5 +583,170 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("frosted_tab_a").performClick()
         assertFalse(filterSelected)
         assertEquals(0, selectedTab)
+    }
+
+    private fun collectSubtreeModifierNames(root: SemanticsNode): List<String> {
+        val result = mutableListOf<String>()
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            node.layoutInfo.getModifierInfo().forEach { info ->
+                result += info.modifier.javaClass.simpleName
+            }
+            stack.addAll(node.children)
+        }
+        return result
+    }
+
+    @Test
+    fun frostedMoreHubSectionCardsRetainLiquidGlassWhileInnerTilesUseFlatTintedCells() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.ALL.first()
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        var activePack by mutableStateOf(frostedPacks.first())
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activePack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = 411.dp, height = 891.dp)) {
+                        MoreScreen(host = app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (pack in frostedPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+            val frostedConfig = resolveMoreHubChromeConfig(
+                layout = pack,
+                look = look,
+                glassEnabled = true,
+            )
+            assertEquals(Color.Transparent, frostedConfig.sectionSurfaceColor)
+            assertNull(frostedConfig.sectionCardBorder)
+            assertNull(frostedConfig.profileAndTileBorder)
+            assertEquals(
+                look.tileSurface.copy(alpha = FROSTED_MORE_TILE_FILL_ALPHA),
+                frostedConfig.tileSurfaceColor,
+            )
+            assertTrue(
+                "${pack.key} frosted tileSurfaceColor alpha must be subtle and non-transparent",
+                frostedConfig.tileSurfaceColor.alpha in 0.1f..0.85f,
+            )
+
+            val opaqueConfig = resolveMoreHubChromeConfig(
+                layout = pack,
+                look = look,
+                glassEnabled = false,
+            )
+            assertEquals(look.sectionSurface.copy(alpha = 1f), opaqueConfig.sectionSurfaceColor)
+            assertEquals(look.tileSurface.copy(alpha = 1f), opaqueConfig.tileSurfaceColor)
+            assertEquals(look.cardBorder, opaqueConfig.sectionCardBorder)
+            assertEquals(look.cardBorder, opaqueConfig.profileAndTileBorder)
+
+            composeRule.runOnUiThread {
+                activePack = pack
+                glassEnabled = true
+            }
+            composeRule.waitForIdle()
+
+            val sectionNode = composeRule.onNodeWithTag("more_section_card_world_and_assets")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val sectionOwnModifiers = sectionNode.layoutInfo.getModifierInfo().map { it.modifier.javaClass.simpleName }
+            assertTrue(
+                "Expected ${pack.key} outer section card to retain ThemedLiquidGlassElement, got $sectionOwnModifiers",
+                "ThemedLiquidGlassElement" in sectionOwnModifiers,
+            )
+
+            for (tileTag in listOf("more_item_outfits", "more_item_teleport")) {
+                val tileNode = composeRule.onNodeWithTag(tileTag)
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(64.dp)
+                    .fetchSemanticsNode()
+                val tileModifiers = collectSubtreeModifierNames(tileNode)
+                assertFalse(
+                    "Expected ${pack.key} inner tile $tileTag NOT to attach ThemedLiquidGlassElement, got $tileModifiers",
+                    "ThemedLiquidGlassElement" in tileModifiers,
+                )
+            }
+        }
+
+        // Tapping a flat tinted inner tile navigates into its subscreen and back cleanly.
+        val _ = composeRule.onNodeWithTag("more_item_outfits").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertIsDisplayed()
+    }
+
+    @Test
+    fun frostedMoreHubInnerTileTextMaintainsWcagAaContrastAcrossAllPalettesAndFrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        val epsilon = 0.01
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val frostedConfig = resolveMoreHubChromeConfig(
+                    layout = pack,
+                    look = look,
+                    glassEnabled = true,
+                )
+                val sectionTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = scheme.surfaceContainerHigh,
+                    alpha = MORE_SECTION_FROSTED_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+                )
+                val sectionEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = sectionTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+                )
+                val subtitleColor = resolveMoreHubTileSubtitleColor(
+                    isFrosted = true,
+                    tileSurfaceColor = frostedConfig.tileSurfaceColor,
+                    sectionBaseColor = scheme.surfaceContainerHigh,
+                    preferredSubtitleColor = scheme.onSurfaceVariant,
+                    specularHighlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                sectionEnvelope.forEachIndexed { idx, sectionBg ->
+                    val compositedTileBg = frostedConfig.tileSurfaceColor.compositeOver(sectionBg)
+                    val titleRatio = ColorContrast.contrastRatio(look.cardContentColor, compositedTileBg)
+                    assertTrue(
+                        "${palette.key}/${pack.key} tile title contrast ${"%.2f".format(titleRatio)}:1 < 4.5:1 on envelope[$idx]",
+                        titleRatio >= ColorContrast.WCAG_AA_TEXT - epsilon,
+                    )
+                    val subtitleRatio = ColorContrast.contrastRatio(subtitleColor, compositedTileBg)
+                    assertTrue(
+                        "${palette.key}/${pack.key} tile subtitle contrast ${"%.2f".format(subtitleRatio)}:1 < 4.5:1 on envelope[$idx]",
+                        subtitleRatio >= ColorContrast.WCAG_AA_TEXT - epsilon,
+                    )
+                }
+            }
+        }
     }
 }

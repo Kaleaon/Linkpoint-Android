@@ -1,0 +1,545 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.up
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class PocketModeCommuterDeckComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun commuterDeckRendersAllCardsEnforces48dpTargetsAndWiresCallbacks() {
+        var playPauseClicks = 0
+        var audioMuteClicks = 0
+        var voiceMuteClicks = 0
+        var pttStarts = 0
+        var pttEnds = 0
+        var radarClicks = 0
+        var resumeClicks = 0
+
+        val entries = listOf(
+            PocketDeckNearbyEntry(id = "1", displayName = "Aria Vance", distanceMeters = 4),
+            PocketDeckNearbyEntry(id = "2", displayName = "Kaelen Thorne", distanceMeters = 12),
+            PocketDeckNearbyEntry(id = "3", displayName = "Unknown Resident", distanceMeters = null),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PocketModeCommuterDeckContent(
+                    regionName = "Ahern",
+                    parcelAudioSubtitle = "SomaFM Groove Salad",
+                    isParcelAudioPlaying = true,
+                    isParcelAudioMuted = false,
+                    voiceSubtitle = "Ready · Bluetooth",
+                    isMicMuted = false,
+                    isPttTransmitting = false,
+                    nearbyCount = 3,
+                    nearbyEntries = entries,
+                    onToggleParcelAudioPlayPause = { playPauseClicks++ },
+                    onToggleParcelAudioMute = { audioMuteClicks++ },
+                    onToggleVoiceMicMute = { voiceMuteClicks++ },
+                    onPttHoldStart = { pttStarts++ },
+                    onPttHoldEnd = { pttEnds++ },
+                    onViewRadar = { radarClicks++ },
+                    onResume3dWorld = { resumeClicks++ },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("pocket_mode_commuter_deck").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("pocket_mode_data_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("0 MB 3D").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("SomaFM Groove Salad").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ready · Bluetooth").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Aria Vance · 4 m").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Kaelen Thorne · 12 m").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("—").performScrollTo().assertIsDisplayed()
+
+        // Parcel Audio play/pause and mute buttons meet 48dp minimum target and trigger callbacks.
+        val playPauseNode = composeRule.onNodeWithTag("pocket_mode_audio_play_pause")
+        val _ = playPauseNode.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, playPauseClicks)
+
+        val audioMuteNode = composeRule.onNodeWithTag("pocket_mode_audio_mute")
+        val _ = audioMuteNode.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, audioMuteClicks)
+
+        // Spatial Voice mute button meets 48dp minimum height and triggers callback.
+        val voiceMuteNode = composeRule.onNodeWithTag("pocket_mode_voice_mute_button")
+        val _ = voiceMuteNode.assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, voiceMuteClicks)
+
+        // Hold-to-Talk triggers press and release callbacks.
+        val pttNode = composeRule.onNodeWithTag("pocket_mode_voice_ptt_button")
+        val _ = pttNode.assertHeightIsAtLeast(48.dp).performTouchInput {
+            down(center)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, pttStarts)
+        val _ = pttNode.performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, pttEnds)
+
+        // View Radar button opens Radar.
+        val radarNode = composeRule.onNodeWithTag("pocket_mode_view_radar_button")
+        val _ = radarNode.performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, radarClicks)
+
+        // Primary Resume 3D World button meets 48dp minimum height and triggers resume callback.
+        val resumeNode = composeRule.onNodeWithTag("pocket_mode_resume_3d_button")
+        val _ = resumeNode.performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, resumeClicks)
+    }
+
+    @Test
+    fun topBarPocketModePillMeetsTouchTargetAndTriggersOneTapResume() {
+        var clicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PocketModeHeaderPill(
+                    compact = false,
+                    onClick = { clicks++ },
+                )
+            }
+        }
+
+        val pill = composeRule.onNodeWithTag("topbar_pocket_mode_pill")
+        val _ = pill.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        val _ = composeRule.onNodeWithText("3D Off").assertIsDisplayed()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun formatPocketDeckNearbyEntriesSortsByDistanceRedactsWhenShieldActiveAndUsesEmDashForUnknown() {
+        val raw = listOf(
+            NearbyAvatar(id = UUID.randomUUID(), name = "Far Resident", x = 100, y = 100, z = 25, distance = 28.4),
+            NearbyAvatar(id = UUID.randomUUID(), name = null, x = 100, y = 100, z = 25, distance = null),
+            NearbyAvatar(id = UUID.randomUUID(), name = "Near Resident", x = 100, y = 100, z = 25, distance = 3.6),
+            NearbyAvatar(id = UUID.randomUUID(), name = "Mid Resident", x = 100, y = 100, z = 25, distance = 12.1),
+        )
+
+        val visible = formatPocketDeckNearbyEntries(raw, redacted = false, limit = 3)
+        assertEquals(3, visible.size)
+        assertEquals("Near Resident", visible[0].displayName)
+        assertEquals(4, visible[0].distanceMeters)
+        assertEquals("Mid Resident", visible[1].displayName)
+        assertEquals(12, visible[1].distanceMeters)
+        assertEquals("Far Resident", visible[2].displayName)
+        assertEquals(28, visible[2].distanceMeters)
+
+        val redacted = formatPocketDeckNearbyEntries(raw, redacted = true, limit = 2)
+        assertEquals(listOf("Resident 1", "Resident 2"), redacted.map { it.displayName })
+
+        val unknown = formatPocketDeckNearbyEntries(
+            listOf(NearbyAvatar(id = UUID.randomUUID(), name = "", x = 0, y = 0, z = 0, distance = null)),
+        )
+        assertTrue(unknown.size == 1)
+        assertEquals("—", unknown[0].displayName)
+        assertEquals(null, unknown[0].distanceMeters)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun pttButtonSupportsDpadHoldReleaseAndTalkBackToggleFallback() {
+        var pttStarts = 0
+        var pttEnds = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PocketModeCommuterDeckContent(
+                    regionName = "Ahern",
+                    parcelAudioSubtitle = "Idle",
+                    isParcelAudioPlaying = false,
+                    isParcelAudioMuted = false,
+                    voiceSubtitle = "Ready",
+                    isMicMuted = false,
+                    isPttTransmitting = false,
+                    nearbyCount = 0,
+                    nearbyEntries = emptyList(),
+                    onToggleParcelAudioPlayPause = {},
+                    onToggleParcelAudioMute = {},
+                    onToggleVoiceMicMute = {},
+                    onPttHoldStart = { pttStarts++ },
+                    onPttHoldEnd = { pttEnds++ },
+                    onViewRadar = {},
+                    onResume3dWorld = {},
+                )
+            }
+        }
+
+        val pttNode = composeRule.onNodeWithTag("pocket_mode_voice_ptt_button")
+        val _ = pttNode.assertHeightIsAtLeast(48.dp).requestFocus().assertIsFocused()
+
+        // Holding D-pad Center starts transmitting; releasing stops transmitting.
+        val _ = pttNode.performKeyInput { keyDown(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(1, pttStarts)
+        assertEquals(0, pttEnds)
+
+        val _ = pttNode.performKeyInput { keyUp(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(1, pttStarts)
+        assertEquals(1, pttEnds)
+
+        // TalkBack / single-switch semantics action toggles PTT on then off.
+        val _ = pttNode.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(2, pttStarts)
+        assertEquals(1, pttEnds)
+
+        val _ = pttNode.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(2, pttStarts)
+        assertEquals(2, pttEnds)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun accountHubPocketModeSwitchExposesMergedRoleSwitchAndTogglesHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialPocketMode = host.pocketModeEnabled.value
+        host.setPocketModeEnabled(false)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    HeaderActionIcons(
+                        balance = "L$ 1,000",
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        host = host,
+                        forceCollapseSecondary = false,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+            composeRule.waitForIdle()
+
+            val switchNode = composeRule.onNodeWithTag("account_hub_pocket_mode_switch")
+            val _ = switchNode
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+
+            val mergedText = switchNode.fetchSemanticsNode().config
+                .getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .joinToString(" ") { it.text }
+            assertTrue("Expected merged title in switch semantics, got: $mergedText", mergedText.contains("Pocket 3D-Off Mode"))
+            assertTrue(
+                "Expected merged summary in switch semantics, got: $mergedText",
+                mergedText.contains("Unmount 3D world and pause scene downloads"),
+            )
+
+            val _ = switchNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.pocketModeEnabled.value)
+            val _ = switchNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+
+            val _ = switchNode.performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.pocketModeEnabled.value)
+            val _ = switchNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+        } finally {
+            host.setPocketModeEnabled(initialPocketMode)
+        }
+    }
+
+    @Test
+    fun commuterDeckExposesCardHeadingsAndPoliteStatusLiveRegions() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PocketModeCommuterDeckContent(
+                    regionName = "Ahern",
+                    parcelAudioSubtitle = "SomaFM Groove Salad",
+                    isParcelAudioPlaying = true,
+                    isParcelAudioMuted = false,
+                    voiceSubtitle = "Voice Ready · Bluetooth",
+                    isMicMuted = false,
+                    isPttTransmitting = false,
+                    nearbyCount = 0,
+                    nearbyEntries = emptyList(),
+                    onToggleParcelAudioPlayPause = {},
+                    onToggleParcelAudioMute = {},
+                    onToggleVoiceMicMute = {},
+                    onPttHoldStart = {},
+                    onPttHoldEnd = {},
+                    onViewRadar = {},
+                    onResume3dWorld = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("Parcel Audio")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = composeRule.onNodeWithText("Spatial Voice")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = composeRule.onNodeWithText("Nearby Residents")
+            .performScrollTo()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        val _ = composeRule.onNodeWithText("SomaFM Groove Salad")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithText("Voice Ready · Bluetooth")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun commuterDeckToggleControlsExposeToggleableStateAndLocalizedStateDescription() {
+        var playing by mutableStateOf(false)
+        var audioMuted by mutableStateOf(false)
+        var micMuted by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PocketModeCommuterDeckContent(
+                    regionName = "Ahern",
+                    parcelAudioSubtitle = "No stream active",
+                    isParcelAudioPlaying = playing,
+                    isParcelAudioMuted = audioMuted,
+                    voiceSubtitle = "Voice Standby",
+                    isMicMuted = micMuted,
+                    isPttTransmitting = false,
+                    nearbyCount = 0,
+                    nearbyEntries = emptyList(),
+                    onToggleParcelAudioPlayPause = { playing = !playing },
+                    onToggleParcelAudioMute = { audioMuted = !audioMuted },
+                    onToggleVoiceMicMute = { micMuted = !micMuted },
+                    onPttHoldStart = {},
+                    onPttHoldEnd = {},
+                    onViewRadar = {},
+                    onResume3dWorld = {},
+                )
+            }
+        }
+
+        val playPause = composeRule.onNodeWithTag("pocket_mode_audio_play_pause")
+        val _ = playPause
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Paused"))
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = playPause
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Playing"))
+
+        val audioMute = composeRule.onNodeWithTag("pocket_mode_audio_mute")
+        val _ = audioMute
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unmuted"))
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = audioMute
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Muted"))
+
+        val voiceMute = composeRule.onNodeWithTag("pocket_mode_voice_mute_button")
+        val _ = voiceMute
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Microphone live"))
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = voiceMute
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Microphone muted"))
+    }
+
+    @Test
+    fun allSixCustomControlsAcceptKeyboardFocusWithLinkpointFocusRingIndicator() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    PocketModeHeaderPill(
+                        compact = false,
+                        onClick = {},
+                    )
+                    PocketModeCommuterDeckContent(
+                        regionName = "Ahern",
+                        parcelAudioSubtitle = "No stream active",
+                        isParcelAudioPlaying = false,
+                        isParcelAudioMuted = false,
+                        voiceSubtitle = "Voice Standby",
+                        isMicMuted = false,
+                        isPttTransmitting = false,
+                        nearbyCount = 0,
+                        nearbyEntries = emptyList(),
+                        onToggleParcelAudioPlayPause = {},
+                        onToggleParcelAudioMute = {},
+                        onToggleVoiceMicMute = {},
+                        onPttHoldStart = {},
+                        onPttHoldEnd = {},
+                        onViewRadar = {},
+                        onResume3dWorld = {},
+                    )
+                }
+            }
+        }
+
+        val headerPill = composeRule.onNodeWithTag("topbar_pocket_mode_pill")
+        val _ = headerPill.requestFocus().assertIsFocused()
+        assertTrue(
+            "topbar_pocket_mode_pill must attach linkpointFocusRingIndicator",
+            headerPill.fetchSemanticsNode().layoutInfo.getModifierInfo()
+                .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
+        )
+
+        val deckTags = listOf(
+            "pocket_mode_audio_play_pause",
+            "pocket_mode_audio_mute",
+            "pocket_mode_voice_mute_button",
+            "pocket_mode_view_radar_button",
+            "pocket_mode_resume_3d_button",
+        )
+        for (tag in deckTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().requestFocus().assertIsFocused()
+            assertTrue(
+                "$tag must attach linkpointFocusRingIndicator",
+                node.fetchSemanticsNode().layoutInfo.getModifierInfo()
+                    .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
+            )
+        }
+    }
+
+    @Test
+    fun spatialVoiceActionsReflowWithoutClippingAt320dpAnd200PercentFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        PocketModeCommuterDeckContent(
+                            regionName = "Ahern",
+                            parcelAudioSubtitle = "No stream active",
+                            isParcelAudioPlaying = false,
+                            isParcelAudioMuted = false,
+                            voiceSubtitle = "Voice Standby",
+                            isMicMuted = false,
+                            isPttTransmitting = false,
+                            nearbyCount = 0,
+                            nearbyEntries = emptyList(),
+                            onToggleParcelAudioPlayPause = {},
+                            onToggleParcelAudioMute = {},
+                            onToggleVoiceMicMute = {},
+                            onPttHoldStart = {},
+                            onPttHoldEnd = {},
+                            onViewRadar = {},
+                            onResume3dWorld = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val voiceMute = composeRule.onNodeWithTag("pocket_mode_voice_mute_button")
+        val pttButton = composeRule.onNodeWithTag("pocket_mode_voice_ptt_button")
+
+        val _ = voiceMute.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = pttButton.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        val muteBounds = voiceMute.getUnclippedBoundsInRoot()
+        val pttBounds = pttButton.getUnclippedBoundsInRoot()
+        assertTrue("Voice mute button must fit within 320.dp width: $muteBounds", muteBounds.right <= 320.dp + 1.dp)
+        assertTrue("PTT button must fit within 320.dp width: $pttBounds", pttBounds.right <= 320.dp + 1.dp)
+        assertTrue(
+            "Spatial Voice actions must not overlap at 320.dp / 200% fontScale (mute=$muteBounds, ptt=$pttBounds)",
+            muteBounds.right <= pttBounds.left || pttBounds.top >= muteBounds.bottom,
+        )
+
+        val muteLayouts = mutableListOf<TextLayoutResult>()
+        val _ = voiceMute.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(muteLayouts)) }
+        assertTrue("Expected text layout for voice mute label", muteLayouts.isNotEmpty())
+        val muteLayout = muteLayouts.first()
+        val muteLastLine = muteLayout.lineCount - 1
+        assertFalse(
+            "Voice mute label must not ellipsize or clip " +
+                "(lines=${muteLayout.lineCount}, size=${muteLayout.size}, " +
+                "lineRight=${muteLayout.getLineRight(muteLastLine)}, " +
+                "didOverflowHeight=${muteLayout.didOverflowHeight}, " +
+                "ellipsized=${muteLayout.isLineEllipsized(muteLastLine)})",
+            muteLayout.isLineEllipsized(muteLastLine) ||
+                muteLayout.didOverflowHeight ||
+                muteLayout.getLineRight(muteLastLine) > muteLayout.size.width.toFloat() + 0.5f,
+        )
+
+        val pttLayouts = mutableListOf<TextLayoutResult>()
+        val _ = pttButton.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(pttLayouts)) }
+        assertTrue("Expected text layout for PTT label", pttLayouts.isNotEmpty())
+        val pttLayout = pttLayouts.first()
+        val pttLastLine = pttLayout.lineCount - 1
+        assertFalse(
+            "PTT label must not ellipsize or clip " +
+                "(lines=${pttLayout.lineCount}, size=${pttLayout.size}, " +
+                "lineRight=${pttLayout.getLineRight(pttLastLine)}, " +
+                "didOverflowHeight=${pttLayout.didOverflowHeight}, " +
+                "ellipsized=${pttLayout.isLineEllipsized(pttLastLine)})",
+            pttLayout.isLineEllipsized(pttLastLine) ||
+                pttLayout.didOverflowHeight ||
+                pttLayout.getLineRight(pttLastLine) > pttLayout.size.width.toFloat() + 0.5f,
+        )
+    }
+}

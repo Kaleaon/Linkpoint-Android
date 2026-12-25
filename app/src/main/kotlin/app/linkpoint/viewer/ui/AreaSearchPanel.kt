@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -91,6 +90,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -111,6 +111,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -771,7 +773,7 @@ fun AreaSearchPanel(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                         .testTag("area_search_inspect_empty"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -781,7 +783,10 @@ fun AreaSearchPanel(
                         color = cs.onSurfaceVariant,
                     )
                     val nearestObject = displayedResults.firstOrNull { !it.isAvatar }
-                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) {
                         ThemedButton(
                             onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -1241,11 +1246,15 @@ fun AreaSearchPanel(
                             },
                             buyEnabled = isConnected,
                             isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
-                            onSit = {
-                                item.fullId?.let { id ->
-                                    val ok = session.sitOn(id)
-                                    sitStandStatus = if (ok) null else sitBlockedRlvaMessage
+                            onSit = if (!item.isAvatar && !item.isAttachment && (session.scene.get(item.localId)?.let { session.scene.canSitOn(it) } ?: true)) {
+                                {
+                                    item.fullId?.let { id ->
+                                        val ok = session.sitOn(id)
+                                        sitStandStatus = if (ok) null else sitBlockedRlvaMessage
+                                    }
                                 }
+                            } else {
+                                null
                             },
                             onStand = {
                                 val ok = session.standUp()
@@ -1677,7 +1686,7 @@ private fun AreaSearchClickActionSelector(
     var expanded by remember { mutableStateOf(false) }
     val selectedOption = AREA_SEARCH_CLICK_ACTION_OPTIONS.firstOrNull { it.value == selectedClickAction }
         ?: AREA_SEARCH_CLICK_ACTION_OPTIONS.first()
-    ExposedDropdownMenuBox(
+    ThemedExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
         modifier = Modifier.fillMaxWidth(),
@@ -1835,7 +1844,7 @@ private fun AreaSearchFilterSheet(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         ) {
             val fieldsMaxHeight = if (maxHeight.value.isFinite() && maxHeight < 1200.dp) {
                 (maxHeight - 84.dp).coerceIn(140.dp, 480.dp)
@@ -2305,7 +2314,7 @@ private fun AreaSearchBulkActionBar(
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp)
                 .testTag("area_search_bulk_actions_row"),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
@@ -2774,6 +2783,21 @@ private fun AreaSearchInlineInspectContent(
             )
         }
 
+        val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
+        val inspectLinksetParts = rememberLinksetInspectorParts(
+            session = session,
+            liveObj = liveObj,
+            isAvatar = inspectHit.isAvatar,
+            propsMap = propsMap,
+            knownNames = knownNames,
+            knownGroupNames = knownGroupNames,
+            unnamedLabel = unnamedObjectLabel,
+        )
+        val inspectLinksetPropsLoader = rememberLinksetPartsPropertyLoader(
+            session = session,
+            isConnected = isConnected,
+            objectKey = obj.localId to targetId,
+        )
         ObjectDetailsSummary(
             hit = inspectHit,
             props = props,
@@ -2787,6 +2811,9 @@ private fun AreaSearchInlineInspectContent(
             primCount = primCount,
             scriptCount = scripts?.size,
             groupName = groupName,
+            linksetParts = inspectLinksetParts,
+            onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onRequestLinksetPartProperties = inspectLinksetPropsLoader,
         )
     }
 
@@ -2900,14 +2927,14 @@ private fun AreaSearchResultRow(
             color = when {
                 isSelected -> cs.secondary
                 isBeaconActive -> cs.primary
-                else -> cs.outlineVariant.copy(alpha = 0.5f)
+                else -> cs.outlineVariant
             },
         ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -3157,7 +3184,7 @@ private fun AreaSearchResultRow(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("area_search_stand_${item.localId}"),
                     )
-                } else if (!item.isAvatar && onSit != null) {
+                } else if (!item.isAvatar && !item.isAttachment && onSit != null) {
                     ThemedHudChip(
                         label = sitLabel,
                         icon = Icons.Filled.EventSeat,

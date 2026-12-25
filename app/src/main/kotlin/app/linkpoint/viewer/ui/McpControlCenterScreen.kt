@@ -182,7 +182,6 @@ fun McpControlCenterScreen(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("mcp_control_center_list"),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         applyShellOverlayBottomPadding = true,
     ) {
         item { Spacer(Modifier.height(4.dp)) }
@@ -1455,11 +1454,12 @@ private fun McpKillSwitchCard(
     onTriggerKillSwitch: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
     ThemedCard(
         containerColor = if (killEngaged) errorColors.container else null,
         contentColor = if (killEngaged) errorColors.content else null,
-        border = if (killEngaged) LocalLinkpointLook.current.borderStroke(color = cs.error, width = 2.dp) else null,
+        border = if (killEngaged) look.borderStroke(color = cs.error, width = look.emphasisBorderWidth()) else null,
         accentBarColor = if (killEngaged) cs.error else null,
         modifier = Modifier.fillMaxWidth(),
     ) {

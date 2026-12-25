@@ -44,27 +44,115 @@ class ParticlesBenchmarkTest {
         }
     }
 
+    private fun buildExtendedBlendEmitterBlock(
+        pattern: Int,
+        accelZ: Float,
+        textureId: UUID,
+        emissive: Boolean,
+        blendSrc: Int,
+        blendDst: Int,
+    ): ByteArray {
+        val legacy = Wire.particleBlock(
+            pattern = pattern,
+            burstRate = 0.05f,
+            burstPartCount = 6,
+            speedMin = 0.6f,
+            speedMax = 2.4f,
+            accelZ = accelZ,
+            partMaxAge = 2.5f,
+            startColor = floatArrayOf(1f, 0.75f, 0.25f, 0.95f),
+            endColor = floatArrayOf(0.2f, 0.4f, 1f, 0.1f),
+            startScale = 0.25f,
+            endScale = 0.85f,
+            textureId = textureId,
+            emissive = emissive,
+        )
+        // Wrap the 86-byte legacy block into the 96-byte extended PSBlock format with FLAG_BLEND_EXT
+        // (4-byte SYS_SIZE prefix + 68-byte system header + 4-byte partDataLen + 18-byte part data + 2 blend bytes).
+        val out = ByteArray(96)
+        // SYS_SIZE (68) little-endian
+        out[0] = (ParticleParams.SYS_SIZE and 0xFF).toByte()
+        out[1] = ((ParticleParams.SYS_SIZE ushr 8) and 0xFF).toByte()
+        // Copy 68-byte system header from legacy[0..67] into out[4..71]
+        System.arraycopy(legacy, 0, out, 4, ParticleParams.SYS_SIZE)
+        // partDataLen = 20 (18 legacy part bytes + 2 blend func bytes)
+        out[72] = 20
+        // Copy 18-byte legacy part data from legacy[68..85] into out[76..93]
+        System.arraycopy(legacy, ParticleParams.SYS_SIZE, out, 76, 18)
+        // OR FLAG_BLEND_EXT (0x20000L) into dataFlags at out[76..79]
+        val existingFlags = (out[76].toInt() and 0xFF).toLong() or
+            ((out[77].toInt() and 0xFF).toLong() shl 8) or
+            ((out[78].toInt() and 0xFF).toLong() shl 16) or
+            ((out[79].toInt() and 0xFF).toLong() shl 24)
+        val mergedFlags = existingFlags or ParticleParams.FLAG_BLEND_EXT
+        out[76] = (mergedFlags and 0xFFL).toByte()
+        out[77] = ((mergedFlags ushr 8) and 0xFFL).toByte()
+        out[78] = ((mergedFlags ushr 16) and 0xFFL).toByte()
+        out[79] = ((mergedFlags ushr 24) and 0xFFL).toByte()
+        out[94] = (blendSrc and 0xFF).toByte()
+        out[95] = (blendDst and 0xFF).toByte()
+        return out
+    }
+
+    private fun buildBfOneEmitterBlocks(count: Int): List<ByteArray> {
+        val patterns = intArrayOf(
+            ParticleParams.PATTERN_EXPLODE,
+            ParticleParams.PATTERN_ANGLE_CONE,
+            ParticleParams.PATTERN_ANGLE,
+            ParticleParams.PATTERN_DROP,
+        )
+        return List(count) { idx ->
+            val blendSrc = if (idx % 2 == 0) ParticleParams.BF_ONE else ParticleParams.BF_SOURCE_ALPHA
+            val blendDst = if (idx % 3 == 0) ParticleParams.BF_ONE else ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA
+            buildExtendedBlendEmitterBlock(
+                pattern = patterns[idx % patterns.size],
+                accelZ = -0.35f + (idx % 3) * 0.4f,
+                textureId = UUID(0x6100L + idx, 0x7100L + idx),
+                emissive = idx % 2 == 0,
+                blendSrc = blendSrc,
+                blendDst = blendDst,
+            )
+        }
+    }
+
     @Test
     fun benchmarkParticleSystemSimulation() {
         val emitterCount = 16
         val framesPerSample = 60
         val dt = 1f / 60f
         val blocks = buildEmitterBlocks(emitterCount)
+        val bfOneBlocks = buildBfOneEmitterBlocks(emitterCount)
         val parsedParams = blocks.map { block ->
             val p = ParticleParams.parse(block)
             assertNotNull(p)
             p!!
         }
+        val parsedBfOneParams = bfOneBlocks.map { block ->
+            val p = ParticleParams.parse(block)
+            assertNotNull(p)
+            p!!
+        }
+        assertTrue(
+            "Expected BF_ONE source blend emitters for soft depth fade coverage",
+            parsedBfOneParams.any { it.blendFuncSource == ParticleParams.BF_ONE },
+        )
+        assertTrue(
+            "Expected BF_ONE dest blend emitters for additive fog/fade coverage",
+            parsedBfOneParams.any { it.blendFuncDest == ParticleParams.BF_ONE },
+        )
         val origins = List(emitterCount) { idx ->
             Vec3(100f + (idx % 4) * 5f, 100f + (idx / 4) * 5f, 25f + (idx % 3))
         }
         val rot = Quat.IDENTITY
         val batchSet = ParticleBatchSet(emitterCount)
 
-        fun simulatePass(): Double {
+        fun simulatePass(
+            passBlocks: List<ByteArray>,
+            fallbackParams: List<ParticleParams>,
+        ): Double {
             var spriteChecksum = 0.0
             val emitters = List(emitterCount) { idx ->
-                val p = ParticleParams.parse(blocks[idx]) ?: parsedParams[idx]
+                val p = ParticleParams.parse(passBlocks[idx]) ?: fallbackParams[idx]
                 ParticleEmitter(params = p, seed = 42_000L + idx, maxLive = 300)
             }
             for (frame in 0 until framesPerSample) {
@@ -89,19 +177,27 @@ class ParticlesBenchmarkTest {
         val sampleCount = 30
 
         repeat(warmupRounds) {
-            assertTrue(simulatePass() > 0.0)
+            assertTrue(simulatePass(blocks, parsedParams) > 0.0)
+            assertTrue(simulatePass(bfOneBlocks, parsedBfOneParams) > 0.0)
         }
 
         val samplesNs = LongArray(sampleCount)
+        val bfOneSamplesNs = LongArray(sampleCount)
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
         var checksum = 0.0
         for (s in 0 until sampleCount) {
             val t0 = System.nanoTime()
-            val sample = simulatePass()
+            val sample = simulatePass(blocks, parsedParams)
             blackhole.consume(sample)
             checksum += sample
             samplesNs[s] = System.nanoTime() - t0
+
+            val t1 = System.nanoTime()
+            val bfOneSample = simulatePass(bfOneBlocks, parsedBfOneParams)
+            blackhole.consume(bfOneSample)
+            checksum += bfOneSample
+            bfOneSamplesNs[s] = System.nanoTime() - t1
         }
 
         val flushedBlackhole = blackhole.flush()
@@ -113,6 +209,12 @@ class ParticlesBenchmarkTest {
             suite = "ParticlesBenchmarkTest",
             metric = "simulate_16_emitters_60_frames",
             samplesNanos = samplesNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ParticlesBenchmarkTest",
+            metric = "simulate_bf_one_16_emitters_60_frames",
+            samplesNanos = bfOneSamplesNs,
             unit = "ms",
         )
     }

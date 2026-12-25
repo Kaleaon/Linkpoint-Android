@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.WaterFog
+import app.linkpoint.core.scene.FilamentAerialFogPlan
 import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
 
@@ -234,7 +236,10 @@ class WaterFogMaterialTest {
         // blends `post.rgb + lit.rgb * (1 - post.a)` = `(lit + postAdd) * D + fogAdd`.
         for ((name, src) in listOf("prim_lit.mat" to opaqueLit, "prim_lit_mask.mat" to masked, "terrain.mat" to terrain)) {
             assertTrue("$name: postLightingBlending : transparent", src.contains("postLightingBlending : transparent,"))
-            assertTrue("$name: above-water postLightingColor", src.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
+            assertTrue(
+                "$name: above-water postLightingColor",
+                src.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"),
+            )
             assertTrue(
                 "$name: underwater postLightingColor blends (lit + postAdd) * D + fogAdd",
                 src.contains("(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,") &&
@@ -299,7 +304,24 @@ class WaterFogMaterialTest {
         )
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return f.readText()
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                File(f.parentFile, "WorldRendererPolicies.kt"),
+                File(f.parentFile, "WorldRendererHelpers.kt"),
+                File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test fun fogDirtyCheckSkipsBroadcastsAcrossCameraMovement() {
@@ -373,19 +395,82 @@ class WaterFogMaterialTest {
 
         val worldRendererSrc = worldSource("WorldRenderer.kt")
         assertFalse("WorldRenderer.kt must not pass camPos to materials.refog", worldRendererSrc.contains("materials.refog(lighting, camPos)"))
-        val syncLightsStart = worldRendererSrc.indexOf("private fun syncLights(")
+        // syncLights/syncEnvironment bodies live in extracted delegates
+        // (WorldRendererAvatarEffectsDelegate / WorldRendererEnvironmentDelegate),
+        // concatenated into worldRendererSrc by worldSource(); the WorldRenderer
+        // one-line internal delegates are not the bodies under test.
+        val syncLightsStart = worldRendererSrc.indexOf("\n    fun syncLights(")
         val syncLightsEnd = worldRendererSrc.indexOf("private fun createLightEntity(", syncLightsStart)
         assertTrue("syncLights located", syncLightsStart in 0 until syncLightsEnd)
         assertFalse(
             "WorldRenderer.syncLights must not call materials.refog",
             worldRendererSrc.substring(syncLightsStart, syncLightsEnd).contains("materials.refog("),
         )
-        val syncEnvStart = worldRendererSrc.indexOf("private fun syncEnvironment(")
-        val syncEnvEnd = worldRendererSrc.indexOf("private fun syncSunShadows(", syncEnvStart)
+        val syncEnvStart = worldRendererSrc.indexOf("\n    fun syncEnvironment(")
+        val syncEnvEnd = worldRendererSrc.indexOf("\n    fun syncSunShadows(", syncEnvStart)
         assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
         assertTrue(
             "WorldRenderer.syncEnvironment must call materials.refog(lighting)",
             worldRendererSrc.substring(syncEnvStart, syncEnvEnd).contains("materials.refog(lighting)"),
         )
+    }
+
+    @Test fun aerialFogStateCacheDirtyGatesBroadcastsAndHighAltitudeFalloffClearsSkyboxes() {
+        val cache = AerialFogStateCache()
+        val plan = FilamentAerialFogPlan(
+            enabled = true,
+            density = 0.010f,
+            heightFalloff = 0.018f,
+            startDistance = 36f,
+            maxOpacity = 0.88f,
+            colorR = 0.55f,
+            colorG = 0.68f,
+            colorB = 0.85f,
+            inscatterR = 1.0f,
+            inscatterG = 0.90f,
+            inscatterB = 0.72f,
+            inscatterPower = 6.5f,
+        )
+        val sunDir = floatArrayOf(0.5f, 0.5f, 0.7071f)
+
+        assertTrue("First aerial fog update must push uniforms", cache.updateIfChanged(plan, sunDir))
+        assertFalse("Unchanged aerial fog frame must skip uniform broadcast", cache.updateIfChanged(plan, sunDir))
+        assertTrue(
+            "Changed heightFalloff must invalidate aerial fog cache",
+            cache.updateIfChanged(plan.copy(heightFalloff = 0.025f), sunDir),
+        )
+        assertFalse("Unchanged updated falloff skips broadcast", cache.updateIfChanged(plan.copy(heightFalloff = 0.025f), sunDir))
+        assertTrue(
+            "Disabling aerial fog must invalidate cache and zero density",
+            cache.updateIfChanged(plan.copy(enabled = false), sunDir),
+        )
+        assertEquals(0f, cache.density, 0f)
+        assertEquals(0f, cache.maxOpacity, 0f)
+
+        // Verify Z-up exponential height falloff math matching pbr_aerial_fog.glsl.
+        val waterHeight = 20.0
+        fun evalAerialFogFactor(eyeZ: Double, fragZ: Double, dist: Double): Double {
+            val airStartZ = maxOf(eyeZ, waterHeight)
+            val tWater = if (eyeZ < waterHeight) {
+                ((waterHeight - eyeZ) / maxOf(fragZ - eyeZ, 1e-5)).coerceIn(0.0, 1.0)
+            } else {
+                0.0
+            }
+            val airDist = dist * (1.0 - tWater)
+            val avgAlt = maxOf(0.5 * (airStartZ + fragZ) - waterHeight, 0.0)
+            val heightAtten = exp(-avgAlt * plan.heightFalloff.toDouble())
+            val effDist = maxOf(airDist - plan.startDistance.toDouble(), 0.0)
+            return (1.0 - exp(-effDist * plan.density.toDouble() * heightAtten)).coerceIn(0.0, plan.maxOpacity.toDouble())
+        }
+
+        val groundHorizonFog = evalAerialFogFactor(eyeZ = 22.0, fragZ = 22.0, dist = 250.0)
+        assertTrue("Ground-level distant horizon should blend strongly (> 0.75, no 0.45 wall), got $groundHorizonFog", groundHorizonFog > 0.75)
+
+        val skybox500mFog = evalAerialFogFactor(eyeZ = 500.0, fragZ = 500.0, dist = 250.0)
+        val skybox2000mFog = evalAerialFogFactor(eyeZ = 2000.0, fragZ = 2000.0, dist = 250.0)
+        val skybox4000mFog = evalAerialFogFactor(eyeZ = 4000.0, fragZ = 4000.0, dist = 250.0)
+        assertTrue("500m Z skybox must have near-zero ground haze (< 0.01), got $skybox500mFog", skybox500mFog < 0.01)
+        assertTrue("2000m Z skybox must have near-zero ground haze (< 1e-6), got $skybox2000mFog", skybox2000mFog < 1e-6)
+        assertEquals("4000m Z skybox must have zero ground haze", 0.0, skybox4000mFog, 1e-9)
     }
 }

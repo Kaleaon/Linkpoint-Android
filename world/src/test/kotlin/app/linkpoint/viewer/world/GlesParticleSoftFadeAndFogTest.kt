@@ -34,8 +34,13 @@ class GlesParticleSoftFadeAndFogTest {
                 "(2.0 * nearP * farP) / max(farP + nearP - zNdc * (farP - nearP), 1e-4)" in fs,
         )
         assertTrue(
-            "ES3 FS must scale alpha with smoothstep soft fade",
-            "outCol.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));" in fs,
+            "ES3 FS must compute smoothstep soft fade and scale alpha",
+            "float softFade = smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));" in fs &&
+                "outCol.a *= softFade;" in fs,
+        )
+        assertTrue(
+            "ES3 FS must also scale RGB by softFade when uUseSceneDepth > 1.5",
+            "if (uUseSceneDepth > 1.5)" in fs && "outCol.rgb *= softFade;" in fs,
         )
         assertTrue("ES3 FS must include FrameUniforms block", "uniform FrameUniforms {" in fs)
         assertTrue("ES3 FS must call applyWaterFog", "applyWaterFog(" in fs)
@@ -356,5 +361,83 @@ class GlesParticleSoftFadeAndFogTest {
             0f,
         )
         assertEquals(0f, GlesEnvironmentPasses.PARTICLE_FOG_MODE_DISABLED, 0f)
+    }
+
+    @Test
+    fun softFadeModeScalesRgbForOneSourceBlendAndAlphaOnlyOtherwise() {
+        val standardAlpha = ParticleParams.packBlendMode(
+            ParticleParams.BF_SOURCE_ALPHA,
+            ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA,
+        )
+        val additiveAlphaSrc = ParticleParams.packBlendMode(
+            ParticleParams.BF_SOURCE_ALPHA,
+            ParticleParams.BF_ONE,
+        )
+        val additiveOneOne = ParticleParams.packBlendMode(
+            ParticleParams.BF_ONE,
+            ParticleParams.BF_ONE,
+        )
+        val premultiplied = ParticleParams.packBlendMode(
+            ParticleParams.BF_ONE,
+            ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA,
+        )
+        val screen = ParticleParams.packBlendMode(
+            ParticleParams.BF_ONE,
+            ParticleParams.BF_ONE_MINUS_SOURCE_COLOR,
+        )
+        val multiplyBlend = ParticleParams.packBlendMode(
+            ParticleParams.BF_DEST_COLOR,
+            ParticleParams.BF_ZERO,
+        )
+
+        assertEquals(0f, GlesEnvironmentPasses.PARTICLE_SOFT_FADE_DISABLED, 0f)
+        assertEquals(1f, GlesEnvironmentPasses.PARTICLE_SOFT_FADE_ALPHA, 0f)
+        assertEquals(2f, GlesEnvironmentPasses.PARTICLE_SOFT_FADE_RGB_AND_ALPHA, 0f)
+
+        for (blendMode in listOf(
+            standardAlpha,
+            additiveAlphaSrc,
+            additiveOneOne,
+            premultiplied,
+            screen,
+            multiplyBlend,
+        )) {
+            assertEquals(
+                GlesEnvironmentPasses.PARTICLE_SOFT_FADE_DISABLED,
+                GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = false, blendMode = blendMode),
+                0f,
+            )
+        }
+
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_ALPHA,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = true, blendMode = standardAlpha),
+            0f,
+        )
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_ALPHA,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = true, blendMode = additiveAlphaSrc),
+            0f,
+        )
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_RGB_AND_ALPHA,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = true, blendMode = additiveOneOne),
+            0f,
+        )
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_RGB_AND_ALPHA,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = true, blendMode = premultiplied),
+            0f,
+        )
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_RGB_AND_ALPHA,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = true, blendMode = screen),
+            0f,
+        )
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_ALPHA,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = true, blendMode = multiplyBlend),
+            0f,
+        )
     }
 }

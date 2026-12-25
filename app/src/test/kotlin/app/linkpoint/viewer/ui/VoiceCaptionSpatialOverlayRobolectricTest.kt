@@ -23,6 +23,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.voice.VoiceCaptionLayoutMode
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
@@ -215,6 +216,7 @@ class VoiceCaptionSpatialOverlayRobolectricTest {
                     val colors = resolveSoundRadarCaptionPillContrastColors(
                         colorScheme = MaterialTheme.colorScheme,
                         extra = LocalLinkpoint.current,
+                        look = LocalLinkpointLook.current,
                     )
                     val _ = resolvedPillColors.add(colors)
                 }
@@ -303,5 +305,74 @@ class VoiceCaptionSpatialOverlayRobolectricTest {
         composeRule.runOnIdle { positionedIds = setOf(unpositionedId) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("voice_caption_line_1").assertIsDisplayed()
+    }
+
+    @Test
+    fun edgeVoiceCaptionPillsHideWhenSuppressedAndPassTouchesThroughWithHudObstacles() {
+        var viewportClicks = 0
+        var suppressed by mutableStateOf(false)
+        val offScreenId = UUID.randomUUID()
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:$offScreenId",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = (PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 12f,
+                    intensity = 0.85f,
+                    label = "Riley",
+                    sourceId = offScreenId,
+                    captionText = "Check the stage!",
+                    captionTimestampMs = 12_000L,
+                    captionIsLive = true,
+                ),
+            ),
+        )
+        val hudObstacles = listOf(
+            HudRect(left = 640f, top = 230f, right = 792f, bottom = 344f), // Action Cluster
+            HudRect(left = 640f, top = 66f, right = 792f, bottom = 120f), // Minimap pill
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(800.dp, 360.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("voice_caption_obstacle_viewport")
+                            .clickable { viewportClicks++ },
+                    )
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = !suppressed,
+                        hudTopClearance = 66.dp,
+                        hudBottomClearance = 70.dp,
+                        showRadarRing = false,
+                        showEdgeVoiceCaptionPills = true,
+                        obstacleRects = hudObstacles,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("voice_caption_obstacle_viewport").performClick()
+        assertEquals(1, viewportClicks)
+
+        composeRule.runOnIdle {
+            suppressed = resolveSoundRadarOverlaySuppressed(
+                zenMode = false,
+                capturing360 = false,
+                dockedViewportHostActive = false,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = false,
+                imeVisible = true,
+                anyOverlayOpen = false,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertDoesNotExist()
     }
 }

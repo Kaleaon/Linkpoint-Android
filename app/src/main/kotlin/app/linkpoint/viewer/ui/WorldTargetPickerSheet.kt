@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +54,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -321,7 +321,7 @@ internal fun WorldTargetPickerSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 20.dp, horizontal = 8.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing, horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                     .testTag("world_target_picker_empty"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
@@ -425,7 +425,7 @@ private fun TargetPickerRow(
 
     val containerColor = if (highlighted) cs.primaryContainer else Color.Transparent
     val contentColor = if (highlighted) cs.onPrimaryContainer else cs.onSurface
-    val borderColor = if (highlighted) cs.primary.copy(alpha = 0.55f) else Color.Transparent
+    val borderColor = if (highlighted) cs.primary else Color.Transparent
     val iconTint = if (highlighted) cs.onPrimaryContainer else cs.onSurfaceVariant
     val metaColor = if (highlighted) cs.onPrimaryContainer else cs.onSurfaceVariant
 
@@ -444,45 +444,51 @@ private fun TargetPickerRow(
             }
             .testTag("world_target_picker_row_${entry.localId}"),
     ) {
-        Row(
+        AdaptiveCompactEntityHeader(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-        ) {
-            if (highlighted) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(24.dp)
-                        .background(cs.primary, MaterialTheme.shapes.extraSmall),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+            horizontalSpacing = look.densityTokens.listSpacing,
+            verticalSpacing = 4.dp,
+            leading = {
+                if (highlighted) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(24.dp)
+                            .background(cs.primary, MaterialTheme.shapes.extraSmall),
+                    )
+                }
+                Icon(
+                    imageVector = rowIcon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp),
                 )
-            }
-            Icon(
-                imageVector = rowIcon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = entry.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = metadata,
-                style = MaterialTheme.typography.bodySmall,
-                color = metaColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            },
+            title = {
+                Text(
+                    text = entry.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("world_target_picker_title_${entry.localId}"),
+                )
+            },
+            trailing = {
+                Text(
+                    text = metadata,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = metaColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
     }
 }
 

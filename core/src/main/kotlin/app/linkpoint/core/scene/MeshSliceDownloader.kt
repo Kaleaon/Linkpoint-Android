@@ -131,6 +131,17 @@ internal class MeshSliceDownloader(
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
 
     @Volatile
+    private var _downloadsPaused: Boolean = false
+
+    val downloadsPaused: Boolean
+        get() = _downloadsPaused
+
+    /** Pauses new HTTP requests without discarding already-cached mesh slices. */
+    fun setDownloadsPaused(paused: Boolean) {
+        _downloadsPaused = paused
+    }
+
+    @Volatile
     var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
         private set
 
@@ -270,6 +281,9 @@ internal class MeshSliceDownloader(
         val ids = LinkedHashSet<UUID>(ramHeaders.size + ramOpaque.size)
         ids.addAll(ramHeaders.keys)
         ids.addAll(ramOpaque.keys)
+        // The null UUID names no mesh; never surface a poisoned RAM
+        // entry for it to snapshot consumers.
+        ids.removeIf { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
         return ids
     }
 
@@ -1081,6 +1095,11 @@ internal class MeshSliceDownloader(
         if (generation.get() != reqGen) {
             throw CancellationException("MeshSliceDownloader reset for grid switch")
         }
+        // Check after acquiring the permit, so a queued header, LOD, skin or
+        // fallback request cannot start while Pocket Mode is active.
+        if (_downloadsPaused) {
+            throw CancellationException("Mesh download paused")
+        }
         telemetry.beginHttpRequest()
         val httpStartNs = System.nanoTime()
         val r = try {
@@ -1089,8 +1108,11 @@ internal class MeshSliceDownloader(
                 headers = headers,
                 timeoutMs = HTTP_TIMEOUT_MS,
                 maxResponseBytes = responseLimit,
-            ).also {
-                telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+            ).also { response ->
+                telemetry.recordHttpFetchNanos(
+                    elapsedNanos = System.nanoTime() - httpStartNs,
+                    responseBytes = response.body.size.toLong(),
+                )
             }
         } catch (e: CancellationException) {
             throw e

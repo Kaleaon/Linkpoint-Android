@@ -1117,10 +1117,13 @@ class AnimationPriorityPipelineTest {
             handPose = 3, // Fist
             joints = emptyList(),
         )
-        val jawConstraint = KeyframeAnim.AnimConstraint(
+        // Constraint targets mHandMiddle1Left (which only classicAnim's synthesized handPose touches,
+        // with no explicit Bento track on that joint) so the priority-5 synthesized pose still suppresses
+        // the priority-3 constraint via jointPriorities.
+        val fingerConstraint = KeyframeAnim.AnimConstraint(
             chainLength = 0,
             constraintType = AnimConstraints.CONSTRAINT_TYPE_POINT,
-            sourceVolume = "mFaceJaw",
+            sourceVolume = "mHandMiddle1Left",
             sourceOffset = Vec3.ZERO,
             targetVolume = "mHead",
             targetOffset = Vec3(0.05f, 0f, 0.05f),
@@ -1161,25 +1164,29 @@ class AnimationPriorityPipelineTest {
                     rotations = emptyList(),
                     positions = listOf(KeyframeAnim.PosKey(0f, lowerLipPos)),
                 ),
+                KeyframeAnim.JointTrack(
+                    name = "mFaceLipUpperCenter",
+                    priority = 3,
+                    rotations = emptyList(),
+                    positions = listOf(KeyframeAnim.PosKey(0f, lowerLipPos)),
+                ),
             ),
-            constraints = listOf(jawConstraint),
+            constraints = listOf(fingerConstraint),
         )
 
         // Baseline: classic synthesized pose alone.
         val baselinePlayer = AnimationPlayer()
         baselinePlayer.syncActiveSequenced(listOf(classicId to 1), nowSec = 0f)
         val baselinePose = baselinePlayer.evaluate(nowSec = 0.25f) { if (it == classicId) classicAnim else null }
-        val expectedFingerRot = baselinePose.rotations["mHandIndex1Left"]!!
-        val expectedJawRot = baselinePose.rotations["mFaceJaw"]!!
-        val expectedLipPos = baselinePose.positions["mFaceLipCornerLeft"]!!
+        val baselineMiddleFingerRot = baselinePose.rotations["mHandMiddle1Left"]!!
         val baselineRigPose = AvatarRig.computePose(
             avatarScaleZ = AvatarRig.REST_HEIGHT,
             motion = AvatarMotionPose.STAND,
             blendedPose = baselinePose,
         )
-        val baselineJawWorldPos = baselineRigPose.jointPosition("mFaceJaw")
+        val baselineMiddleWorldPos = baselineRigPose.jointPosition("mHandMiddle1Left")
 
-        // Sanity check: when playing alone, lowerBentoAnim's constraint noticeably displaces mFaceJaw.
+        // Sanity check: when playing alone, lowerBentoAnim's constraint noticeably displaces mHandMiddle1Left.
         val constraintOnlyPlayer = AnimationPlayer()
         constraintOnlyPlayer.syncActiveSequenced(listOf(bentoId to 10), nowSec = 0f)
         val constraintOnlyPose = constraintOnlyPlayer.evaluate(nowSec = 0.25f) { if (it == bentoId) lowerBentoAnim else null }
@@ -1189,8 +1196,8 @@ class AnimationPriorityPipelineTest {
             blendedPose = constraintOnlyPose,
         )
         assertTrue(
-            "Priority-3 constraint must displace mFaceJaw when no higher-priority pose owns it",
-            (constraintOnlyRig.jointPosition("mFaceJaw") - baselineJawWorldPos).length() > 0.01f,
+            "Priority-3 constraint must displace mHandMiddle1Left when no higher-priority pose owns it",
+            (constraintOnlyRig.jointPosition("mHandMiddle1Left") - baselineMiddleWorldPos).length() > 0.01f,
         )
 
         val resolve: (UUID) -> KeyframeAnim? = { id ->
@@ -1208,32 +1215,43 @@ class AnimationPriorityPipelineTest {
         flatPlayer.syncActiveSequenced(listOf(classicId to 1, bentoId to 10), nowSec = 0f)
 
         val combinedPose = legacyPlayer.evaluate(nowSec = 0.25f, resolve = resolve)
-        assertEquals("Unshifted priority for synthesized finger", 5, combinedPose.jointPriorities["mHandIndex1Left"])
-        assertEquals("Unshifted priority for synthesized jaw", 5, combinedPose.jointPriorities["mFaceJaw"])
-        assertEquals("Unshifted priority for synthesized lip pos", 5, combinedPose.jointPriorities["mFaceLipCornerLeft"])
+        assertEquals("Explicit priority-3 finger owns joint over priority-5 synthesized pose", 3, combinedPose.jointPriorities["mHandIndex1Left"])
+        assertEquals("Explicit priority-3 jaw owns joint over priority-5 synthesized pose", 3, combinedPose.jointPriorities["mFaceJaw"])
+        assertEquals("Explicit priority-3 lip upper center owns joint over priority-5 synthesized pose", 3, combinedPose.jointPriorities["mFaceLipUpperCenter"])
+        assertEquals("Uncontested synthesized rotation on mFaceLipCornerLeft retains priority 5", 5, combinedPose.jointPriorities["mFaceLipCornerLeft"])
+        assertEquals("Uncontested synthesized finger retains priority 5", 5, combinedPose.jointPriorities["mHandMiddle1Left"])
 
         val actualFinger = combinedPose.rotations["mHandIndex1Left"]!!
         val fingerDot = abs(
-            actualFinger.x * expectedFingerRot.x +
-                actualFinger.y * expectedFingerRot.y +
-                actualFinger.z * expectedFingerRot.z +
-                actualFinger.w * expectedFingerRot.w,
+            actualFinger.x * lowerFingerRot.x +
+                actualFinger.y * lowerFingerRot.y +
+                actualFinger.z * lowerFingerRot.z +
+                actualFinger.w * lowerFingerRot.w,
         )
-        assertEquals("Higher-priority synthesized handPose must beat lower-priority Bento track", 1f, fingerDot, 1e-4f)
+        assertEquals("Explicit lower-priority Bento finger track must beat higher-priority synthesized handPose", 1f, fingerDot, 1e-4f)
 
         val actualJaw = combinedPose.rotations["mFaceJaw"]!!
         val jawDot = abs(
-            actualJaw.x * expectedJawRot.x +
-                actualJaw.y * expectedJawRot.y +
-                actualJaw.z * expectedJawRot.z +
-                actualJaw.w * expectedJawRot.w,
+            actualJaw.x * lowerJawRot.x +
+                actualJaw.y * lowerJawRot.y +
+                actualJaw.z * lowerJawRot.z +
+                actualJaw.w * lowerJawRot.w,
         )
-        assertEquals("Higher-priority synthesized emote rot must beat lower-priority Bento track", 1f, jawDot, 1e-4f)
+        assertEquals("Explicit lower-priority Bento face track must beat higher-priority synthesized emote rot", 1f, jawDot, 1e-4f)
 
         val actualLipPos = combinedPose.positions["mFaceLipCornerLeft"]!!
-        assertEquals(expectedLipPos.x, actualLipPos.x, 1e-5f)
-        assertEquals(expectedLipPos.y, actualLipPos.y, 1e-5f)
-        assertEquals(expectedLipPos.z, actualLipPos.z, 1e-5f)
+        assertEquals(lowerLipPos.x, actualLipPos.x, 1e-5f)
+        assertEquals(lowerLipPos.y, actualLipPos.y, 1e-5f)
+        assertEquals(lowerLipPos.z, actualLipPos.z, 1e-5f)
+
+        val actualMiddleFinger = combinedPose.rotations["mHandMiddle1Left"]!!
+        val middleFingerDot = abs(
+            actualMiddleFinger.x * baselineMiddleFingerRot.x +
+                actualMiddleFinger.y * baselineMiddleFingerRot.y +
+                actualMiddleFinger.z * baselineMiddleFingerRot.z +
+                actualMiddleFinger.w * baselineMiddleFingerRot.w,
+        )
+        assertEquals("Uncontested finger joint keeps synthesized fist pose", 1f, middleFingerDot, 1e-4f)
 
         val combinedRig = AvatarRig.computePose(
             avatarScaleZ = AvatarRig.REST_HEIGHT,
@@ -1241,9 +1259,9 @@ class AnimationPriorityPipelineTest {
             blendedPose = combinedPose,
         )
         assertEquals(
-            "Priority-5 synthesized pose must suppress priority-3 constraint in computePose",
+            "Priority-5 synthesized pose must suppress priority-3 constraint on uncontested joint in computePose",
             0f,
-            (combinedRig.jointPosition("mFaceJaw") - baselineJawWorldPos).length(),
+            (combinedRig.jointPosition("mHandMiddle1Left") - baselineMiddleWorldPos).length(),
             1e-4f,
         )
 
@@ -1255,30 +1273,43 @@ class AnimationPriorityPipelineTest {
         val fingerIdx = AvatarRig.JOINT_INDEX.getValue("mHandIndex1Left")
         val jawIdx = AvatarRig.JOINT_INDEX.getValue("mFaceJaw")
         val lipIdx = AvatarRig.JOINT_INDEX.getValue("mFaceLipCornerLeft")
-        assertEquals("Workspace unshifted priority for synthesized finger", 5, workspace.animJointPriority[fingerIdx])
-        assertEquals("Workspace unshifted priority for synthesized jaw", 5, workspace.animJointPriority[jawIdx])
-        assertEquals("Workspace unshifted priority for synthesized lip", 5, workspace.animJointPriority[lipIdx])
+        val lipUpperIdx = AvatarRig.JOINT_INDEX.getValue("mFaceLipUpperCenter")
+        val middleIdx = AvatarRig.JOINT_INDEX.getValue("mHandMiddle1Left")
+        assertEquals("Workspace priority for explicit finger", 3, workspace.animJointPriority[fingerIdx])
+        assertEquals("Workspace priority for explicit jaw", 3, workspace.animJointPriority[jawIdx])
+        assertEquals("Workspace priority for explicit lip upper center", 3, workspace.animJointPriority[lipUpperIdx])
+        assertEquals("Workspace priority for mFaceLipCornerLeft with uncontested synthesized rot", 5, workspace.animJointPriority[lipIdx])
+        assertEquals("Workspace unshifted priority for uncontested synthesized middle finger", 5, workspace.animJointPriority[middleIdx])
 
         val f4 = fingerIdx * 4
         val flatFingerDot = abs(
-            workspace.localRot[f4] * expectedFingerRot.x +
-                workspace.localRot[f4 + 1] * expectedFingerRot.y +
-                workspace.localRot[f4 + 2] * expectedFingerRot.z +
-                workspace.localRot[f4 + 3] * expectedFingerRot.w,
+            workspace.localRot[f4] * lowerFingerRot.x +
+                workspace.localRot[f4 + 1] * lowerFingerRot.y +
+                workspace.localRot[f4 + 2] * lowerFingerRot.z +
+                workspace.localRot[f4 + 3] * lowerFingerRot.w,
         )
-        assertEquals("evaluateInto higher-priority synthesized handPose must win", 1f, flatFingerDot, 1e-4f)
+        assertEquals("evaluateInto explicit Bento finger must beat higher-priority synthesized handPose", 1f, flatFingerDot, 1e-4f)
+
+        val j4 = jawIdx * 4
+        val flatJawDot = abs(
+            workspace.localRot[j4] * lowerJawRot.x +
+                workspace.localRot[j4 + 1] * lowerJawRot.y +
+                workspace.localRot[j4 + 2] * lowerJawRot.z +
+                workspace.localRot[j4 + 3] * lowerJawRot.w,
+        )
+        assertEquals("evaluateInto explicit Bento jaw must beat higher-priority synthesized emote", 1f, flatJawDot, 1e-4f)
 
         var foundLipPos = false
         for (i in 0 until workspace.animPosCount) {
             if (workspace.animPosJointIndices[i] == lipIdx) {
                 val k3 = i * 3
-                assertEquals(expectedLipPos.x, workspace.animPos[k3], 1e-5f)
-                assertEquals(expectedLipPos.y, workspace.animPos[k3 + 1], 1e-5f)
-                assertEquals(expectedLipPos.z, workspace.animPos[k3 + 2], 1e-5f)
+                assertEquals(lowerLipPos.x, workspace.animPos[k3], 1e-5f)
+                assertEquals(lowerLipPos.y, workspace.animPos[k3 + 1], 1e-5f)
+                assertEquals(lowerLipPos.z, workspace.animPos[k3 + 2], 1e-5f)
                 foundLipPos = true
             }
         }
-        assertTrue("Expected synthesized mFaceLipCornerLeft position in workspace", foundLipPos)
+        assertTrue("Expected explicit mFaceLipCornerLeft position in workspace", foundLipPos)
 
         val hotRig = AvatarRig.computePoseInto(
             workspace = workspace,
@@ -1287,11 +1318,398 @@ class AnimationPriorityPipelineTest {
             useWorkspaceAnim = true,
         )
         assertEquals(
-            "Priority-5 synthesized pose must suppress priority-3 constraint in computePoseInto",
+            "Priority-5 synthesized pose must suppress priority-3 constraint on uncontested joint in computePoseInto",
             0f,
-            (hotRig.jointPosition("mFaceJaw") - baselineJawWorldPos).length(),
+            (hotRig.jointPosition("mHandMiddle1Left") - baselineMiddleWorldPos).length(),
             1e-4f,
         )
+    }
+
+    @Test
+    fun explicitBentoTracksAcrossPrioritiesZeroToThreeOverridePriorityFourClassicSynthesizedPoses() {
+        val classicId = UUID.randomUUID()
+        val bentoId = UUID.randomUUID()
+
+        val explicitFingerRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), 1.1f)
+        val explicitJawRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.45f)
+        val explicitLipPos = Vec3(0.015f, -0.01f, 0.008f)
+
+        for (handPose in listOf(1, 3)) { // HAND_POSE_RELAXED, HAND_POSE_FIST
+            val classicAnim = KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 4,
+                duration = 1f,
+                emoteName = "express_smile",
+                loopInPoint = 0f,
+                loopOutPoint = 1f,
+                loop = true,
+                easeInDuration = 0f,
+                easeOutDuration = 0f,
+                handPose = handPose,
+                joints = emptyList(),
+            )
+
+            for (bentoPriority in 0..3) {
+                val bentoAnim = KeyframeAnim(
+                    version = 1,
+                    subVersion = 0,
+                    basePriority = bentoPriority,
+                    duration = 1f,
+                    emoteName = "",
+                    loopInPoint = 0f,
+                    loopOutPoint = 1f,
+                    loop = true,
+                    easeInDuration = 0f,
+                    easeOutDuration = 0f,
+                    handPose = 0,
+                    joints = listOf(
+                        KeyframeAnim.JointTrack(
+                            name = "mHandIndex1Left",
+                            priority = bentoPriority,
+                            rotations = listOf(KeyframeAnim.RotKey(0f, explicitFingerRot)),
+                            positions = emptyList(),
+                        ),
+                        KeyframeAnim.JointTrack(
+                            name = "mFaceJaw",
+                            priority = bentoPriority,
+                            rotations = listOf(KeyframeAnim.RotKey(0f, explicitJawRot)),
+                            positions = emptyList(),
+                        ),
+                        KeyframeAnim.JointTrack(
+                            name = "mFaceLipUpperCenter",
+                            priority = bentoPriority,
+                            rotations = emptyList(),
+                            positions = listOf(KeyframeAnim.PosKey(0f, explicitLipPos)),
+                        ),
+                    ),
+                )
+
+                val resolve: (UUID) -> KeyframeAnim? = { id ->
+                    when (id) {
+                        classicId -> classicAnim
+                        bentoId -> bentoAnim
+                        else -> null
+                    }
+                }
+
+                for (syncOrder in listOf(listOf(classicId to 10, bentoId to 1), listOf(bentoId to 1, classicId to 10))) {
+                    val legacy = AnimationPlayer()
+                    val flat = AnimationPlayer()
+                    legacy.syncActiveSequenced(syncOrder, nowSec = 0f)
+                    flat.syncActiveSequenced(syncOrder, nowSec = 0f)
+
+                    val pose = legacy.evaluate(nowSec = 0.25f, resolve = resolve)
+                    val ws = AvatarPoseWorkspace()
+                    AvatarRig.resetWorkspaceLocalRotationsToIdentity(ws)
+                    assertTrue(flat.evaluateInto(0.25f, ws, resolve))
+
+                    // Explicit joints match the Bento track and report bentoPriority in both paths.
+                    val actualFinger = pose.rotations.getValue("mHandIndex1Left")
+                    val fingerDot = abs(
+                        actualFinger.x * explicitFingerRot.x +
+                            actualFinger.y * explicitFingerRot.y +
+                            actualFinger.z * explicitFingerRot.z +
+                            actualFinger.w * explicitFingerRot.w,
+                    )
+                    assertEquals("handPose=$handPose bentoPri=$bentoPriority finger rot", 1f, fingerDot, 1e-4f)
+                    assertEquals(bentoPriority, pose.jointPriorities["mHandIndex1Left"])
+
+                    val actualJaw = pose.rotations.getValue("mFaceJaw")
+                    val jawDot = abs(
+                        actualJaw.x * explicitJawRot.x +
+                            actualJaw.y * explicitJawRot.y +
+                            actualJaw.z * explicitJawRot.z +
+                            actualJaw.w * explicitJawRot.w,
+                    )
+                    assertEquals("handPose=$handPose bentoPri=$bentoPriority jaw rot", 1f, jawDot, 1e-4f)
+                    assertEquals(bentoPriority, pose.jointPriorities["mFaceJaw"])
+
+                    val actualLip = pose.positions.getValue("mFaceLipUpperCenter")
+                    assertEquals(explicitLipPos.x, actualLip.x, 1e-5f)
+                    assertEquals(explicitLipPos.y, actualLip.y, 1e-5f)
+                    assertEquals(explicitLipPos.z, actualLip.z, 1e-5f)
+                    assertEquals(bentoPriority, pose.jointPriorities["mFaceLipUpperCenter"])
+
+                    // Full parity across all rotations, positions, and joint priorities between evaluate and evaluateInto.
+                    for ((jointName, expectedQ) in pose.rotations) {
+                        val jIdx = AvatarRig.JOINT_INDEX.getValue(jointName)
+                        val j4 = jIdx * 4
+                        val dot = abs(
+                            expectedQ.x * ws.localRot[j4] +
+                                expectedQ.y * ws.localRot[j4 + 1] +
+                                expectedQ.z * ws.localRot[j4 + 2] +
+                                expectedQ.w * ws.localRot[j4 + 3],
+                        )
+                        assertEquals("Rotation parity for $jointName (handPose=$handPose, bentoPri=$bentoPriority)", 1f, dot, 1e-4f)
+                    }
+                    assertEquals(pose.positions.size, ws.animPosCount)
+                    for (i in 0 until ws.animPosCount) {
+                        val jIdx = ws.animPosJointIndices[i]
+                        val jointName = AvatarRig.JOINTS[jIdx].name
+                        val expectedP = pose.positions.getValue(jointName)
+                        val k3 = i * 3
+                        assertEquals(expectedP.x, ws.animPos[k3], 1e-5f)
+                        assertEquals(expectedP.y, ws.animPos[k3 + 1], 1e-5f)
+                        assertEquals(expectedP.z, ws.animPos[k3 + 2], 1e-5f)
+                    }
+                    for ((jointName, expectedPri) in pose.jointPriorities) {
+                        val jIdx = AvatarRig.JOINT_INDEX.getValue(jointName)
+                        assertEquals("Ownership priority parity for $jointName", expectedPri, ws.animJointPriority[jIdx])
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun higherPrioritySynthesizedPoseOverridesLowerPrioritySynthesizedPoseWhenUncontested() {
+        val lowSynthId = UUID.randomUUID()
+        val highSynthId = UUID.randomUUID()
+
+        val lowSynthAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 2,
+            duration = 1f,
+            emoteName = "express_frown",
+            loopInPoint = 0f,
+            loopOutPoint = 1f,
+            loop = true,
+            easeInDuration = 0f,
+            easeOutDuration = 0f,
+            handPose = 2, // PointBoth
+            joints = emptyList(),
+        )
+        val highSynthAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 4,
+            duration = 1f,
+            emoteName = "express_smile",
+            loopInPoint = 0f,
+            loopOutPoint = 1f,
+            loop = true,
+            easeInDuration = 0f,
+            easeOutDuration = 0f,
+            handPose = 3, // Fist
+            joints = emptyList(),
+        )
+        val resolve: (UUID) -> KeyframeAnim? = { id ->
+            when (id) {
+                lowSynthId -> lowSynthAnim
+                highSynthId -> highSynthAnim
+                else -> null
+            }
+        }
+
+        val expectedPlayer = AnimationPlayer()
+        expectedPlayer.syncActiveSequenced(listOf(highSynthId to 1), nowSec = 0f)
+        val expectedPose = expectedPlayer.evaluate(nowSec = 0.25f, resolve = resolve)
+
+        // Even with lower sequenceId (1 < 20), priority-4 synthesized pose beats priority-2 synthesized pose.
+        val legacy = AnimationPlayer()
+        val flat = AnimationPlayer()
+        legacy.syncActiveSequenced(listOf(lowSynthId to 20, highSynthId to 1), nowSec = 0f)
+        flat.syncActiveSequenced(listOf(lowSynthId to 20, highSynthId to 1), nowSec = 0f)
+
+        val actualPose = legacy.evaluate(nowSec = 0.25f, resolve = resolve)
+        val ws = AvatarPoseWorkspace()
+        AvatarRig.resetWorkspaceLocalRotationsToIdentity(ws)
+        assertTrue(flat.evaluateInto(0.25f, ws, resolve))
+
+        val expectedFinger = expectedPose.rotations.getValue("mHandIndex1Left")
+        val actualFinger = actualPose.rotations.getValue("mHandIndex1Left")
+        val fingerDot = abs(
+            actualFinger.x * expectedFinger.x +
+                actualFinger.y * expectedFinger.y +
+                actualFinger.z * expectedFinger.z +
+                actualFinger.w * expectedFinger.w,
+        )
+        assertEquals("Higher-priority synthesized handPose must win over lower-priority synthesized handPose", 1f, fingerDot, 1e-4f)
+        assertEquals(4, actualPose.jointPriorities["mHandIndex1Left"])
+
+        val expectedLip = expectedPose.positions.getValue("mFaceLipCornerLeft")
+        val actualLip = actualPose.positions.getValue("mFaceLipCornerLeft")
+        assertEquals(expectedLip.x, actualLip.x, 1e-5f)
+        assertEquals(expectedLip.y, actualLip.y, 1e-5f)
+        assertEquals(expectedLip.z, actualLip.z, 1e-5f)
+        assertEquals(4, actualPose.jointPriorities["mFaceLipCornerLeft"])
+
+        val fingerIdx = AvatarRig.JOINT_INDEX.getValue("mHandIndex1Left")
+        val f4 = fingerIdx * 4
+        val flatDot = abs(
+            ws.localRot[f4] * expectedFinger.x +
+                ws.localRot[f4 + 1] * expectedFinger.y +
+                ws.localRot[f4 + 2] * expectedFinger.z +
+                ws.localRot[f4 + 3] * expectedFinger.w,
+        )
+        assertEquals("evaluateInto higher-priority synthesized handPose must win", 1f, flatDot, 1e-4f)
+        assertEquals(4, ws.animJointPriority[fingerIdx])
+    }
+
+    @Test
+    fun partiallyEasedExplicitTrackFlowsLeftoverWeightToLowerExplicitThenSynthesizedWithParity() {
+        val classicId = UUID.randomUUID()
+        val highBentoId = UUID.randomUUID()
+        val lowBentoId = UUID.randomUUID()
+
+        val highBentoRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), 1.2f)
+        val lowBentoRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), 0.3f)
+        val highBentoPos = Vec3(0.02f, 0f, 0f)
+        val lowBentoPos = Vec3(0f, 0.02f, 0f)
+
+        val classicAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 4,
+            duration = 2f,
+            emoteName = "express_smile",
+            loopInPoint = 0f,
+            loopOutPoint = 2f,
+            loop = true,
+            easeInDuration = 0f,
+            easeOutDuration = 0f,
+            handPose = 3, // Fist
+            joints = emptyList(),
+        )
+        // Ease-in over 1.0s => at t = 0.4s, weight = 0.4 (leaving 0.6 remaining).
+        val highBentoAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 2,
+            duration = 2f,
+            emoteName = "",
+            loopInPoint = 0f,
+            loopOutPoint = 2f,
+            loop = true,
+            easeInDuration = 1.0f,
+            easeOutDuration = 0f,
+            handPose = 0,
+            joints = listOf(
+                KeyframeAnim.JointTrack(
+                    name = "mHandIndex1Left",
+                    priority = 2,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, highBentoRot)),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mFaceLipUpperCenter",
+                    priority = 2,
+                    rotations = emptyList(),
+                    positions = listOf(KeyframeAnim.PosKey(0f, highBentoPos)),
+                ),
+            ),
+        )
+        // Ease-in over 0.8s => at t = 0.4s, weight = 0.5 (takes 0.5 * 0.6 = 0.3, leaving 0.3 for synthesized).
+        val lowBentoAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 1,
+            duration = 2f,
+            emoteName = "",
+            loopInPoint = 0f,
+            loopOutPoint = 2f,
+            loop = true,
+            easeInDuration = 0.8f,
+            easeOutDuration = 0f,
+            handPose = 0,
+            joints = listOf(
+                KeyframeAnim.JointTrack(
+                    name = "mHandIndex1Left",
+                    priority = 1,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, lowBentoRot)),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mFaceLipUpperCenter",
+                    priority = 1,
+                    rotations = emptyList(),
+                    positions = listOf(KeyframeAnim.PosKey(0f, lowBentoPos)),
+                ),
+            ),
+        )
+
+        val resolve: (UUID) -> KeyframeAnim? = { id ->
+            when (id) {
+                classicId -> classicAnim
+                highBentoId -> highBentoAnim
+                lowBentoId -> lowBentoAnim
+                else -> null
+            }
+        }
+
+        // Reference synthesized pose values.
+        val synthOnly = AnimationPlayer()
+        synthOnly.syncActiveSequenced(listOf(classicId to 10), nowSec = 0f)
+        val synthPose = synthOnly.evaluate(nowSec = 0.4f, resolve = resolve)
+        val synthFingerRot = synthPose.rotations.getValue("mHandIndex1Left")
+        val synthLipPos = synthPose.positions.getValue("mFaceLipUpperCenter")
+
+        // Expected sequential blend: highBento (0.4), lowBento (0.3), synth (0.3).
+        val step1 = KeyframeAnim.slerpQuat(highBentoRot, lowBentoRot, 0.3f / 0.7f)
+        val expectedFingerRot = KeyframeAnim.slerpQuat(step1, synthFingerRot, 0.3f / 1.0f)
+        val expectedLipPos = Vec3(
+            highBentoPos.x * 0.4f + lowBentoPos.x * 0.3f + synthLipPos.x * 0.3f,
+            highBentoPos.y * 0.4f + lowBentoPos.y * 0.3f + synthLipPos.y * 0.3f,
+            highBentoPos.z * 0.4f + lowBentoPos.z * 0.3f + synthLipPos.z * 0.3f,
+        )
+
+        val legacy = AnimationPlayer()
+        val flat = AnimationPlayer()
+        legacy.syncActiveSequenced(listOf(classicId to 10, lowBentoId to 2, highBentoId to 1), nowSec = 0f)
+        flat.syncActiveSequenced(listOf(classicId to 10, lowBentoId to 2, highBentoId to 1), nowSec = 0f)
+
+        val pose = legacy.evaluate(nowSec = 0.4f, resolve = resolve)
+        val ws = AvatarPoseWorkspace()
+        AvatarRig.resetWorkspaceLocalRotationsToIdentity(ws)
+        assertTrue(flat.evaluateInto(0.4f, ws, resolve))
+
+        val actualFinger = pose.rotations.getValue("mHandIndex1Left")
+        val fingerDot = abs(
+            actualFinger.x * expectedFingerRot.x +
+                actualFinger.y * expectedFingerRot.y +
+                actualFinger.z * expectedFingerRot.z +
+                actualFinger.w * expectedFingerRot.w,
+        )
+        assertEquals("Partial ease must blend explicit(pri=2) -> explicit(pri=1) -> synthesized(pri=4)", 1f, fingerDot, 1e-4f)
+        assertEquals(2, pose.jointPriorities["mHandIndex1Left"])
+        assertEquals(0.4f, pose.jointWeights.getValue("mHandIndex1Left"), 1e-4f)
+
+        val actualLip = pose.positions.getValue("mFaceLipUpperCenter")
+        assertEquals(expectedLipPos.x, actualLip.x, 1e-5f)
+        assertEquals(expectedLipPos.y, actualLip.y, 1e-5f)
+        assertEquals(expectedLipPos.z, actualLip.z, 1e-5f)
+        assertEquals(2, pose.jointPriorities["mFaceLipUpperCenter"])
+        assertEquals(0.4f, pose.jointWeights.getValue("mFaceLipUpperCenter"), 1e-4f)
+
+        // Parity with evaluateInto.
+        val fingerIdx = AvatarRig.JOINT_INDEX.getValue("mHandIndex1Left")
+        val f4 = fingerIdx * 4
+        val flatFingerDot = abs(
+            ws.localRot[f4] * expectedFingerRot.x +
+                ws.localRot[f4 + 1] * expectedFingerRot.y +
+                ws.localRot[f4 + 2] * expectedFingerRot.z +
+                ws.localRot[f4 + 3] * expectedFingerRot.w,
+        )
+        assertEquals("evaluateInto partial ease rotation blend parity", 1f, flatFingerDot, 1e-4f)
+        assertEquals(2, ws.animJointPriority[fingerIdx])
+        assertEquals(0.4f, ws.animJointWeight[fingerIdx], 1e-4f)
+
+        val lipIdx = AvatarRig.JOINT_INDEX.getValue("mFaceLipUpperCenter")
+        var foundLip = false
+        for (i in 0 until ws.animPosCount) {
+            if (ws.animPosJointIndices[i] == lipIdx) {
+                val k3 = i * 3
+                assertEquals(expectedLipPos.x, ws.animPos[k3], 1e-5f)
+                assertEquals(expectedLipPos.y, ws.animPos[k3 + 1], 1e-5f)
+                assertEquals(expectedLipPos.z, ws.animPos[k3 + 2], 1e-5f)
+                foundLip = true
+            }
+        }
+        assertTrue("Expected blended mFaceLipUpperCenter position in workspace", foundLip)
+        assertEquals(2, ws.animJointPriority[lipIdx])
+        assertEquals(0.4f, ws.animJointWeight[lipIdx], 1e-4f)
     }
 
     @Test

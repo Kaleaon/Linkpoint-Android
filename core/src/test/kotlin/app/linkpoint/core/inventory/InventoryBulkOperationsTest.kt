@@ -2217,4 +2217,358 @@ class InventoryBulkOperationsTest {
             }
         }
     }
+
+    @Test
+    fun shareBlocksActivelyWornNoCopyItemsAndFoldersWhileAllowingWornCopyable(): Unit = runBlocking {
+        val recipientId = UUID.fromString("99990000-0000-4000-8000-000000000042")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val unloadedParentId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
+        val unloadedChildId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
+        val copyableFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f3")
+
+        val wornNoCopyWearableId = UUID.fromString("40000000-0000-4000-8000-000000000001")
+        val wornNoCopyAttachId = UUID.fromString("40000000-0000-4000-8000-000000000002")
+        val wornNoCopyCofTargetId = UUID.fromString("40000000-0000-4000-8000-000000000003")
+        val wornNoCopyUnloadedId = UUID.fromString("40000000-0000-4000-8000-000000000004")
+        val wornCopyableItemId = UUID.fromString("40000000-0000-4000-8000-000000000005")
+        val unwornShareableItemId = UUID.fromString("40000000-0000-4000-8000-000000000006")
+        val cofLinkId = UUID.fromString("40000000-0000-4000-8000-000000000007")
+
+        val folders = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+            InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            InventoryFolder(parentFolderId, rootId, "Worn Wardrobe", -1, 1),
+            InventoryFolder(childFolderId, parentFolderId, "Inner Worn", -1, 1),
+            InventoryFolder(siblingFolderId, rootId, "COF Target Folder", -1, 1),
+            InventoryFolder(unloadedParentId, rootId, "Unloaded Outfit", -1, 1),
+            InventoryFolder(unloadedChildId, unloadedParentId, "Deep Unloaded", -1, 1),
+            InventoryFolder(copyableFolderId, rootId, "Copyable Outfit", -1, 1),
+        )
+
+        val noCopyTransferMask = InventoryPermissions.PERM_TRANSFER.toInt()
+        val copyTransferMask = (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt()
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                        ),
+                    ).toByteArray(),
+                )
+
+                "https://sim.test/fetch" -> {
+                    val req = Llsd.parseXml(body) as Map<*, *>
+                    val reqFolders = req["folders"] as List<*>
+                    val respFolders = reqFolders.map { raw ->
+                        val folderId = (raw as Map<*, *>)["folder_id"] as UUID
+                        val items = when (folderId) {
+                            childFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to wornNoCopyWearableId,
+                                    "parent_id" to childFolderId,
+                                    "name" to "NoCopy Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to noCopyTransferMask),
+                                ),
+                            )
+
+                            parentFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to wornNoCopyAttachId,
+                                    "parent_id" to parentFolderId,
+                                    "name" to "NoCopy Hair",
+                                    "type" to 6,
+                                    "inv_type" to 6,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to noCopyTransferMask),
+                                ),
+                            )
+
+                            siblingFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to wornNoCopyCofTargetId,
+                                    "parent_id" to siblingFolderId,
+                                    "name" to "NoCopy Boots",
+                                    "type" to 6,
+                                    "inv_type" to 6,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to noCopyTransferMask),
+                                ),
+                            )
+
+                            unloadedChildId -> listOf(
+                                mapOf(
+                                    "item_id" to wornNoCopyUnloadedId,
+                                    "parent_id" to unloadedChildId,
+                                    "name" to "Deep NoCopy Cloak",
+                                    "type" to 6,
+                                    "inv_type" to 6,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to noCopyTransferMask),
+                                ),
+                            )
+
+                            copyableFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to wornCopyableItemId,
+                                    "parent_id" to copyableFolderId,
+                                    "name" to "Copyable Jacket",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to copyTransferMask),
+                                ),
+                            )
+
+                            notecardsId -> listOf(
+                                mapOf(
+                                    "item_id" to unwornShareableItemId,
+                                    "parent_id" to notecardsId,
+                                    "name" to "Gift Note",
+                                    "type" to 7,
+                                    "inv_type" to 7,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to copyTransferMask),
+                                ),
+                            )
+
+                            cofId -> listOf(
+                                mapOf(
+                                    "item_id" to cofLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "NoCopy Boots",
+                                    "type" to 24,
+                                    "inv_type" to 6,
+                                    "desc" to "",
+                                    "asset_id" to wornNoCopyCofTargetId,
+                                    "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_ALL.toInt()),
+                                ),
+                            )
+
+                            else -> emptyList()
+                        }
+                        val categories = folders
+                            .filter { it.parentId == folderId }
+                            .map {
+                                mapOf(
+                                    "category_id" to it.id,
+                                    "parent_id" to folderId,
+                                    "name" to it.name,
+                                    "type_default" to it.typeDefault,
+                                    "version" to it.version,
+                                )
+                            }
+                        mapOf(
+                            "folder_id" to folderId,
+                            "owner_id" to UUID.randomUUID(),
+                            "version" to 1,
+                            "descendents" to categories.size + items.size,
+                            "categories" to categories,
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to respFolders)).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val notices = CopyOnWriteArrayList<ViewerNotice>()
+            val collector = scope.launch(Dispatchers.Unconfined) {
+                session.notices.collect { notices += it }
+            }
+            try {
+                val login = buildLogin(sim, "https://sim.test/seed").copy(inventorySkeleton = folders)
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"]
+                }
+                session.fetchInventoryFolder(parentFolderId)
+                session.fetchInventoryFolder(childFolderId)
+                session.fetchInventoryFolder(siblingFolderId)
+                session.fetchInventoryFolder(copyableFolderId)
+                session.fetchInventoryFolder(notecardsId)
+                session.fetchInventoryFolder(cofId)
+                // Intentionally leave unloadedParentId and unloadedChildId unloaded for prefetch test.
+
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(
+                            WornWearable(
+                                wearableType = WearableType.SHIRT,
+                                itemId = wornNoCopyWearableId,
+                                assetId = UUID.randomUUID(),
+                            ),
+                        ),
+                        WearableType.JACKET to listOf(
+                            WornWearable(
+                                wearableType = WearableType.JACKET,
+                                itemId = wornCopyableItemId,
+                                assetId = UUID.randomUUID(),
+                            ),
+                        ),
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(
+                    listOf(wornNoCopyAttachId, wornNoCopyUnloadedId),
+                    attachmentPt = 2,
+                )
+
+                fun countInventoryOffers(): Int = sim.packets.count { (msgId, pktBody) ->
+                    if (msgId != Msg.ImprovedInstantMessage) return@count false
+                    val r = WireReader(pktBody)
+                    r.uuid()
+                    r.uuid()
+                    r.bool()
+                    val toId = r.uuid()
+                    r.u32()
+                    r.uuid()
+                    r.vec3()
+                    r.u8()
+                    val dialog = r.u8()
+                    toId == recipientId && dialog == ImDialog.INVENTORY_OFFERED
+                }
+
+                // 1. shareInventoryItem rejects worn no-copy wearable, attachment, and COF-linked original.
+                for ((itemId, expectedName) in listOf(
+                    wornNoCopyWearableId to "NoCopy Shirt",
+                    wornNoCopyAttachId to "NoCopy Hair",
+                    wornNoCopyCofTargetId to "NoCopy Boots",
+                )) {
+                    val err = runCatching {
+                        session.shareInventoryItem(itemId, recipientId, "Bob")
+                    }.exceptionOrNull()
+                    assertTrue("Expected InventoryGuardException for $expectedName, got $err", err is InventoryGuardException)
+                    assertEquals(
+                        SessionNoticeReason.WornItemCannotShare(expectedName),
+                        (err as InventoryGuardException).noticeReason,
+                    )
+                    assertTrue(
+                        "Expected WornItemCannotShare notice for $expectedName",
+                        notices.any {
+                            (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.WornItemCannotShare(expectedName)
+                        },
+                    )
+                    assertNotNull("Blocked item $expectedName must remain in inventory", session.inventory.value.findItem(itemId))
+                }
+                assertEquals(0, countInventoryOffers())
+
+                // 2. shareInventoryFolder rejects loaded folders containing worn no-copy descendants.
+                val loadedFolderErr = runCatching {
+                    session.shareInventoryFolder(parentFolderId, recipientId, "Bob")
+                }.exceptionOrNull()
+                assertTrue("Expected InventoryGuardException, got $loadedFolderErr", loadedFolderErr is InventoryGuardException)
+                val loadedReason = (loadedFolderErr as InventoryGuardException).noticeReason
+                assertTrue(
+                    "Expected AncestorContainsWornItem(SHARE), got $loadedReason",
+                    loadedReason is SessionNoticeReason.AncestorContainsWornItem &&
+                        loadedReason.folderName == "Worn Wardrobe" &&
+                        loadedReason.action == WornItemBlockedAction.SHARE,
+                )
+                assertNotNull(session.inventory.value.findItem(wornNoCopyWearableId))
+                assertNotNull(session.inventory.value.findItem(wornNoCopyAttachId))
+                assertEquals(0, countInventoryOffers())
+
+                // 3. shareInventoryFolderAsync prefetches unloaded subfolder, detects worn no-copy item, and aborts.
+                val unloadedFolderErr = runCatching {
+                    session.shareInventoryFolderAsync(unloadedParentId, recipientId, "Bob")
+                }.exceptionOrNull()
+                assertTrue("Expected InventoryGuardException, got $unloadedFolderErr", unloadedFolderErr is InventoryGuardException)
+                assertEquals(
+                    SessionNoticeReason.AncestorContainsWornItem(
+                        folderName = "Unloaded Outfit",
+                        wornItemName = "Deep NoCopy Cloak",
+                        action = WornItemBlockedAction.SHARE,
+                    ),
+                    (unloadedFolderErr as InventoryGuardException).noticeReason,
+                )
+                assertNotNull(session.inventory.value.findItem(wornNoCopyUnloadedId))
+                assertEquals(0, countInventoryOffers())
+
+                suspend fun awaitInventoryOffers(expected: Int): Int = sim.awaitState(what = "INVENTORY_OFFERED count == $expected") { s ->
+                    val count = s.packets.count { (msgId, pktBody) ->
+                        if (msgId != Msg.ImprovedInstantMessage) return@count false
+                        val r = WireReader(pktBody)
+                        r.uuid()
+                        r.uuid()
+                        r.bool()
+                        val toId = r.uuid()
+                        r.u32()
+                        r.uuid()
+                        r.vec3()
+                        r.u8()
+                        val dialog = r.u8()
+                        toId == recipientId && dialog == ImDialog.INVENTORY_OFFERED
+                    }
+                    if (count == expected) count else null
+                }
+
+                // 4. Worn copyable + transferable item and folder succeed as before.
+                val _ = session.shareInventoryItem(wornCopyableItemId, recipientId, "Bob")
+                assertEquals(1, awaitInventoryOffers(1))
+                assertNotNull(session.inventory.value.findItem(wornCopyableItemId))
+
+                val _ = session.shareInventoryFolder(copyableFolderId, recipientId, "Bob")
+                assertEquals(2, awaitInventoryOffers(2))
+                assertNotNull(session.inventory.value.findItem(wornCopyableItemId))
+
+                // 5. shareInventoryTargetsBulkAsync shares eligible targets and records worn no-copy targets as failed.
+                val bulkResult = session.shareInventoryTargetsBulkAsync(
+                    folderIds = listOf(parentFolderId, copyableFolderId),
+                    itemIds = listOf(wornNoCopyCofTargetId, unwornShareableItemId),
+                    recipientId = recipientId,
+                    recipientName = "Bob",
+                )
+                assertEquals(2, bulkResult.succeeded)
+                assertEquals(2, bulkResult.failed)
+                assertEquals(setOf(parentFolderId, wornNoCopyCofTargetId), bulkResult.failedIds)
+                assertEquals(2, bulkResult.errors.size)
+                assertEquals(4, awaitInventoryOffers(4))
+                assertNotNull(session.inventory.value.findItem(wornNoCopyWearableId))
+                assertNotNull(session.inventory.value.findItem(wornNoCopyAttachId))
+                assertNotNull(session.inventory.value.findItem(wornNoCopyCofTargetId))
+            } finally {
+                collector.cancel()
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
 }

@@ -1,0 +1,272 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.TimeZone
+
+/**
+ * Shared configuration names for [OverlayFormFactorMatrixComposeRobolectricTest] registered in
+ * [CatalogFormFactorMatrixComposeRobolectricTest]'s known-config guardrail.
+ */
+object OverlayFormFactorMatrixSpec {
+    const val CONFIG_PHONE_360DP = "overlay_matrix_phone_360dp"
+    const val CONFIG_LANDSCAPE_640X360DP = "overlay_matrix_landscape_640x360dp"
+    const val CONFIG_TABLET_768DP = "overlay_matrix_tablet_768dp"
+    const val CONFIG_RTL_360DP = "overlay_matrix_rtl_360dp"
+    const val CONFIG_FONT_SCALE_1_5X_360DP = "overlay_matrix_font_scale_1.5x_360dp"
+    const val CONFIG_FONT_SCALE_2_0X_360DP = "overlay_matrix_font_scale_2.0x_360dp"
+    const val CONFIG_FOLDABLE_BOOK_600DP = "overlay_matrix_foldable_book_600dp"
+    const val CONFIG_FOLDABLE_TABLETOP_600DP = "overlay_matrix_foldable_tabletop_600dp"
+
+    val INVARIANT_CONFIG_NAMES: Set<String> = linkedSetOf(
+        CONFIG_PHONE_360DP,
+        CONFIG_LANDSCAPE_640X360DP,
+        CONFIG_TABLET_768DP,
+        CONFIG_RTL_360DP,
+        CONFIG_FONT_SCALE_1_5X_360DP,
+        CONFIG_FONT_SCALE_2_0X_360DP,
+        CONFIG_FOLDABLE_BOOK_600DP,
+        CONFIG_FOLDABLE_TABLETOP_600DP,
+    )
+}
+
+/**
+ * Automated Robolectric layout-invariant matrix covering ALL 91 concrete overlay files registered
+ * in [OverlayRegistry.CONCRETE_ENTRIES] using the single-host `key(activeEntry.surfaceId)` swap
+ * pattern (without committing pixel-diff golden PNGs for the 69 non-catalog utility overlays).
+ *
+ * Verifies every concrete overlay across:
+ * - Phone (`w360dp-h800dp`)
+ * - Compact-height landscape (`w640dp-h360dp-land`)
+ * - Tablet (`w768dp-h1024dp-port`)
+ * - RTL (`ldrtl-w360dp-h800dp`)
+ * - `1.5x` and `2.0x` font scales via `LocalDensity`
+ * - Foldable `BOOK` (`w600dp-h900dp-port`) and `TABLETOP` (`w600dp-h800dp-port`) postures
+ */
+@RunWith(RobolectricTestRunner::class)
+class OverlayFormFactorMatrixComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var previousTimeZone: TimeZone
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        RuntimeEnvironment.setFontScale(1.0f)
+        TimeZone.setDefault(previousTimeZone)
+    }
+
+    private fun advanceDeterministicFrames(
+        initialFrames: Int = 2,
+        settleTimeMs: Long = 1_000L,
+        finalFrames: Int = 4,
+    ) {
+        repeat(initialFrames) {
+            ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        if (settleTimeMs > 0L) {
+            val half = settleTimeMs / 2L
+            if (half > 0L) {
+                composeRule.mainClock.advanceTimeBy(half)
+                ShadowLooper.idleMainLooper()
+                Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            composeRule.mainClock.advanceTimeBy(settleTimeMs - half)
+        }
+        repeat(finalFrames) {
+            ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    private fun assertAllConcreteOverlaysPassInvariants(config: OverlayMatrixConfig) {
+        RuntimeEnvironment.setFontScale(config.fontScale)
+        val entries = OverlayRegistry.CONCRETE_ENTRIES
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeEntry by mutableStateOf(entries.first())
+        activeEntry.setup(app)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val current = activeEntry
+            key(current.surfaceId) {
+                OverlayMatrixHost(
+                    surfaceId = current.surfaceId,
+                    config = config,
+                ) {
+                    current.content(app.host)
+                }
+            }
+        }
+
+        val allViolations = mutableListOf<LayoutInvariantViolation>()
+        for (entry in entries) {
+            try {
+                entry.setup(app)
+                composeRule.runOnUiThread {
+                    activeEntry = entry
+                }
+                advanceDeterministicFrames()
+                OverlayRegistry.assertOverlayShellContract(
+                    composeRule = composeRule,
+                    entry = entry,
+                )
+
+                allViolations += LayoutInvariantChecker.collectSurfaceViolations(
+                    composeRule = composeRule,
+                    surfaceId = entry.surfaceId,
+                    surfaceDisplayName = entry.displayName,
+                    configName = config.name,
+                    viewportWidthDp = config.viewportWidthDp,
+                    viewportHeightDp = config.viewportHeightDp,
+                    useDialogRootIfPresent = true,
+                )
+            } catch (t: Throwable) {
+                throw AssertionError(
+                    "Failed rendering concrete overlay '${entry.surfaceId}' (${entry.relativeFilePath}) " +
+                        "in config '${config.name}': ${t.message}",
+                    t,
+                )
+            }
+        }
+
+        val evaluation = LayoutInvariantBaseline.evaluate(
+            configName = config.name,
+            observedViolations = allViolations,
+        )
+        assertTrue(
+            evaluation.formatFailureReport(),
+            evaluation.isClean,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnCompactLandscape640x360dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_LANDSCAPE_640X360DP,
+                viewportWidthDp = 640f,
+                viewportHeightDp = 360f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet768dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_768DP,
+                viewportWidthDp = 768f,
+                viewportHeightDp = 1024f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnRtl360dp() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_RTL_360DP,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsAtFontScale1_5x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_1_5X_360DP,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsAtFontScale2_0x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_2_0X_360DP,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                fontScale = 2.0f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableBook600dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_BOOK_600DP,
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableTabletop600dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_TABLETOP_600DP,
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+            ),
+        )
+    }
+}

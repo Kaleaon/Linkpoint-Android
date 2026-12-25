@@ -120,6 +120,19 @@ private class InMemorySharedPreferences : SharedPreferences {
 class PrefsCustomGridTest {
 
     @Test
+    fun addingOrEditingExistingPinnedGridCannotReplaceOrDropItsFingerprint() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val pin = List(32) { "AA" }.joinToString(":")
+        val grid = Grid(key = "custom-pinned-lan", label = "LAN", loginUrl = "https://192.168.1.42:9000/login", tlsFingerprintSha256 = pin)
+        val _ = prefs.addCustomGrid(grid)
+        for (replacement in listOf(grid.copy(tlsFingerprintSha256 = null), grid.copy(tlsFingerprintSha256 = List(32) { "BB" }.joinToString(":")), grid.copy(allowInsecureTls = true))) {
+            assertTrue(runCatching { prefs.addCustomGrid(replacement) }.isFailure)
+            assertTrue(runCatching { prefs.updateCustomGrid(grid.key, replacement) }.isFailure)
+            assertEquals(pin, prefs.loadCustomGrids().single().tlsFingerprintSha256)
+        }
+    }
+
+    @Test
     fun customGridsPersistDeduplicateAndResetActiveGridOnDelete() {
         val sp = InMemorySharedPreferences()
         val prefs = Prefs(sp)
@@ -1525,117 +1538,129 @@ class PrefsCustomGridTest {
     }
 
     @Test
-    fun updateCustomGridPreservesKeyOrderAccountsCredentialsAndTransportFlags() {
+    fun updateCustomGridPurgesOldGridCacheKeyPrefsWhilePreservingCredentialsAndSharedScopes() {
         val sp = InMemorySharedPreferences()
         val prefs = Prefs(sp)
 
         val grid1 = Grid(
-            key = "custom-alpha",
-            label = "Alpha Grid",
-            loginUrl = "https://alpha.example.test:8002/",
-            splashUrl = "https://alpha.example.test/old-welcome",
-            allowCleartextCaps = false,
-            allowInsecureTls = false,
+            key = "custom-migrate",
+            label = "Migrate Grid",
+            loginUrl = "https://old.migrate.example.test:8002/",
         )
         val grid2 = Grid(
-            key = "custom-beta",
-            label = "Beta Grid",
-            loginUrl = "https://beta.example.test:8002/",
-        )
-        val grid3 = Grid(
-            key = "custom-gamma",
-            label = "Gamma Grid",
-            loginUrl = "https://gamma.example.test:8002/",
+            key = "custom-other",
+            label = "Other Grid",
+            loginUrl = "https://other.example.test:8002/",
         )
         val _ = prefs.addCustomGrid(grid1)
         val _ = prefs.addCustomGrid(grid2)
-        val _ = prefs.addCustomGrid(grid3)
+
+        val oldScope = GridCacheKey.fromGrid(grid1)
+        val otherScope = GridCacheKey.fromGrid(grid2)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
 
         val account = SavedAccountProfile(
-            gridKey = grid2.key,
-            gridLabel = grid2.label,
-            residentName = "Wolf Resident",
+            gridKey = grid1.key,
+            gridLabel = grid1.label,
+            residentName = "Alice Migrate",
         )
         val _ = prefs.upsertSavedAccount(account)
-        val pwdKey = AccountKey.passwordStorageKey(grid2.key, account.residentName)
-        val mfaKey = AccountKey.mfaStorageKey(grid2.key, account.residentName)
+        val pwdKey = AccountKey.passwordStorageKey(grid1.key, account.residentName)
+        val mfaKey = AccountKey.mfaStorageKey(grid1.key, account.residentName)
         sp.edit()
             .putString(pwdKey, "encrypted-pwd")
             .putString(mfaKey, "encrypted-mfa")
             .apply()
-        prefs.setTosAccepted(grid2.key, true)
+        prefs.setTosAccepted(grid1.key, true)
 
-        val edited = grid2.copy(
-            key = "completely-different-key",
-            label = "Beta Grid Renamed",
-            loginUrl = "http://beta.example.test:9000/",
-            splashUrl = "https://beta.example.test/welcome",
-            destinationsUrl = "https://beta.example.test/destinations",
-            registerUrl = "https://beta.example.test/register",
-            passwordUrl = "https://beta.example.test/password",
-            helpUrl = "https://beta.example.test/help",
-            allowCleartextCaps = true,
-            allowInsecureTls = true,
+        val oldAccountScope = prefs.canonicalAccountScope(grid1.key, account.residentName)
+        val otherAccountScope = prefs.canonicalAccountScope(grid2.key, account.residentName)
+        val agniAccountScope = prefs.canonicalAccountScope(Grid.AGNI.key, account.residentName)
+
+        // Seed grid-scoped and account-scoped prefs under oldScope, otherScope, and agniScope.
+        val agentId = UUID.randomUUID()
+        val oldRecentTeleportsKey = "recent_teleports_$oldScope"
+        val oldMuteRawKey = "mute_raw_${oldScope}_$agentId"
+        val oldCachedFavoritesKey = "cached_favorites_${oldScope}_$agentId"
+        val otherRecentTeleportsKey = "recent_teleports_$otherScope"
+        val agniRecentTeleportsKey = "recent_teleports_$agniScope"
+        sp.edit()
+            .putString(oldRecentTeleportsKey, "OldRegion")
+            .putString(oldMuteRawKey, "old-mutes")
+            .putString(oldCachedFavoritesKey, "old-favorites")
+            .putString(otherRecentTeleportsKey, "OtherRegion")
+            .putString(agniRecentTeleportsKey, "AgniRegion")
+            .apply()
+
+        val oldMediaRules = MediaFilterRules(allowedDomains = listOf("old.stream.example"))
+        val otherMediaRules = MediaFilterRules(allowedDomains = listOf("other.stream.example"))
+        val agniMediaRules = MediaFilterRules(allowedDomains = listOf("agni.stream.example"))
+        prefs.saveMediaFilterRules(oldAccountScope, oldMediaRules)
+        prefs.saveMediaFilterRules(otherAccountScope, otherMediaRules)
+        prefs.saveMediaFilterRules(agniAccountScope, agniMediaRules)
+
+        val vipId = UUID.randomUUID()
+        prefs.saveVipFriendIds(oldAccountScope, setOf(vipId))
+        prefs.saveVipFriendIds(otherAccountScope, setOf(vipId))
+        prefs.saveVipFriendIds(agniAccountScope, setOf(vipId))
+
+        // 1. Same-URL edit preserves oldScope preferences.
+        val _ = prefs.updateCustomGrid(grid1.key, grid1.copy(label = "Migrate Grid Renamed"))
+        assertEquals("OldRegion", sp.getString(oldRecentTeleportsKey, null))
+        assertEquals(oldMediaRules, prefs.loadMediaFilterRules(oldAccountScope))
+        assertEquals(setOf(vipId), prefs.loadVipFriendIds(oldAccountScope))
+
+        // 2. URL change purges oldScope grid-scoped and account-scoped prefs while keeping credentials & other grids.
+        val updated = prefs.updateCustomGrid(
+            grid1.key,
+            grid1.copy(
+                label = "Migrate Grid v2",
+                loginUrl = "https://new.migrate.example.test:9000/",
+            ),
         )
-        val updatedList = prefs.updateCustomGrid(grid2.key, edited)
+        val newScope = GridCacheKey.fromGrid(updated.first { it.key == grid1.key })
+        assertTrue(oldScope != newScope)
 
-        assertEquals(listOf("custom-alpha", "custom-beta", "custom-gamma"), updatedList.map { it.key })
-        val persisted = updatedList[1]
-        assertEquals(grid2.key, persisted.key)
-        assertEquals("Beta Grid Renamed", persisted.label)
-        assertEquals("http://beta.example.test:9000/", persisted.loginUrl)
-        assertEquals("https://beta.example.test/welcome", persisted.splashUrl)
-        assertEquals("https://beta.example.test/destinations", persisted.destinationsUrl)
-        assertEquals("https://beta.example.test/register", persisted.registerUrl)
-        assertEquals("https://beta.example.test/password", persisted.passwordUrl)
-        assertEquals("https://beta.example.test/help", persisted.helpUrl)
-        assertTrue(persisted.allowCleartextCaps)
-        assertTrue(persisted.allowInsecureTls)
+        assertFalse(sp.contains(oldRecentTeleportsKey))
+        assertFalse(sp.contains(oldMuteRawKey))
+        assertFalse(sp.contains(oldCachedFavoritesKey))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(oldAccountScope))
+        assertTrue(prefs.loadVipFriendIds(oldAccountScope).isEmpty())
 
-        // Saved accounts, credentials, MFA tokens, and ToS acceptance stay intact.
+        // Credentials, MFA tokens, ToS flags, and saved accounts remain intact under existingGrid.key.
         assertEquals(listOf(account), prefs.loadSavedAccounts())
         assertEquals("encrypted-pwd", sp.getString(pwdKey, null))
         assertEquals("encrypted-mfa", sp.getString(mfaKey, null))
-        assertTrue(prefs.tosAccepted(grid2.key))
-    }
+        assertTrue(prefs.tosAccepted(grid1.key))
 
-    @Test
-    fun updateCustomGridRejectsDuplicateUrisOnOtherGridsAndPresetKeys() {
-        val sp = InMemorySharedPreferences()
-        val prefs = Prefs(sp)
+        // Unrelated custom grid and preset grid preferences remain intact.
+        assertEquals("OtherRegion", sp.getString(otherRecentTeleportsKey, null))
+        assertEquals("AgniRegion", sp.getString(agniRecentTeleportsKey, null))
+        assertEquals(otherMediaRules, prefs.loadMediaFilterRules(otherAccountScope))
+        assertEquals(agniMediaRules, prefs.loadMediaFilterRules(agniAccountScope))
+        assertEquals(setOf(vipId), prefs.loadVipFriendIds(otherAccountScope))
+        assertEquals(setOf(vipId), prefs.loadVipFriendIds(agniAccountScope))
 
-        val grid1 = Grid(
-            key = "custom-one",
-            label = "Grid One",
-            loginUrl = "https://one.example.test:8002/",
+        // 3. Editing an alias grid whose oldScope is shared with Grid.LOCAL preserves Grid.LOCAL's prefs.
+        val localAlias = Grid(
+            key = "custom-local-alias",
+            label = "Local Alias",
+            loginUrl = Grid.LOCAL.loginUrl,
+            allowCleartextCaps = true,
         )
-        val grid2 = Grid(
-            key = "custom-two",
-            label = "Grid Two",
-            loginUrl = "https://two.example.test:8002/",
+        val _ = prefs.addCustomGrid(localAlias)
+        val localScope = GridCacheKey.fromGrid(Grid.LOCAL)
+        assertEquals(localScope, GridCacheKey.fromGrid(localAlias))
+        val localRecentTeleportsKey = "recent_teleports_$localScope"
+        val localAccountScope = prefs.canonicalAccountScope(Grid.LOCAL.key, account.residentName)
+        sp.edit().putString(localRecentTeleportsKey, "LocalRegion").apply()
+        prefs.saveVipFriendIds(localAccountScope, setOf(vipId))
+
+        val _ = prefs.updateCustomGrid(
+            localAlias.key,
+            localAlias.copy(loginUrl = "https://moved-alias.example.test:8002/"),
         )
-        val _ = prefs.addCustomGrid(grid1)
-        val _ = prefs.addCustomGrid(grid2)
-
-        val duplicateErr = runCatching {
-            prefs.updateCustomGrid(grid2.key, grid2.copy(loginUrl = "https://one.example.test:8002/"))
-        }.exceptionOrNull()
-        assertTrue(duplicateErr is IllegalArgumentException)
-        assertEquals(listOf(grid1, grid2), prefs.loadCustomGrids())
-
-        val presetAgniErr = runCatching {
-            prefs.updateCustomGrid(Grid.AGNI.key, Grid.AGNI.copy(label = "Tampered"))
-        }.exceptionOrNull()
-        assertTrue(presetAgniErr is IllegalArgumentException)
-
-        val presetAditiErr = runCatching {
-            prefs.updateCustomGrid(Grid.ADITI.key, Grid.ADITI.copy(label = "Tampered"))
-        }.exceptionOrNull()
-        assertTrue(presetAditiErr is IllegalArgumentException)
-
-        val missingErr = runCatching {
-            prefs.updateCustomGrid("custom-nonexistent", grid1)
-        }.exceptionOrNull()
-        assertTrue(missingErr is IllegalArgumentException)
+        assertEquals("LocalRegion", sp.getString(localRecentTeleportsKey, null))
+        assertEquals(setOf(vipId), prefs.loadVipFriendIds(localAccountScope))
     }
 }

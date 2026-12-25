@@ -334,11 +334,16 @@ class LiveRegionsAndPanelFocusTest {
         val requiredTokensByFile: Map<String, List<String>> = mapOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt" to listOf(
                 "fun ThemedInlineStatusText(",
-                "fun ThemedInlineStatusBanner(",
-                "if (tone == StatusBadgeTone.ERROR)",
                 "LiveRegionMode.Assertive",
                 "fun Modifier.linkpointPoliteStatus(",
                 "fun Modifier.linkpointAssertiveAlert(",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedInlineStatusBanner.kt" to listOf(
+                "fun ThemedInlineStatusBanner(",
+                "if (tone == StatusBadgeTone.ERROR)",
+                "LiveRegionMode.Assertive",
+                "linkpointAssertiveAlert(mergeDescendants = true)",
+                "linkpointPoliteStatus(mergeDescendants = true)",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointAsyncStateView.kt" to listOf(
                 "fun LinkpointInlineStatusBanner(",
@@ -426,7 +431,7 @@ class LiveRegionsAndPanelFocusTest {
                 "linkpointPoliteStatus(mergeDescendants = true)",
                 "inventory_preview_status_pill",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/AccountMaturitySettingsPanel.kt" to listOf(
                 "ThemedInlineStatusText(",
                 "settings_maturity_syncing",
                 "settings_maturity_error",

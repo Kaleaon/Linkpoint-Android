@@ -40,6 +40,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -495,7 +496,7 @@ internal fun WornHudPanel(
                 enabled = canMutateAttachments && wornHuds.isNotEmpty(),
                 variant = ThemedButtonVariant.OUTLINED,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.55f)),
+                border = LocalLinkpointLook.current.borderStroke(cs.error),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_detach_all"),
@@ -695,7 +696,7 @@ internal fun WornHudPanel(
                                     enabled = canMutateAttachments,
                                     variant = ThemedButtonVariant.OUTLINED,
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.55f)),
+                                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_detach_${option.localId}"),
@@ -770,7 +771,7 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_macro_row_${macro.id}"),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     ) {
                         AdaptiveContentActionRow(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
@@ -979,7 +980,7 @@ internal fun WornHudPanel(
                 onRenameMacro(target.id, nextLabel)
             },
             onDismiss = { renamingMacro = null },
-            textFieldModifier = macroNameFieldModifier,
+            modifier = macroNameFieldModifier,
         )
     }
 }

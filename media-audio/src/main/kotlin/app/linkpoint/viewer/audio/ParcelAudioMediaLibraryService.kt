@@ -34,6 +34,7 @@ import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
 import app.linkpoint.viewer.mediaaudio.CommuteBriefingHostController
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
+import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -51,7 +52,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /** Localized labels for [ParcelAudioBrowseTree] so pure JVM tests stay deterministic without Context. */
@@ -59,8 +59,9 @@ data class ParcelAudioBrowseLabels(
     val rootTitle: String = "Linkpoint Audio",
     val commuteBriefingTitle: String = "Spoken Briefing",
     val commuteBriefingEmptySubtitle: String = "No unread summaries",
-    val commuteBriefingReadySingle: String = "1 unread summary ready",
-    val commuteBriefingReadyPluralFormat: String = "%1\$d unread summaries ready",
+    val commuteBriefingReadyCount: (Int) -> String = { count ->
+        if (count == 1) "1 unread summary ready" else "$count unread summaries ready"
+    },
     val commuteBriefingPrivacyOnSuffix: String = "Privacy Shield on",
     val commuteBriefingPrivacyOffSuffix: String = "Privacy Shield off",
     val commuteBriefingRedactedSubtitle: String = "Privacy Shield active · Redacted briefing",
@@ -87,14 +88,10 @@ data class ParcelAudioBrowseLabels(
         } else {
             commuteBriefingPrivacyOffSuffix
         }
-        val countLabel = when {
-            snapshot.briefingDigestCount <= 0 -> commuteBriefingEmptySubtitle
-
-            snapshot.briefingDigestCount == 1 -> commuteBriefingReadySingle
-
-            else -> runCatching {
-                String.format(Locale.ROOT, commuteBriefingReadyPluralFormat, snapshot.briefingDigestCount)
-            }.getOrDefault("${snapshot.briefingDigestCount} unread summaries ready")
+        val countLabel = if (snapshot.briefingDigestCount <= 0) {
+            commuteBriefingEmptySubtitle
+        } else {
+            commuteBriefingReadyCount(snapshot.briefingDigestCount)
         }
         return "$countLabel · $privacySuffix"
     }
@@ -106,8 +103,14 @@ data class ParcelAudioBrowseLabels(
                 rootTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_ROOT_TITLE),
                 commuteBriefingTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING),
                 commuteBriefingEmptySubtitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_EMPTY),
-                commuteBriefingReadySingle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY_ONE),
-                commuteBriefingReadyPluralFormat = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY_MANY),
+                commuteBriefingReadyCount = { count ->
+                    MediaAudioHostBridge.getQuantityString(
+                        localized,
+                        MediaAudioPluralsKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY,
+                        count,
+                        count,
+                    )
+                },
                 commuteBriefingPrivacyOnSuffix = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_ON),
                 commuteBriefingPrivacyOffSuffix = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_OFF),
                 commuteBriefingRedactedSubtitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED),

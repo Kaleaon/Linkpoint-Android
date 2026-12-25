@@ -39,8 +39,8 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -246,15 +246,25 @@ internal fun GroupsChat(
                 return
             }
 
-            GroupSearchAndSortControls(
-                query = groupSearchQuery,
-                onQueryChange = chatNavigationState::setGroupSearchQuery,
-                sortMode = groupSortMode,
-                onSortModeChange = chatNavigationState::setGroupSortMode,
-                worldInput = host.worldInput,
-                testTagPrefix = "group_chat",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                GroupSearchAndSortControls(
+                    query = groupSearchQuery,
+                    onQueryChange = chatNavigationState::setGroupSearchQuery,
+                    sortMode = groupSortMode,
+                    onSortModeChange = chatNavigationState::setGroupSortMode,
+                    worldInput = host.worldInput,
+                    testTagPrefix = "group_chat",
+                    modifier = Modifier
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
+                )
+            }
 
             if (displayedGroups.isEmpty()) {
                 Box(
@@ -280,7 +290,7 @@ internal fun GroupsChat(
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
                     contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
                         val messages = groupChat[g.id].orEmpty()
@@ -437,6 +447,9 @@ internal fun GroupsChat(
                 val groupAutoTranslate = groupConversationId in autoThreadIds
                 val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
                 val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+                val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+                val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+                val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
                 val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                 val detectedSourceLang = detectedLanguages[groupConversationId]
                 LaunchedEffect(groupAutoTranslate, lines, targetLang, groupConversationId) {
@@ -534,7 +547,7 @@ internal fun GroupsChat(
                         ),
                     )
                     AdaptiveHeaderActionBar(
-                        contentPadding = PaddingValues(end = 8.dp),
+                        contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                         horizontalSpacing = 4.dp,
                         leadingAction = {
                             ThemedIconButton(
@@ -802,18 +815,11 @@ internal fun GroupsChat(
                                     text = stringResource(R.string.social_chat_no_notices_received_in_during, LocaleFormatters.isolateBidi(resolvedGroupName)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(14.dp),
+                                    modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                                 )
                             } else {
-                                val look = LocalLinkpointLook.current
-                                val noticeSpacing = if (look.look.card == CardStyle.QUIET) {
-                                    look.look.gap
-                                } else {
-                                    look.listSpacing
-                                }
                                 ResponsiveLazyColumn(
-                                    contentPadding = PaddingValues(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(noticeSpacing),
+                                    contentPadding = PaddingValues(LocalLinkpointDensity.current.listSpacing),
                                 ) {
                                     items(sessionNotices, key = { it.id }) { notice ->
                                         GroupNoticeCard(notice = notice, host = host, exportScope = groupScope, showGroupName = false)
@@ -878,6 +884,11 @@ internal fun GroupsChat(
                                 },
                                 onViewLandmarkOnMap = host::openLocationOnMap,
                                 onSaveLandmark = host::saveLandmarkDestination,
+                                isConnected = isConnected,
+                                savedLandmarks = savedLandmarks,
+                                mapBlocks = mapBlocks,
+                                mapServerUrl = mapServerUrl,
+                                mapTileLoader = host.mapTileLoader,
                                 onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
                                 resolveAgentName = { host.session.knownName(it) },
                                 resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
@@ -911,7 +922,7 @@ internal fun GroupsChat(
                                         .width(rosterPaneWidth)
                                         .fillMaxHeight()
                                         .testTag("group_roster_pane")
-                                        .padding(8.dp),
+                                        .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 ) {
                                     LiveGroupRosterPanel(
                                         host = host,
@@ -972,7 +983,7 @@ internal fun GroupsChat(
                                                 }
                                             }
                                         },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                     )
                                 }
                             }

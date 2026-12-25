@@ -72,12 +72,12 @@ class WaterPlanarReflectionTest {
     @Test
     fun waterPlanarReflectionPassScopeUnbindsBeforePanoramaAndStereoRenders() {
         val events = mutableListOf<String>()
-        WaterPlanarReflectionPassScope.renderPanoramaPass(
-            unbindWaterPlanarReflection = { events += "unbind-panorama" },
+        PlanarReflectionPassScope.renderPanoramaPass(
+            unbindPlanarReflection = { events += "unbind-panorama" },
             renderPanoramaView = { events += "render-panorama" },
         )
-        WaterPlanarReflectionPassScope.renderStereoPass(
-            unbindWaterPlanarReflection = { events += "unbind-stereo" },
+        PlanarReflectionPassScope.renderStereoPass(
+            unbindPlanarReflection = { events += "unbind-stereo" },
             renderStereoEyes = { events += "render-stereo" },
         )
         assertEquals(

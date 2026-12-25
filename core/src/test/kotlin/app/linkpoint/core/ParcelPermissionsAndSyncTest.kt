@@ -4,10 +4,12 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ParcelGroupPowers
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.canManageParcel
+import app.linkpoint.core.model.canModerateParcelAvatars
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -177,10 +179,112 @@ class ParcelPermissionsAndSyncTest {
             assertFalse(session.updateParcelAccessList(false, emptyList()))
             assertFalse(session.returnParcelObjects(8L))
             assertFalse(session.returnParcelObjects(4L))
+            assertFalse(session.canModerateParcelAvatars())
+            assertFalse(session.freezeParcelUser(otherId, unfreeze = false))
+            assertFalse(session.freezeParcelUser(otherId, unfreeze = true))
+            assertFalse(session.ejectParcelUser(otherId, banFromParcel = false))
+            assertFalse(session.ejectParcelUser(otherId, banFromParcel = true))
+            assertFalse(session.freezeParcelUser(zeroId, unfreeze = false))
+            assertFalse(session.ejectParcelUser(zeroId, banFromParcel = false))
             assertEquals(null, session.parcel.value)
             assertEquals(0L, session.parcelPropertiesRevision.value)
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun ejectUserAndFreezeUserPacketsMatchOfficialMessageTemplate() {
+        val sessionId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        assertEquals((0xFFFF0000L or 167L).toInt(), Msg.EjectUser)
+        assertEquals((0xFFFF0000L or 168L).toInt(), Msg.FreezeUser)
+
+        val ejectOnly = Messages.ejectUser(selfId, sessionId, otherId, banFromParcel = false)
+        assertEquals(Msg.EjectUser, ejectOnly.id)
+        assertTrue(ejectOnly.reliable)
+        assertFalse(ejectOnly.zeroCoded)
+        assertEquals(52, ejectOnly.body.size)
+        val r1 = WireReader(ejectOnly.body)
+        assertEquals(selfId, r1.uuid())
+        assertEquals(sessionId, r1.uuid())
+        assertEquals(otherId, r1.uuid())
+        assertEquals(0L, r1.u32())
+
+        val ejectAndBan = Messages.ejectUser(selfId, sessionId, otherId, banFromParcel = true)
+        assertEquals(Msg.EjectUser, ejectAndBan.id)
+        assertTrue(ejectAndBan.reliable)
+        assertFalse(ejectAndBan.zeroCoded)
+        val r2 = WireReader(ejectAndBan.body)
+        assertEquals(selfId, r2.uuid())
+        assertEquals(sessionId, r2.uuid())
+        assertEquals(otherId, r2.uuid())
+        assertEquals(1L, r2.u32())
+
+        val freeze = Messages.freezeUser(selfId, sessionId, otherId, unfreeze = false)
+        assertEquals(Msg.FreezeUser, freeze.id)
+        assertTrue(freeze.reliable)
+        assertFalse(freeze.zeroCoded)
+        assertEquals(52, freeze.body.size)
+        val r3 = WireReader(freeze.body)
+        assertEquals(selfId, r3.uuid())
+        assertEquals(sessionId, r3.uuid())
+        assertEquals(otherId, r3.uuid())
+        assertEquals(0L, r3.u32())
+
+        val unfreeze = Messages.freezeUser(selfId, sessionId, otherId, unfreeze = true)
+        assertEquals(Msg.FreezeUser, unfreeze.id)
+        assertTrue(unfreeze.reliable)
+        assertFalse(unfreeze.zeroCoded)
+        val r4 = WireReader(unfreeze.body)
+        assertEquals(selfId, r4.uuid())
+        assertEquals(sessionId, r4.uuid())
+        assertEquals(otherId, r4.uuid())
+        assertEquals(1L, r4.u32())
+    }
+
+    @Test
+    fun canModerateParcelAvatarsRequiresOwnerEstateOrGpLandAdmin() {
+        val ownedParcel = sampleParcel(localId = 10, name = "My Club", ownerId = selfId)
+        val visitorParcel = sampleParcel(localId = 11, name = "Neighbor", ownerId = otherId)
+        val groupParcel = sampleParcel(localId = 12, name = "Group Club", ownerId = groupId, groupId = groupId)
+        val unownedParcel = sampleParcel(localId = 13, name = "Public", ownerId = zeroId)
+
+        val nonAdminGroupMember = GroupInfo(
+            id = groupId,
+            name = "Club Staff",
+            acceptNotices = true,
+            powers = ParcelGroupPowers.MANAGE_PARCEL_MASK and ParcelGroupPowers.LAND_ADMIN.inv(),
+        )
+        val landAdminOfficer = GroupInfo(
+            id = groupId,
+            name = "Club Staff",
+            acceptNotices = true,
+            powers = ParcelGroupPowers.LAND_ADMIN,
+        )
+        val unrelatedLandAdmin = GroupInfo(
+            id = UUID.randomUUID(),
+            name = "Other Group",
+            acceptNotices = true,
+            powers = ParcelGroupPowers.LAND_ADMIN,
+        )
+
+        // Direct owner, estate owner, estate manager, godlike
+        assertTrue(canModerateParcelAvatars(ownedParcel, selfId, emptyList()))
+        assertTrue(canModerateParcelAvatars(visitorParcel, selfId, emptyList(), estateOwnerId = selfId))
+        assertTrue(canModerateParcelAvatars(visitorParcel, selfId, emptyList(), isEstateManager = true))
+        assertTrue(canModerateParcelAvatars(visitorParcel, selfId, emptyList(), isGodlike = true))
+
+        // Group-deeded land: requires GP_LAND_ADMIN specifically
+        assertTrue(canModerateParcelAvatars(groupParcel, selfId, listOf(landAdminOfficer)))
+        assertFalse(canModerateParcelAvatars(groupParcel, selfId, listOf(nonAdminGroupMember)))
+        assertFalse(canModerateParcelAvatars(groupParcel, selfId, listOf(unrelatedLandAdmin)))
+        assertFalse(canModerateParcelAvatars(groupParcel, selfId, emptyList()))
+
+        // Visitors, unowned, and invalid parcels denied
+        assertFalse(canModerateParcelAvatars(visitorParcel, selfId, emptyList()))
+        assertFalse(canModerateParcelAvatars(unownedParcel, selfId, emptyList()))
+        assertFalse(canModerateParcelAvatars(null, selfId, emptyList()))
+        assertFalse(canModerateParcelAvatars(ownedParcel, null, emptyList()))
+        assertFalse(canModerateParcelAvatars(ownedParcel, zeroId, emptyList()))
     }
 }

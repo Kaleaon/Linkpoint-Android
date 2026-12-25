@@ -1,6 +1,7 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
-import org.gradle.api.tasks.Sync
+import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
+import app.linkpoint.buildlogic.isImportBuild
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.time.Duration
@@ -9,22 +10,12 @@ plugins {
     id("linkpoint.android-library")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // Intentionally omits alias(libs.plugins.kotlin.compose) so audio, voice, and media
-    // subsystems compile without Compose IR overhead.
-    alias(libs.plugins.kotlin.serialization)
+    // Intentionally omits alias(libs.plugins.kotlin.compose) and
+    // alias(libs.plugins.kotlin.serialization) so audio, voice, and media subsystems
+    // compile without Compose or serialization IR overhead.
 }
 
-val hasLocalTestSuites =
-    rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
-        !hasLocalTestSuites
+val isImportBuild = isImportBuild(project)
 val hasCoreTestFixtures =
     !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasMediaAudioTestSources =
@@ -61,7 +52,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.common)
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.stream.webrtc.android)
     implementation(libs.media3.exoplayer)
@@ -79,7 +69,6 @@ dependencies {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
-        "mediaAudioRobolectricSdk"(libs.robolectric.android.all)
     }
 }
 
@@ -90,9 +79,9 @@ if (hasMediaAudioBenchmarkTestSources) {
             .gradleProperty("linkpoint.benchmark.reportDir")
             .map { rootProjectDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
-    val prepareMediaAudioRobolectricDependencies =
-        if (hasMediaAudioTestSources) {
-            tasks.named<Sync>("prepareMediaAudioRobolectricDependencies")
+    val prepareSharedRobolectricDependencies =
+        if (hasAnyMediaAudioUnitTestSources) {
+            findSharedRobolectricDependenciesTask(project)
         } else {
             null
         }
@@ -117,7 +106,7 @@ if (hasMediaAudioBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareMediaAudioRobolectricDependencies?.let { robolectricTask ->
+        prepareSharedRobolectricDependencies?.let { robolectricTask ->
             dependsOn(robolectricTask)
             jvmArgumentProviders.add(
                 RobolectricOfflineArgProvider(

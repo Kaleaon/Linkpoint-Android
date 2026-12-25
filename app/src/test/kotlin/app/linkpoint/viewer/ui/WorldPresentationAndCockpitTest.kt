@@ -4,8 +4,10 @@ import android.view.KeyEvent
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,7 +45,13 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
+import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -1693,7 +1701,7 @@ class WorldPresentationAndCockpitTest {
     @Test
     fun `CameraTrackpadPane preserves active touch input when driveCallbacks changes on recomposition and disposes with latest callbacks on tab switch`() {
         val cameraRig = CameraRig()
-        var callbackGeneration by mutableStateOf(0)
+        var callbackGeneration by mutableIntStateOf(0)
         val staleJoystickUpdates = mutableListOf<TouchJoystickState>()
         var staleCancelVerticalCalls = 0
         val staleFireUpdates = mutableListOf<Boolean>()
@@ -1793,7 +1801,7 @@ class WorldPresentationAndCockpitTest {
     fun `WorldTouchCockpit invokes latest disposal callbacks when removed from composition after driveCallbacks update`() {
         val cameraRig = CameraRig()
         var showCockpit by mutableStateOf(true)
-        var callbackGeneration by mutableStateOf(0)
+        var callbackGeneration by mutableIntStateOf(0)
 
         val staleJoystickUpdates = mutableListOf<TouchJoystickState>()
         var staleCancelVerticalCalls = 0
@@ -2260,6 +2268,7 @@ class WorldPresentationAndCockpitTest {
         // 1. Single-finger drag orbits both yaw and pitch.
         val yawBeforeDrag = cameraRig.yaw
         val pitchBeforeDrag = cameraRig.pitch
+        val distanceBeforeDrag = cameraRig.distance
         val _ = trackpad.performTouchInput {
             swipe(
                 start = Offset(centerX - 40f, centerY + 30f),
@@ -2271,7 +2280,9 @@ class WorldPresentationAndCockpitTest {
         assertNotEquals("Single-finger drag should orbit yaw", yawBeforeDrag, cameraRig.yaw, 0.0001f)
         assertNotEquals("Single-finger drag should orbit pitch", pitchBeforeDrag, cameraRig.pitch, 0.0001f)
 
-        // 2. Two-finger pinch with small centroid drift (within deadzone) zooms without orbiting or entering FREE_PAN.
+        assertEquals("Single-finger orbit must not zoom", distanceBeforeDrag, cameraRig.distance, 0.0001f)
+
+        // 2. A pinch with large centroid drift must zoom without entering FREE_PAN.
         val yawBeforePinch = cameraRig.yaw
         val pitchBeforePinch = cameraRig.pitch
         val distanceBeforePinch = cameraRig.distance
@@ -2279,9 +2290,14 @@ class WorldPresentationAndCockpitTest {
             down(pointerId = 0, position = Offset(centerX - 30f, centerY))
             down(pointerId = 1, position = Offset(centerX + 30f, centerY))
             advanceEventTime(16L)
-            // Spread fingers apart simultaneously while drifting centroid by (+6, -4) px (within 12px deadzone).
-            updatePointerTo(pointerId = 0, position = Offset(centerX - 64f, centerY - 4f))
-            updatePointerTo(pointerId = 1, position = Offset(centerX + 76f, centerY - 4f))
+            // Spread while drifting centroid by (+20, -15) px, beyond the 12px pan deadzone.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 40f, centerY - 15f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 80f, centerY - 15f))
+            move()
+            advanceEventTime(16L)
+            // Hold separation fixed while the centroid drifts again; pinch classification must stay latched.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 25f, centerY + 10f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 95f, centerY + 10f))
             move()
             advanceEventTime(16L)
             up(pointerId = 0)
@@ -2300,7 +2316,7 @@ class WorldPresentationAndCockpitTest {
             0.0001f,
         )
         assertEquals(
-            "Small centroid drift during pinch should remain in ORBIT mode",
+            "Large centroid drift during pinch should remain in ORBIT mode",
             CameraMode.ORBIT,
             cameraRig.mode,
         )
@@ -2364,5 +2380,293 @@ class WorldPresentationAndCockpitTest {
             cameraRig.pitch,
             0.0001f,
         )
+
+        // 5. A new parallel two-finger drag is still an intentional pan, not a pinch.
+        val distanceBeforePan = cameraRig.distance
+        val _ = trackpad.performTouchInput {
+            down(pointerId = 0, position = Offset(centerX - 30f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 30f, centerY))
+            advanceEventTime(16L)
+            updatePointerTo(pointerId = 0, position = Offset(centerX, centerY + 20f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 60f, centerY + 20f))
+            move()
+            up(pointerId = 0)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Parallel two-finger drag must enter FREE_PAN", CameraMode.FREE_PAN, cameraRig.mode)
+        assertEquals("Parallel two-finger drag must not zoom", distanceBeforePan, cameraRig.distance, 0.0001f)
+    }
+
+    @Test
+    fun `CameraTrackpadPane allows two-finger pan during small spread jitter without zooming`() {
+        val cameraRig = CameraRig()
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                )
+            }
+        }
+
+        val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
+        val distanceBeforePan = cameraRig.distance
+        val _ = trackpad.performTouchInput {
+            // Initial separation = 100px (centroidSize = 50px).
+            down(pointerId = 0, position = Offset(centerX - 50f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 50f, centerY))
+            advanceEventTime(16L)
+            // Pan by (+16, +12) px while introducing ~2% spread jitter (separation 100 -> 102px).
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 35f, centerY + 12f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 67f, centerY + 12f))
+            move()
+            advanceEventTime(16L)
+            // Continue panning by (+14, +10) px with ~3% opposite spread jitter (separation 102 -> 99px).
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 19.5f, centerY + 22f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 79.5f, centerY + 22f))
+            move()
+            advanceEventTime(16L)
+            up(pointerId = 0)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Two-finger pan with 1-3% spread jitter must enter FREE_PAN", CameraMode.FREE_PAN, cameraRig.mode)
+        assertEquals("Two-finger pan with 1-3% spread jitter must not zoom", distanceBeforePan, cameraRig.distance, 0.0001f)
+    }
+
+    @Test
+    fun `CameraTrackpadPane applies per-gesture mouselook exit hysteresis and keeps pan disabled`() {
+        val cameraRig = CameraRig().apply {
+            selectMode(CameraMode.MOUSELOOK)
+            distance = CameraRig.MIN_DISTANCE
+        }
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                )
+            }
+        }
+
+        val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
+
+        // Repeated sub-threshold pinch-out gestures across separate touches must not leak accumulator state.
+        // Each gesture crosses the 6px centroid-size pinch deadzone (70 -> 63px, zoom = 0.9f)
+        // producing ~0.133m (< 0.2m threshold), so repeating 3 times must stay in MOUSELOOK.
+        repeat(3) {
+            val _ = trackpad.performTouchInput {
+                down(pointerId = 0, position = Offset(centerX - 70f, centerY))
+                down(pointerId = 1, position = Offset(centerX + 70f, centerY))
+                advanceEventTime(16L)
+                updatePointerTo(pointerId = 0, position = Offset(centerX - 63f, centerY))
+                updatePointerTo(pointerId = 1, position = Offset(centerX + 63f, centerY))
+                move()
+                advanceEventTime(16L)
+                up(pointerId = 0)
+                up(pointerId = 1)
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Sub-threshold mouselook pinch #$it must stay in MOUSELOOK",
+                CameraMode.MOUSELOOK,
+                cameraRig.mode,
+            )
+        }
+
+        // An intentional single-gesture pinch-out (> 0.2m) exits MOUSELOOK to ORBIT,
+        // and subsequent two-finger drag in the same gesture must not enter FREE_PAN.
+        val _ = trackpad.performTouchInput {
+            down(pointerId = 0, position = Offset(centerX - 70f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 70f, centerY))
+            advanceEventTime(16L)
+            // Separation 140 -> 100px (zoom = 0.714f -> deltaMeters = 0.48m > 0.2m).
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 50f, centerY))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 50f, centerY))
+            move()
+            advanceEventTime(16L)
+            // Drag both fingers in parallel by (+30, +20) px in the same gesture.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 20f, centerY + 20f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 80f, centerY + 20f))
+            move()
+            advanceEventTime(16L)
+            up(pointerId = 0)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Intentional single-gesture pinch-out must exit MOUSELOOK to ORBIT without entering FREE_PAN",
+            CameraMode.ORBIT,
+            cameraRig.mode,
+        )
+    }
+
+    @Test
+    fun `WorldTouchCockpit gates HUD toggle borders under frosted glass while preserving touch targets and states`() {
+        assertFalse(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = false))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.GLOSS, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.AQUA_PORCELAIN, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FLAT, glassEnabled = true))
+
+        val cameraRig = CameraRig()
+        val presentationState = ExternalPresentationState(
+            availableDisplays = listOf(
+                ExternalPresentationDisplay(
+                    displayId = 7,
+                    name = "AR Glasses",
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    refreshRateHz = 60f,
+                ),
+            ),
+            theaterModeEnabled = true,
+            activeDisplayId = 7,
+            activeDisplayName = "AR Glasses",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            externalSurfaceReady = true,
+        )
+        var activePack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var glassEnabled by mutableStateOf(true)
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                isConnected = true,
+                inputEnabled = true,
+                movementControlStyle = MovementControlStyle.DPAD,
+                joystickHorizontalMode = JoystickHorizontalMode.TURN,
+                alwaysRun = false,
+                rlvaCanAlwaysRun = true,
+            ),
+        )
+        var styleToggles = 0
+        var horizontalToggles = 0
+        var runToggles = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    WorldTouchCockpit(
+                        presentationState = presentationState,
+                        cameraRig = cameraRig,
+                        bodyYawRadiansProvider = { 0f },
+                        onToggleShowWornHuds = {},
+                        onExitTheaterMode = {},
+                        chatContent = { Text("Mock Chat Pane") },
+                        radarContent = { Text("Mock Radar Pane") },
+                        inventoryContent = { Text("Mock Inventory Pane") },
+                        phototoolsContent = { Text("Mock Phototools Pane") },
+                        driveState = driveState,
+                        driveCallbacks = TouchCockpitDriveCallbacks(
+                            onToggleMovementStyle = {
+                                styleToggles++
+                                val nextStyle = if (driveState.movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                    MovementControlStyle.DPAD
+                                } else {
+                                    MovementControlStyle.JOYSTICK
+                                }
+                                driveState = driveState.copy(movementControlStyle = nextStyle)
+                            },
+                            onToggleHorizontalMode = {
+                                horizontalToggles++
+                                val nextMode = if (driveState.joystickHorizontalMode == JoystickHorizontalMode.TURN) {
+                                    JoystickHorizontalMode.STRAFE
+                                } else {
+                                    JoystickHorizontalMode.TURN
+                                }
+                                driveState = driveState.copy(joystickHorizontalMode = nextMode)
+                            },
+                            onToggleAlwaysRun = {
+                                runToggles++
+                                driveState = driveState.copy(alwaysRun = !driveState.alwaysRun)
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+
+        val toggleTags = listOf(
+            "world_touch_cockpit_movement_style_toggle",
+            "world_touch_cockpit_horizontal_mode_toggle",
+            "world_touch_cockpit_always_run_toggle",
+        )
+        val configurations = listOf(
+            LayoutPacks.LIQUID_GLASS to true,
+            LayoutPacks.LIQUID_GLASS to false,
+            LayoutPacks.FRUTIGER_AERO to true,
+            LayoutPacks.WIN95 to true,
+            LayoutPacks.M3_EXPRESSIVE to true,
+        )
+        configurations.forEachIndexed { index, (pack, glass) ->
+            composeRule.runOnUiThread {
+                activePack = pack
+                glassEnabled = glass
+                driveState = driveState.copy(
+                    camMode = CameraMode.THIRD_PERSON,
+                    rlvaCanAlwaysRun = true,
+                )
+            }
+            composeRule.waitForIdle()
+            for (tag in toggleTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertIsEnabled()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                    .performClick()
+            }
+            composeRule.waitForIdle()
+            val expected = index + 1
+            assertEquals("styleToggles mismatch for ${pack.key} glass=$glass", expected, styleToggles)
+            assertEquals("horizontalToggles mismatch for ${pack.key} glass=$glass", expected, horizontalToggles)
+            assertEquals("runToggles mismatch for ${pack.key} glass=$glass", expected, runToggles)
+        }
+
+        // Disabled states under frosted glass remain non-interactive and preserve tags.
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.LIQUID_GLASS
+            glassEnabled = true
+            driveState = driveState.copy(
+                camMode = CameraMode.MOUSELOOK,
+                rlvaCanAlwaysRun = false,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_horizontal_mode_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").assertIsNotEnabled()
     }
 }

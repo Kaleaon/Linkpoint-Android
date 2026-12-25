@@ -74,7 +74,11 @@ class NotificationIpcSerializationRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 val _ = postedConversations.put(snapshot.notificationId, snapshot)
             }
 
@@ -288,7 +292,11 @@ class NotificationIpcSerializationRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) = Unit
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) = Unit
 
             override fun postSummary(snapshot: UnreadSummarySnapshot) {
                 val _ = ipcThreads.add(Thread.currentThread())
@@ -345,6 +353,7 @@ class NotificationIpcSerializationRobolectricTest {
             val idA = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peerA))!!.notificationId
             val idB = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peerB))!!.notificationId
             val idC = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peerC))!!.notificationId
+            runBlocking { manager.awaitPendingIpc() }
             events.clear()
             ipcThreads.clear()
 
@@ -466,6 +475,371 @@ class NotificationIpcSerializationRobolectricTest {
             )
         } finally {
             releaseIo.countDown()
+            scope.cancel()
+            ioDispatcher.close()
+            ioExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun failTrackedDirectRepliesAfterCancelsBeforePostingDisconnectAlertOnSameId() {
+        val mainThread = Thread.currentThread()
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-notif-disconnect-io")
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val gate = AtomicReference(CountDownLatch(0))
+        val gatedDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                ioDispatcher.dispatch(context) {
+                    val _ = gate.get().await(5, TimeUnit.SECONDS)
+                    block.run()
+                }
+            }
+        }
+
+        val events = CopyOnWriteArrayList<String>()
+        val ipcThreads = CopyOnWriteArrayList<Thread>()
+        val activeNotifications = ConcurrentHashMap<Int, String>()
+
+        val poster = object : BackgroundNotificationPoster {
+            override fun ensureChannelsRegistered() = Unit
+
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("postConversation:${snapshot.notificationId}")
+                val _ = activeNotifications.put(snapshot.notificationId, "conversation:${snapshot.latestLine}")
+            }
+
+            override fun postSummary(snapshot: UnreadSummarySnapshot) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("postSummary:${snapshot.totalUnreadCount}")
+            }
+
+            override fun cancel(notificationId: Int) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("cancel:$notificationId")
+                val _ = activeNotifications.remove(notificationId)
+            }
+
+            override fun postDirectReplyQueued(
+                request: DirectReplyRequest,
+                senderName: String,
+                timestampMs: Long,
+                snapshot: UnreadConversationSnapshot?,
+            ) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("postQueued:${request.notificationId}")
+                val _ = activeNotifications.put(request.notificationId, "queued:${request.replyText}")
+            }
+
+            override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("postDisconnected:${request.notificationId}")
+                val _ = activeNotifications.put(request.notificationId, "disconnected:${request.replyText}")
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(UrlConnectionHttp(), scope)
+            val manager = BackgroundNotificationManager(
+                session = session,
+                scope = scope,
+                appInForeground = MutableStateFlow(false),
+                notifyPrivateIm = MutableStateFlow(true),
+                notifyGroupChat = MutableStateFlow(true),
+                notifyLocalChat = MutableStateFlow(false),
+                notifyWorldAlerts = MutableStateFlow(true),
+                poster = poster,
+                ioDispatcher = gatedDispatcher,
+            )
+
+            val peer = UUID.randomUUID()
+            manager.onIncomingChatEntry(
+                ChatEntry(1L, ChatKind.IM, peer, "Alice", "Still there?", sessionId = peer, timestampMs = 1_000L),
+            )
+            val notifId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peer))!!.notificationId
+            val replyRequest = DirectReplyRequest(
+                target = DirectReplyTarget.PrivateIm(peerId = peer, sessionId = peer, peerName = "Alice"),
+                replyText = "On my way!",
+                notificationId = notifId,
+                channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            )
+            manager.onDirectReplyQueued(replyRequest, senderName = "You", timestampMs = 2_000L, clientId = "drain-1")
+            runBlocking { manager.awaitPendingIpc() }
+
+            events.clear()
+            ipcThreads.clear()
+
+            // Gate IO so cancelAllBackgroundNotifications() cannot finish before failTrackedDirectRepliesAfter returns.
+            val releaseGate = CountDownLatch(1)
+            gate.set(releaseGate)
+
+            manager.failTrackedDirectRepliesAfter(listOf("drain-1")) {
+                manager.cancelAllBackgroundNotifications()
+            }
+
+            // Store and tracked reply state must update synchronously on Main with zero Main-thread poster IPC.
+            assertEquals(0, manager.trackedQueuedReplyCount())
+            assertTrue(manager.store.activeConversations().isEmpty())
+            assertTrue("No poster IPC should run on Main while IO is gated", events.isEmpty())
+
+            releaseGate.countDown()
+            runBlocking { manager.awaitPendingIpc() }
+
+            val cancelIndex = events.indexOf("cancel:$notifId")
+            val disconnectIndex = events.indexOf("postDisconnected:$notifId")
+            assertTrue("Expected cancel:$notifId in events=$events", cancelIndex >= 0)
+            assertTrue("Expected postDisconnected:$notifId in events=$events", disconnectIndex >= 0)
+            assertTrue(
+                "cancel must execute strictly before postDisconnected (events=$events)",
+                cancelIndex < disconnectIndex,
+            )
+            assertEquals(
+                "Disconnect alert must remain active and not be erased by delayed cancel",
+                "disconnected:On my way!",
+                activeNotifications[notifId],
+            )
+            assertTrue(
+                "All IPC calls must run off Main on IO worker",
+                ipcThreads.isNotEmpty() && ipcThreads.all { it != mainThread && it.name.startsWith("test-notif-disconnect-io") },
+            )
+        } finally {
+            gate.get().countDown()
+            scope.cancel()
+            ioDispatcher.close()
+            ioExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun clearConversationCancelsBeforeRepostingSameDeterministicIdAndSyncsSummary() {
+        val mainThread = Thread.currentThread()
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-notif-repost-io")
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val gate = AtomicReference(CountDownLatch(0))
+        val gatedDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                ioDispatcher.dispatch(context) {
+                    val _ = gate.get().await(5, TimeUnit.SECONDS)
+                    block.run()
+                }
+            }
+        }
+
+        val events = CopyOnWriteArrayList<String>()
+        val ipcThreads = CopyOnWriteArrayList<Thread>()
+        val activeNotifications = ConcurrentHashMap<Int, UnreadConversationSnapshot>()
+        val latestSummary = AtomicReference<UnreadSummarySnapshot?>(null)
+
+        val poster = object : BackgroundNotificationPoster {
+            override fun ensureChannelsRegistered() = Unit
+
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("postConversation:${snapshot.notificationId}:${snapshot.latestLine}")
+                val _ = activeNotifications.put(snapshot.notificationId, snapshot)
+            }
+
+            override fun postSummary(snapshot: UnreadSummarySnapshot) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("postSummary:${snapshot.totalUnreadCount}")
+                latestSummary.set(snapshot)
+            }
+
+            override fun cancel(notificationId: Int) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("cancel:$notificationId")
+                if (notificationId == NotificationIdAllocator.SUMMARY_NOTIFICATION_ID) {
+                    latestSummary.set(null)
+                } else {
+                    val _ = activeNotifications.remove(notificationId)
+                }
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(UrlConnectionHttp(), scope)
+            val manager = BackgroundNotificationManager(
+                session = session,
+                scope = scope,
+                appInForeground = MutableStateFlow(false),
+                notifyPrivateIm = MutableStateFlow(true),
+                notifyGroupChat = MutableStateFlow(true),
+                notifyLocalChat = MutableStateFlow(false),
+                notifyWorldAlerts = MutableStateFlow(true),
+                poster = poster,
+                ioDispatcher = gatedDispatcher,
+            )
+
+            val peer = UUID.randomUUID()
+            manager.onIncomingChatEntry(
+                ChatEntry(1L, ChatKind.IM, peer, "Alice", "Old message", sessionId = peer, timestampMs = 1_000L),
+            )
+            val notifId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peer))!!.notificationId
+            runBlocking { manager.awaitPendingIpc() }
+
+            events.clear()
+            ipcThreads.clear()
+
+            val releaseGate = CountDownLatch(1)
+            gate.set(releaseGate)
+
+            // Clear then immediately receive a new message for the same peer (same deterministic ID).
+            manager.clearPrivateIm(peer)
+            manager.onIncomingChatEntry(
+                ChatEntry(2L, ChatKind.IM, peer, "Alice", "Fresh message", sessionId = peer, timestampMs = 2_000L),
+            )
+
+            val storeSnapshot = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peer))
+            assertEquals("Fresh message", storeSnapshot?.latestLine)
+            assertEquals(notifId, storeSnapshot?.notificationId)
+            assertTrue("No poster IPC should run on Main while IO is gated", events.isEmpty())
+
+            releaseGate.countDown()
+            runBlocking { manager.awaitPendingIpc() }
+
+            val cancelIndex = events.indexOf("cancel:$notifId")
+            val postIndex = events.indexOf("postConversation:$notifId:Fresh message")
+            assertTrue("Expected cancel:$notifId in events=$events", cancelIndex >= 0)
+            assertTrue("Expected fresh postConversation in events=$events", postIndex >= 0)
+            assertTrue(
+                "cancel must execute strictly before fresh postConversation (events=$events)",
+                cancelIndex < postIndex,
+            )
+            assertEquals("Fresh message", activeNotifications[notifId]?.latestLine)
+            assertEquals(1, latestSummary.get()?.totalUnreadCount)
+            assertTrue(
+                "All IPC calls must run off Main on IO worker",
+                ipcThreads.isNotEmpty() && ipcThreads.all { it != mainThread && it.name.startsWith("test-notif-repost-io") },
+            )
+        } finally {
+            gate.get().countDown()
+            scope.cancel()
+            ioDispatcher.close()
+            ioExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun onDirectReplySentUpdatesStoreSynchronouslyAndEnqueuesPostAndSummaryOffMain() {
+        val mainThread = Thread.currentThread()
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-notif-reply-sent-io")
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val gate = AtomicReference(CountDownLatch(0))
+        val gatedDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                ioDispatcher.dispatch(context) {
+                    val _ = gate.get().await(5, TimeUnit.SECONDS)
+                    block.run()
+                }
+            }
+        }
+
+        val events = CopyOnWriteArrayList<String>()
+        val ipcThreads = CopyOnWriteArrayList<Thread>()
+        val latestPosted = AtomicReference<UnreadConversationSnapshot?>(null)
+
+        val poster = object : BackgroundNotificationPoster {
+            override fun ensureChannelsRegistered() = Unit
+
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("postConversation:${snapshot.notificationId}:$onlyAlertOnce")
+                latestPosted.set(snapshot)
+            }
+
+            override fun postSummary(snapshot: UnreadSummarySnapshot) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("postSummary:${snapshot.totalUnreadCount}")
+            }
+
+            override fun cancel(notificationId: Int) {
+                val _ = ipcThreads.add(Thread.currentThread())
+                val _ = events.add("cancel:$notificationId")
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(UrlConnectionHttp(), scope)
+            val manager = BackgroundNotificationManager(
+                session = session,
+                scope = scope,
+                appInForeground = MutableStateFlow(false),
+                notifyPrivateIm = MutableStateFlow(true),
+                notifyGroupChat = MutableStateFlow(true),
+                notifyLocalChat = MutableStateFlow(false),
+                notifyWorldAlerts = MutableStateFlow(true),
+                poster = poster,
+                ioDispatcher = gatedDispatcher,
+            )
+
+            val peer = UUID.randomUUID()
+            manager.onIncomingChatEntry(
+                ChatEntry(1L, ChatKind.IM, peer, "Alice", "Ping", sessionId = peer, timestampMs = 1_000L),
+            )
+            val notifId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peer))!!.notificationId
+            runBlocking { manager.awaitPendingIpc() }
+
+            events.clear()
+            ipcThreads.clear()
+
+            val releaseGate = CountDownLatch(1)
+            gate.set(releaseGate)
+
+            val handled = manager.onDirectReplySent(
+                request = DirectReplyRequest(
+                    target = DirectReplyTarget.PrivateIm(peerId = peer, sessionId = peer, peerName = "Alice"),
+                    replyText = "Pong",
+                    notificationId = notifId,
+                    channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+                    groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+                ),
+                senderName = "You",
+                timestampMs = 2_000L,
+            )
+
+            assertTrue("onDirectReplySent must return true synchronously for tracked conversation", handled)
+            assertEquals(0, manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peer))?.totalUnreadCount)
+            assertTrue("No poster IPC should run on Main while IO is gated", events.isEmpty())
+
+            releaseGate.countDown()
+            runBlocking { manager.awaitPendingIpc() }
+
+            assertEquals("You: Pong", latestPosted.get()?.latestLine)
+            assertEquals(
+                listOf(
+                    "postConversation:$notifId:true",
+                    "cancel:${NotificationIdAllocator.SUMMARY_NOTIFICATION_ID}",
+                ),
+                events.toList(),
+            )
+            assertTrue(
+                "All IPC calls must run off Main on IO worker",
+                ipcThreads.isNotEmpty() && ipcThreads.all { it != mainThread && it.name.startsWith("test-notif-reply-sent-io") },
+            )
+        } finally {
+            gate.get().countDown()
             scope.cancel()
             ioDispatcher.close()
             ioExecutor.shutdownNow()

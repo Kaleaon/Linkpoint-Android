@@ -31,6 +31,9 @@ import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -100,6 +103,7 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         selfId: UUID = ownerId,
         parcel: ParcelInfo? = null,
         agentPosition: Vec3 = Vec3(66f, 98f, 25f),
+        sessionId: UUID = UUID.randomUUID(),
     ) {
         val stateField = ViewerSession::class.java.getDeclaredField("_state")
         stateField.isAccessible = true
@@ -111,7 +115,7 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
 
         val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
         sessionField.isAccessible = true
-        sessionField.set(session, UUID.randomUUID())
+        sessionField.set(session, sessionId)
 
         val parcelField = ViewerSession::class.java.getDeclaredField("_parcel")
         parcelField.isAccessible = true
@@ -744,5 +748,101 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
             .performScrollTo()
             .assertTextContains("0", substring = true)
         val _ = composeRule.onNodeWithTag("parcel_prim_breakdown_temp").assertTextContains("—")
+    }
+
+    @Test
+    fun terraformUndoButtonRespectsPermissionsDispatchesUndoLandAndShowsFeedback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        val expectedSessionId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        configureSession(
+            app.host.session,
+            ConnectionState.CONNECTED,
+            selfId = ownerId,
+            parcel = parcel,
+            sessionId = expectedSessionId,
+        )
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+        composeRule.waitForIdle()
+
+        // Switch to Terraform tab and Terraform Brush mode
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val undoBtn = composeRule.onNodeWithTag("parcel_terraform_undo")
+        val _ = undoBtn.performScrollTo().assertIsDisplayed().assertIsEnabled()
+        assertTrue("Undo terrain button must be >= 48dp", undoBtn.getUnclippedBoundsInRoot().height >= 48.dp)
+
+        // Click Undo: sends UndoLand (Low 77) with AgentID + SessionID and shows inline confirmation banner
+        val _ = undoBtn.performClick()
+        composeRule.waitForIdle()
+
+        val pendingField = Circuit::class.java.getDeclaredField("pending")
+        pendingField.isAccessible = true
+        val pendingMap = pendingField.get(activeCircuit!!) as Map<*, *>
+        val undoPackets = pendingMap.values.mapNotNull { entry ->
+            val bytesField = entry!!.javaClass.getDeclaredField("bytes")
+            bytesField.isAccessible = true
+            PacketCodec.decode(bytesField.get(entry) as ByteArray)
+        }.filter { it.messageId == Msg.UndoLand }
+        assertEquals("Expected one UndoLand UDP packet to be dispatched", 1, undoPackets.size)
+        assertTrue("UndoLand packet must be reliable", undoPackets[0].reliable)
+        assertEquals(32, undoPackets[0].body.size)
+        val bodyReader = WireReader(undoPackets[0].body)
+        assertEquals(ownerId, bodyReader.uuid())
+        assertEquals(expectedSessionId, bodyReader.uuid())
+
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.settings_parcel_admin_undo_terrain_requested),
+            substring = true,
+        ).assertIsDisplayed()
+
+        // Connected non-manager disables Undo button
+        emitParcel(app.host.session, sampleParcel(owner = otherId))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
+
+        // Disconnected manager also disables Undo button
+        emitParcel(app.host.session, parcel)
+        configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun terraformUndoHandlesSuddenDisconnectWithInlineErrorBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        configureSession(app.host.session, ConnectionState.CONNECTED, selfId = ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+        composeRule.waitForIdle()
+
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Drop the underlying circuit while UI still reflects connected state to simulate a race
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+        circuitField.isAccessible = true
+        circuitField.set(app.host.session, null)
+
+        val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.shell_reconnecting_action_unavailable),
+            substring = true,
+        ).assertIsDisplayed()
     }
 }

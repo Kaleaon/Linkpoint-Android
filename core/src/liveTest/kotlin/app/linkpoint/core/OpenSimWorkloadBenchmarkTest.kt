@@ -11,6 +11,7 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
@@ -21,6 +22,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.ResolvedAvatarTexture
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
@@ -29,24 +31,33 @@ import app.linkpoint.core.scene.TextureSlot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * End-to-end live benchmark runner for the four deterministic self-contained OAR reference workload profiles:
@@ -69,8 +80,8 @@ class OpenSimWorkloadBenchmarkTest {
         val regions: List<String>,
         val accountsProvisioned: Int,
         val accountsConnected: Int,
-        val loginDurationMs: Long,
-        val streamSettleDurationMs: Long,
+        val loginDurationMs: Double,
+        val streamSettleDurationMs: Double,
         val sceneObjectsTotal: Int,
         val avatarObjectsCount: Int,
         val nonAvatarObjectsCount: Int,
@@ -78,19 +89,19 @@ class OpenSimWorkloadBenchmarkTest {
         val childObjectsCount: Int,
         val animeshObjectsCount: Int,
         val pbrMaterialObjectsCount: Int,
-        val primGeometryBuildMs: Long,
+        val primGeometryBuildMs: Double,
         val primTriangles: Long,
         val primGeometryFailures: Int,
         val texturesRequested: Int,
         val texturesDecoded: Int,
         val texturesFailed: Int,
         val texture404Count: Int,
-        val textureDecodeTotalMs: Long,
+        val textureDecodeTotalMs: Double,
         val meshesRequested: Int,
         val meshesDecoded: Int,
         val meshesFailed: Int,
         val mesh404Count: Int,
-        val meshDecodeTotalMs: Long,
+        val meshDecodeTotalMs: Double? = null,
         val meshTriangles: Long,
         val riggedMeshesDecoded: Int,
         val multiLodVerifiedCount: Int,
@@ -98,21 +109,21 @@ class OpenSimWorkloadBenchmarkTest {
         val sculptsDecoded: Int,
         val sculptsFailed: Int,
         val sculpt404Count: Int,
-        val sculptDecodeTotalMs: Long? = null,
+        val sculptDecodeTotalMs: Double? = null,
         val materialsRequested: Int,
         val materialsDecoded: Int,
         val materialsFailed: Int,
         val material404Count: Int,
-        val materialDecodeTotalMs: Long? = null,
+        val materialDecodeTotalMs: Double? = null,
         val teleportCyclesCompleted: Int,
         val teleportCount: Int,
-        val teleportTotalDurationMs: Long,
-        val teleportAvgDurationMs: Long? = null,
+        val teleportTotalDurationMs: Double,
+        val teleportAvgDurationMs: Double? = null,
         val teleportTextureFetches: Int,
         val teleportDistinctTexturesSeen: Int,
         val teleportCacheEvictions: Int,
         val bomWearablesBakedCount: Int = 0,
-        val bomBakeDurationMs: Long? = null,
+        val bomBakeDurationMs: Double? = null,
         val totalAsset404Count: Int,
         val heapUsedBeforeMb: Double,
         val heapUsedAfterMb: Double,
@@ -180,8 +191,8 @@ class OpenSimWorkloadBenchmarkTest {
         what: String,
         f: () -> T?,
     ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
+        val deadlineNs = System.nanoTime() + timeoutMs * 1_000_000L
+        while (System.nanoTime() < deadlineNs) {
             f()?.let { return it }
             delay(50)
         }
@@ -194,7 +205,7 @@ class OpenSimWorkloadBenchmarkTest {
         account: AccountCredential,
         startRegion: String,
     ): LoginResult {
-        val end = System.currentTimeMillis() + 120_000
+        val deadlineNs = System.nanoTime() + 120_000L * 1_000_000L
         while (true) {
             try {
                 return LoginClient.login(
@@ -208,7 +219,7 @@ class OpenSimWorkloadBenchmarkTest {
                     ),
                 )
             } catch (e: LoginFailure) {
-                if (!e.message.contains("already logged in") || System.currentTimeMillis() > end) throw e
+                if (!e.message.contains("already logged in") || System.nanoTime() > deadlineNs) throw e
                 delay(3_000)
             }
         }
@@ -220,22 +231,23 @@ class OpenSimWorkloadBenchmarkTest {
         maxWaitMs: Long = 60_000,
         pollIntervalMs: Long = 100L,
         minAvatarCount: Int = 0,
-        sceneEntryMs: Long = System.currentTimeMillis(),
+        sceneEntryNs: Long = System.nanoTime(),
     ): Long {
-        val t0 = System.currentTimeMillis()
-        var lastChangeAtMs = t0
+        val t0Ns = System.nanoTime()
+        var lastChangeAtNs = t0Ns
         var lastSize = session.scene.size
         var lastAvatarCount = if (minAvatarCount > 0) session.scene.snapshot().count { it.isAvatar } else 0
-        val minStableMs = minStableSeconds * 1_000L
-        while (System.currentTimeMillis() - t0 < maxWaitMs) {
-            val now = System.currentTimeMillis()
+        val maxWaitNs = maxWaitMs * 1_000_000L
+        val minStableNs = minStableSeconds * 1_000_000_000L
+        while (System.nanoTime() - t0Ns < maxWaitNs) {
+            val nowNs = System.nanoTime()
             val currentSize = session.scene.size
             val currentAvatarCount = if (minAvatarCount > 0) session.scene.snapshot().count { it.isAvatar } else 0
             if (currentSize != lastSize || currentAvatarCount != lastAvatarCount) {
                 lastSize = currentSize
                 lastAvatarCount = currentAvatarCount
-                lastChangeAtMs = now
-            } else if (currentSize > 0 && currentAvatarCount >= minAvatarCount && now - lastChangeAtMs >= minStableMs) {
+                lastChangeAtNs = nowNs
+            } else if (currentSize > 0 && currentAvatarCount >= minAvatarCount && nowNs - lastChangeAtNs >= minStableNs) {
                 break
             }
             delay(pollIntervalMs)
@@ -247,7 +259,7 @@ class OpenSimWorkloadBenchmarkTest {
                 finalAvatarCount >= minAvatarCount,
             )
         }
-        return (lastChangeAtMs - sceneEntryMs).coerceAtLeast(0L)
+        return (lastChangeAtNs - sceneEntryNs).coerceAtLeast(0L)
     }
 
     private fun encodeGltfMaterialAsset(material: GltfMaterial): ByteArray = LlsdBinary.encode(
@@ -276,8 +288,8 @@ class OpenSimWorkloadBenchmarkTest {
 
     private data class WorkloadMetrics(
         val accountsConnected: Int,
-        val loginDurationMs: Long,
-        val streamSettleDurationMs: Long,
+        val loginDurationMs: Double,
+        val streamSettleDurationMs: Double,
         val sceneObjectsTotal: Int,
         val avatarObjectsCount: Int,
         val nonAvatarObjectsCount: Int,
@@ -285,19 +297,19 @@ class OpenSimWorkloadBenchmarkTest {
         val childObjectsCount: Int,
         val animeshObjectsCount: Int,
         val pbrMaterialObjectsCount: Int,
-        val primGeometryBuildMs: Long,
+        val primGeometryBuildMs: Double,
         val primTriangles: Long,
         val geoFailures: List<String>,
         val texturesRequested: Int,
         val texturesDecoded: Int,
         val texturesFailed: Int,
         val texture404Count: Int,
-        val textureDecodeTotalMs: Long,
+        val textureDecodeTotalMs: Double,
         val meshesRequested: Int,
         val meshesDecoded: Int,
         val meshesFailed: Int,
         val mesh404Count: Int,
-        val meshDecodeTotalMs: Long,
+        val meshDecodeTotalMs: Double?,
         val meshTriangles: Long,
         val riggedMeshesDecoded: Int,
         val multiLodVerifiedCount: Int,
@@ -305,38 +317,118 @@ class OpenSimWorkloadBenchmarkTest {
         val sculptsDecoded: Int,
         val sculptsFailed: Int,
         val sculpt404Count: Int,
-        val sculptDecodeTotalMs: Long?,
+        val sculptDecodeTotalMs: Double?,
         val materialsRequested: Int,
         val materialsDecoded: Int,
         val materialsFailed: Int,
         val material404Count: Int,
-        val materialDecodeTotalMs: Long?,
+        val materialDecodeTotalMs: Double?,
         val teleportCyclesCompleted: Int,
         val teleportCount: Int,
-        val teleportTotalDurationMs: Long,
-        val teleportAvgDurationMs: Long?,
+        val teleportTotalDurationMs: Double,
+        val teleportAvgDurationMs: Double?,
         val teleportTextureFetches: Int,
         val teleportDistinctTexturesSeen: Int,
         val teleportCacheEvictions: Int,
         val bomWearablesBakedCount: Int,
-        val bomBakeDurationMs: Long?,
+        val bomBakeDurationMs: Double?,
         val totalAsset404Count: Int,
     )
+
+    private suspend fun warmUpSharedAllocations(
+        profile: String,
+        seed: Long,
+        regions: List<String>,
+        accounts: List<AccountCredential>,
+    ) {
+        // Initialize one-time coroutine dispatcher threads, JSON serializers, and LLSD/HTTP
+        // classes in a separate stack frame before heapBefore is sampled so cold JVM
+        // initialization overhead is not attributed to retained workload heapDeltaMb.
+        withContext(Dispatchers.Default) {
+            yield()
+        }
+        val probeEncoded = LlsdBinary.encode(mapOf("profile" to profile, "seed" to seed.toString()))
+        check(probeEncoded.isNotEmpty())
+        val probeHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        check(probeHttp.toString().isNotEmpty())
+        val probeReport =
+            WorkloadBenchmarkReport(
+                profile = profile,
+                seed = seed,
+                regions = regions,
+                accountsProvisioned = accounts.size,
+                accountsConnected = 0,
+                loginDurationMs = 0.0,
+                streamSettleDurationMs = 0.0,
+                sceneObjectsTotal = 0,
+                avatarObjectsCount = 0,
+                nonAvatarObjectsCount = 0,
+                rootObjectsCount = 0,
+                childObjectsCount = 0,
+                animeshObjectsCount = 0,
+                pbrMaterialObjectsCount = 0,
+                primGeometryBuildMs = 0.0,
+                primTriangles = 0L,
+                primGeometryFailures = 0,
+                texturesRequested = 0,
+                texturesDecoded = 0,
+                texturesFailed = 0,
+                texture404Count = 0,
+                textureDecodeTotalMs = 0.0,
+                meshesRequested = 0,
+                meshesDecoded = 0,
+                meshesFailed = 0,
+                mesh404Count = 0,
+                meshTriangles = 0L,
+                riggedMeshesDecoded = 0,
+                multiLodVerifiedCount = 0,
+                sculptsRequested = 0,
+                sculptsDecoded = 0,
+                sculptsFailed = 0,
+                sculpt404Count = 0,
+                materialsRequested = 0,
+                materialsDecoded = 0,
+                materialsFailed = 0,
+                material404Count = 0,
+                teleportCyclesCompleted = 0,
+                teleportCount = 0,
+                teleportTotalDurationMs = 0.0,
+                teleportTextureFetches = 0,
+                teleportDistinctTexturesSeen = 0,
+                teleportCacheEvictions = 0,
+                totalAsset404Count = 0,
+                heapUsedBeforeMb = 0.0,
+                heapUsedAfterMb = 0.0,
+                heapDeltaMb = 0.0,
+            )
+        check(prettyJson.encodeToString(probeReport).isNotEmpty())
+        check(compactJson.encodeToString(probeReport).isNotEmpty())
+    }
 
     private suspend fun settledHeapUsedMb(): Double {
         val memoryBean = ManagementFactory.getMemoryMXBean()
         var previous = Double.NaN
         var latest = 0.0
-        repeat(5) {
+        var minAfterWarmCycles = Double.POSITIVE_INFINITY
+        var stableReadings = 0
+        for (cycle in 1..MAX_GC_SETTLE_CYCLES) {
             System.gc()
-            delay(50)
+            delay(GC_SETTLE_DELAY_MS)
             latest = memoryBean.heapMemoryUsage.used.toDouble() / (1024.0 * 1024.0)
-            if (!previous.isNaN() && abs(latest - previous) <= 0.25) {
-                return latest
+            if (cycle >= MIN_GC_SETTLE_CYCLES) {
+                minAfterWarmCycles = min(minAfterWarmCycles, latest)
+            }
+            if (!previous.isNaN() && abs(latest - previous) <= GC_SETTLE_TOLERANCE_MB) {
+                stableReadings++
+                if (cycle >= MIN_GC_SETTLE_CYCLES && stableReadings >= REQUIRED_STABLE_READINGS) {
+                    return latest
+                }
+            } else {
+                stableReadings = 0
             }
             previous = latest
         }
-        return latest
+        return if (minAfterWarmCycles.isFinite()) minAfterWarmCycles else latest
     }
 
     private fun round2(v: Double): Double = kotlin.math.round(v * 100.0) / 100.0
@@ -356,7 +448,18 @@ class OpenSimWorkloadBenchmarkTest {
             } catch (_: Throwable) {
                 // Best-effort logout during teardown.
             }
-            account.scope.cancel()
+            val scopeJob = account.scope.coroutineContext[Job]
+            if (scopeJob != null) {
+                val joined = withTimeoutOrNull(2_000L) {
+                    scopeJob.cancelAndJoin()
+                    true
+                }
+                if (joined == null) {
+                    account.scope.cancel()
+                }
+            } else {
+                account.scope.cancel()
+            }
         }
         connected.clear()
         cancellation?.let { throw it }
@@ -374,8 +477,8 @@ class OpenSimWorkloadBenchmarkTest {
         val geoFailures = ArrayList<String>()
 
         try {
-            val loginStart = System.currentTimeMillis()
-            var primarySceneEntryMs = 0L
+            val loginStartNs = System.nanoTime()
+            var primarySceneEntryNs: Long? = null
             for (account in accountsToConnect) {
                 val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -386,19 +489,20 @@ class OpenSimWorkloadBenchmarkTest {
                 val _ = eventually(what = "region handshake for ${account.name}") {
                     session.region.value?.takeIf { !it.name.isNullOrEmpty() }
                 }
-                if (primarySceneEntryMs == 0L) {
-                    primarySceneEntryMs = System.currentTimeMillis()
+                if (primarySceneEntryNs == null) {
+                    primarySceneEntryNs = System.nanoTime()
                 }
                 connected += ConnectedAccount(account, http, scope, session)
             }
-            val loginDurationMs = System.currentTimeMillis() - loginStart
+            val loginDurationNs = System.nanoTime() - loginStartNs
+            val loginDurationMs = LiveLatencyRecorder.nanosToElapsedMs(loginDurationNs)
             val loginBudgetMs =
                 if (profile == "crowded-avatars") {
                     recorder.budgets.loginMs * accountsToConnect.size
                 } else {
                     recorder.budgets.loginMs
                 }
-            recorder.recordOperation("login", loginDurationMs, loginBudgetMs)
+            recorder.recordOperationNanos("login", loginDurationNs, loginBudgetMs)
 
             val primary = connected.first()
             val s = primary.session
@@ -406,19 +510,20 @@ class OpenSimWorkloadBenchmarkTest {
                 eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
             }
 
-            val streamSettleMs =
+            val streamSettleNs =
                 if (profile == "crowded-avatars") {
                     settleScene(
                         session = s,
                         minAvatarCount = connected.size,
-                        sceneEntryMs = primarySceneEntryMs,
+                        sceneEntryNs = primarySceneEntryNs ?: System.nanoTime(),
                     )
                 } else {
                     settleScene(s)
                 }
-            recorder.recordOperation(
+            val streamSettleMs = LiveLatencyRecorder.nanosToElapsedMs(streamSettleNs)
+            recorder.recordOperationNanos(
                 "object_streaming",
-                streamSettleMs,
+                streamSettleNs,
                 recorder.budgets.objectStreamingMs,
             )
             val allObjects = s.scene.snapshot()
@@ -438,10 +543,11 @@ class OpenSimWorkloadBenchmarkTest {
                     geoFailures += "${o.localId}: $e"
                 }
             }
-            val primGeometryBuildMs = (System.nanoTime() - geoStartNs) / 1_000_000L
-            recorder.recordOperation(
+            val primGeometryBuildNs = System.nanoTime() - geoStartNs
+            val primGeometryBuildMs = LiveLatencyRecorder.nanosToElapsedMs(primGeometryBuildNs)
+            recorder.recordOperationNanos(
                 "prim_geometry",
-                primGeometryBuildMs,
+                primGeometryBuildNs,
                 recorder.budgets.primGeometryMs,
             )
 
@@ -493,23 +599,29 @@ class OpenSimWorkloadBenchmarkTest {
             val sculpts = SculptFetcher(primary.http, primary.scope, { s.capabilities.value["GetTexture"] })
             val materials = MaterialFetcher(primary.http, primary.scope, { s.capabilities.value["ViewerAsset"] })
 
-            val texStartMs = System.currentTimeMillis()
+            val texStartNs = System.nanoTime()
             texIds.forEach { val _ = textures.request(it) }
             eventually(timeoutMs = 120_000, what = "all ${texIds.size} textures decoded") {
                 Unit.takeIf { texIds.all { textures.peek(it) != null || textures.failure(it) != null } }
             }
-            val texDecodeMs = System.currentTimeMillis() - texStartMs
-            recorder.recordOperation("get_texture", texDecodeMs, recorder.budgets.getTextureMs)
+            val texDecodeNs = System.nanoTime() - texStartNs
+            val texDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(texDecodeNs)
+            recorder.recordOperationNanos("get_texture", texDecodeNs, recorder.budgets.getTextureMs)
 
-            val meshStartMs = System.currentTimeMillis()
-            meshIds.forEach { val _ = meshes.request(it) }
-            eventually(timeoutMs = 120_000, what = "all ${meshIds.size} meshes decoded") {
-                Unit.takeIf { meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } }
+            var meshDecodeNs = 0L
+            var meshDecodeMs = 0.0
+            if (meshIds.isNotEmpty()) {
+                val meshStartNs = System.nanoTime()
+                meshIds.forEach { val _ = meshes.request(it) }
+                eventually(timeoutMs = 120_000, what = "all ${meshIds.size} meshes decoded") {
+                    Unit.takeIf { meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } }
+                }
+                meshDecodeNs = System.nanoTime() - meshStartNs
+                meshDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(meshDecodeNs)
+                recorder.recordOperationNanos("get_mesh2", meshDecodeNs, recorder.budgets.getMesh2Ms)
             }
-            val meshDecodeMs = System.currentTimeMillis() - meshStartMs
-            recorder.recordOperation("get_mesh2", meshDecodeMs, recorder.budgets.getMesh2Ms)
 
-            val sculptStartMs = System.currentTimeMillis()
+            val sculptStartNs = System.nanoTime()
             sculptIds.forEach { val _ = sculpts.request(it) }
             eventually(timeoutMs = 120_000, what = "all ${sculptIds.size} sculpts decoded") {
                 Unit.takeIf { sculptIds.all { sculpts.peek(it) != null || sculpts.failure(it) != null } }
@@ -522,26 +634,30 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Sculpt ${sc.assetId} must produce vertices", built.vertexCount > 0)
                 }
             }
-            val sculptDecodeMs = System.currentTimeMillis() - sculptStartMs
-            recorder.recordOperation("sculpt_fetch", sculptDecodeMs, recorder.budgets.sculptFetchMs)
+            val sculptDecodeNs = System.nanoTime() - sculptStartNs
+            val sculptDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(sculptDecodeNs)
+            recorder.recordOperationNanos("sculpt_fetch", sculptDecodeNs, recorder.budgets.sculptFetchMs)
 
-            var matDecodeMs = 0L
+            var matDecodeNs = 0L
+            var matDecodeMs = 0.0
             if (materialIds.isNotEmpty()) {
-                val matStartMs = System.currentTimeMillis()
+                val matStartNs = System.nanoTime()
                 materialIds.forEach { val _ = materials.request(it) }
                 eventually(timeoutMs = 60_000, what = "all ${materialIds.size} materials decoded") {
                     Unit.takeIf { materialIds.all { materials.peek(it) != null || materials.failure(it) != null } }
                 }
-                matDecodeMs = System.currentTimeMillis() - matStartMs
-                recorder.recordOperation("viewer_asset", matDecodeMs, recorder.budgets.viewerAssetMs)
+                matDecodeNs = System.nanoTime() - matStartNs
+                matDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(matDecodeNs)
+                recorder.recordOperationNanos("viewer_asset", matDecodeNs, recorder.budgets.viewerAssetMs)
             }
+            val getMesh2BudgetMs = if (meshIds.isNotEmpty()) recorder.budgets.getMesh2Ms else 0L
             val viewerAssetBudgetMs = if (materialIds.isNotEmpty()) recorder.budgets.viewerAssetMs else 0L
-            recorder.recordOperation(
+            recorder.recordOperationNanos(
                 "asset_fetch",
-                texDecodeMs + meshDecodeMs + sculptDecodeMs + matDecodeMs,
+                texDecodeNs + meshDecodeNs + sculptDecodeNs + matDecodeNs,
                 maxOf(
                     recorder.budgets.assetFetchMs,
-                    recorder.budgets.getTextureMs + recorder.budgets.getMesh2Ms + recorder.budgets.sculptFetchMs + viewerAssetBudgetMs,
+                    recorder.budgets.getTextureMs + getMesh2BudgetMs + recorder.budgets.sculptFetchMs + viewerAssetBudgetMs,
                 ),
             )
 
@@ -594,22 +710,38 @@ class OpenSimWorkloadBenchmarkTest {
 
             // Crowded-avatars BoM wearable & AppearanceBakeCoordinator exercise
             var bomWearablesBakedCount = 0
-            var bomBakeDurationMs = 0L
+            var bomBakeDurationMs = 0.0
             if (profile == "crowded-avatars") {
-                for (account in connected) {
+                val decodedTexIds =
+                    texIds.filter {
+                        textures.peek(it) != null && it != FaceAppearance.BLANK_ID && it != Messages.NULL_UUID
+                    }
+                assertTrue(
+                    "Expected at least one decoded non-blank scene texture for crowded-avatars BoM baking",
+                    decodedTexIds.isNotEmpty(),
+                )
+                val bomSentinels = listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)
+
+                // Upload and equip seeded skin, shirt, and pants wearables into each connected account
+                // before timing rebakeAvatarTextures() so performLegacyBake() composites and uploads real layers.
+                for ((idx, account) in connected.withIndex()) {
+                    val selfId =
+                        requireNotNull(account.session.selfId) {
+                            "Expected non-null selfId for connected account ${account.credential.name}"
+                        }
+                    val _ =
+                        eventually(timeoutMs = 30_000, what = "GetTexture capability for ${account.credential.name}") {
+                            account.session.capabilities.value.takeIf { "GetTexture" in it }
+                        }
                     val _ =
                         withTimeout(30_000) {
                             account.session.appearanceSyncState.first { !it.isActive }
                         }
                     account.session.clearAppearanceSyncStatus()
-                }
-                val bomStartMs = System.currentTimeMillis()
-                val sampleTexIds = texIds.ifEmpty { listOf(FaceAppearance.BLANK_ID) }
-                for ((idx, account) in connected.withIndex()) {
-                    val selfId = account.session.selfId ?: continue
-                    val skinTex = sampleTexIds[idx % sampleTexIds.size]
-                    val shirtTex = sampleTexIds[(idx + 1) % sampleTexIds.size]
-                    val pantsTex = sampleTexIds[(idx + 2) % sampleTexIds.size]
+
+                    val skinTex = decodedTexIds[idx % decodedTexIds.size]
+                    val shirtTex = decodedTexIds[(idx + 1) % decodedTexIds.size]
+                    val pantsTex = decodedTexIds[(idx + 2) % decodedTexIds.size]
 
                     val skinWearable =
                         LLWearable.createDefault(
@@ -631,44 +763,149 @@ class OpenSimWorkloadBenchmarkTest {
                             name = "Live BoM Pants $idx",
                             ownerId = selfId,
                         ).withTexture(AvatarTextureSlots.LOWER_PANTS, pantsTex)
+                    val seededWearables =
+                        listOf(
+                            WearableType.SKIN to skinWearable,
+                            WearableType.SHIRT to shirtWearable,
+                            WearableType.PANTS to pantsWearable,
+                        )
 
                     // Exercise LLWearable serialize/parse round-trip and visual parameter application.
-                    val baseParams = s.scene.avatarAppearance(selfId)?.visualParams ?: ByteArray(0)
+                    val baseParams =
+                        account.session.scene.avatarAppearance(selfId)?.visualParams
+                            ?: s.scene.avatarAppearance(selfId)?.visualParams
+                            ?: ByteArray(0)
                     var appliedParams = baseParams
-                    for (wearable in listOf(skinWearable, shirtWearable, pantsWearable)) {
+                    for ((wearableType, wearable) in seededWearables) {
                         val roundTripped = LLWearable.parse(wearable.serializeBytes())
-                        assertEquals("Wearable type must survive round-trip", wearable.wearableType, roundTripped.wearableType)
+                        assertEquals("Wearable type must survive round-trip", wearableType, roundTripped.wearableType)
                         assertEquals("Wearable texture slots must survive round-trip", wearable.textures, roundTripped.textures)
                         appliedParams = roundTripped.applyToVisualParams(appliedParams)
                     }
                     assertTrue("Applied visualParams must be non-empty", appliedParams.isNotEmpty())
 
-                    // Trigger AppearanceBakeCoordinator rebake sync and await async terminal completion.
-                    account.session.rebakeAvatarTextures()
+                    for ((wearableType, wearable) in seededWearables) {
+                        val _ =
+                            account.session.saveWearableAsCopy(
+                                wearableType = wearableType,
+                                wearable = wearable,
+                                newName = wearable.name,
+                            )
+                    }
                     val _ =
+                        withTimeout(30_000) {
+                            account.session.appearanceSyncState.first { !it.isActive }
+                        }
+                    account.session.clearAppearanceSyncStatus()
+
+                    val worn = account.session.wornWearables.value
+                    for (wearableType in listOf(WearableType.SKIN, WearableType.SHIRT, WearableType.PANTS)) {
+                        assertTrue(
+                            "Expected ${account.credential.name} to wear $wearableType before timed BoM rebake",
+                            worn[wearableType].orEmpty().isNotEmpty(),
+                        )
+                    }
+                }
+
+                val bomStartNs = System.nanoTime()
+                for (account in connected) {
+                    val selfId =
+                        requireNotNull(account.session.selfId) {
+                            "Expected non-null selfId for connected account ${account.credential.name}"
+                        }
+
+                    // Trigger AppearanceBakeCoordinator rebake sync and assert terminal success.
+                    account.session.rebakeAvatarTextures()
+                    val bakeResult =
                         withTimeout(30_000) {
                             account.session.appearanceSyncState.first {
                                 it is AppearanceSyncState.Succeeded || it is AppearanceSyncState.Failed
                             }
                         }
+                    when (bakeResult) {
+                        is AppearanceSyncState.Succeeded -> Unit
 
-                    // Resolve BoM sentinels against the avatar's appearance state / object textures.
-                    val appearanceState = s.scene.avatarAppearance(selfId)
-                    val avatarObj = avatars.firstOrNull { it.fullId == selfId }
-                    for (sentinel in listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)) {
-                        val resolved = AvatarAppearanceResolver.resolveTexture(sentinel, appearanceState, avatarObj?.textures)
+                        is AppearanceSyncState.Failed ->
+                            fail(
+                                "BoM rebake failed for ${account.credential.name}: ${bakeResult.failureReason}",
+                            )
+
+                        else ->
+                            fail(
+                                "Expected AppearanceSyncState.Succeeded for ${account.credential.name}, got $bakeResult",
+                            )
+                    }
+
+                    // Poll for simulator AvatarAppearance broadcast with non-null baked BoM textures.
+                    fun resolveBomSentinel(sentinel: UUID): ResolvedAvatarTexture {
+                        val selfResolved =
+                            AvatarAppearanceResolver.resolveTexture(
+                                sentinel,
+                                account.session.scene.avatarAppearance(selfId),
+                                account.session.scene.snapshot().firstOrNull { it.fullId == selfId }?.textures,
+                            )
+                        if (selfResolved.isBom &&
+                            selfResolved.textureId != null &&
+                            selfResolved.textureId != FaceAppearance.BLANK_ID &&
+                            selfResolved.textureId != Messages.NULL_UUID
+                        ) {
+                            return selfResolved
+                        }
+                        val fallbackAvatarTextures =
+                            s.scene.snapshot().firstOrNull { it.fullId == selfId }?.textures
+                                ?: avatars.firstOrNull { it.fullId == selfId }?.textures
+                        return AvatarAppearanceResolver.resolveTexture(
+                            sentinel,
+                            s.scene.avatarAppearance(selfId),
+                            fallbackAvatarTextures,
+                        )
+                    }
+
+                    val resolvedSentinels =
+                        eventually(
+                            timeoutMs = 30_000,
+                            what = "baked BoM textures for ${account.credential.name} ($selfId)",
+                        ) {
+                            val resolved = bomSentinels.associateWith { sentinel -> resolveBomSentinel(sentinel) }
+                            val allReady =
+                                resolved.values.all { entry ->
+                                    entry.isBom &&
+                                        entry.textureId != null &&
+                                        entry.textureId != FaceAppearance.BLANK_ID &&
+                                        entry.textureId != Messages.NULL_UUID
+                                }
+                            resolved.takeIf { allReady }
+                        }
+
+                    for (sentinel in bomSentinels) {
+                        val resolved = requireNotNull(resolvedSentinels[sentinel])
                         assertTrue("Expected BoM sentinel $sentinel to resolve with isBom=true", resolved.isBom)
+                        assertNotNull(
+                            "Expected BoM sentinel $sentinel to resolve to a non-null baked texture UUID",
+                            resolved.textureId,
+                        )
+                        assertNotEquals(
+                            "Expected BoM sentinel $sentinel not to resolve to BLANK_ID",
+                            FaceAppearance.BLANK_ID,
+                            resolved.textureId,
+                        )
+                        assertNotEquals(
+                            "Expected BoM sentinel $sentinel not to resolve to NULL_UUID",
+                            Messages.NULL_UUID,
+                            resolved.textureId,
+                        )
                     }
                     bomWearablesBakedCount++
                 }
-                bomBakeDurationMs = System.currentTimeMillis() - bomStartMs
-                recorder.recordOperation("bom_bake", bomBakeDurationMs, recorder.budgets.aisOutfitMs * connected.size)
+                val bomBakeDurationNs = System.nanoTime() - bomStartNs
+                bomBakeDurationMs = LiveLatencyRecorder.nanosToElapsedMs(bomBakeDurationNs)
+                recorder.recordOperationNanos("bom_bake", bomBakeDurationNs, recorder.budgets.aisOutfitMs * connected.size)
             }
 
             // Multi-region teleport & bounded texture cache turnover benchmark
             var teleportCyclesCompleted = 0
             var teleportCount = 0
-            var teleportTotalDurationMs = 0L
+            var teleportTotalDurationNs = 0L
             val teleportDurationsMs = ArrayList<Long>()
             var teleportTextureFetches = 0
             var teleportCacheEvictions = 0
@@ -716,7 +953,7 @@ class OpenSimWorkloadBenchmarkTest {
                 val route = regions.drop(1) + regions.first()
                 repeat(cycles) {
                     for (targetRegion in route) {
-                        val tpStart = System.currentTimeMillis()
+                        val tpStartNs = System.nanoTime()
                         s.teleport(targetRegion, 128f, 128f, 35f)
                         val _ =
                             eventually(timeoutMs = 60_000, what = "arrival in $targetRegion") {
@@ -726,9 +963,9 @@ class OpenSimWorkloadBenchmarkTest {
                             eventually(timeoutMs = 30_000, what = "GetTexture capability in $targetRegion") {
                                 s.capabilities.value.takeIf { "GetTexture" in it }
                             }
-                        val tpElapsed = System.currentTimeMillis() - tpStart
-                        teleportTotalDurationMs += tpElapsed
-                        teleportDurationsMs += tpElapsed
+                        val tpElapsedNs = System.nanoTime() - tpStartNs
+                        teleportTotalDurationNs += tpElapsedNs
+                        teleportDurationsMs += (tpElapsedNs / 1_000_000L).coerceAtLeast(0L)
                         teleportCount++
                         recorder.recordCircuit(s.currentCircuit)
                         sampleCurrentRegionTextures()
@@ -738,9 +975,9 @@ class OpenSimWorkloadBenchmarkTest {
             }
 
             if (teleportCount > 0) {
-                recorder.recordOperation(
+                recorder.recordOperationNanos(
                     name = "inter_region_teleport",
-                    elapsedMs = teleportTotalDurationMs / teleportCount,
+                    elapsedNanos = teleportTotalDurationNs / teleportCount,
                     budgetMs = recorder.budgets.interRegionTeleportMs,
                     samplesMs = teleportDurationsMs,
                 )
@@ -772,7 +1009,7 @@ class OpenSimWorkloadBenchmarkTest {
                 meshesDecoded = meshDecoded,
                 meshesFailed = meshFailed,
                 mesh404Count = mesh404,
-                meshDecodeTotalMs = meshDecodeMs,
+                meshDecodeTotalMs = if (meshIds.isNotEmpty()) meshDecodeMs else null,
                 meshTriangles = meshTriangles,
                 riggedMeshesDecoded = riggedMeshesDecoded,
                 multiLodVerifiedCount = multiLodVerifiedCount,
@@ -788,8 +1025,8 @@ class OpenSimWorkloadBenchmarkTest {
                 materialDecodeTotalMs = if (materialIds.isNotEmpty()) matDecodeMs else null,
                 teleportCyclesCompleted = teleportCyclesCompleted,
                 teleportCount = teleportCount,
-                teleportTotalDurationMs = teleportTotalDurationMs,
-                teleportAvgDurationMs = if (teleportCount > 0) teleportTotalDurationMs / teleportCount else null,
+                teleportTotalDurationMs = LiveLatencyRecorder.nanosToElapsedMs(teleportTotalDurationNs),
+                teleportAvgDurationMs = if (teleportCount > 0) LiveLatencyRecorder.nanosToElapsedMs(teleportTotalDurationNs / teleportCount) else null,
                 teleportTextureFetches = teleportTextureFetches,
                 teleportDistinctTexturesSeen = teleportDistinctTextures.size,
                 teleportCacheEvictions = teleportCacheEvictions,
@@ -813,8 +1050,9 @@ class OpenSimWorkloadBenchmarkTest {
         val regions = parseRegions()
         val accounts = parseAccounts()
         val startRegion = regions.first()
-        val heapBefore = settledHeapUsedMb()
         val recorder = LiveLatencyRecorder(suite = "OpenSimWorkloadBenchmarkTest", testName = profile)
+        warmUpSharedAllocations(profile = profile, seed = seed, regions = regions, accounts = accounts)
+        val heapBefore = settledHeapUsedMb()
 
         val accountsToConnect =
             if (profile == "crowded-avatars") {
@@ -971,5 +1209,13 @@ class OpenSimWorkloadBenchmarkTest {
             val _ = recorder.writeReportIfNeeded()
         }
         val _ = recorder.finishAndEnforce()
+    }
+
+    companion object {
+        private const val MIN_GC_SETTLE_CYCLES = 3
+        private const val MAX_GC_SETTLE_CYCLES = 12
+        private const val REQUIRED_STABLE_READINGS = 2
+        private const val GC_SETTLE_DELAY_MS = 100L
+        private const val GC_SETTLE_TOLERANCE_MB = 0.25
     }
 }

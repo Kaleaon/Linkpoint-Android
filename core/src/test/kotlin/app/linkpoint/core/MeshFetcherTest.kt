@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -106,6 +108,56 @@ class MeshFetcherTest {
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         return MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }) to scope
+    }
+
+    @Test fun nullUuidMeshFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            val nullId = UUID(0L, 0L)
+            assertNull(f.request(nullId))
+            assertNull(f.request(nullId, forceRetry = true))
+            assertNull(f.peek(nullId))
+            assertNull(f.peekCached(nullId))
+            assertNull(f.peekNonBlocking(nullId))
+            assertNull(f.peekTriangleCount(nullId))
+            assertNull(f.peekFaceCount(nullId))
+            assertFalse(f.peekIsHeadRigged(nullId))
+            assertNull(f.failure(nullId))
+            assertEquals("no HTTP fetch for the null UUID", 0, gets[0])
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun sentinelTextureIdsFailClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            val sentinels = listOf(
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (sentinel in sentinels) {
+                assertNull("sentinel $sentinel must not start a download", f.request(sentinel))
+                assertNull(f.request(sentinel, forceRetry = true))
+                assertNull(f.peek(sentinel))
+                assertNull(f.peekCached(sentinel))
+                assertNull(f.peekNonBlocking(sentinel))
+                assertNull(f.peekTriangleCount(sentinel))
+                assertNull(f.peekFaceCount(sentinel))
+                assertFalse(f.peekIsHeadRigged(sentinel))
+                assertNull(f.failure(sentinel))
+            }
+            assertEquals("no HTTP fetch for a sentinel texture id", 0, gets[0])
+            assertTrue("snapshot must not serve a sentinel mesh", f.loadedMeshes().isEmpty())
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun requestDecodesHighestByDefault() = runBlocking {
@@ -1108,6 +1160,37 @@ class MeshFetcherTest {
         } finally {
             scope.cancel()
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pocketPauseAfterHeaderStopsNewRangeRequestsAndResumesWithoutFailureTombstone(): Unit = runBlocking {
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        assertTrue(fixture.lowestStart > 4095)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            lateinit var fetcher: MeshFetcher
+            val http = RangeAwareMeshHttp { _, headers, _ ->
+                if (headers["Range"] == "bytes=0-4095") {
+                    fetcher.setSceneFetchPaused(true)
+                }
+                serveRange206(fixture.asset, headers)
+            }
+            fetcher = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+            val request = fetcher.request(id, preferredLod = "lowest_lod")!!
+            assertTrue(runCatching { request.await() }.exceptionOrNull() is CancellationException)
+            assertEquals("Only the already-started header request may complete", 1, http.gets.size)
+            assertNull("Intentional pause must not record a failure tombstone", fetcher.failure(id))
+            assertNull(fetcher.request(id, preferredLod = "lowest_lod"))
+
+            fetcher.setSceneFetchPaused(false)
+            val mesh = fetcher.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", mesh.lod)
+            assertEquals(2, http.gets.size)
+            assertEquals("bytes=${fixture.lowestStart}-${fixture.lowestEnd}", http.gets.last().headers["Range"])
+            assertEquals("http://sim.test/GetMesh2?mesh_id=$id", http.gets.last().url)
+        } finally {
+            scope.cancel()
         }
     }
 

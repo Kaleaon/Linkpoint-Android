@@ -46,6 +46,7 @@ import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.land.LandWatchdogTimeFormat
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -123,7 +124,7 @@ internal fun LandQuotaHudChip(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -405,7 +406,7 @@ internal fun LandWatchdogPanelContent(
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             ThemedButton(
                 onClick = onAddLeaseClick,
                 variant = ThemedButtonVariant.PRIMARY,
@@ -472,7 +473,7 @@ private fun RentLeaseCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

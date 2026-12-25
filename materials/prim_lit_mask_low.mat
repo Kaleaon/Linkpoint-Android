@@ -6,17 +6,20 @@
 // channels, per-instance maskThreshold, TE uGlow, spot-light projectors,
 // analytic amblit, GPU skinning, and underwater fog intact.
 //!define PBR_LIT_SKIP_LOCAL_BOX_PROBE
+//!define PBR_LIT_INSTANCED_TINT
 material {
     name : prim_lit_mask_low,
     shadingModel : lit,
     blending : masked,
+    instanced : true,
     maskThreshold : 0.5,
     alphaToCoverage : true,
     doubleSided : false,
     postLightingBlending : transparent,
-    variantFilter : [ stereo ],
+    variantFilter : [ stereo, fog ],
     parameters : [
 //!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
 //!include pbr_lit_params.glsl
     ],
     requires : [ uv0, tangents ]
@@ -46,7 +49,8 @@ fragment {
         vec3 fragPos = getWorldPosition();
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
-            material.postLightingColor = vec4(postAdd * exposure, 0.0);
+//!include pbr_aerial_fog.glsl
+            material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
         } else {
 //!include pbr_water_fog.glsl
             material.postLightingColor = vec4(

@@ -1,6 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/icon-registry-schema.v1.json",
   "schemaVersion": 1,
+  "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
+  "contentHash": "sha256:7ff2b0812deaf40391b9ff5cf4a65222a073641087f4fa380b391fd16f82a398",
+  "sourceContentHash": "sha256:7ff2b0812deaf40391b9ff5cf4a65222a073641087f4fa380b391fd16f82a398",
   "metadata": {
     "id": "linkpoint-icon-registry",
     "name": "Linkpoint Canonical Semantic Icon Registry",

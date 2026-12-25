@@ -15,8 +15,11 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.ui.ActiveWorldTool
 import app.linkpoint.viewer.ui.WorldToolPresentationMode
+import app.linkpoint.viewer.ui.hasVisibleDesktopFloaters
 import app.linkpoint.viewer.ui.isDockedViewportPanelOpen
 import app.linkpoint.viewer.wrapKeyInterceptingWindowCallback
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -559,6 +562,192 @@ class DesktopMousePipelineTest {
                 theaterCockpitActive = true,
             ),
         )
+        assertFalse(
+            "Pointer capture must be suppressed whenever a desktop floater is visible",
+            PointerCapturePolicy.shouldCapture(
+                isMouselook = true,
+                worldActive = true,
+                windowHasFocus = true,
+                overlayOpen = false,
+                textInputFocused = false,
+                isInPip = false,
+                dockedPanelOpen = false,
+                theaterCockpitActive = false,
+                desktopFloaterOpen = true,
+            ),
+        )
+    }
+
+    @Test
+    fun hasVisibleDesktopFloatersRespectsModeZenMinimisedAndWorldPanel() {
+        val defaultState = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1600, heightDp = 960),
+        )
+
+        // Default layout has radar, chat, and friends open, but non-desktop layouts must not
+        // suppress pointer capture.
+        assertFalse(
+            hasVisibleDesktopFloaters(
+                layoutState = defaultState,
+                desktopFloatersActive = false,
+            ),
+        )
+
+        // In DESKTOP_FLOATERS mode, open non-minimized default floaters suppress pointer capture.
+        assertTrue(
+            hasVisibleDesktopFloaters(
+                layoutState = defaultState,
+                desktopFloatersActive = true,
+            ),
+        )
+
+        // Zen mode hides all floaters so pointer capture is restored.
+        assertFalse(
+            hasVisibleDesktopFloaters(
+                layoutState = defaultState.copy(zen = true),
+                desktopFloatersActive = true,
+            ),
+        )
+
+        // Minimizing every open non-world_3d floater restores pointer capture.
+        val allMinimised = defaultState.copy(
+            panels = defaultState.panels.mapValues { (id, panel) ->
+                if (id == "world_3d") panel else panel.copy(minimised = true)
+            },
+        )
+        assertFalse(
+            hasVisibleDesktopFloaters(
+                layoutState = allMinimised,
+                desktopFloatersActive = true,
+            ),
+        )
+
+        // Closing every non-world_3d floater restores pointer capture even though world_3d is open.
+        val allClosed = defaultState.copy(
+            panels = defaultState.panels.mapValues { (id, panel) ->
+                if (id == "world_3d") panel.copy(open = true, minimised = false) else panel.copy(open = false, minimised = false)
+            },
+        )
+        assertFalse(
+            hasVisibleDesktopFloaters(
+                layoutState = allClosed,
+                desktopFloatersActive = true,
+            ),
+        )
+
+        // Opening a single floater (e.g. inventory via Ctrl+I) suppresses capture again.
+        val inventoryState = allClosed.panels.getValue("inventory").copy(open = true, minimised = false)
+        val inventoryOpen = allClosed.copy(panels = allClosed.panels + ("inventory" to inventoryState))
+        assertTrue(
+            hasVisibleDesktopFloaters(
+                layoutState = inventoryOpen,
+                desktopFloatersActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun openingDesktopFloaterInMouselookReleasesCaptureWithoutExitingMouselook() {
+        val rig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val input = WorldInputController(InputConfig.DEFAULT).apply { worldActive = true }
+        val tracker = PointerCaptureStateTracker()
+        val baseState = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1600, heightDp = 960),
+        )
+        var layoutState = baseState.copy(
+            panels = baseState.panels.mapValues { (id, panel) ->
+                if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+            },
+        )
+
+        fun shouldCaptureNow(): Boolean = PointerCapturePolicy.shouldCapture(
+            isMouselook = rig.mode == CameraMode.MOUSELOOK,
+            worldActive = input.worldActive,
+            windowHasFocus = input.windowHasFocus.value,
+            overlayOpen = input.overlayOpen,
+            textInputFocused = input.textInputFocused,
+            desktopFloaterOpen = hasVisibleDesktopFloaters(
+                layoutState = layoutState,
+                desktopFloatersActive = true,
+            ),
+        )
+
+        var lastAction = PointerCaptureLossAction.NONE
+        input.onPointerCaptureChangedListener = { hasCapture ->
+            val shouldCapture = shouldCaptureNow()
+            lastAction = tracker.onPointerCaptureChanged(
+                hasCapture = hasCapture,
+                shouldCapture = shouldCapture,
+                isMouselookForced = rig.isMouselookForced(),
+            )
+            if (lastAction == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+                rig.selectMode(CameraMode.ORBIT)
+            }
+        }
+
+        // With all floaters closed, mouselook acquires hardware pointer capture.
+        assertTrue(shouldCaptureNow())
+        tracker.onPolicyUpdated(true)
+        input.setPointerCaptured(true)
+        assertTrue(tracker.isCaptured)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // Opening a floater (e.g. via keyboard shortcut) triggers a policy-driven release.
+        val openInventory = layoutState.panels.getValue("inventory").copy(open = true, minimised = false)
+        layoutState = layoutState.copy(panels = layoutState.panels + ("inventory" to openInventory))
+        assertFalse(shouldCaptureNow())
+        tracker.onPolicyUpdated(false)
+        input.setPointerCaptured(false)
+
+        assertEquals(PointerCaptureLossAction.NONE, lastAction)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertFalse(tracker.isCaptured)
+        assertFalse(tracker.awaitingClickRecapture)
+        assertFalse(
+            tracker.shouldShowRecaptureHint(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+                isMouselookForced = true,
+            ),
+        )
+        assertFalse(
+            "Clicking viewport while floater remains visible must not recapture pointer",
+            tracker.shouldRecaptureOnViewportClick(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+            ),
+        )
+
+        // Minimizing the floater restores capture policy cleanly.
+        val minimisedInventory = openInventory.copy(minimised = true)
+        layoutState = layoutState.copy(panels = layoutState.panels + ("inventory" to minimisedInventory))
+        assertTrue(shouldCaptureNow())
+        tracker.onPolicyUpdated(true)
+        assertTrue(
+            tracker.shouldRecaptureOnViewportClick(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+            ),
+        )
+        input.setPointerCaptured(true)
+        assertTrue(tracker.isCaptured)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // Re-opening and then entering Zen mode also restores capture policy cleanly.
+        layoutState = layoutState.copy(panels = layoutState.panels + ("inventory" to openInventory))
+        assertFalse(shouldCaptureNow())
+        tracker.onPolicyUpdated(false)
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        layoutState = layoutState.copy(zen = true)
+        assertTrue(shouldCaptureNow())
+        tracker.onPolicyUpdated(true)
+        input.setPointerCaptured(true)
+        assertTrue(tracker.isCaptured)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
     }
 
     @Test
@@ -1905,5 +2094,162 @@ class DesktopMousePipelineTest {
         tracker.onPolicyUpdated(shouldCaptureNow())
         input.setPointerCaptured(false)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
+    }
+
+    @Test
+    fun mousePointerUpReleaseOrderingWithConcurrentTouchCompletesSecondaryClickWithoutSpuriousTap() {
+        val rig = CameraRig()
+        val view = RecordingView()
+        val secondaryClicks = mutableListOf<Pair<Float, Float>>()
+        var fallbackTaps = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onFallbackTap = { _, _, _ -> fallbackTaps++ },
+            onSecondaryClick = { _, x, y -> secondaryClicks += x to y },
+        )
+
+        // Mouse right-click down on pointer 0, then mouse lifts via ACTION_POINTER_UP while touch pointer 1 remains.
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 0,
+            x = 240f,
+            y = 180f,
+            eventTimeMs = 1_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_SECONDARY,
+        )
+        assertTrue(controller.isPointerGestureActive)
+        assertTrue(controller.dispatchMousePointerUp(view, pointerId = 0, x = 242f, y = 181f))
+        assertEquals(listOf(242f to 181f), secondaryClicks)
+        assertFalse(controller.isPointerGestureActive)
+
+        // Later ACTION_UP for unowned touch pointer 1 must not trigger a viewport tap.
+        assertFalse(controller.dispatchMousePointerUp(view, pointerId = 1, x = 500f, y = 500f))
+        assertFalse(controller.finishPointerUp(view, pointerId = 1, x = 500f, y = 500f, eventTimeMs = 1_040L))
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTaps)
+
+        // Touch pointer 1 lifting via ACTION_POINTER_UP before mouse pointer 0 does not cancel secondary click.
+        secondaryClicks.clear()
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 0,
+            x = 300f,
+            y = 220f,
+            eventTimeMs = 2_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_SECONDARY,
+        )
+        assertTrue(controller.dispatchMousePointerUp(view, pointerId = 1, x = 500f, y = 500f))
+        assertTrue(controller.isPointerGestureActive)
+        assertTrue(secondaryClicks.isEmpty())
+
+        controller.dispatchMouseUp(view, pointerId = 0, x = 301f, y = 221f)
+        assertEquals(listOf(301f to 221f), secondaryClicks)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun desktopMouseGesturesRespectHudEditLoupeAndPassthroughModesIncludingMidDragActivation() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0.2f
+            pitch = 0.1f
+            distance = 5.0f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        var hudEdit = false
+        var passthrough = false
+        var hudLoupe = false
+        var secondaryClicks = 0
+        var altFocusCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudEditActive = { hudEdit },
+            isCameraPassthroughActive = { passthrough },
+            isHudLoupeModeEnabled = { hudLoupe },
+            onSecondaryClick = { _, _, _ -> secondaryClicks++ },
+            onAltPrimaryFocusDown = { _, _, _ ->
+                altFocusCalls++
+                true
+            },
+        )
+
+        fun assertBlockedInCurrentMode() {
+            assertFalse(
+                controller.dispatchMouseDown(
+                    v = view,
+                    pointerId = 0,
+                    x = 320f,
+                    y = 240f,
+                    buttonState = MotionEvent.BUTTON_SECONDARY,
+                    metaState = 0,
+                ),
+            )
+            assertFalse(
+                controller.dispatchMouseDown(
+                    v = view,
+                    pointerId = 0,
+                    x = 320f,
+                    y = 240f,
+                    buttonState = MotionEvent.BUTTON_TERTIARY,
+                    metaState = 0,
+                ),
+            )
+            assertFalse(
+                controller.dispatchMouseDown(
+                    v = view,
+                    pointerId = 0,
+                    x = 320f,
+                    y = 240f,
+                    buttonState = MotionEvent.BUTTON_PRIMARY,
+                    metaState = KeyEvent.META_ALT_ON,
+                ),
+            )
+            assertFalse(controller.isPointerGestureActive)
+        }
+
+        hudEdit = true
+        assertBlockedInCurrentMode()
+        hudEdit = false
+
+        passthrough = true
+        assertBlockedInCurrentMode()
+        passthrough = false
+
+        hudLoupe = true
+        assertBlockedInCurrentMode()
+        hudLoupe = false
+
+        assertEquals(0, secondaryClicks)
+        assertEquals(0, altFocusCalls)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+
+        // Starting Alt+Primary orbit in normal mode succeeds, then mid-drag mode activation aborts it cleanly.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 400f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
+            ),
+        )
+        assertEquals(1, altFocusCalls)
+        assertTrue(controller.isPointerGestureActive)
+
+        hudEdit = true
+        val yawBeforeBlockedMove = rig.yaw
+        val pitchBeforeBlockedMove = rig.pitch
+        controller.dispatchMouseMove(480f, 240f, KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON)
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals(yawBeforeBlockedMove, rig.yaw, 1e-5f)
+        assertEquals(pitchBeforeBlockedMove, rig.pitch, 1e-5f)
     }
 }

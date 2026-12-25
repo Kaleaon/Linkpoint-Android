@@ -18,9 +18,9 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
-import androidx.core.net.toUri
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
@@ -112,13 +112,21 @@ object VoiceCallNotifications {
         val isVipCaller: Boolean = false,
     )
 
+    private val incomingCallLock = Any()
+    private var incomingCallGeneration: Long = 0L
+    private var pendingIncomingCallId: String? = null
+
     @Volatile
     var activeIncomingCall: ActiveVoiceCallNotification? = null
 
     val activeMissedCalls = ConcurrentHashMap<String, ActiveVoiceCallNotification>()
 
     fun clearTrackedNotificationsForTest() {
-        activeIncomingCall = null
+        synchronized(incomingCallLock) {
+            incomingCallGeneration++
+            pendingIncomingCallId = null
+            activeIncomingCall = null
+        }
         activeMissedCalls.clear()
     }
 
@@ -261,8 +269,6 @@ object VoiceCallNotifications {
         incomingToneUri: String? = null,
         missedRevision: Int? = null,
         missedToneUri: String? = null,
-        onIncomingRevisionUpdated: (Int) -> Unit = {},
-        onMissedRevisionUpdated: (Int) -> Unit = {},
     ) {
         val localized = MediaAudioHostBridge.wrapLocalizedContext(context)
         val resolvedRevision = (
@@ -580,16 +586,12 @@ object VoiceCallNotifications {
     internal fun resolveIncomingRingtoneSoundUri(
         context: Context,
         toneUri: String?,
-    ): Uri? {
-        if (Prefs.isSilentNotificationTone(toneUri)) return null
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        }.getOrNull() ?: Settings.System.DEFAULT_RINGTONE_URI
-        val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
-        val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
-        val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
-        return if (playable) parsed else defaultUri
-    }
+    ): Uri? = NotificationToneUriValidator.resolveSoundUri(
+        context = context,
+        toneUri = toneUri,
+        ringtoneType = RingtoneManager.TYPE_RINGTONE,
+        fallbackDefaultUri = Settings.System.DEFAULT_RINGTONE_URI,
+    )
 
     private fun createMissedCallChannel(
         localized: Context,
@@ -641,16 +643,12 @@ object VoiceCallNotifications {
     internal fun resolveMissedCallSoundUri(
         context: Context,
         toneUri: String?,
-    ): Uri? {
-        if (Prefs.isSilentNotificationTone(toneUri)) return null
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-        val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
-        val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
-        val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
-        return if (playable) parsed else defaultUri
-    }
+    ): Uri? = NotificationToneUriValidator.resolveSoundUri(
+        context = context,
+        toneUri = toneUri,
+        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+        fallbackDefaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+    )
 
     fun canPostNotifications(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         context.checkSelfPermission(
@@ -724,51 +722,98 @@ object VoiceCallNotifications {
         } else {
             toneUri ?: runCatching { Prefs(context).incomingVoiceCallRingtoneUri }.getOrNull()
         }
-        var activeRevision = resolvedRevision
+        val showGeneration = synchronized(incomingCallLock) {
+            val nextGen = ++incomingCallGeneration
+            pendingIncomingCallId = call.callId
+            nextGen
+        }
         ensureChannels(
             context = context,
             nm = nm,
             incomingRevision = resolvedRevision,
             incomingToneUri = resolvedToneUri,
-            onIncomingRevisionUpdated = { activeRevision = it },
         )
-        val posted = routeIncomingCallNotification(
-            isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
-            buildCallStyle = {
-                buildIncomingCallNotification(
-                    context = context,
-                    call = call,
-                    channelRevision = activeRevision,
-                    isVipCaller = isVipCaller,
-                )
-            },
-            showInService = { notification -> MediaAudioHostBridge.showIncomingCallInViewerService(notification) },
-            buildFallback = {
-                buildIncomingCallFallbackNotification(
-                    context = context,
-                    call = call,
-                    channelRevision = activeRevision,
-                    isVipCaller = isVipCaller,
-                )
-            },
-            postFallback = { notification ->
-                nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
-                true
-            },
-        )
-        if (posted) {
-            activeIncomingCall = ActiveVoiceCallNotification(
-                call = call,
-                channelRevision = activeRevision,
-                toneUri = resolvedToneUri,
-                isVipCaller = isVipCaller,
+        val stillCurrentBeforePost = synchronized(incomingCallLock) {
+            incomingCallGeneration == showGeneration
+        }
+        if (!stillCurrentBeforePost) {
+            return false
+        }
+        val posted = try {
+            routeIncomingCallNotification(
+                isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
+                buildCallStyle = {
+                    buildIncomingCallNotification(
+                        context = context,
+                        call = call,
+                        channelRevision = resolvedRevision,
+                        isVipCaller = isVipCaller,
+                    )
+                },
+                showInService = { notification -> MediaAudioHostBridge.showIncomingCallInViewerService(notification) },
+                buildFallback = {
+                    buildIncomingCallFallbackNotification(
+                        context = context,
+                        call = call,
+                        channelRevision = resolvedRevision,
+                        isVipCaller = isVipCaller,
+                    )
+                },
+                postFallback = { notification ->
+                    nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
+                    true
+                },
             )
+        } catch (t: Throwable) {
+            synchronized(incomingCallLock) {
+                if (incomingCallGeneration == showGeneration) {
+                    pendingIncomingCallId = null
+                }
+            }
+            throw t
+        }
+        val shouldCleanUpSupersededPost = synchronized(incomingCallLock) {
+            if (incomingCallGeneration == showGeneration) {
+                pendingIncomingCallId = null
+                if (posted) {
+                    activeIncomingCall = ActiveVoiceCallNotification(
+                        call = call,
+                        channelRevision = resolvedRevision,
+                        toneUri = resolvedToneUri,
+                        isVipCaller = isVipCaller,
+                    )
+                }
+                false
+            } else {
+                posted && activeIncomingCall == null && pendingIncomingCallId == null
+            }
+        }
+        if (shouldCleanUpSupersededPost) {
+            val _ = MediaAudioHostBridge.dismissIncomingCallInViewerService()
+            val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
+            MediaAudioHostBridge.drainRetiredNotificationChannels(context)
+            return false
         }
         return posted
     }
 
-    fun dismissIncomingCall(context: Context) {
-        activeIncomingCall = null
+    fun dismissIncomingCall(
+        context: Context,
+        expectedCallId: String? = null,
+    ) {
+        val normalizedExpectedCallId = expectedCallId?.trim()?.takeIf { it.isNotEmpty() }
+        val shouldDismiss = synchronized(incomingCallLock) {
+            val currentCallId = pendingIncomingCallId ?: activeIncomingCall?.call?.callId
+            if (normalizedExpectedCallId != null && currentCallId != null && currentCallId != normalizedExpectedCallId) {
+                false
+            } else {
+                incomingCallGeneration++
+                pendingIncomingCallId = null
+                activeIncomingCall = null
+                true
+            }
+        }
+        if (!shouldDismiss) return
         val _ = MediaAudioHostBridge.dismissIncomingCallInViewerService()
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
@@ -1031,18 +1076,16 @@ object VoiceCallNotifications {
         } else {
             toneUri ?: runCatching { Prefs(context).missedVoiceCallToneUri }.getOrNull()
         }
-        var activeRevision = resolvedRevision
         ensureChannels(
             context = context,
             nm = nm,
             missedRevision = resolvedRevision,
             missedToneUri = resolvedToneUri,
-            onMissedRevisionUpdated = { activeRevision = it },
         )
         val notification = buildMissedCallNotification(
             context = context,
             call = call,
-            channelRevision = activeRevision,
+            channelRevision = resolvedRevision,
             isVipCaller = isVipCaller,
         )
         val posted = runCatching {
@@ -1052,7 +1095,7 @@ object VoiceCallNotifications {
         if (posted) {
             activeMissedCalls[call.sessionId.toString()] = ActiveVoiceCallNotification(
                 call = call,
-                channelRevision = activeRevision,
+                channelRevision = resolvedRevision,
                 toneUri = resolvedToneUri,
                 isVipCaller = isVipCaller,
             )
@@ -1074,7 +1117,9 @@ object VoiceCallNotifications {
      * new app locale without ringing, vibrating, or popping a second heads-up banner.
      */
     fun refreshActiveNotifications(context: Context) {
-        val trackedIncoming = activeIncomingCall
+        val (trackedIncoming, trackedIncomingGeneration) = synchronized(incomingCallLock) {
+            activeIncomingCall to incomingCallGeneration
+        }
         val trackedMissed = activeMissedCalls.entries.toList()
         if (trackedIncoming == null && trackedMissed.isEmpty()) return
         if (!canPostNotifications(context)) return
@@ -1102,34 +1147,57 @@ object VoiceCallNotifications {
 
         if (trackedIncoming != null) {
             if (NOTIFICATION_ID_INCOMING_CALL !in activeIds) {
-                activeIncomingCall = null
+                synchronized(incomingCallLock) {
+                    if (incomingCallGeneration == trackedIncomingGeneration &&
+                        activeIncomingCall?.call?.callId == trackedIncoming.call.callId
+                    ) {
+                        activeIncomingCall = null
+                    }
+                }
             } else {
-                val _ = routeIncomingCallNotification(
-                    isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
-                    buildCallStyle = {
-                        buildIncomingCallNotification(
-                            context = context,
-                            call = trackedIncoming.call,
-                            channelRevision = trackedIncoming.channelRevision,
-                            onlyAlertOnce = true,
-                            isVipCaller = trackedIncoming.isVipCaller,
-                        )
-                    },
-                    showInService = { notification -> MediaAudioHostBridge.showIncomingCallInViewerService(notification) },
-                    buildFallback = {
-                        buildIncomingCallFallbackNotification(
-                            context = context,
-                            call = trackedIncoming.call,
-                            channelRevision = trackedIncoming.channelRevision,
-                            onlyAlertOnce = true,
-                            isVipCaller = trackedIncoming.isVipCaller,
-                        )
-                    },
-                    postFallback = { notification ->
-                        nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
-                        true
-                    },
-                )
+                val stillActive = synchronized(incomingCallLock) {
+                    incomingCallGeneration == trackedIncomingGeneration &&
+                        activeIncomingCall?.call?.callId == trackedIncoming.call.callId
+                }
+                if (stillActive) {
+                    val posted = routeIncomingCallNotification(
+                        isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
+                        buildCallStyle = {
+                            buildIncomingCallNotification(
+                                context = context,
+                                call = trackedIncoming.call,
+                                channelRevision = trackedIncoming.channelRevision,
+                                onlyAlertOnce = true,
+                                isVipCaller = trackedIncoming.isVipCaller,
+                            )
+                        },
+                        showInService = { notification -> MediaAudioHostBridge.showIncomingCallInViewerService(notification) },
+                        buildFallback = {
+                            buildIncomingCallFallbackNotification(
+                                context = context,
+                                call = trackedIncoming.call,
+                                channelRevision = trackedIncoming.channelRevision,
+                                onlyAlertOnce = true,
+                                isVipCaller = trackedIncoming.isVipCaller,
+                            )
+                        },
+                        postFallback = { notification ->
+                            nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
+                            true
+                        },
+                    )
+                    if (posted) {
+                        val dismissedDuringRefresh = synchronized(incomingCallLock) {
+                            incomingCallGeneration != trackedIncomingGeneration &&
+                                activeIncomingCall == null &&
+                                pendingIncomingCallId == null
+                        }
+                        if (dismissedDuringRefresh) {
+                            val _ = MediaAudioHostBridge.dismissIncomingCallInViewerService()
+                            val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
+                        }
+                    }
+                }
             }
         }
 

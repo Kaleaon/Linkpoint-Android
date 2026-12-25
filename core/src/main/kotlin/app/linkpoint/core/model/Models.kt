@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -40,6 +41,19 @@ enum class MaturityRating(
     }
 }
 
+/** Typed failure reason for server-synced account maturity updates (pure JVM, localized in `:app`). */
+sealed interface AccountMaturityError {
+    data object Disconnected : AccountMaturityError
+    data object MissingGridLimit : AccountMaturityError
+    data class ExceedsEligibility(
+        val requested: MaturityRating,
+        val maxAllowed: MaturityRating,
+    ) : AccountMaturityError
+    data object UnsupportedCapabilities : AccountMaturityError
+    data class HttpRejected(val statusCode: Int) : AccountMaturityError
+    data class UpdateFailed(val detail: String? = null) : AccountMaturityError
+}
+
 /** Server-synced account maturity state initialized from login and updated via capabilities. */
 data class AccountMaturityState(
     val current: MaturityRating? = null,
@@ -47,7 +61,9 @@ data class AccountMaturityState(
     val serverBacked: Boolean = false,
     val canUpdate: Boolean = false,
     val updating: Boolean = false,
+    /** Non-UI diagnostic error message; UI surfaces must localize [lastErrorReason] instead. */
     val lastError: String? = null,
+    val lastErrorReason: AccountMaturityError? = null,
     val lastConfirmedAtMs: Long = 0L,
 ) {
     val canRaise: Boolean
@@ -526,6 +542,7 @@ enum class WornItemBlockedAction {
     TRASH,
     DELETE,
     EMPTY,
+    SHARE,
 }
 
 /**
@@ -598,6 +615,7 @@ sealed interface SessionNoticeReason {
     data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
     data class RegionRestartCancelled(val regionName: String? = null, val serverDetail: String? = null) : SessionNoticeReason
     data object StandUpBeforeFlying : SessionNoticeReason
+    data object StandUpBeforeMoving : SessionNoticeReason
     data object UnableToSitOnObject : SessionNoticeReason
     data object ResidentNotInRegion : SessionNoticeReason
     data object ResidentNotNearbyToFollow : SessionNoticeReason
@@ -627,6 +645,7 @@ sealed interface SessionNoticeReason {
     ) : SessionNoticeReason
     data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
     data class WornItemCannotDelete(val itemName: String? = null) : SessionNoticeReason
+    data class WornItemCannotShare(val itemName: String? = null) : SessionNoticeReason
     data class AncestorContainsWornItem(
         val folderName: String,
         val wornItemName: String,
@@ -660,6 +679,7 @@ sealed interface SessionNoticeReason {
     data class ItemCannotBeRezzed(val itemName: String) : SessionNoticeReason
     data class RezLinkOpenOriginalFolderFirst(val itemName: String) : SessionNoticeReason
     data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
+    data class RestoreToWorldNoCopyBlocked(val itemName: String) : SessionNoticeReason
     data object OutfitOperationInProgress : SessionNoticeReason
     data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
     data class LibraryOutfitItemsSkipped(val count: Int) : SessionNoticeReason
@@ -735,16 +755,22 @@ data class InventoryFolder(
     val thumbnailId: UUID? = null,
 ) {
     /**
-     * System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`)
-     * and mutable Marketplace listing child folders (`FT_MARKETPLACE_STOCK = 54`, `FT_MARKETPLACE_VERSION = 55`)
-     * cannot be renamed, moved, or deleted. The root `FT_MARKETPLACE_LISTINGS` (53) folder remains protected.
+     * System root and default-typed folders (`typeDefault != -1`), including OpenSim `My Suitcase`
+     * (`FT_SUITCASE = 100`), except user outfits (`FT_OUTFIT = 47`) and mutable Marketplace listing
+     * child folders (`FT_MARKETPLACE_STOCK = 54`, `FT_MARKETPLACE_VERSION = 55`) cannot be renamed,
+     * moved, or deleted. The root `FT_MARKETPLACE_LISTINGS` (53) folder remains protected.
      */
     val isProtectedDefault: Boolean
-        get() = typeDefault != -1 && typeDefault != 47 && typeDefault != 54 && typeDefault != 55
+        get() = typeDefault == 100 || (typeDefault != -1 && typeDefault != 47 && typeDefault != 54 && typeDefault != 55)
+
+    /** True when this folder is OpenSim's Hypergrid `My Suitcase` system folder (`FT_SUITCASE = 100`). */
+    val isSuitcase: Boolean
+        get() = typeDefault == 100
 }
 
-/** Standard Second Life inventory permission bitmasks (`llpermissionsflags.h`). */
+/** Standard Second Life / OpenSim inventory permission bitmasks (`llpermissionsflags.h`). */
 object InventoryPermissions {
+    const val PERM_EXPORT = 0x00000800L
     const val PERM_TRANSFER = 0x00002000L
     const val PERM_MODIFY = 0x00004000L
     const val PERM_COPY = 0x00008000L
@@ -825,6 +851,13 @@ data class InventoryItem(
 
     /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
     val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
+
+    /**
+     * True when OpenSim `PERM_EXPORT` (`0x00000800L`) is granted on the owner, base, or everyone
+     * permission mask so the item may cross Hypergrid boundaries.
+     */
+    val hasExportPermission: Boolean
+        get() = ((ownerMask or baseMask or everyoneMask) and InventoryPermissions.PERM_EXPORT) != 0L
 
     val canBaseCopy: Boolean get() = (baseMask and InventoryPermissions.PERM_COPY) != 0L
     val canBaseModify: Boolean get() = (baseMask and InventoryPermissions.PERM_MODIFY) != 0L
@@ -1016,7 +1049,7 @@ sealed class BuyObjectResult {
     data object Disconnected : BuyObjectResult()
 }
 
-/** Outcome of `ViewerSession.saveWornShape` / `ViewerSession.saveWornShapeAs`. */
+/** Outcome of `ViewerSession.saveWornShapeAs`. */
 sealed class ShapeSaveResult {
     data class Success(
         val item: InventoryItem,
@@ -2404,9 +2437,25 @@ internal class InventoryFolderIndex private constructor(
     }
 }
 
+/** Normalized category buckets for starter avatars projected from the grid Library. */
+enum class StarterAvatarCategory {
+    MESH,
+    CLASSIC,
+    FANTASY,
+    OTHER,
+}
+
+/** A read-only Library starter outfit folder projected from `Library/Clothing/Initial Outfits`. */
+data class StarterOutfitEntry(
+    val folder: InventoryFolder,
+    val category: StarterAvatarCategory,
+    val categoryLabel: String,
+)
+
 /**
  * Scoped inventory projection for the Outfits screen, updated only when the Current Outfit Folder,
- * My Outfits folder, active base outfit link, or saved outfit folders/contents change.
+ * My Outfits folder, active base outfit link, saved outfit folders/contents, or Library starter
+ * outfit folders/contents change.
  */
 data class OutfitsInventorySnapshot(
     val cofId: UUID? = null,
@@ -2420,6 +2469,10 @@ data class OutfitsInventorySnapshot(
     val myOutfitsLoaded: Boolean = false,
     val loadedOutfitFolderIds: Set<UUID> = emptySet(),
     val linkTargetRevision: Long = 0L,
+    val starterOutfitsRootId: UUID? = null,
+    val starterOutfitFolders: List<StarterOutfitEntry> = emptyList(),
+    val starterOutfitFolderItems: Map<UUID, List<InventoryItem>> = emptyMap(),
+    val loadedStarterFolderIds: Set<UUID> = emptySet(),
 ) {
     val loadedFolderIds: Set<UUID>
         get() = buildSet {
@@ -2706,6 +2759,103 @@ data class InventoryState(
             folders[childId]?.let { result.add(it) }
         }
         return result
+    }
+
+    /**
+     * Locates the read-only `Library/Clothing/Initial Outfits` root folder (with fallback to a
+     * direct `Library/Initial Outfits` child for grids with flatter Library trees).
+     */
+    fun resolveStarterOutfitsRootId(): UUID? {
+        val libRoot = libraryRootId ?: return null
+        val libChildren = children(libRoot)
+        for (child in libChildren) {
+            if (!isLibraryFolder(child.id)) continue
+            if (child.name.trim().equals("Clothing", ignoreCase = true) || child.typeDefault == 5) {
+                val initialOutfits = children(child.id).firstOrNull { sub ->
+                    isLibraryFolder(sub.id) && sub.name.trim().equals("Initial Outfits", ignoreCase = true)
+                }
+                if (initialOutfits != null) return initialOutfits.id
+            }
+        }
+        return libChildren.firstOrNull { child ->
+            isLibraryFolder(child.id) && child.name.trim().equals("Initial Outfits", ignoreCase = true)
+        }?.id
+    }
+
+    /**
+     * Collects read-only starter avatar outfit folders under `Library/Clothing/Initial Outfits`,
+     * deriving each entry's [StarterAvatarCategory] from nested Library category subfolders.
+     */
+    fun collectStarterOutfitEntries(): Pair<UUID?, List<StarterOutfitEntry>> {
+        val starterRootId = resolveStarterOutfitsRootId() ?: return null to emptyList()
+        if (!isLibraryFolder(starterRootId)) return null to emptyList()
+        val entries = ArrayList<StarterOutfitEntry>()
+        val visited = HashSet<UUID>()
+        val _ = visited.add(starterRootId)
+
+        fun walk(parentId: UUID, inheritedCategoryName: String?, depth: Int) {
+            if (depth > 4) return
+            for (child in children(parentId)) {
+                if (!visited.add(child.id) || !isLibraryFolder(child.id)) continue
+                val subFolders = children(child.id).filter { isLibraryFolder(it.id) }
+                if (subFolders.isNotEmpty() && child.typeDefault != 47) {
+                    val nextCategoryName = inheritedCategoryName ?: child.name.trim().takeIf { it.isNotEmpty() }
+                    walk(child.id, nextCategoryName, depth + 1)
+                } else {
+                    val category = classifyStarterAvatarCategory(inheritedCategoryName, child.name)
+                    val label = when (category) {
+                        StarterAvatarCategory.MESH -> "Mesh"
+                        StarterAvatarCategory.CLASSIC -> "Classic"
+                        StarterAvatarCategory.FANTASY -> "Fantasy"
+                        StarterAvatarCategory.OTHER -> inheritedCategoryName?.takeIf { it.isNotBlank() } ?: "Other"
+                    }
+                    val _ = entries.add(
+                        StarterOutfitEntry(
+                            folder = child,
+                            category = category,
+                            categoryLabel = label,
+                        ),
+                    )
+                }
+            }
+        }
+
+        walk(starterRootId, inheritedCategoryName = null, depth = 0)
+        entries.sortBy { it.folder.name.lowercase(java.util.Locale.US) }
+        return starterRootId to entries
+    }
+
+    private fun classifyStarterAvatarCategory(
+        categoryFolderName: String?,
+        outfitName: String,
+    ): StarterAvatarCategory {
+        fun matchHint(raw: String): StarterAvatarCategory? {
+            val lower = raw.trim().lowercase(java.util.Locale.US)
+            if (lower.isEmpty()) return null
+            return when {
+                "mesh" in lower -> StarterAvatarCategory.MESH
+
+                "classic" in lower -> StarterAvatarCategory.CLASSIC
+
+                "fantasy" in lower ||
+                    "vampire" in lower ||
+                    "sci-fi" in lower ||
+                    "scifi" in lower ||
+                    "anime" in lower ||
+                    "animal" in lower ||
+                    "furry" in lower ||
+                    "monster" in lower ||
+                    "myth" in lower ||
+                    "robot" in lower ||
+                    "steampunk" in lower -> StarterAvatarCategory.FANTASY
+
+                else -> null
+            }
+        }
+        if (!categoryFolderName.isNullOrBlank()) {
+            return matchHint(categoryFolderName) ?: StarterAvatarCategory.OTHER
+        }
+        return matchHint(outfitName) ?: StarterAvatarCategory.OTHER
     }
 
     /** Find an item anywhere in the currently loaded folders by its [itemId]. */
@@ -3246,6 +3396,9 @@ data class InventoryState(
     /** Returns the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`), if present. */
     fun currentOutfitFolderId(): UUID? = personalSystemFolderId(46)
 
+    /** Returns OpenSim's Hypergrid `My Suitcase` folder (`FT_SUITCASE = 100`), if present. */
+    fun suitcaseFolderId(): UUID? = personalSystemFolderId(100)
+
     /** Deduplicated list of all currently loaded items across loaded folders. Excludes Library items by default. */
     fun allLoadedItems(
         excludeTrash: Boolean = false,
@@ -3398,6 +3551,26 @@ data class InventoryState(
     /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
 
+    /** True when [folderId] is OpenSim's `My Suitcase` folder (`FT_SUITCASE = 100`) or lies inside its subtree. */
+    fun isInSuitcase(folderId: UUID): Boolean {
+        var cur: UUID? = folderId
+        val visited = HashSet<UUID>()
+        while (cur != null && visited.add(cur)) {
+            val folder = folders[cur] ?: break
+            if (folder.typeDefault == 100) return true
+            cur = folder.parentId
+        }
+        val suitcaseId = suitcaseFolderId()
+        return suitcaseId != null && isInSubtree(folderId, suitcaseId)
+    }
+
+    /** True when [item] (or its resolved `AT_LINK` target) resides inside `My Suitcase`. */
+    fun isItemInSuitcase(item: InventoryItem): Boolean {
+        if (isInSuitcase(item.parentId)) return true
+        val resolved = resolveItem(item)
+        return resolved !== item && isInSuitcase(resolved.parentId)
+    }
+
     /**
      * Returns the set of actively worn inventory item IDs by unioning:
      * 1. [wornWearables] entry item IDs and their resolved `AT_LINK` targets when loaded,
@@ -3483,6 +3656,42 @@ data class InventoryState(
         folderId: UUID,
         activeWornItemIds: Set<UUID>,
     ): Boolean = firstWornDescendantItem(folderId, activeWornItemIds) != null
+
+    /**
+     * Returns the first loaded no-copy item (`!canOwnerCopy`) inside [folderId]'s subtree whose
+     * ID is in [activeWornItemIds], or `null` when no loaded descendant is an actively worn
+     * no-copy item.
+     *
+     * Unloaded subfolders cannot be inspected until synced; this check evaluates loaded subtree
+     * state only.
+     */
+    fun firstWornNoCopyDescendantItem(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): InventoryItem? {
+        if (activeWornItemIds.isEmpty()) return null
+        for (subId in subtreeFolderIds(folderId)) {
+            val folderItems = items[subId] ?: continue
+            for (item in folderItems) {
+                if (!item.canOwnerCopy && item.id in activeWornItemIds) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * True when any loaded no-copy item (`!canOwnerCopy`) inside [folderId]'s subtree is in
+     * [activeWornItemIds].
+     *
+     * Unloaded subfolders cannot be inspected until synced; this check evaluates loaded subtree
+     * state only.
+     */
+    fun hasWornNoCopyDescendant(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): Boolean = firstWornNoCopyDescendantItem(folderId, activeWornItemIds) != null
 
     /**
      * Typed counterpart of [destinationValidationError] for localized UI notices.
@@ -4418,6 +4627,35 @@ fun canManageParcel(
 }
 
 /**
+ * Returns true when the resident identified by [selfId] is authorized to freeze, unfreeze,
+ * eject, or eject-and-ban avatars on [parcel]:
+ * - Godlike agents
+ * - Estate owners of the current region
+ * - Estate managers of the current region
+ * - Direct parcel owners (`parcel.ownerId == selfId`)
+ * - Members of the owning group who hold `ParcelGroupPowers.LAND_ADMIN` (`GP_LAND_ADMIN = 1L shl 32`)
+ */
+fun canModerateParcelAvatars(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    estateOwnerId: UUID? = null,
+    isEstateManager: Boolean = false,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    if (isEstateManager) return true
+    if (estateOwnerId != null && estateOwnerId == selfId) return true
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return (owningGroup.powers and ParcelGroupPowers.LAND_ADMIN) != 0L
+}
+
+/**
  * Returns true when [selfId] is authorized to list, edit, or cancel a parcel sale on [parcel]:
  * - Godlike agents
  * - Direct individual parcel owners (`!parcel.isGroupOwned && parcel.ownerId == selfId`)
@@ -4846,6 +5084,22 @@ data class LandStatReportState(
     val isLoading: Boolean = false,
     val hasReceivedReply: Boolean = false,
 )
+
+/** Response status for a teleport lure card in an IM transcript. */
+enum class LureResponseStatus {
+    PENDING,
+    ACCEPTED,
+    DECLINED,
+}
+
+/** Session-scoped record of a teleport lure that the resident has accepted or declined. */
+data class ResolvedLure(
+    val lure: PendingOffer.Lure,
+    val status: LureResponseStatus,
+    val resolvedAtMs: Long,
+) {
+    val id: UUID get() = lure.id
+}
 
 /** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
@@ -5765,7 +6019,7 @@ enum class ExperiencePermissionDecision {
     BLOCK,
 }
 
-/** Management action submitted to the `UpdateAgentExperiences` capability. */
+/** Management action submitted to the `ExperiencePreferences` capability. */
 enum class AgentExperienceAction {
     ALLOW,
     BLOCK,
@@ -5858,8 +6112,9 @@ data class RegionExperiencesState(
 )
 
 /**
- * Incoming Second Life Experience permission request delivered via `EventQueueGet`
- * (`ExperiencePermissionRequest`), optionally enriched asynchronously via `GetExperienceInfo`.
+ * Incoming Second Life Experience permission request delivered via UDP `ScriptQuestion`
+ * (Low 188, trailing `Experience.ExperienceID`), optionally enriched asynchronously via
+ * `GetExperienceInfo`.
  */
 data class ExperiencePermissionPrompt(
     val experienceId: UUID,
@@ -5872,6 +6127,9 @@ data class ExperiencePermissionPrompt(
     val permissionMessage: String = "",
     val summary: ExperienceSummary? = null,
     val receivedAt: Long = System.currentTimeMillis(),
+    val taskId: UUID? = objectId,
+    val itemId: UUID? = null,
+    val questions: Int = 0,
 ) {
     /** Resolved Experience title, falling back to the raw object name or Experience UUID. */
     val displayTitle: String
@@ -6228,6 +6486,12 @@ object GridSearchCategories {
     )
 }
 
+/** Date filter mode for Events directory queries (`llpaneldirevents.cpp` / Firestorm `fsfloatersearch.cpp`). */
+enum class GridSearchEventDateMode {
+    UPCOMING,
+    BY_DATE,
+}
+
 /**
  * Typed filter configuration for Grid Directory Search (`Dir*Query`), matching Second Life
  * `llqueryflags.h` and `llclassifiedflags.h` bitmasks.
@@ -6238,6 +6502,8 @@ data class GridSearchFilter(
     val includeAdult: Boolean = false,
     val placeCategory: Int = PLACE_CATEGORY_ANY,
     val eventCategory: Int = EVENT_CATEGORY_ALL,
+    val eventDateMode: GridSearchEventDateMode = GridSearchEventDateMode.UPCOMING,
+    val eventDayOffset: Int = 0,
     val classifiedCategory: Int = CLASSIFIED_CATEGORY_ALL,
     val landType: GridSearchLandType = GridSearchLandType.ALL,
     val maxPrice: Int? = null,
@@ -6251,8 +6517,10 @@ data class GridSearchFilter(
         val safePrice = maxPrice?.takeIf { it > 0 }
         val safeArea = minArea?.takeIf { it > 0 }
         val safeGeneral = if (!includeGeneral && !includeModerate && !includeAdult) true else includeGeneral
+        val safeEventDayOffset = eventDayOffset.coerceIn(EVENT_DAY_OFFSET_MIN, EVENT_DAY_OFFSET_MAX)
         return copy(
             includeGeneral = safeGeneral,
+            eventDayOffset = safeEventDayOffset,
             maxPrice = safePrice,
             minArea = safeArea,
             queryStart = safeStart,
@@ -6312,8 +6580,19 @@ data class GridSearchFilter(
         return flags
     }
 
-    /** Formats `DirEventsQuery.QueryText` as `"u|<categoryId>|<query>"` (`llpaneldirevents.cpp`). */
-    fun formattedEventQueryText(query: String): String = "u|$eventCategory|${query.trim()}"
+    /**
+     * Formats `DirEventsQuery.QueryText` as `"u|<categoryId>|<query>"` for [GridSearchEventDateMode.UPCOMING]
+     * or `"<dayOffset>|<categoryId>|<query>"` for [GridSearchEventDateMode.BY_DATE]
+     * (`llpaneldirevents.cpp` / Firestorm `fsfloatersearch.cpp`).
+     */
+    fun formattedEventQueryText(query: String): String {
+        val n = normalized()
+        val dateToken = when (n.eventDateMode) {
+            GridSearchEventDateMode.UPCOMING -> "u"
+            GridSearchEventDateMode.BY_DATE -> n.eventDayOffset.toString()
+        }
+        return "$dateToken|${n.eventCategory}|${query.trim()}"
+    }
 
     /** Counts active non-default filters for the given [tab] (shown in the collapsed filter badge). */
     fun activeFilterCount(tab: GridSearchTab): Int {
@@ -6339,6 +6618,7 @@ data class GridSearchFilter(
 
             GridSearchTab.EVENTS -> {
                 if (n.eventCategory != EVENT_CATEGORY_ALL) count++
+                if (n.eventDateMode == GridSearchEventDateMode.BY_DATE) count++
             }
 
             GridSearchTab.CLASSIFIEDS -> {
@@ -6354,6 +6634,8 @@ data class GridSearchFilter(
         const val DEFAULT_PAGE_SIZE: Int = 100
         const val PLACE_CATEGORY_ANY: Int = -1
         const val EVENT_CATEGORY_ALL: Int = 0
+        const val EVENT_DAY_OFFSET_MIN: Int = -365
+        const val EVENT_DAY_OFFSET_MAX: Int = 365
         const val CLASSIFIED_CATEGORY_ALL: Int = 0
 
         const val DFQ_PEOPLE: Long = 0x00000001L
@@ -7226,6 +7508,7 @@ data class ObjectInspectInfo(
     val description: String = "",
     val touchName: String = "",
     val sitName: String = "",
+    val creationDate: Long = 0L,
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
     val saleTypeLabel: String get() =
@@ -7673,6 +7956,14 @@ data class GroupNoticeSummary(
         get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(assetType) else null
 }
 
+/** Progress and completion state for a paced cross-group notice digest refresh. */
+data class GroupNoticeDigestRefreshState(
+    val isRefreshing: Boolean = false,
+    val completedGroups: Int = 0,
+    val totalGroups: Int = 0,
+    val lastRefreshedAtMs: Long? = null,
+)
+
 /** Full notice body received via `ImprovedInstantMessage` dialog 37/38 after `GroupNoticeRequest`. */
 data class GroupNoticeMessage(
     val groupId: UUID,
@@ -7814,6 +8105,7 @@ data class ScriptCompileResult(
     val running: Boolean,
     val errors: List<String> = emptyList(),
     val newAssetId: UUID? = null,
+    val preprocessorDiagnostics: List<LslPreprocessorDiagnostic> = emptyList(),
 )
 
 /** Load lifecycle for an in-world object's task inventory Xfer. */

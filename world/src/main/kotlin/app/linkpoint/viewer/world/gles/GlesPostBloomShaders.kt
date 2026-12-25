@@ -34,6 +34,7 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
             uniform sampler2D uFlareTex;
             uniform sampler2D uSsaoTex;
             uniform sampler2D uSsrTex;
+            uniform sampler2D uMaterialMaskTex;
             uniform vec2 uTexelSize;
             uniform int uPassMode;
             uniform float uBloomThreshold;
@@ -198,12 +199,15 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                 return lenSq > 1e-8 ? (n * inversesqrt(lenSq)) : vec3(0.0, 0.0, 1.0);
             }
 
-            ${d.highp} float computeSignedCoc(vec2 uv) {
-                ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
-                ${d.highp} float linearD = linearizeDepth(rawDepth);
+            ${d.highp} float computeSignedCocFromLinearDepth(${d.highp} float linearD) {
                 ${d.highp} float distDelta = abs(linearD - uDofFocusDistance);
                 ${d.highp} float signDir = (linearD < uDofFocusDistance) ? -1.0 : 1.0;
                 return signDir * clamp((distDelta / max(uDofFocusDistance, 0.5)) * uDofCocScale, 0.0, 1.0);
+            }
+
+            ${d.highp} float computeSignedCoc(vec2 uv) {
+                ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
+                return computeSignedCocFromLinearDepth(linearizeDepth(rawDepth));
             }
 
             float computeCoc(vec2 uv) {
@@ -358,7 +362,7 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     ${d.outAssign} = vec4(sum * (0.65 / 12.0), 1.0);
                 } else if (uPassMode == 3 || uPassMode == 4) {
                     ${d.highp} float centerDepth = linearizeDepth(${d.texFn}(uDepthTex, vUv).r);
-                    float centerSignedCoc = computeSignedCoc(vUv);
+                    float centerSignedCoc = computeSignedCocFromLinearDepth(centerDepth);
                     float centerCoc = abs(centerSignedCoc);
                     vec2 stepVec = uTexelSize * (0.65 + centerCoc * 2.6);
                     vec3 centerRaw = ${d.texFn}(uSceneTex, vUv).rgb;
@@ -367,25 +371,29 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     vec3 sum = centerCol * totalWeight;
 
                     vec2 uvP1 = clamp(vUv + stepVec * 1.3846, vec2(0.001), vec2(0.999));
-                    float wP1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvP1).r), computeSignedCoc(uvP1));
+                    ${d.highp} float depthP1 = linearizeDepth(${d.texFn}(uDepthTex, uvP1).r);
+                    float wP1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, depthP1, computeSignedCocFromLinearDepth(depthP1));
                     vec3 tapP1 = ${d.texFn}(uSceneTex, uvP1).rgb;
                     sum += ((uPassMode == 3) ? decodeSceneInput(tapP1) : tapP1) * wP1;
                     totalWeight += wP1;
 
                     vec2 uvM1 = clamp(vUv - stepVec * 1.3846, vec2(0.001), vec2(0.999));
-                    float wM1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvM1).r), computeSignedCoc(uvM1));
+                    ${d.highp} float depthM1 = linearizeDepth(${d.texFn}(uDepthTex, uvM1).r);
+                    float wM1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, depthM1, computeSignedCocFromLinearDepth(depthM1));
                     vec3 tapM1 = ${d.texFn}(uSceneTex, uvM1).rgb;
                     sum += ((uPassMode == 3) ? decodeSceneInput(tapM1) : tapM1) * wM1;
                     totalWeight += wM1;
 
                     vec2 uvP2 = clamp(vUv + stepVec * 3.2308, vec2(0.001), vec2(0.999));
-                    float wP2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvP2).r), computeSignedCoc(uvP2));
+                    ${d.highp} float depthP2 = linearizeDepth(${d.texFn}(uDepthTex, uvP2).r);
+                    float wP2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, depthP2, computeSignedCocFromLinearDepth(depthP2));
                     vec3 tapP2 = ${d.texFn}(uSceneTex, uvP2).rgb;
                     sum += ((uPassMode == 3) ? decodeSceneInput(tapP2) : tapP2) * wP2;
                     totalWeight += wP2;
 
                     vec2 uvM2 = clamp(vUv - stepVec * 3.2308, vec2(0.001), vec2(0.999));
-                    float wM2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvM2).r), computeSignedCoc(uvM2));
+                    ${d.highp} float depthM2 = linearizeDepth(${d.texFn}(uDepthTex, uvM2).r);
+                    float wM2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, depthM2, computeSignedCocFromLinearDepth(depthM2));
                     vec3 tapM2 = ${d.texFn}(uSceneTex, uvM2).rgb;
                     sum += ((uPassMode == 3) ? decodeSceneInput(tapM2) : tapM2) * wM2;
                     totalWeight += wM2;
@@ -456,7 +464,11 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     ${d.outAssign} = vec4(blurred, blurred, blurred, 1.0);
                 } else if (uPassMode == 8) {
                     ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, vUv).r;
-                    if (rawDepth >= 0.9995 || uSsrStrength <= 0.001) {
+                    vec2 matMask = ${d.texFn}(uMaterialMaskTex, vUv).rg;
+                    float roughness = clamp(matMask.r, 0.04, 1.0);
+                    float metallic = clamp(matMask.g, 0.0, 1.0);
+                    const float ssrMaxRoughness = 0.65;
+                    if (rawDepth >= 0.9995 || uSsrStrength <= 0.001 || roughness >= ssrMaxRoughness) {
                         ${d.outAssign} = vec4(0.0);
                     } else {
                         ${d.highp} float linearD = linearizeDepth(rawDepth);
@@ -465,14 +477,20 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                         ${d.highp} vec3 viewDir = normalize(viewPos);
                         ${d.highp} vec3 reflDir = reflect(viewDir, viewNormal);
                         float ndotv = clamp(dot(viewNormal, -viewDir), 0.0, 1.0);
-                        float fresnel = pow(1.0 - ndotv, 3.0);
+                        float smoothness = 1.0 - smoothstep(0.08, ssrMaxRoughness, roughness);
+                        float f0 = mix(0.04, 0.85, metallic);
+                        float fresnel = f0 + (1.0 - f0) * pow(1.0 - ndotv, 5.0);
+                        float materialWeight = fresnel * smoothness;
                         float facingFade = 1.0 - smoothstep(-0.05, 0.35, reflDir.z);
                         vec3 hitColor = vec3(0.0);
                         float hitWeight = 0.0;
-                        if (fresnel * facingFade > 0.01) {
-                            ${d.highp} vec3 rayPos = viewPos + viewNormal * (0.04 + linearD * 0.004);
+                        if (materialWeight * facingFade > 0.01) {
+                            float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                            ${d.highp} vec3 rayPos = viewPos + viewNormal * (0.04 + linearD * 0.004) + reflDir * (0.25 * jitter);
+                            ${d.highp} vec3 prevRayPos = rayPos;
                             for (int i = 0; i < 16; i++) {
-                                ${d.highp} float stepLen = 0.25 + float(i) * 0.14;
+                                ${d.highp} float stepLen = 0.20 + float(i) * 0.12;
+                                prevRayPos = rayPos;
                                 rayPos += reflDir * stepLen;
                                 if (rayPos.z >= -uCameraNearFar.x || rayPos.z <= -uCameraNearFar.y) break;
                                 ${d.highp} vec2 rayUv = (rayPos.xy / (max(-rayPos.z, 0.001) * uProjScale)) * 0.5 + 0.5;
@@ -482,14 +500,37 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                                 ${d.highp} float sampleD = linearizeDepth(sampleRaw);
                                 ${d.highp} float rayD = -rayPos.z;
                                 ${d.highp} float diff = rayD - sampleD;
-                                ${d.highp} float thickness = max(0.35, stepLen * 1.6);
-                                if (diff > 0.02 && diff < thickness) {
-                                    float edgeMin = min(min(rayUv.x, 1.0 - rayUv.x), min(rayUv.y, 1.0 - rayUv.y));
-                                    float edgeFade = smoothstep(0.0, 0.12, edgeMin);
-                                    float stepFade = 1.0 - (float(i) / 16.0);
-                                    float skyFade = 1.0 - smoothstep(uCameraNearFar.y * 0.55, uCameraNearFar.y * 0.90, linearD);
-                                    hitColor = decodeSceneInput(${d.texFn}(uSceneTex, rayUv).rgb);
-                                    hitWeight = clamp(fresnel * facingFade * edgeFade * stepFade * skyFade * uSsrStrength, 0.0, 0.45);
+                                ${d.highp} float thickness = clamp(stepLen * 0.45, 0.08, 0.45);
+                                if (diff > 0.015 && diff < thickness) {
+                                    ${d.highp} vec3 lo = prevRayPos;
+                                    ${d.highp} vec3 hi = rayPos;
+                                    ${d.highp} vec2 bestUv = rayUv;
+                                    for (int b = 0; b < 5; b++) {
+                                        ${d.highp} vec3 mid = (lo + hi) * 0.5;
+                                        ${d.highp} vec2 midUv = (mid.xy / (max(-mid.z, 0.001) * uProjScale)) * 0.5 + 0.5;
+                                        if (midUv.x < 0.002 || midUv.x > 0.998 || midUv.y < 0.002 || midUv.y > 0.998) {
+                                            hi = mid;
+                                            continue;
+                                        }
+                                        ${d.highp} float midRaw = ${d.texFn}(uDepthTex, midUv).r;
+                                        ${d.highp} float midDiff = (-mid.z) - linearizeDepth(midRaw);
+                                        if (midRaw < 0.9995 && midDiff > 0.01) {
+                                            hi = mid;
+                                            bestUv = midUv;
+                                        } else {
+                                            lo = mid;
+                                        }
+                                    }
+                                    ${d.highp} float finalRaw = ${d.texFn}(uDepthTex, bestUv).r;
+                                    ${d.highp} float finalDiff = (-hi.z) - linearizeDepth(finalRaw);
+                                    if (finalRaw < 0.9995 && finalDiff > 0.0 && finalDiff < 0.35) {
+                                        float edgeMin = min(min(bestUv.x, 1.0 - bestUv.x), min(bestUv.y, 1.0 - bestUv.y));
+                                        float edgeFade = smoothstep(0.0, 0.12, edgeMin);
+                                        float stepFade = 1.0 - (float(i) / 16.0);
+                                        float skyFade = 1.0 - smoothstep(uCameraNearFar.y * 0.55, uCameraNearFar.y * 0.90, linearD);
+                                        hitColor = decodeSceneInput(${d.texFn}(uSceneTex, bestUv).rgb);
+                                        hitWeight = clamp(materialWeight * facingFade * edgeFade * stepFade * skyFade * uSsrStrength, 0.0, 0.45);
+                                    }
                                     break;
                                 }
                             }

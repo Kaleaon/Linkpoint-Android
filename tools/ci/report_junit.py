@@ -261,18 +261,30 @@ DEFAULT_LATENCY_HARD_THRESHOLD_PCT = 150.0
 DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
-MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 250.0
+MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
 DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
 DEFAULT_ASSET_COMPLETION_WARN_DELTA = 0.02
 DEFAULT_ASSET_COMPLETION_FAIL_DELTA = 0.10
 
+_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 _WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
 _WORKFLOW_ENV_FALLBACK_RE = re.compile(
     r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
 )
 _WORKFLOW_PERMISSION_ENTRY_RE = re.compile(r"^\s+([a-z0-9_-]+):\s*([a-z0-9_-]+)\s*(?:#.*)?$")
+
+
+def is_valid_run_id(run_id):
+    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
+
+
+def _round_ms_metric(value):
+    num = float(value)
+    if 0.0 < num < 1.0:
+        return round(num, 3)
+    return round(num, 1)
 
 
 def _require_finite_number(value, label, *, non_negative=False):
@@ -312,10 +324,17 @@ def resolve_latency_noise_floor(
             return min(base_floor, abs(base_val) * float(min_delta_rel_cap))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
+    elif not allow_uncapped:
+        return min(base_floor, MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS)
     return base_floor
 
 
-def validate_latency_baseline_document(data, source="<latency-baseline>"):
+def validate_latency_baseline_document(
+    data,
+    source="<latency-baseline>",
+    *,
+    require_run_provenance=False,
+):
     """Strictly validate a live-latency baseline JSON document and return it."""
     if not isinstance(data, dict):
         raise ValueError(f"Latency baseline file {source!r} must be a JSON object")
@@ -331,15 +350,29 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
             f"(expected {LATENCY_BASELINE_SCHEMA_VERSION})"
         )
 
-    if "commit" in data:
+    if "commit" in data or require_run_provenance:
         commit_info = data.get("commit")
         if not isinstance(commit_info, dict):
             raise ValueError(f"Latency baseline file {source!r} 'commit' must be a JSON object")
-        if "sha" in commit_info:
+        if "sha" in commit_info or require_run_provenance:
             require_valid_commit_sha(
                 commit_info.get("sha"),
                 f"Latency baseline file {source!r} commit.sha",
             )
+        if "workflow" in commit_info or require_run_provenance:
+            workflow_val = commit_info.get("workflow")
+            if not isinstance(workflow_val, str) or not workflow_val.strip():
+                raise ValueError(
+                    f"Latency baseline file {source!r} commit.workflow must be a non-empty string "
+                    f"(got {workflow_val!r})"
+                )
+        if "runId" in commit_info or require_run_provenance:
+            run_id_val = commit_info.get("runId")
+            if not is_valid_run_id(run_id_val):
+                raise ValueError(
+                    f"Latency baseline file {source!r} commit.runId must be a positive integer "
+                    f"GitHub Actions run ID string (got {run_id_val!r})"
+                )
 
     if "environment" in data and not isinstance(data.get("environment"), dict):
         raise ValueError(f"Latency baseline file {source!r} 'environment' must be a JSON object")
@@ -504,6 +537,11 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
             f"Latency baseline entry {key!r} elapsedMs",
             non_negative=True,
         )
+        if require_run_provenance and entry_elapsed <= 0.0:
+            raise ValueError(
+                f"Latency baseline entry {key!r} elapsedMs must be > 0.0 when "
+                f"--require-run-provenance is enabled (got {entry_elapsed})"
+            )
 
         entry_soft = default_soft
         if "softThresholdPct" in entry:
@@ -874,13 +912,17 @@ def validate_latency_baseline_workflow_alignment(
         )
 
 
-def load_latency_baseline(baseline_path):
+def load_latency_baseline(baseline_path, *, require_run_provenance=False):
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Latency baseline file not found: {baseline_path}")
     data = load_json_strict(baseline_path)
-    return validate_latency_baseline_document(data, source=baseline_path)
+    return validate_latency_baseline_document(
+        data,
+        source=baseline_path,
+        require_run_provenance=require_run_provenance,
+    )
 
 
 def _compare_ms_metric(
@@ -934,6 +976,61 @@ def _compare_ms_metric(
     }
 
 
+def validate_latency_sample_set(paths, expected_samples, existing_baseline):
+    """Require independent, complete sample directories before promotion candidate generation."""
+    if not 3 <= expected_samples <= 10 or len(paths) != 1:
+        raise ValueError("Latency refresh requires one sample root and 3–10 independent samples")
+    root = paths[0]
+    expected = {f"sample-{idx}" for idx in range(1, expected_samples + 1)}
+    actual = set(os.listdir(root))
+    if actual != expected:
+        raise ValueError("Latency refresh sample directories are incomplete or unexpected")
+    combined = []
+    expected_shape = None
+    for name in sorted(expected):
+        folder = os.path.join(root, name)
+        files = discover_latency_files(folder)
+        reports = parse_latency_reports(folder)
+        if not reports or len(files) != len(reports):
+            raise ValueError(f"{name}: missing or invalid latency reports")
+        labels = set()
+        for report in reports:
+            label = (report["suite"], report["testName"])
+            if label in labels or report["status"].upper() not in ("OK", "PASS"):
+                raise ValueError(f"{name}: duplicate or unsuccessful report {label}")
+            labels.add(label)
+            ops = set()
+            for op in report["operations"]:
+                if not isinstance(op, dict) or not op.get("name") or op["name"] in ops:
+                    raise ValueError(f"{name}: invalid or duplicate operation for {label}")
+                ops.add(op["name"])
+                status = str(op.get("status") or "OK").upper()
+                if status not in ("OK", "PASS", "UNSUPPORTED"):
+                    raise ValueError(f"{name}: missing latency telemetry {label}::{op['name']} ({status})")
+                elapsed = op.get("elapsedMs")
+                if status != "UNSUPPORTED" and (
+                    not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool)
+                    or not math.isfinite(float(elapsed)) or elapsed < 0
+                ):
+                    raise ValueError(f"{name}: invalid elapsed latency for {label}::{op['name']}")
+        if existing_baseline and any(
+            row["status"] == "MISSING"
+            for row in compare_latency_against_baseline(reports, existing_baseline)
+        ):
+            raise ValueError(f"{name}: missing existing baseline telemetry")
+        doc = build_latency_baseline_document(reports, existing_baseline=existing_baseline)
+        shape = (
+            labels,
+            {(key, field) for key, entry in doc["metrics"].items() for field in entry},
+            {(key, field) for key, entry in doc.get("telemetry", {}).items() for field in entry},
+        )
+        if expected_shape is not None and shape != expected_shape:
+            raise ValueError(f"{name}: latency metric coverage differs across samples")
+        expected_shape = shape
+        combined.extend(reports)
+    return combined
+
+
 def build_latency_baseline_document(
     latency_reports,
     *,
@@ -944,6 +1041,8 @@ def build_latency_baseline_document(
     min_delta_rel_cap=None,
     commit_sha=None,
     commit_branch=None,
+    provenance_workflow=None,
+    provenance_run_id=None,
     opensim_version="0.9.3.0",
     generated_at_utc=None,
 ):
@@ -973,8 +1072,35 @@ def build_latency_baseline_document(
         if min_delta_rel_cap is not None
         else existing_defaults.get("minDeltaRelCap", DEFAULT_LATENCY_MIN_DELTA_REL_CAP)
     )
+    resolved_p50_soft = float(existing_defaults.get("p50SoftThresholdPct", resolved_soft))
+    resolved_p50_hard = float(existing_defaults.get("p50HardThresholdPct", resolved_hard))
+    resolved_p95_soft = float(existing_defaults.get("p95SoftThresholdPct", resolved_soft))
+    resolved_p95_hard = float(existing_defaults.get("p95HardThresholdPct", resolved_hard))
+    resolved_ping_soft = float(existing_defaults.get("pingRttSoftThresholdPct", resolved_soft))
+    resolved_ping_hard = float(existing_defaults.get("pingRttHardThresholdPct", resolved_hard))
+    resolved_ping_min_delta = float(
+        existing_defaults.get("pingRttMinDeltaMs", DEFAULT_PING_RTT_MIN_DELTA_MS)
+    )
+    resolved_loss_warn = float(
+        existing_defaults.get("packetLossWarnDelta", DEFAULT_PACKET_LOSS_WARN_DELTA)
+    )
+    resolved_loss_fail = float(
+        existing_defaults.get("packetLossFailDelta", DEFAULT_PACKET_LOSS_FAIL_DELTA)
+    )
+    resolved_asset_warn = float(
+        existing_defaults.get("assetCompletionWarnDelta", DEFAULT_ASSET_COMPLETION_WARN_DELTA)
+    )
+    resolved_asset_fail = float(
+        existing_defaults.get("assetCompletionFailDelta", DEFAULT_ASSET_COMPLETION_FAIL_DELTA)
+    )
 
     samples_by_key = {}
+    p50_by_key = {}
+    p95_by_key = {}
+    ping_rtt_by_label = {}
+    packet_loss_by_label = {}
+    asset_completion_by_label = {}
+
     for report in latency_reports or []:
         suite = report.get("suite") or ""
         test_name = report.get("testName") or ""
@@ -996,13 +1122,88 @@ def build_latency_baseline_document(
             key = f"{label}::{op_name}"
             samples_by_key.setdefault(key, []).append(float(elapsed))
 
+            p50_val = op.get("p50Ms")
+            if (
+                isinstance(p50_val, (int, float))
+                and not isinstance(p50_val, bool)
+                and math.isfinite(float(p50_val))
+                and float(p50_val) >= 0.0
+            ):
+                p50_by_key.setdefault(key, []).append(float(p50_val))
+
+            p95_val = op.get("p95Ms")
+            if (
+                isinstance(p95_val, (int, float))
+                and not isinstance(p95_val, bool)
+                and math.isfinite(float(p95_val))
+                and float(p95_val) >= 0.0
+            ):
+                p95_by_key.setdefault(key, []).append(float(p95_val))
+
+        if label:
+            ping_val = report.get("lastPingRttMs")
+            if (
+                isinstance(ping_val, (int, float))
+                and not isinstance(ping_val, bool)
+                and math.isfinite(float(ping_val))
+                and float(ping_val) >= 0.0
+            ):
+                ping_rtt_by_label.setdefault(label, []).append(float(ping_val))
+
+            loss_val = report.get("packetLossRatio")
+            if (
+                isinstance(loss_val, (int, float))
+                and not isinstance(loss_val, bool)
+                and math.isfinite(float(loss_val))
+                and 0.0 <= float(loss_val) <= 1.0
+            ):
+                packet_loss_by_label.setdefault(label, []).append(float(loss_val))
+
+            assets_obj = report.get("assets")
+            if isinstance(assets_obj, dict):
+                requested = assets_obj.get("requested")
+                comp_ratio = assets_obj.get("completionRatio")
+                if (
+                    isinstance(requested, (int, float))
+                    and not isinstance(requested, bool)
+                    and float(requested) > 0.0
+                    and isinstance(comp_ratio, (int, float))
+                    and not isinstance(comp_ratio, bool)
+                    and math.isfinite(float(comp_ratio))
+                    and 0.0 <= float(comp_ratio) <= 1.0
+                ):
+                    asset_completion_by_label.setdefault(label, []).append(float(comp_ratio))
+
     if not samples_by_key:
         raise ValueError("Cannot build latency baseline document: no supported latency operations found")
 
     metrics = {}
     for key in sorted(samples_by_key.keys()):
-        median_ms = round(float(statistics.median(samples_by_key[key])), 1)
-        metrics[key] = {"elapsedMs": median_ms}
+        entry = {"elapsedMs": _round_ms_metric(statistics.median(samples_by_key[key]))}
+        if p50_by_key.get(key):
+            entry["p50Ms"] = _round_ms_metric(statistics.median(p50_by_key[key]))
+        if p95_by_key.get(key):
+            entry["p95Ms"] = _round_ms_metric(statistics.median(p95_by_key[key]))
+        metrics[key] = entry
+
+    telemetry = {}
+    telemetry_labels = sorted(
+        set(ping_rtt_by_label.keys())
+        | set(packet_loss_by_label.keys())
+        | set(asset_completion_by_label.keys())
+    )
+    for label in telemetry_labels:
+        t_entry = {}
+        if ping_rtt_by_label.get(label):
+            t_entry["lastPingRttMs"] = _round_ms_metric(statistics.median(ping_rtt_by_label[label]))
+        if packet_loss_by_label.get(label):
+            t_entry["packetLossRatio"] = round(float(statistics.median(packet_loss_by_label[label])), 6)
+        if asset_completion_by_label.get(label):
+            t_entry["assetCompletionRatio"] = round(
+                float(statistics.median(asset_completion_by_label[label])), 6
+            )
+        if t_entry:
+            telemetry[label] = t_entry
 
     doc = {
         "schemaVersion": LATENCY_BASELINE_SCHEMA_VERSION,
@@ -1011,11 +1212,26 @@ def build_latency_baseline_document(
 
     sha_candidate = (commit_sha if commit_sha is not None else os.environ.get("GITHUB_SHA", "")).strip()
     branch_candidate = (commit_branch if commit_branch is not None else os.environ.get("GITHUB_REF_NAME", "")).strip()
+    workflow_candidate = (
+        provenance_workflow
+        if provenance_workflow is not None
+        else os.environ.get("GITHUB_WORKFLOW", "")
+    ).strip()
+    run_id_candidate = (
+        provenance_run_id
+        if provenance_run_id is not None
+        else os.environ.get("GITHUB_RUN_ID", "")
+    ).strip()
+    commit_obj = {}
     if sha_candidate and is_valid_commit_sha(sha_candidate):
-        doc["commit"] = {
-            "sha": sha_candidate,
-            "branch": branch_candidate or "main",
-        }
+        commit_obj["sha"] = sha_candidate
+        commit_obj["branch"] = branch_candidate or "main"
+    if workflow_candidate:
+        commit_obj["workflow"] = workflow_candidate
+    if run_id_candidate:
+        commit_obj["runId"] = run_id_candidate
+    if commit_obj:
+        doc["commit"] = commit_obj
 
     doc["environment"] = {
         "os": "Linux",
@@ -1026,8 +1242,21 @@ def build_latency_baseline_document(
         "hardThresholdPct": resolved_hard,
         "minDeltaMs": resolved_min_delta,
         "minDeltaRelCap": resolved_min_rel_cap,
+        "p50SoftThresholdPct": resolved_p50_soft,
+        "p50HardThresholdPct": resolved_p50_hard,
+        "p95SoftThresholdPct": resolved_p95_soft,
+        "p95HardThresholdPct": resolved_p95_hard,
+        "pingRttSoftThresholdPct": resolved_ping_soft,
+        "pingRttHardThresholdPct": resolved_ping_hard,
+        "pingRttMinDeltaMs": resolved_ping_min_delta,
+        "packetLossWarnDelta": resolved_loss_warn,
+        "packetLossFailDelta": resolved_loss_fail,
+        "assetCompletionWarnDelta": resolved_asset_warn,
+        "assetCompletionFailDelta": resolved_asset_fail,
     }
     doc["metrics"] = metrics
+    if telemetry:
+        doc["telemetry"] = telemetry
     return validate_latency_baseline_document(doc, source="<candidate-latency-baseline>")
 
 def compare_latency_against_baseline(latency_reports, baseline_doc):
@@ -1105,6 +1334,42 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                 })
                 continue
 
+            if op_status and op_status not in ("OK", "PASS"):
+                seen_keys.add(key)
+                op_note = op.get("note") if isinstance(op.get("note"), str) and op.get("note").strip() else None
+                soft_pct = float(base_entry.get("softThresholdPct", default_soft)) if has_base else default_soft
+                hard_pct = float(base_entry.get("hardThresholdPct", default_hard)) if has_base else default_hard
+                effective_min_delta = (
+                    resolve_latency_noise_floor(
+                        base_ms,
+                        metric_override=base_entry.get("minDeltaMs"),
+                        default_min_delta=default_min_delta,
+                        min_delta_rel_cap=default_min_rel_cap,
+                        allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
+                    )
+                    if has_base
+                    else default_min_delta
+                )
+                row = {
+                    "key": key,
+                    "label": label,
+                    "operation": op_name,
+                    "unit": "ms",
+                    "currentMs": None,
+                    "baselineMs": float(base_ms) if has_base else None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "softThresholdPct": soft_pct,
+                    "hardThresholdPct": hard_pct,
+                    "minDeltaMs": effective_min_delta,
+                    "status": "MISSING",
+                    "operationStatus": op_status,
+                }
+                if op_note:
+                    row["note"] = op_note
+                rows.append(row)
+                continue
+
             elapsed = op.get("elapsedMs")
             if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
                 continue
@@ -1153,37 +1418,59 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                 base_pct_val = base_entry.get(pct_field)
                 cur_pct_val = op.get(pct_field)
                 if (
-                    isinstance(base_pct_val, (int, float))
-                    and not isinstance(base_pct_val, bool)
-                    and isinstance(cur_pct_val, (int, float))
+                    isinstance(cur_pct_val, (int, float))
                     and not isinstance(cur_pct_val, bool)
+                    and math.isfinite(float(cur_pct_val))
+                    and float(cur_pct_val) >= 0.0
                 ):
-                    rows.append(
-                        _compare_ms_metric(
-                            f"{key}::{pct_field}",
-                            label,
-                            f"{op_name}.{pct_field}",
-                            cur_pct_val,
-                            base_pct_val,
-                            soft_pct=float(base_entry.get(soft_field, def_s)),
-                            hard_pct=float(base_entry.get(hard_field, def_h)),
-                            min_delta_ms=min_delta,
-                            min_delta_rel_cap=rel_cap,
-                            allow_uncapped=allow_uncapped,
+                    pct_soft = float(base_entry.get(soft_field, def_s))
+                    pct_hard = float(base_entry.get(hard_field, def_h))
+                    if isinstance(base_pct_val, (int, float)) and not isinstance(base_pct_val, bool):
+                        rows.append(
+                            _compare_ms_metric(
+                                f"{key}::{pct_field}",
+                                label,
+                                f"{op_name}.{pct_field}",
+                                cur_pct_val,
+                                base_pct_val,
+                                soft_pct=pct_soft,
+                                hard_pct=pct_hard,
+                                min_delta_ms=min_delta,
+                                min_delta_rel_cap=rel_cap,
+                                allow_uncapped=allow_uncapped,
+                            )
                         )
-                    )
+                    else:
+                        rows.append({
+                            "key": f"{key}::{pct_field}",
+                            "label": label,
+                            "operation": f"{op_name}.{pct_field}",
+                            "unit": "ms",
+                            "currentMs": float(cur_pct_val),
+                            "baselineMs": None,
+                            "deltaMs": None,
+                            "deltaPct": None,
+                            "softThresholdPct": pct_soft,
+                            "hardThresholdPct": pct_hard,
+                            "minDeltaMs": min_delta,
+                            "status": "NEW",
+                        })
 
-        t_base = telemetry_map.get(label)
-        if isinstance(t_base, dict):
+        t_base_raw = telemetry_map.get(label)
+        t_base = t_base_raw if isinstance(t_base_raw, dict) else {}
+
+        ping_cur = report.get("lastPingRttMs")
+        if (
+            isinstance(ping_cur, (int, float))
+            and not isinstance(ping_cur, bool)
+            and math.isfinite(float(ping_cur))
+            and float(ping_cur) >= 0.0
+        ):
             ping_base = t_base.get("lastPingRttMs")
-            ping_cur = report.get("lastPingRttMs")
-            if (
-                isinstance(ping_base, (int, float))
-                and not isinstance(ping_base, bool)
-                and isinstance(ping_cur, (int, float))
-                and not isinstance(ping_cur, bool)
-                and float(ping_cur) >= 0.0
-            ):
+            ping_soft = float(t_base.get("pingRttSoftThresholdPct", default_ping_soft))
+            ping_hard = float(t_base.get("pingRttHardThresholdPct", default_ping_hard))
+            ping_min_delta = float(t_base.get("pingRttMinDeltaMs", default_ping_min_delta))
+            if isinstance(ping_base, (int, float)) and not isinstance(ping_base, bool):
                 rows.append(
                     _compare_ms_metric(
                         f"{label}::lastPingRttMs",
@@ -1191,25 +1478,40 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                         "lastPingRttMs",
                         ping_cur,
                         ping_base,
-                        soft_pct=float(t_base.get("pingRttSoftThresholdPct", default_ping_soft)),
-                        hard_pct=float(t_base.get("pingRttHardThresholdPct", default_ping_hard)),
-                        min_delta_ms=float(t_base.get("pingRttMinDeltaMs", default_ping_min_delta)),
+                        soft_pct=ping_soft,
+                        hard_pct=ping_hard,
+                        min_delta_ms=ping_min_delta,
                         min_delta_rel_cap=float(t_base.get("minDeltaRelCap", default_rel_cap)),
                         allow_uncapped=bool(t_base.get("allowUncappedNoiseFloor", False)),
                     )
                 )
+            else:
+                rows.append({
+                    "key": f"{label}::lastPingRttMs",
+                    "label": label,
+                    "operation": "lastPingRttMs",
+                    "unit": "ms",
+                    "currentMs": float(ping_cur),
+                    "baselineMs": None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "softThresholdPct": ping_soft,
+                    "hardThresholdPct": ping_hard,
+                    "minDeltaMs": ping_min_delta,
+                    "status": "NEW",
+                })
 
+        loss_cur = report.get("packetLossRatio")
+        if (
+            isinstance(loss_cur, (int, float))
+            and not isinstance(loss_cur, bool)
+            and math.isfinite(float(loss_cur))
+            and float(loss_cur) >= 0.0
+        ):
             loss_base = t_base.get("packetLossRatio")
-            loss_cur = report.get("packetLossRatio")
-            if (
-                isinstance(loss_base, (int, float))
-                and not isinstance(loss_base, bool)
-                and isinstance(loss_cur, (int, float))
-                and not isinstance(loss_cur, bool)
-                and float(loss_cur) >= 0.0
-            ):
-                loss_warn = float(t_base.get("packetLossWarnDelta", default_loss_warn))
-                loss_fail = float(t_base.get("packetLossFailDelta", default_loss_fail))
+            loss_warn = float(t_base.get("packetLossWarnDelta", default_loss_warn))
+            loss_fail = float(t_base.get("packetLossFailDelta", default_loss_fail))
+            if isinstance(loss_base, (int, float)) and not isinstance(loss_base, bool):
                 delta_ratio = float(loss_cur) - float(loss_base)
                 status = "PASS"
                 if delta_ratio >= loss_fail:
@@ -1233,20 +1535,45 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                     "deltaPct": None,
                     "status": status,
                 })
+            else:
+                rows.append({
+                    "key": f"{label}::packetLossRatio",
+                    "label": label,
+                    "operation": "packetLossRatio",
+                    "unit": "ratio",
+                    "direction": "lower_is_better",
+                    "currentValue": float(loss_cur),
+                    "baselineValue": None,
+                    "deltaValue": None,
+                    "warnDelta": loss_warn,
+                    "failDelta": loss_fail,
+                    "currentMs": None,
+                    "baselineMs": None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "status": "NEW",
+                })
 
+        assets_obj = report.get("assets")
+        asset_cur = assets_obj.get("completionRatio") if isinstance(assets_obj, dict) else None
+        requested = assets_obj.get("requested") if isinstance(assets_obj, dict) else None
+        if (
+            isinstance(asset_cur, (int, float))
+            and not isinstance(asset_cur, bool)
+            and math.isfinite(float(asset_cur))
+            and (
+                requested is None
+                or (
+                    isinstance(requested, (int, float))
+                    and not isinstance(requested, bool)
+                    and requested > 0
+                )
+            )
+        ):
             asset_base = t_base.get("assetCompletionRatio")
-            assets_obj = report.get("assets")
-            asset_cur = assets_obj.get("completionRatio") if isinstance(assets_obj, dict) else None
-            requested = assets_obj.get("requested") if isinstance(assets_obj, dict) else None
-            if (
-                isinstance(asset_base, (int, float))
-                and not isinstance(asset_base, bool)
-                and isinstance(asset_cur, (int, float))
-                and not isinstance(asset_cur, bool)
-                and (requested is None or (isinstance(requested, (int, float)) and requested > 0))
-            ):
-                asset_warn = float(t_base.get("assetCompletionWarnDelta", default_asset_warn))
-                asset_fail = float(t_base.get("assetCompletionFailDelta", default_asset_fail))
+            asset_warn = float(t_base.get("assetCompletionWarnDelta", default_asset_warn))
+            asset_fail = float(t_base.get("assetCompletionFailDelta", default_asset_fail))
+            if isinstance(asset_base, (int, float)) and not isinstance(asset_base, bool):
                 delta_ratio = float(asset_cur) - float(asset_base)
                 drop = float(asset_base) - float(asset_cur)
                 status = "PASS"
@@ -1270,6 +1597,24 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                     "deltaMs": None,
                     "deltaPct": None,
                     "status": status,
+                })
+            else:
+                rows.append({
+                    "key": f"{label}::assets.completionRatio",
+                    "label": label,
+                    "operation": "assets.completionRatio",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "currentValue": float(asset_cur),
+                    "baselineValue": None,
+                    "deltaValue": None,
+                    "warnDelta": asset_warn,
+                    "failDelta": asset_fail,
+                    "currentMs": None,
+                    "baselineMs": None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "status": "NEW",
                 })
 
     for expected_key in sorted(metrics_map.keys()):
@@ -1317,7 +1662,12 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_o
         status = row.get("status")
         if status == "NEW" and fail_on_new:
             title = escape_annotation_property(f"Unbaselined Live Latency Metric: {row['key']}")
-            current_str = f"{row['currentMs']:.0f}ms" if row.get("currentMs") is not None else "unknown"
+            if row.get("unit") == "ratio" and row.get("currentValue") is not None:
+                current_str = f"{row['currentValue'] * 100.0:.2f}%"
+            elif row.get("currentMs") is not None:
+                current_str = f"{row['currentMs']:.0f}ms"
+            else:
+                current_str = "unknown"
             body = escape_annotation_value(
                 f"Live latency metric {row['key']} (measured {current_str}) is missing from the "
                 f"latency baseline; add a calibrated baseline entry or run the refresh workflow."
@@ -1327,11 +1677,20 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_o
         if status not in ("WARN", "FAIL", "MISSING"):
             continue
         if status == "MISSING":
-            title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
-            body = escape_annotation_value(
-                f"Expected baselined latency metric {row['key']} "
-                f"(baseline {row['baselineMs']:.0f}ms) did not run."
-            )
+            op_status = row.get("operationStatus")
+            if op_status:
+                title = escape_annotation_property(f"Missing Live Latency Telemetry: {row['key']}")
+                note_suffix = f" ({row['note']})" if row.get("note") else ""
+                body = escape_annotation_value(
+                    f"Latency metric {row['key']} reported missing-telemetry status "
+                    f"{op_status}{note_suffix}."
+                )
+            else:
+                title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
+                body = escape_annotation_value(
+                    f"Expected baselined latency metric {row['key']} "
+                    f"(baseline {row['baselineMs']:.0f}ms) did not run."
+                )
             print(f"::error title={title}::{body}", file=out)
             continue
         level = "error" if status == "FAIL" else "warning"
@@ -1566,9 +1925,14 @@ def render_markdown(
                     delta_str = f"{row['deltaMs']:+.0f}ms ({pct_str})"
                 else:
                     delta_str = "—"
+            status_label = (
+                f"{row['status']} ({row['operationStatus']})"
+                if row.get("status") == "MISSING" and row.get("operationStatus")
+                else row["status"]
+            )
             lines.append(
                 f"| `{_escape_md_cell(row['key'])}` | {current_str} | "
-                f"{base_str} | {delta_str} | `{row['status']}` |"
+                f"{base_str} | {delta_str} | `{status_label}` |"
             )
         lines.append("")
 
@@ -1661,10 +2025,17 @@ def build_arg_parser():
         help="Verify --validate-latency-baseline defaults align with a read-only baseline-refresh workflow.",
     )
     ap.add_argument(
+        "--require-run-provenance",
+        action="store_true",
+        help="When used with --validate-latency-baseline, require commit.workflow, commit.runId, and 40-char commit.sha.",
+    )
+    ap.add_argument(
         "--write-latency-baseline",
         default="",
         help="Write a schema-validated candidate live-latency baseline JSON from parsed latency reports.",
     )
+    ap.add_argument("--require-latency-samples", type=int, default=0,
+                    help="Require 3–10 complete independent sample directories before candidate generation.")
     ap.add_argument(
         "--soft-threshold-pct",
         type=float,
@@ -1700,6 +2071,16 @@ def build_arg_parser():
         help="Git branch name to record in commit.branch when using --write-latency-baseline.",
     )
     ap.add_argument(
+        "--provenance-workflow",
+        default="",
+        help="Source workflow name to record in commit.workflow when using --write-latency-baseline.",
+    )
+    ap.add_argument(
+        "--provenance-run-id",
+        default="",
+        help="GitHub Actions run ID to record in commit.runId when using --write-latency-baseline.",
+    )
+    ap.add_argument(
         "--opensim-version",
         default="0.9.3.0",
         help="OpenSim version to record in environment.opensimVersion when using --write-latency-baseline.",
@@ -1728,7 +2109,10 @@ def main(argv=None):
 
     if args.validate_latency_baseline:
         try:
-            baseline_doc = load_latency_baseline(args.validate_latency_baseline)
+            baseline_doc = load_latency_baseline(
+                args.validate_latency_baseline,
+                require_run_provenance=args.require_run_provenance,
+            )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
                 validate_latency_baseline_workflow_alignment(
@@ -1769,6 +2153,8 @@ def main(argv=None):
             return 1
     if args.write_latency_baseline:
         try:
+            if args.require_latency_samples:
+                latency_reports = validate_latency_sample_set(args.latency_dirs, args.require_latency_samples, latency_baseline)
             candidate_doc = build_latency_baseline_document(
                 latency_reports,
                 existing_baseline=latency_baseline,
@@ -1778,6 +2164,8 @@ def main(argv=None):
                 min_delta_rel_cap=args.min_delta_rel_cap,
                 commit_sha=args.commit_sha or None,
                 commit_branch=args.commit_branch or None,
+                provenance_workflow=args.provenance_workflow or None,
+                provenance_run_id=args.provenance_run_id or None,
                 opensim_version=args.opensim_version,
             )
             out_parent = os.path.dirname(os.path.abspath(args.write_latency_baseline))
@@ -1814,6 +2202,30 @@ def main(argv=None):
         if not args.log_on_failure_only or (args.step_outcome and args.step_outcome != "success"):
             include_log = True
             log_tail = read_log_tail(args.log_file)
+
+    normalized_outcome = (args.step_outcome or "").strip().lower()
+    if (
+        totals["files"] == 0
+        and normalized_outcome
+        and normalized_outcome not in ("success", "skipped")
+        and args.log_file
+    ):
+        ann_title = escape_annotation_property(args.title)
+        if log_tail:
+            tail_lines = [ln.strip() for ln in log_tail.splitlines() if ln.strip()][-5:]
+            tail_excerpt = " | ".join(tail_lines)
+            if len(tail_excerpt) > 500:
+                tail_excerpt = "..." + tail_excerpt[-500:]
+            ann_body = escape_annotation_value(
+                f"No JUnit XML reports found after step outcome '{normalized_outcome}'. "
+                f"See {args.log_file} (tail: {tail_excerpt})"
+            )
+        else:
+            ann_body = escape_annotation_value(
+                f"No JUnit XML reports found after step outcome '{normalized_outcome}' "
+                f"and log file '{args.log_file}' was not found."
+            )
+        print(f"::error title={ann_title}::{ann_body}")
 
     markdown = render_markdown(
         totals,

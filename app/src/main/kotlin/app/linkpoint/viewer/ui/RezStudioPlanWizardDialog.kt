@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.os.StatFs
+import android.os.storage.StorageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -41,6 +44,7 @@ import app.linkpoint.core.scene.OxpArchiveCodec
 import app.linkpoint.core.scene.OxpCodecException
 import app.linkpoint.core.scene.OxpParseFailure
 import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.StudioBuildDeletionPolicy
 import app.linkpoint.core.scene.StudioBuildSyncManifestStore
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
@@ -62,8 +66,10 @@ import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -79,19 +85,16 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
+import java.io.OutputStream
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
@@ -109,6 +112,7 @@ fun RezStudioPlanWizardDialog(
     initialProject: PrimforgeProject? = null,
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
+    outboxStore: OfflineOutboxStore? = null,
     onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
     initialTargetParcelBudget: Int? = null,
     deviceTierDefaults: DeviceTierDefaults? = null,
@@ -144,6 +148,7 @@ fun RezStudioPlanWizardDialog(
             initialProject = initialProject,
             manifestStore = manifestStore,
             accountScope = accountScope,
+            outboxStore = outboxStore,
             onQueueOfflineBuild = onQueueOfflineBuild,
             initialTargetParcelBudget = initialTargetParcelBudget,
             deviceTierDefaults = deviceTierDefaults,
@@ -164,6 +169,7 @@ internal fun RezStudioPlanWizardDialog(
     initialProject: PrimforgeProject? = null,
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
+    outboxStore: OfflineOutboxStore? = null,
     onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
@@ -190,6 +196,8 @@ internal fun RezStudioPlanWizardDialog(
 
     val connectionState by rezSession.state.collectAsStateWithLifecycle()
     val parcel by rezSession.parcel.collectAsStateWithLifecycle()
+    val region by rezSession.region.collectAsStateWithLifecycle()
+    val sceneRevision by rezSession.scene.structuralRevision.collectAsStateWithLifecycle()
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
 
@@ -200,6 +208,7 @@ internal fun RezStudioPlanWizardDialog(
     val targetParcelBudget = remember(initialTargetParcelBudget) { initialTargetParcelBudget?.takeIf { it > 0 } }
     var loadError by remember { mutableStateOf<String?>(null) }
     var uploadLocalTextures by remember { mutableStateOf(true) }
+    var deleteRemovedPrims by remember { mutableStateOf(false) }
     var isQuoting by remember { mutableStateOf(false) }
     var quoteSummary by remember { mutableStateOf<StudioPlanTextureQuoteSummary?>(null) }
     var quoteError by remember { mutableStateOf<String?>(null) }
@@ -209,8 +218,26 @@ internal fun RezStudioPlanWizardDialog(
     var progress by remember { mutableStateOf<StudioPlanRezProgress?>(null) }
     var outcome by remember { mutableStateOf<StudioPlanRezOutcome?>(null) }
 
+    val reconcilePreview = remember(
+        selectedProject,
+        region,
+        manifestStore,
+        accountScope,
+        sceneRevision,
+    ) {
+        selectedProject?.let { project ->
+            val manifest = coordinator.loadManifest(project)
+            if (manifest != null) {
+                coordinator.planReconciliation(project = project, manifest = manifest)
+            } else {
+                null
+            }
+        }
+    }
+
     val preflight = remember(
         selectedProject,
+        reconcilePreview,
         connectionState,
         parcel,
         activeGroupId,
@@ -227,6 +254,7 @@ internal fun RezStudioPlanWizardDialog(
                 groups = groups,
                 rlvaAllowsRez = rlvaAllowsRez && rezSession.rlvaAllowsRez,
                 project = project,
+                requiredNewPrims = reconcilePreview?.primsToRezCount ?: project.prims.size,
                 targetParcelBudget = targetParcelBudget,
             )
         }
@@ -235,6 +263,7 @@ internal fun RezStudioPlanWizardDialog(
     LaunchedEffect(selectedProject) {
         quoteSummary = null
         quoteError = null
+        deleteRemovedPrims = false
     }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -376,8 +405,7 @@ internal fun RezStudioPlanWizardDialog(
                 )
             } catch (e: IOException) {
                 selectedProject = null
-                val detail = e.message?.takeIf { it.isNotBlank() }
-                    ?: resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
+                val detail = e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,
                     detail,
@@ -416,12 +444,18 @@ internal fun RezStudioPlanWizardDialog(
             )
             activeJob = scope.launch {
                 try {
+                    val deletionPolicy = if (deleteRemovedPrims) {
+                        StudioBuildDeletionPolicy.DELETE_REMOTE
+                    } else {
+                        StudioBuildDeletionPolicy.UNTRACK_ONLY
+                    }
                     val result = coordinator.rezOrReconcileProject(
                         project = project,
                         uploadBundledAssets = uploadLocalTextures,
                         prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
                         prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
                         conflictResolution = conflictResolution,
+                        deletionPolicy = deletionPolicy,
                         onProgress = { snapshot -> progress = snapshot },
                     )
                     outcome = result
@@ -448,7 +482,29 @@ internal fun RezStudioPlanWizardDialog(
                                 result.rezzedCount,
                             )
                         }
-                        onStatus(summaryMsg, false)
+                        val removalSuffix = buildString {
+                            if (result.deletedCount > 0) {
+                                append(' ')
+                                append(
+                                    resources.getQuantityString(
+                                        R.plurals.world_build_rez_studio_plan_completed_deleted,
+                                        result.deletedCount,
+                                        result.deletedCount,
+                                    ),
+                                )
+                            }
+                            if (result.untrackedCount > 0) {
+                                append(' ')
+                                append(
+                                    resources.getQuantityString(
+                                        R.plurals.world_build_rez_studio_plan_completed_untracked,
+                                        result.untrackedCount,
+                                        result.untrackedCount,
+                                    ),
+                                )
+                            }
+                        }
+                        onStatus(summaryMsg + removalSuffix, false)
                     }
                 } finally {
                     progress = null
@@ -464,19 +520,58 @@ internal fun RezStudioPlanWizardDialog(
         val callback = onQueueOfflineBuild
         if (project != null && callback != null && !isRunning) {
             scope.launch {
-                val stagedFile = withContext(Dispatchers.IO) {
-                    stageOfflineOutboxBuild(
-                        filesDir = context.filesDir,
-                        accountScope = accountScope,
-                        project = project,
+                val stagedFile = try {
+                    withContext(Dispatchers.IO) {
+                        stageOfflineOutboxBuild(
+                            filesDir = context.filesDir,
+                            accountScope = accountScope,
+                            project = project,
+                            outboxStore = outboxStore,
+                            maxTotalBytes = resolvedTierDefaults.offlineOutboxStagedBuildsMaxBytes,
+                            minFreeSpaceBytes = resolvedTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
+                            freeSpaceProvider = { dir -> allocatableSpaceBytesForStaging(context, dir) },
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (stagingFailure: OfflineOutboxBuildStagingException) {
+                    val errMsg = when (stagingFailure.reason) {
+                        OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
+
+                        OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded)
+
+                        OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed)
+                    }
+                    onStatus(errMsg, true)
+                    return@launch
+                } catch (_: Exception) {
+                    onStatus(
+                        resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed),
+                        true,
                     )
+                    return@launch
                 }
-                val queued = callback(
-                    project,
-                    stagedFile.absolutePath,
-                    uploadLocalTextures,
-                    quoteSummary?.totalUploadPrice,
-                )
+                val queued = try {
+                    callback(
+                        project,
+                        stagedFile.absolutePath,
+                        uploadLocalTextures,
+                        quoteSummary?.totalUploadPrice,
+                    )
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        val _ = stagedFile.delete()
+                    }
+                    throw e
+                } catch (_: Exception) {
+                    withContext(Dispatchers.IO) {
+                        val _ = stagedFile.delete()
+                    }
+                    false
+                }
                 if (queued) {
                     val label = project.manifest.projectName.ifBlank { project.regionName }
                     onStatus(
@@ -487,6 +582,10 @@ internal fun RezStudioPlanWizardDialog(
                 } else {
                     withContext(Dispatchers.IO) {
                         val _ = stagedFile.delete()
+                        val parent = stagedFile.parentFile
+                        if (parent != null && parent.isDirectory && parent.listFiles()?.isEmpty() == true) {
+                            val _ = parent.delete()
+                        }
                     }
                 }
             }
@@ -504,6 +603,7 @@ internal fun RezStudioPlanWizardDialog(
         canDismiss = !isRunning,
         showCloseButton = !isRunning,
         closeTestTag = "rez_studio_plan_close_icon",
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("rez_studio_plan_wizard_dialog"),
         dismissButton = {
             if (isRunning) {
@@ -586,6 +686,16 @@ internal fun RezStudioPlanWizardDialog(
             } else if (selectedProject != null && preflight != null) {
                 ThemedHorizontalDivider()
                 RezStudioPlanPreflightSection(preflight = preflight)
+
+                val removedCount = reconcilePreview?.removedCount ?: 0
+                if (removedCount > 0) {
+                    ThemedHorizontalDivider()
+                    RezStudioPlanRemovedPrimsSection(
+                        removedCount = removedCount,
+                        deleteRemoteEnabled = deleteRemovedPrims,
+                        onDeleteRemoteEnabledChange = { deleteRemovedPrims = it },
+                    )
+                }
 
                 val referencedLocalIds = remember(selectedProject) {
                     selectedProject?.referencedUploadableTextureIds().orEmpty()
@@ -851,6 +961,9 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
 
+    StudioPlanPreflightBlocker.AnchorUnavailable ->
+        stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
+
     StudioPlanPreflightBlocker.EmptyPlan ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_empty)
 
@@ -873,6 +986,52 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
             blocker.primCount,
             blocker.maxPrims,
         )
+
+    is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_distance,
+            blocker.maxDistanceMeters,
+            blocker.maxAllowedMeters,
+        )
+}
+
+@Composable
+private fun RezStudioPlanRemovedPrimsSection(
+    removedCount: Int,
+    deleteRemoteEnabled: Boolean,
+    onDeleteRemoteEnabledChange: (Boolean) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_removed_prims))
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("rez_studio_plan_removed_prims_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = pluralStringResource(
+                    R.plurals.world_build_rez_studio_plan_removed_prims_count,
+                    removedCount,
+                    removedCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.testTag("rez_studio_plan_removed_prims_count"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_rez_studio_plan_delete_remote_toggle),
+                summary = stringResource(R.string.world_build_rez_studio_plan_delete_remote_toggle_summary),
+                checked = deleteRemoteEnabled,
+                onCheckedChange = onDeleteRemoteEnabledChange,
+                modifier = Modifier.testTag("rez_studio_plan_delete_remote_toggle"),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1111,6 +1270,28 @@ private fun RezStudioPlanOutcomeSection(
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
+                if (outcome.deletedCount > 0) {
+                    ThemedInlineStatusBanner(
+                        message = pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_completed_deleted,
+                            outcome.deletedCount,
+                            outcome.deletedCount,
+                        ),
+                        tone = StatusBadgeTone.PRIMARY,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_deleted_banner"),
+                    )
+                }
+                if (outcome.untrackedCount > 0) {
+                    ThemedInlineStatusBanner(
+                        message = pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_completed_untracked,
+                            outcome.untrackedCount,
+                            outcome.untrackedCount,
+                        ),
+                        tone = StatusBadgeTone.PRIMARY,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_untracked_banner"),
+                    )
+                }
                 if (outcome.uploadedTexturesCount > 0) {
                     ThemedInlineStatusBanner(
                         message = pluralStringResource(
@@ -1216,59 +1397,162 @@ private fun RezStudioPlanOutcomeSection(
     }
 }
 
-private val SAFE_OUTBOX_SEGMENT_REGEX = Regex("[^A-Za-z0-9._-]")
+internal enum class OfflineOutboxBuildStagingFailureReason {
+    INSUFFICIENT_FREE_SPACE,
+    QUOTA_EXCEEDED,
+    IO_ERROR,
+}
+
+internal class OfflineOutboxBuildStagingException(
+    val reason: OfflineOutboxBuildStagingFailureReason,
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+internal fun allocatableSpaceBytesForStaging(context: Context, dir: File): Long {
+    var target: File? = dir
+    while (target != null && !target.exists()) target = target.parentFile
+    val resolved = target ?: context.filesDir
+    val androidReported = runCatching {
+        val sm = context.getSystemService(StorageManager::class.java)
+        if (sm != null) {
+            sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+        } else {
+            StatFs(resolved.absolutePath).availableBytes
+        }
+    }.getOrElse {
+        runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+    }
+    return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
+}
+
+private fun defaultStagingFreeSpaceBytes(dir: File): Long {
+    var target: File? = dir
+    while (target != null && !target.exists()) target = target.parentFile
+    return target?.usableSpace?.coerceAtLeast(0L) ?: 0L
+}
+
+private fun directoryTotalBytes(root: File): Long {
+    if (!root.isDirectory) return 0L
+    var total = 0L
+    val stack = ArrayDeque<File>()
+    stack.addLast(root)
+    while (stack.isNotEmpty()) {
+        val dir = stack.removeLast()
+        dir.listFiles()?.forEach { child ->
+            if (child.isDirectory) {
+                stack.addLast(child)
+            } else if (child.isFile) {
+                total += child.length().coerceAtLeast(0L)
+            }
+        }
+    }
+    return total
+}
+
+private class BoundedStagingOutputStream(
+    private val delegate: OutputStream,
+    private val existingBytes: Long,
+    private val maxTotalBytes: Long,
+    private val availableFreeBytes: Long,
+    private val minFreeSpaceBytes: Long,
+) : OutputStream() {
+    var writtenBytes: Long = 0L
+        private set
+
+    override fun write(b: Int) {
+        checkBudget(1L)
+        delegate.write(b)
+        writtenBytes += 1L
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        if (len <= 0) return
+        checkBudget(len.toLong())
+        delegate.write(b, off, len)
+        writtenBytes += len.toLong()
+    }
+
+    override fun flush() {
+        delegate.flush()
+    }
+
+    override fun close() {
+        delegate.close()
+    }
+
+    private fun checkBudget(nextChunkBytes: Long) {
+        val projectedWritten = writtenBytes + nextChunkBytes
+        if (maxTotalBytes > 0L && existingBytes + projectedWritten > maxTotalBytes) {
+            throw OfflineOutboxBuildStagingException(
+                reason = OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED,
+                message = "Staged offline studio builds exceed tier quota ($maxTotalBytes bytes)",
+            )
+        }
+        if (minFreeSpaceBytes > 0L && availableFreeBytes - projectedWritten < minFreeSpaceBytes) {
+            throw OfflineOutboxBuildStagingException(
+                reason = OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE,
+                message = "Insufficient free disk space to stage offline studio build " +
+                    "(available=$availableFreeBytes, minFree=$minFreeSpaceBytes)",
+            )
+        }
+    }
+}
 
 internal fun stageOfflineOutboxBuild(
     filesDir: File,
     accountScope: String,
     project: PrimforgeProject,
     enqueueId: String = UUID.randomUUID().toString(),
+    outboxStore: OfflineOutboxStore? = null,
+    maxTotalBytes: Long = DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+    minFreeSpaceBytes: Long = DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+    freeSpaceProvider: (File) -> Long = ::defaultStagingFreeSpaceBytes,
 ): File {
-    val accountKey = accountScope.trim().ifEmpty { "default" }
-    val accountDirName = MessageDigest.getInstance("SHA-256")
-        .digest(accountKey.toByteArray(Charsets.UTF_8))
-        .toHexString()
-    val accountDir = File(File(filesDir, "offline_outbox_builds"), accountDirName)
-    if (!accountDir.exists() && !accountDir.mkdirs() && !accountDir.isDirectory) {
-        throw IllegalStateException("Unable to create offline outbox directory '${accountDir.absolutePath}'")
+    val outboxRoot = File(filesDir, "offline_outbox")
+    val existingBytes = outboxStore?.totalStagedBuildBytesOnDisk() ?: directoryTotalBytes(outboxRoot)
+    val availableBytes = freeSpaceProvider(outboxRoot).coerceAtLeast(0L)
+    if (minFreeSpaceBytes > 0L && availableBytes < minFreeSpaceBytes) {
+        throw OfflineOutboxBuildStagingException(
+            reason = OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE,
+            message = "Insufficient free disk space to stage offline studio build " +
+                "(available=$availableBytes, required>=$minFreeSpaceBytes)",
+        )
     }
-    val safeProjectId = project.manifest.projectId
-        .trim()
-        .replace(SAFE_OUTBOX_SEGMENT_REGEX, "_")
-        .take(48)
-        .ifBlank { "studio_build" }
-    val safeEnqueueId = enqueueId
-        .trim()
-        .replace(SAFE_OUTBOX_SEGMENT_REGEX, "_")
-        .take(64)
-        .ifBlank { UUID.randomUUID().toString() }
-    val target = File(accountDir, "${safeProjectId}_$safeEnqueueId.pfs")
-    val temp = File(accountDir, "${target.name}.tmp")
-    try {
-        FileOutputStream(temp).use { out ->
-            val _ = PrimforgeProjectCodec.write(project, out)
-            out.flush()
-            out.fd.sync()
-        }
-        try {
-            val _ = Files.move(
-                temp.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE,
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            val _ = Files.move(
-                temp.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-            )
-        }
-    } catch (e: Exception) {
-        val _ = runCatching { temp.delete() }
-        throw e
+    if (maxTotalBytes > 0L && existingBytes >= maxTotalBytes) {
+        throw OfflineOutboxBuildStagingException(
+            reason = OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED,
+            message = "Staged offline studio builds already reached tier quota " +
+                "(used=$existingBytes, limit=$maxTotalBytes)",
+        )
     }
-    return target
+    val writeBounded: (OutputStream) -> Unit = { out ->
+        val bounded = BoundedStagingOutputStream(
+            delegate = out,
+            existingBytes = existingBytes,
+            maxTotalBytes = maxTotalBytes,
+            availableFreeBytes = availableBytes,
+            minFreeSpaceBytes = minFreeSpaceBytes,
+        )
+        val _ = PrimforgeProjectCodec.write(project, bounded)
+        bounded.flush()
+    }
+    return if (outboxStore != null) {
+        outboxStore.stageStudioBuild(
+            accountScope = accountScope,
+            projectId = project.manifest.projectId,
+            enqueueId = enqueueId,
+            writeArchive = writeBounded,
+        )
+    } else {
+        OfflineOutboxStore.stageStudioBuildInRoot(
+            rootDir = outboxRoot,
+            accountScope = accountScope,
+            projectId = project.manifest.projectId,
+            enqueueId = enqueueId,
+            writeArchive = writeBounded,
+        )
+    }
 }
 
 private sealed interface StudioPlanOrOxpRead {

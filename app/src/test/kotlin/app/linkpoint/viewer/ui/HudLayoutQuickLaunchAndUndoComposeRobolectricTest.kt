@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -164,6 +166,12 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         val resetBtn = composeRule.onNodeWithTag("world_hud_2d_edit_reset")
         val _ = resetBtn.assertIsDisplayed()
         val _ = resetBtn.assertIsEnabled()
+        val _ = resetBtn.assertTextEquals(
+            app.getString(
+                R.string.hud_layout_edit_2d_reset_button,
+                app.getString(R.string.hud_layout_orientation_portrait),
+            ),
+        )
         val _ = resetBtn.performClick()
         composeRule.waitForIdle()
 
@@ -185,7 +193,12 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
             1e-4f,
         )
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.hud_layout_edit_2d_reset_undo)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            app.getString(
+                R.string.hud_layout_edit_2d_reset_undo,
+                app.getString(R.string.hud_layout_orientation_portrait),
+            ),
+        ).assertIsDisplayed()
         val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
@@ -265,6 +278,12 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         val _ = resetBtn.performScrollTo()
         val _ = resetBtn.assertIsDisplayed()
         val _ = resetBtn.assertIsEnabled()
+        val _ = resetBtn.assertTextEquals(app.getString(R.string.hud_layout_reset_button))
+        val showPrimaryBtn = composeRule.onNodeWithTag("settings_hud_layout_show_all_button")
+        val _ = showPrimaryBtn.performScrollTo()
+        val _ = showPrimaryBtn.assertIsDisplayed()
+        val _ = showPrimaryBtn.assertTextEquals(app.getString(R.string.hud_visibility_show_all_button))
+        val _ = resetBtn.performScrollTo()
         val _ = resetBtn.performClick()
         composeRule.waitForIdle()
 
@@ -319,5 +338,143 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
 
         assertNull("Resetting when already default must not show a snackbar", snackbarHost.currentSnackbarData)
         assertEquals(HudOverlayLayoutSettings.DEFAULT, host.hudOverlayLayoutSettings.value)
+    }
+
+    @Test
+    fun world2dBannerResetInLandscapeClearsOnlyLandscapeAndUndoRestoresLandscape() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val portraitPositions = mapOf(
+            Hud2dClusterId.MINIMAP to Hud2dClusterPosition(0f, 0.5f),
+            Hud2dClusterId.CHAT_BAR to Hud2dClusterPosition(0.5f, 0f),
+        )
+        val landscapePositions = mapOf(
+            Hud2dClusterId.MINIMAP to Hud2dClusterPosition(1f, 0.25f),
+            Hud2dClusterId.MOVEMENT_PAD to Hud2dClusterPosition(0f, 1f),
+        )
+        val initialLayout = HudOverlayLayoutSettings(
+            globalScale = 1.15f,
+            clusterPositions = portraitPositions,
+            landscapeClusterPositions = landscapePositions,
+        ).normalized()
+        host.updateHudOverlayLayoutSettings { initialLayout }
+
+        val snackbarHost = SnackbarHostState()
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            val layout by host.hudOverlayLayoutSettings.collectAsState()
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Hud2dLayoutEditBanner(
+                            hasCustomPositions = layout.hasCustomClusterPositions(Hud2dLayoutOrientation.LANDSCAPE),
+                            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+                            onResetLayout = {
+                                resetHud2dClusterPositionsWithUndo(
+                                    host = host,
+                                    ctx = app,
+                                    scope = scope,
+                                    snackbarHost = snackbarHost,
+                                    orientation = Hud2dLayoutOrientation.LANDSCAPE,
+                                )
+                            },
+                            onDone = {},
+                        )
+                        LinkpointSnackbarHost(
+                            hostState = snackbarHost,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val resetBtn = composeRule.onNodeWithTag("world_hud_2d_edit_reset")
+        val _ = resetBtn.assertIsEnabled()
+        val _ = resetBtn.assertTextEquals(
+            app.getString(
+                R.string.hud_layout_edit_2d_reset_button,
+                app.getString(R.string.hud_layout_orientation_landscape),
+            ),
+        )
+        val _ = resetBtn.performClick()
+        composeRule.waitForIdle()
+
+        val afterReset = host.hudOverlayLayoutSettings.value
+        assertTrue(
+            "Landscape reset must clear landscape cluster positions",
+            afterReset.clusterPositionsFor(Hud2dLayoutOrientation.LANDSCAPE).isEmpty(),
+        )
+        assertEquals(
+            "Landscape reset must preserve portrait cluster positions intact",
+            portraitPositions,
+            afterReset.clusterPositionsFor(Hud2dLayoutOrientation.PORTRAIT),
+        )
+        assertEquals(initialLayout.globalScale, afterReset.globalScale, 1e-4f)
+
+        val _ = composeRule.onNodeWithText(
+            app.getString(
+                R.string.hud_layout_edit_2d_reset_undo,
+                app.getString(R.string.hud_layout_orientation_landscape),
+            ),
+        ).assertIsDisplayed()
+        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val _ = undoNode.assertIsDisplayed()
+        val _ = undoNode.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Undo after landscape reset must restore landscape positions while preserving portrait",
+            initialLayout,
+            host.hudOverlayLayoutSettings.value,
+        )
+    }
+
+    @Test
+    fun fullHudLayoutResetClearsAndRestoresBothPortraitAndLandscapeProfiles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialLayout = buildFullyCustomizedHudLayout().copy(
+            landscapeClusterPositions = mapOf(
+                Hud2dClusterId.MINIMAP to Hud2dClusterPosition(1f, 0.25f),
+                Hud2dClusterId.CHAT_BAR to Hud2dClusterPosition(0.5f, 1f),
+            ),
+        ).normalized()
+        host.updateHudOverlayLayoutSettings { initialLayout }
+
+        val snackbarHost = SnackbarHostState()
+        lateinit var capturedScope: CoroutineScope
+
+        composeRule.setContent {
+            capturedScope = rememberCoroutineScope()
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LinkpointSnackbarHost(
+                            hostState = snackbarHost,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            resetHudOverlayLayoutSettingsWithUndo(host, app, capturedScope, snackbarHost)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(HudOverlayLayoutSettings.DEFAULT, host.hudOverlayLayoutSettings.value)
+        assertTrue(host.hudOverlayLayoutSettings.value.clusterPositions.isEmpty())
+        assertTrue(host.hudOverlayLayoutSettings.value.landscapeClusterPositions.isEmpty())
+
+        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val _ = undoNode.assertIsDisplayed()
+        val _ = undoNode.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(initialLayout, host.hudOverlayLayoutSettings.value)
     }
 }

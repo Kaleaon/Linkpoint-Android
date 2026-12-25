@@ -19,12 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,13 +41,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -61,46 +59,8 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
-import java.util.UUID
 
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
-
-@Composable
-internal fun InventoryQuickRecentsHost(
-    host: ViewerHost,
-    inv: InventoryState,
-    knownNames: Map<UUID, String>,
-    tab: InventoryTab,
-    isGlobalSearch: Boolean,
-    minCreationDateSec: Int,
-    collapsed: Boolean,
-    busy: Boolean,
-    onToggleCollapsed: () -> Unit,
-    onItemTap: (InventoryItem) -> Unit,
-) {
-    val quickRecentItems = remember(inv, knownNames, tab, isGlobalSearch, minCreationDateSec) {
-        if (tab == InventoryTab.ALL && !isGlobalSearch) {
-            inv.recentItems(
-                minCreationDateSec = minCreationDateSec,
-                sortOrder = InventorySortOrder.NEWEST_FIRST,
-                knownNames = knownNames,
-            ).take(INVENTORY_QUICK_RECENTS_LIMIT)
-        } else {
-            emptyList()
-        }
-    }
-    if (quickRecentItems.isNotEmpty()) {
-        InventoryQuickRecentsStrip(
-            host = host,
-            inv = inv,
-            recentItems = quickRecentItems,
-            collapsed = collapsed,
-            busy = busy,
-            onToggleCollapsed = onToggleCollapsed,
-            onItemTap = onItemTap,
-        )
-    }
-}
 
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
     InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
@@ -109,7 +69,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
-    InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
+    InventoryActionLogic.ASSET_SOUND -> LinkpointIcons.Media.VolumeOn
 
     InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
 
@@ -123,7 +83,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_LINK_FOLDER -> LinkpointIcons.Inventory.Folder
 
-    InventoryActionLogic.ASSET_SETTINGS -> Icons.Filled.WbSunny
+    InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
 
     else -> null
 }
@@ -305,7 +265,7 @@ internal fun FolderGridCard(
     }
     ThemedCard(
         containerColor = cardContainerColor,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .then(interactionModifier)
@@ -449,7 +409,7 @@ internal fun ItemGridCard(
     }
     ThemedCard(
         containerColor = cardContainerColor,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .then(interactionModifier)

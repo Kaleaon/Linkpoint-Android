@@ -254,7 +254,7 @@ internal fun resolveTranscriptBubbleBorder(
 
     isHistorical && isOutgoing -> colorScheme.primary.copy(alpha = 0.24f)
 
-    isHistorical -> colorScheme.outlineVariant.copy(alpha = 0.40f)
+    isHistorical -> colorScheme.outlineVariant
 
     isOutgoing -> colorScheme.primary.copy(alpha = 0.35f)
 

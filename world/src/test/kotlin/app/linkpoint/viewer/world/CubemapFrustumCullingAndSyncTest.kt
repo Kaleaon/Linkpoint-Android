@@ -100,7 +100,7 @@ class CubemapFrustumCullingAndSyncTest {
     )
 
     @Test
-    fun buildFrustumCullerUses90DegreeSquareFrustumForEachCubemapFaceAndRestoresMonoOnReset() {
+    fun buildCubemapFrustumCullerUses90DegreeSquareFrustumForEachCubemapFaceAndRestoresMonoOnReset() {
         val rig = FakeWorldRenderEngine().cameraRig
         val poses = rig.cubemapPoses(origin)
         assertEquals(6, poses.size)
@@ -116,15 +116,8 @@ class CubemapFrustumCullingAndSyncTest {
         )
 
         for ((faceIdx, cubemapPose) in poses.withIndex()) {
-            val culler = CubemapCaptureCoordinator.buildFrustumCuller(
-                cubemapOverride = cubemapPose,
-                monoPose = monoPose,
-                stereoEyes = null,
-                viewportWidth = 1920,
-                viewportHeight = 1080,
-                monoFovDegrees = 60f,
-                stereoFovDegrees = 60f,
-                monoAspect = 1920f / 1080f,
+            val culler = CubemapCaptureCoordinator.buildCubemapFrustumCuller(
+                cubemapPose = cubemapPose,
                 near = 0.1f,
                 far = 128f,
             )
@@ -164,15 +157,9 @@ class CubemapFrustumCullingAndSyncTest {
         }
 
         // Clearing cubemapOverride to null restores the mono frustum (+X forward, -X culled).
-        val restoredMono = CubemapCaptureCoordinator.buildFrustumCuller(
-            cubemapOverride = null,
-            monoPose = monoPose,
-            stereoEyes = null,
-            viewportWidth = 1920,
-            viewportHeight = 1080,
-            monoFovDegrees = 60f,
-            stereoFovDegrees = 60f,
-            monoAspect = 1920f / 1080f,
+        val restoredMono = FrustumCuller.fromCamera(
+            pose = monoPose.copy(fovYDegrees = 60f),
+            aspect = 1920f / 1080f,
             near = 0.1f,
             far = 128f,
         )
@@ -240,15 +227,9 @@ class CubemapFrustumCullingAndSyncTest {
         val filter = RenderDebugFilter()
 
         // Under mono (+X) frustum: rear objects beyond 8 m are culled; near-guard (<8 m) and front stay.
-        val monoCuller = CubemapCaptureCoordinator.buildFrustumCuller(
-            cubemapOverride = null,
-            monoPose = monoPose,
-            stereoEyes = null,
-            viewportWidth = 1920,
-            viewportHeight = 1080,
-            monoFovDegrees = 60f,
-            stereoFovDegrees = 60f,
-            monoAspect = 1920f / 1080f,
+        val monoCuller = FrustumCuller.fromCamera(
+            pose = monoPose.copy(fovYDegrees = 60f),
+            aspect = 1920f / 1080f,
             near = 0.1f,
             far = 128f,
         )
@@ -274,15 +255,8 @@ class CubemapFrustumCullingAndSyncTest {
 
         // Under rear (-X) cubemap face frustum: rear avatar, attachment, and building beyond 8 m are retained.
         val rearPose = FakeWorldRenderEngine().cameraRig.cubemapPoses(origin)[1]
-        val rearCuller = CubemapCaptureCoordinator.buildFrustumCuller(
-            cubemapOverride = rearPose,
-            monoPose = monoPose,
-            stereoEyes = null,
-            viewportWidth = 1920,
-            viewportHeight = 1080,
-            monoFovDegrees = 60f,
-            stereoFovDegrees = 60f,
-            monoAspect = 1920f / 1080f,
+        val rearCuller = CubemapCaptureCoordinator.buildCubemapFrustumCuller(
+            cubemapPose = rearPose,
             near = 0.1f,
             far = 128f,
         )
@@ -337,15 +311,8 @@ class CubemapFrustumCullingAndSyncTest {
         assertTrue("Mono frustum should cull rear emitter beyond 8 m", outBatches.isEmpty)
 
         val rearPose = FakeWorldRenderEngine().cameraRig.cubemapPoses(origin)[1]
-        val rearCuller = CubemapCaptureCoordinator.buildFrustumCuller(
-            cubemapOverride = rearPose,
-            monoPose = monoPose,
-            stereoEyes = null,
-            viewportWidth = 1080,
-            viewportHeight = 1920,
-            monoFovDegrees = 60f,
-            stereoFovDegrees = 60f,
-            monoAspect = 1080f / 1920f,
+        val rearCuller = CubemapCaptureCoordinator.buildCubemapFrustumCuller(
+            cubemapPose = rearPose,
             near = 0.1f,
             far = 128f,
         )
@@ -613,15 +580,8 @@ class CubemapFrustumCullingAndSyncTest {
             )
             assertTrue(params.bypassBackgroundPrepCache)
 
-            val rearCuller = CubemapCaptureCoordinator.buildFrustumCuller(
-                cubemapOverride = rearPose,
-                monoPose = monoPose,
-                stereoEyes = null,
-                viewportWidth = 1920,
-                viewportHeight = 1080,
-                monoFovDegrees = 60f,
-                stereoFovDegrees = 60f,
-                monoAspect = 1920f / 1080f,
+            val rearCuller = CubemapCaptureCoordinator.buildCubemapFrustumCuller(
+                cubemapPose = rearPose,
                 near = 0.1f,
                 far = 128f,
             )

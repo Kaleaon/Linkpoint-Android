@@ -1,0 +1,218 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AvatarAppearanceState
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class AppearanceTexturePreviewComposeRobolectricTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun solidRgbaBytes(size: Int, r: Int, g: Int, b: Int, a: Int = 255): ByteArray {
+        val out = ByteArray(size * size * 4)
+        var i = 0
+        while (i < out.size) {
+            out[i] = r.toByte()
+            out[i + 1] = g.toByte()
+            out[i + 2] = b.toByte()
+            out[i + 3] = a.toByte()
+            i += 4
+        }
+        return out
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionStateFlow(session: app.linkpoint.core.ViewerSession, fieldName: String, value: T) {
+        if (fieldName == "_wornWearables") {
+            val storeField = app.linkpoint.core.ViewerSession::class.java.getDeclaredField("wornWearablesStore").apply {
+                isAccessible = true
+            }
+            val store = storeField.get(session)
+            val field = store.javaClass.getDeclaredField("_wornWearables").apply { isAccessible = true }
+            val flow = field.get(store) as kotlinx.coroutines.flow.MutableStateFlow<T>
+            flow.value = value
+            return
+        }
+        val field = app.linkpoint.core.ViewerSession::class.java.getDeclaredField(fieldName).apply { isAccessible = true }
+        val flow = field.get(session) as kotlinx.coroutines.flow.MutableStateFlow<T>
+        flow.value = value
+    }
+
+    @Test
+    fun populatedSlotShowsDecodedThumbnailUnsetSlotShowsPlaceholderAndPickerRendersThumbnails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        val previousInv = host.session.inventory.value
+
+        val (skinTexEntry, _) = host.session.localTextures.register(
+            displayName = "test_skin_head",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgbaBytes(16, r = 210, g = 140, b = 100),
+            hasAlpha = false,
+        )
+        val (pickerTexEntry, _) = host.session.localTextures.register(
+            displayName = "test_picker_fabric",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgbaBytes(16, r = 40, g = 180, b = 220),
+            hasAlpha = false,
+        )
+
+        val skinItemId = UUID.fromString("aaaaaaaa-0001-4001-8001-000000000001")
+        val invItemId = UUID.fromString("aaaaaaaa-0002-4002-8002-000000000002")
+        val invRootId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000000")
+
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(
+                    WearableType.SKIN to listOf(
+                        WornWearable(WearableType.SKIN, skinItemId, UUID.randomUUID(), "Test Skin"),
+                    ),
+                ),
+            )
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            setSessionStateFlow(
+                host.session,
+                "_inventory",
+                InventoryState(
+                    rootId = invRootId,
+                    items = mapOf(
+                        invRootId to listOf(
+                            InventoryItem(
+                                id = invItemId,
+                                parentId = invRootId,
+                                name = "Silk Fabric",
+                                assetType = 0,
+                                invType = 0,
+                                description = "",
+                                assetId = pickerTexEntry.id,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Test Skin")
+                .withTexture(AvatarTextureSlots.HEAD_BODYPAINT, skinTexEntry.id)
+                .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, AvatarTextureSlots.IMG_DEFAULT_AVATAR)
+            host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SKIN,
+                baseSkin,
+                host.appearanceDraft.state.value.params,
+                skinItemId,
+            )
+
+            var showEditor by mutableStateOf(true)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showEditor) {
+                        AppearanceEditorTab(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Switch to Skin slot.
+            val _ = composeRule.onNodeWithTag("appearance_slot_skin").performClick()
+            composeRule.waitForIdle()
+
+            // Scroll to Head Texture (populated) and verify decoded thumbnail Image renders.
+            val headImageTag = "appearance_texture_thumbnail_image_${AvatarTextureSlots.HEAD_BODYPAINT}"
+            val headRowTag = "appearance_texture_thumbnail_${AvatarTextureSlots.HEAD_BODYPAINT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(headRowTag))
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag(headImageTag, useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag(headImageTag, useUnmergedTree = true).assertIsDisplayed()
+
+            // Verify unset Upper Body Texture keeps the placeholder icon.
+            val upperPlaceholderTag = "appearance_texture_thumbnail_placeholder_${AvatarTextureSlots.UPPER_BODYPAINT}"
+            val upperRowTag = "appearance_texture_thumbnail_${AvatarTextureSlots.UPPER_BODYPAINT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(upperRowTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(upperPlaceholderTag, useUnmergedTree = true).assertIsDisplayed()
+
+            // Open picker for Upper Body Texture and verify decoded thumbnail renders alongside item name.
+            val upperPickTag = "appearance_pick_texture_${AvatarTextureSlots.UPPER_BODYPAINT}"
+            val _ = composeRule.onNodeWithTag(upperPickTag).performClick()
+            composeRule.waitForIdle()
+            val pickerImageTag = "appearance_picker_thumbnail_image_$invItemId"
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag(pickerImageTag, useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag(pickerImageTag, useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Silk Fabric").assertIsDisplayed()
+
+            // Select the texture from the picker and verify a live BoM override is bound on UPPER_BAKED.
+            val _ = composeRule.onNodeWithText("Silk Fabric").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            // Closing/disposing the AppearanceEditorTab clears ephemeral BoM preview overrides.
+            composeRule.runOnUiThread { showEditor = false }
+            composeRule.waitForIdle()
+            assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+        } finally {
+            host.appearanceBomPreview.clearAll()
+            host.removeLocalTexture(skinTexEntry.id)
+            host.removeLocalTexture(pickerTexEntry.id)
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            setSessionStateFlow(host.session, "_inventory", previousInv)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+}

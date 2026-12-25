@@ -876,6 +876,14 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             verifier.validate_baseline_document(bad_iso)
 
     def test_write_baseline_records_explicit_provenance_flags(self) -> None:
+        # Explicit flags only: scrub the CI env fallback (GITHUB_WORKFLOW /
+        # GITHUB_RUN_ID) so provenance carries exactly the flag values.
+        saved_env = {
+            key: os.environ.pop(key)
+            for key in ("GITHUB_WORKFLOW", "GITHUB_RUN_ID")
+            if key in os.environ
+        }
+        self.addCleanup(os.environ.update, saved_env)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "thermal-stability-report-filament.json").write_text(
@@ -1738,6 +1746,357 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             summary_text = summary_fail_new.read_text(encoding="utf-8")
             self.assertIn("**FAIL**", summary_text)
             self.assertNotIn("**NEW**", summary_text)
+
+    def test_candidate_baseline_emitted_and_validated_when_thermal_thresholds_fail(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "thermal-stability-baseline-refresh.yml")
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report_dir = root / "reports"
+            report_dir.mkdir()
+            failed_report = _valid_report("filament")
+            failed_report["passed"] = False
+            failed_report["phases"][0]["passed"] = False
+            (report_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(failed_report), encoding="utf-8"
+            )
+            (report_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (report_dir / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            candidate_path = root / "thermal_stability_baseline_candidate.json"
+
+            # Without --step-outcome, the verifier still writes the candidate JSON even though
+            # threshold/report failures cause exit code 1.
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_write = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--write-baseline", str(candidate_path),
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "30",
+                    "--provenance-commit-sha", "abcdef0123456789abcdef0123456789abcdef01",
+                    "--provenance-timestamp-utc", "2026-12-23T05:30:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "Thermal Stability Baseline Refresh",
+                    "--provenance-run-id", "51257371040",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_write, 1)
+            self.assertTrue(candidate_path.is_file())
+
+            # The emitted candidate passes strict schema, provenance, and workflow-alignment validation.
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_val = verifier.main([
+                    "--validate-baseline", str(candidate_path),
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_val, 0)
+
+            # Passing --step-outcome failure suppresses candidate emission (must not be used in refresh).
+            suppressed_path = root / "suppressed_candidate.json"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_suppressed = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--write-baseline", str(suppressed_path),
+                    "--step-outcome", "failure",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_suppressed, 0)
+            self.assertFalse(suppressed_path.exists())
+
+    def test_thermal_stability_refresh_workflow_runs_candidate_generation_and_validation_on_test_failure(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "thermal-stability-baseline-refresh.yml")
+        wf_text = Path(workflow_path).read_text(encoding="utf-8")
+        self.assertIn("contents: read", wf_text)
+        step_marker = "- name: Generate candidate thermal stability baseline JSON"
+        self.assertIn(step_marker, wf_text)
+        step_block = wf_text.split(step_marker, 1)[1].split("- name: Upload candidate baseline", 1)[0]
+        self.assertIn("if: ${{ !cancelled() && steps.thermal-stability-tests.outcome != 'skipped' }}", step_block)
+        self.assertNotIn("--step-outcome", step_block)
+        self.assertIn("if [ -f build/reports/thermal_stability_baseline_candidate.json ]; then", step_block)
+        self.assertIn("--validate-baseline build/reports/thermal_stability_baseline_candidate.json", step_block)
+        self.assertIn('exit "$REPORT_RC"', step_block)
+
+    def test_allow_ceiling_breach_candidate_writes_candidate_with_warnings_while_default_mode_fails(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "thermal-stability-baseline-refresh.yml")
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report_dir = root / "reports"
+            report_dir.mkdir()
+            breached_report = _valid_report(
+                "filament",
+                oscillation_count=6,
+                recovery_tier="BALANCED",
+                saw_balanced_to_full=False,
+            )
+            breached_report["passed"] = False
+            breached_report["phases"][0]["pacingBudgetPassed"] = False
+            breached_report["phases"][0]["finalEmaFrameTimeMs"] = 60.0
+            breached_report["phases"][0]["emaFrameTimeMs"] = 60.0
+            breached_report["phases"][0]["maxEmaFrameTimeMs"] = 65.0
+            breached_report["phases"][0]["pacingRatio"] = 60.0 / 16.67
+            breached_report["violations"] = [
+                "[filament] Phase nominal exceeded pacing budget: ratio=3.60, limit=2.60"
+            ]
+            (report_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(breached_report), encoding="utf-8"
+            )
+            (report_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (report_dir / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            # Default PR mode fails with exit 1 and ::error annotations.
+            pr_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(pr_err):
+                rc_pr = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                ])
+            self.assertEqual(rc_pr, 1)
+            self.assertIn("::error::", pr_err.getvalue())
+
+            # Refresh mode with --allow-ceiling-breach-candidate + --write-baseline emits ::warning
+            # annotations, renders reviewer callout, writes valid candidate JSON, and exits 0.
+            candidate_path = root / "thermal_stability_baseline_candidate.json"
+            summary_path = root / "refresh_summary.md"
+            refresh_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(refresh_err):
+                rc_refresh = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--write-baseline", str(candidate_path),
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "30",
+                    "--provenance-commit-sha", "abcdef0123456789abcdef0123456789abcdef01",
+                    "--provenance-timestamp-utc", "2026-12-23T05:30:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "Thermal Stability Baseline Refresh",
+                    "--provenance-run-id", "51257371040",
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                    "--summary-file", str(summary_path),
+                ])
+            self.assertEqual(rc_refresh, 0)
+            self.assertTrue(candidate_path.is_file())
+            stderr_text = refresh_err.getvalue()
+            self.assertIn("::warning::", stderr_text)
+            self.assertIn("oscillationCount 6", stderr_text)
+            self.assertIn("exceeded pacing budget", stderr_text)
+            self.assertNotIn("::error::", stderr_text)
+            summary_md = summary_path.read_text(encoding="utf-8")
+            self.assertIn("Candidate Baseline Threshold & Pacing Violations (Review Required)", summary_md)
+            self.assertIn("oscillationCount 6", summary_md)
+
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_val = verifier.main([
+                    "--validate-baseline", str(candidate_path),
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_val, 0)
+
+            # Using --allow-ceiling-breach-candidate without --write-baseline is rejected.
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    verifier.main([
+                        "--results-dir", str(report_dir),
+                        "--baseline", baseline_path,
+                        "--allow-ceiling-breach-candidate",
+                    ])
+            self.assertNotEqual(ctx.exception.code, 0)
+
+            # Structural errors (e.g. missing diagnostics snapshots) still fail even in refresh mode.
+            no_diag_dir = root / "no_diag_reports"
+            no_diag_dir.mkdir()
+            (no_diag_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(breached_report), encoding="utf-8"
+            )
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_no_diag = verifier.main([
+                    "--results-dir", str(no_diag_dir),
+                    "--baseline", baseline_path,
+                    "--write-baseline", str(root / "no_diag_candidate.json"),
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_no_diag, 1)
+
+    def _valid_live_soak_report(
+        self,
+        backend: str = "filament-vulkan",
+        *,
+        thermal_override_active: bool = False,
+        include_headroom: bool = True,
+        final_ema_ms: float = 15.2,
+        max_ema_ms: float = 21.4,
+        target_ms: float = 16.67,
+        max_allowed_pacing_ratio: float = 2.00,
+        oscillation_count: int = 2,
+        max_allowed_oscillations: int = 12,
+        passed: bool = True,
+    ) -> dict:
+        return {
+            "schemaVersion": 1,
+            "suiteName": "ThermalStabilityInstrumentationTest",
+            "mode": "live_sensor_soak",
+            "thermalOverrideActive": thermal_override_active,
+            "backend": backend,
+            "activeGraphicsApi": "VULKAN" if "vulkan" in backend else "OPENGL_ES",
+            "deviceSdkInt": 34,
+            "deviceTier": "HIGH_END",
+            "executionProfile": "physical_device",
+            "viewportWidthPx": 1080,
+            "viewportHeightPx": 2400,
+            "workload": {
+                "textureSizePx": 512,
+                "primTexturesPerRegion": 32,
+                "meshesPerRegion": 8,
+                "extraAvatarsPerRegion": 6,
+                "regionCount": 8,
+            },
+            "durationMs": 180500,
+            "sampleCount": 180,
+            "teleportsCompleted": 3,
+            "cameraOrbitSteps": 180,
+            "thermalTelemetry": {
+                "initialThermalHeadroom": 0.22 if include_headroom else None,
+                "finalThermalHeadroom": 0.68 if include_headroom else None,
+                "minThermalHeadroom": 0.21 if include_headroom else None,
+                "maxThermalHeadroom": 0.74 if include_headroom else None,
+                "headroomDelta": 0.46 if include_headroom else None,
+                "validHeadroomSampleCount": 180 if include_headroom else 0,
+                "maxOsThermalStatus": 1,
+                "observedThermalPressures": ["NONE", "ELEVATED"],
+                "observedHeadroomTiers": ["NORMAL"],
+                "sawPreferPowerEfficiencyTrue": False,
+            },
+            "framePacing": {
+                "finalEmaFrameTimeMs": final_ema_ms,
+                "maxEmaFrameTimeMs": max_ema_ms,
+                "meanEmaFrameTimeMs": 14.8,
+                "targetFrameTimeMs": target_ms,
+                "finalPacingRatio": final_ema_ms / target_ms,
+                "maxAllowedPacingRatio": max_allowed_pacing_ratio,
+                "jankPercent": 1.2,
+                "p95Ms": 19.5,
+                "p99Ms": 24.0,
+                "gpuSampleCount": 120,
+            },
+            "oscillationCount": oscillation_count,
+            "maxAllowedOscillations": max_allowed_oscillations,
+            "tierTransitions": ["FULL", "BALANCED", "FULL"],
+            "diagnosticsArtifact": f"thermal-live-soak-diagnostics-{backend}.json",
+            "passed": passed,
+            "violations": [],
+        }
+
+    def test_optional_live_soak_report_is_validated_and_rendered(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(self._valid_live_soak_report("filament-vulkan", include_headroom=True)),
+                encoding="utf-8",
+            )
+            (root / "thermal-live-soak-diagnostics-filament-vulkan.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            summaries, diag_count, errors, warnings, comparison = verifier.verify_directory_with_baseline(str(root))
+            self.assertEqual(errors, [])
+            self.assertEqual(warnings, [])
+            self.assertEqual(len(summaries), 1)
+            self.assertEqual(diag_count, 1)
+            self.assertEqual(len(comparison["liveSoakSummaries"]), 1)
+            self.assertEqual(comparison["liveSoakDiagnosticsCount"], 1)
+            self.assertTrue(comparison["liveSoakSummaries"][0]["passed"])
+
+            md = verifier.render_markdown_summary(
+                "Physical Lab Thermal",
+                summaries,
+                diag_count,
+                errors,
+                comparison=comparison,
+            )
+            self.assertIn("Live-sensor sustained soak reports validated: **1**", md)
+            self.assertIn("### Live-Sensor Sustained Thermal Soak", md)
+            self.assertIn("`filament-vulkan`", md)
+            self.assertIn("1080x2400", md)
+            self.assertIn("0.22 -> 0.68 (max 0.74)", md)
+
+    def test_live_soak_report_with_unavailable_headroom_still_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            (root / "thermal-live-soak-report-filament.json").write_text(
+                json.dumps(self._valid_live_soak_report("filament", include_headroom=False)),
+                encoding="utf-8",
+            )
+
+            summaries, diag_count, errors, _, comparison = verifier.verify_directory_with_baseline(str(root))
+            self.assertEqual(errors, [])
+            self.assertEqual(len(comparison["liveSoakSummaries"]), 1)
+            md = verifier.render_markdown_summary(
+                "Physical Lab Thermal",
+                summaries,
+                diag_count,
+                errors,
+                comparison=comparison,
+            )
+            self.assertIn("unavailable", md)
+
+    def test_live_soak_report_rejects_active_override_and_pacing_or_oscillation_breach(self) -> None:
+        bad_override = self._valid_live_soak_report(thermal_override_active=True)
+        _, override_errors = verifier.validate_live_soak_report_payload(bad_override, "override.json")
+        self.assertTrue(any("thermalOverrideActive must be False" in e for e in override_errors), override_errors)
+
+        bad_pacing = self._valid_live_soak_report(
+            final_ema_ms=42.0,
+            max_ema_ms=45.0,
+            target_ms=16.67,
+            max_allowed_pacing_ratio=2.00,
+            oscillation_count=20,
+            max_allowed_oscillations=12,
+            passed=False,
+        )
+        _, pacing_errors = verifier.validate_live_soak_report_payload(bad_pacing, "pacing.json")
+        self.assertTrue(any("exceeds maxAllowedPacingRatio" in e for e in pacing_errors), pacing_errors)
+        self.assertTrue(any("exceeds maxAllowedOscillations" in e for e in pacing_errors), pacing_errors)
+
+        # In refresh candidate mode, soft breaches become warnings rather than hard errors.
+        breach_warnings: list[str] = []
+        _, candidate_errors = verifier.validate_live_soak_report_payload(
+            bad_pacing,
+            "pacing.json",
+            allow_ceiling_breach_candidate=True,
+            breach_warnings_out=breach_warnings,
+        )
+        self.assertEqual(candidate_errors, [])
+        self.assertTrue(any("exceeds maxAllowedPacingRatio" in w for w in breach_warnings), breach_warnings)
 
 
 if __name__ == "__main__":

@@ -31,13 +31,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -65,8 +74,10 @@ fun ViewportHoverTooltipOverlay(
     val cursorY = target?.screenY ?: return
 
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val safeLeftPx = safeDrawingInsets.getLeft(density, layoutDirection).toFloat()
@@ -74,8 +85,14 @@ fun ViewportHoverTooltipOverlay(
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val textMeasurer = rememberTextMeasurer(cacheSize = 16)
-    val frameStyle = remember(layout, look, cs) {
-        resolveViewportHoverTooltipFrameStyle(layout = layout, look = look, colorScheme = cs)
+    val frameStyle = remember(layout, look, cs, lp, glassEnabled) {
+        resolveViewportHoverTooltipFrameStyle(
+            layout = layout,
+            look = look,
+            colorScheme = cs,
+            extraColors = lp,
+            glassEnabled = glassEnabled,
+        )
     }
     val textStyle = MaterialTheme.typography.labelMedium.copy(
         fontWeight = FontWeight.Medium,
@@ -136,33 +153,53 @@ fun ViewportHoverTooltipOverlay(
                     cutPx = cornerSizePx,
                 )
                 drawPath(path = framePath, color = frameStyle.fillColor)
-                drawPath(
-                    path = framePath,
-                    color = frameStyle.borderColor,
-                    style = Stroke(width = borderWidth),
-                )
+                if (borderWidth > 0f) {
+                    drawPath(
+                        path = framePath,
+                        color = frameStyle.borderColor,
+                        style = Stroke(width = borderWidth),
+                    )
+                }
             }
 
             HudOverlayCornerStyle.SHARP -> {
                 drawRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize)
-                drawRect(
-                    color = frameStyle.borderColor,
-                    topLeft = topLeft,
-                    size = pillSize,
-                    style = Stroke(width = borderWidth),
-                )
+                if (borderWidth > 0f) {
+                    drawRect(
+                        color = frameStyle.borderColor,
+                        topLeft = topLeft,
+                        size = pillSize,
+                        style = Stroke(width = borderWidth),
+                    )
+                }
             }
 
             HudOverlayCornerStyle.ROUNDED -> {
-                val radius = CornerRadius(cornerSizePx, cornerSizePx)
-                drawRoundRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize, cornerRadius = radius)
-                drawRoundRect(
-                    color = frameStyle.borderColor,
-                    topLeft = topLeft,
-                    size = pillSize,
-                    cornerRadius = radius,
-                    style = Stroke(width = borderWidth),
-                )
+                if (frameStyle.useAeroGloss) {
+                    drawFrutigerAeroCanvasGloss(
+                        topLeft = topLeft,
+                        size = pillSize,
+                        cornerRadiusPx = cornerSizePx,
+                        base = frameStyle.fillColor,
+                        accent = frameStyle.aeroAccent,
+                        highlight = frameStyle.aeroHighlight,
+                        glassEnabled = glassEnabled,
+                        borderColor = frameStyle.borderColor,
+                        borderWidthPx = borderWidth,
+                    )
+                } else {
+                    val radius = CornerRadius(cornerSizePx, cornerSizePx)
+                    drawRoundRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize, cornerRadius = radius)
+                    if (borderWidth > 0f) {
+                        drawRoundRect(
+                            color = frameStyle.borderColor,
+                            topLeft = topLeft,
+                            size = pillSize,
+                            cornerRadius = radius,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
+                }
             }
         }
         drawText(
@@ -185,12 +222,17 @@ internal data class ViewportHoverTooltipFrameStyle(
     val borderWidthDp: Dp,
     val cornerSizeDp: Dp,
     val textColor: Color,
+    val useAeroGloss: Boolean = false,
+    val aeroAccent: Color = Color.Unspecified,
+    val aeroHighlight: Color = Color.Unspecified,
 )
 
 internal fun resolveViewportHoverTooltipFrameStyle(
     layout: LayoutPack,
     look: ResolvedLook,
     colorScheme: ColorScheme,
+    extraColors: LinkpointColors? = null,
+    glassEnabled: Boolean = true,
 ): ViewportHoverTooltipFrameStyle = when {
     layout.look.card == CardStyle.CHAMFER -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.CHAMFER,
@@ -216,17 +258,50 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.hudOverlaySurface(look),
-        borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),
-        borderWidthDp = 1.dp,
+        borderColor = if (look.look.card == CardStyle.TONAL) {
+            Color.Transparent
+        } else {
+            colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)
+        },
+        borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
         cornerSizeDp = 0.dp,
         textColor = colorScheme.onSurface,
     )
 
+    look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
+        val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extraColors)
+        val fill = resolveFrutigerAeroGlossBase(
+            base = colorScheme.hudOverlaySurface(look),
+            glassEnabled = glassEnabled,
+        )
+        ViewportHoverTooltipFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.ROUNDED,
+            fillColor = fill,
+            borderColor = resolveFrutigerAeroOuterRimColor(fill, aeroColors.accent),
+            borderWidthDp = 1.dp,
+            cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
+            textColor = ColorContrast.bestOnGlossedColor(
+                base = fill,
+                highlight = aeroColors.highlight,
+                preferred = colorScheme.onSurface,
+                alternate = colorScheme.onPrimaryContainer,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            ),
+            useAeroGloss = true,
+            aeroAccent = aeroColors.accent,
+            aeroHighlight = aeroColors.highlight,
+        )
+    }
+
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
         fillColor = colorScheme.hudOverlaySurface(look),
-        borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),
-        borderWidthDp = 1.dp,
+        borderColor = if (look.look.card == CardStyle.TONAL) {
+            Color.Transparent
+        } else {
+            colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)
+        },
+        borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
         textColor = colorScheme.onSurface,
     )
@@ -263,7 +338,7 @@ internal fun buildChamferedRectPath(
 
 internal data class MinimapResidentCalloutChrome(
     val containerColor: Color,
-    val border: BorderStroke,
+    val border: BorderStroke?,
 )
 
 internal fun resolveMinimapResidentCalloutChrome(
@@ -276,15 +351,9 @@ internal fun resolveMinimapResidentCalloutChrome(
     } else {
         colorScheme.hudOverlaySurface(look)
     },
-    border = look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)),
+    border = if (look.look.card == CardStyle.TONAL) {
+        null
+    } else {
+        look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f))
+    },
 )
-
-@Composable
-internal fun rememberMinimapResidentCalloutChrome(): MinimapResidentCalloutChrome {
-    val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
-    return remember(layout, look, cs) {
-        resolveMinimapResidentCalloutChrome(layout = layout, look = look, colorScheme = cs)
-    }
-}

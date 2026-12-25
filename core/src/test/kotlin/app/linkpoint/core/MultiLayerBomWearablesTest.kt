@@ -398,8 +398,8 @@ class MultiLayerBomWearablesTest {
                 assertTrue(session.wearItem(physics2, replace = false))
                 assertEquals(listOf(physics2.id), session.wornWearables.value[WearableType.PHYSICS].orEmpty().map { it.itemId })
 
-                // Mandatory body parts cannot be removed via takeOffWearableItem.
-                assertFalse(session.takeOffWearableItem(shape2.id))
+                // Mandatory body parts cannot be removed via takeOffWearableItemResult.
+                assertFalse(session.takeOffWearableItemResult(shape2.id).isSuccess)
                 assertTrue(session.wornWearables.value[WearableType.SHAPE].orEmpty().any { it.itemId == shape2.id })
 
                 // Stack 3 BoM Tattoo layers bottom-to-top.
@@ -424,7 +424,7 @@ class MultiLayerBomWearablesTest {
                 )
 
                 // Remove middle layer tat3 while leaving tat1 and tat2 stacked in order.
-                assertTrue(session.takeOffWearableItem(tat3.id))
+                assertTrue(session.takeOffWearableItemResult(tat3.id).isSuccess)
                 val afterRemove = session.wornWearables.value[WearableType.TATTOO].orEmpty()
                 assertEquals(listOf(tat1.id, tat2.id), afterRemove.map { it.itemId })
 
@@ -491,7 +491,7 @@ class MultiLayerBomWearablesTest {
                 // RLVa @remoutfit:alpha=n blocks removing a single alpha layer.
                 session.rlva.enabled = true
                 val _ = session.rlva.processCommand(UUID.randomUUID(), "Relay", "@remoutfit:alpha=n")
-                assertFalse(session.takeOffWearableItem(a1))
+                assertFalse(session.takeOffWearableItemResult(a1).isSuccess)
                 assertEquals(2, session.wornWearables.value[WearableType.ALPHA]?.size)
             } finally {
                 session.logout()
@@ -691,7 +691,7 @@ class MultiLayerBomWearablesTest {
 
                 // Removing middle layer tat3 deletes tat3LinkId and compacts tat2LinkId from @1402 -> @1401.
                 patchCalls.clear()
-                assertTrue(session.takeOffWearableItem(tat3.id))
+                assertTrue(session.takeOffWearableItemResult(tat3.id).isSuccess)
                 httpSignal.awaitCondition(what = "SSA bake after removing middle layer and compacting") {
                     ssaVersions.contains(9)
                 }
@@ -756,8 +756,11 @@ class MultiLayerBomWearablesTest {
                     listOf(tat2.id, tat1.id),
                     sim.nowWearing.last().filter { it.second == WearableType.TATTOO.code }.map { it.first },
                 )
-                // UDP folder mutation incremented COF version from 1 -> 3.
-                assertEquals(3, session.inventory.value.folders[cofId]?.version)
+                // The simulator can observe the second UDP packet before its local folder-version bump.
+                val committed = session.inventory.awaitState(what = "both UDP COF version increments") {
+                    (it.folders[cofId]?.version ?: 0) >= 3
+                }
+                assertEquals(3, committed.folders[cofId]?.version)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -1281,7 +1284,7 @@ class MultiLayerBomWearablesTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsEquipsInSlotOrderAndWritesCofOrderTokens(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultEquipsInSlotOrderAndWritesCofOrderTokens(): Unit = runBlocking {
         LayerFakeSim().use { sim ->
             val rootId = UUID.randomUUID()
             val cofId = UUID.randomUUID()
@@ -1377,8 +1380,9 @@ class MultiLayerBomWearablesTest {
                     ),
                 )
 
-                val dispatched = session.wearFolderOutfitItems(shoppingFolderId)
-                assertEquals(3, dispatched)
+                val result = session.wearFolderOutfitItemsResult(shoppingFolderId)
+                assertTrue("Expected Success wearing folder items, got $result", result is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(3, (result as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
                 assertEquals(
                     listOf(tat1.id, tat2.id, tat3.id),
                     session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },

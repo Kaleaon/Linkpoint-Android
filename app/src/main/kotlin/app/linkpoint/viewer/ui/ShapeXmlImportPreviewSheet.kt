@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +52,7 @@ import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -314,8 +314,9 @@ internal fun ShapeXmlImportPreviewSheet(
         title = stringResource(R.string.settings_outfits_appearance_xml_import_preview_title),
         closeTestTag = "shape_import_preview_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("shape_import_preview_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -340,7 +341,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(LocalLinkpointDensity.current.cardPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -353,7 +354,7 @@ internal fun ShapeXmlImportPreviewSheet(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Filled.Description,
+                                        imageVector = LinkpointIcons.Inventory.Notecard,
                                         contentDescription = null,
                                         tint = cs.primary,
                                         modifier = Modifier.size(22.dp),
@@ -392,7 +393,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
                             containerColor = cs.tertiary.copy(alpha = 0.12f),
-                            borderColor = cs.tertiary.copy(alpha = 0.35f),
+                            borderColor = cs.tertiary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_preview_no_modify_banner")
@@ -401,7 +402,7 @@ internal fun ShapeXmlImportPreviewSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(LocalLinkpointDensity.current.cardPadding),
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
@@ -434,7 +435,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
                             containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                            borderColor = cs.error.copy(alpha = 0.45f),
+                            borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_preview_sex_change_banner")
@@ -443,7 +444,7 @@ internal fun ShapeXmlImportPreviewSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(LocalLinkpointDensity.current.cardPadding),
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
@@ -474,7 +475,7 @@ internal fun ShapeXmlImportPreviewSheet(
                             color = cs.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .testTag("shape_import_preview_no_changes"),
                         )
                     }
@@ -497,7 +498,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(cs.surfaceContainerHigh.copy(alpha = 0.45f))
+                                        .background(LocalLinkpointLook.current.sectionSurface)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -587,7 +588,7 @@ internal fun ShapeXmlImportPreviewSheet(
                 ThemedButton(
                     onClick = onDismiss,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -602,7 +603,7 @@ internal fun ShapeXmlImportPreviewSheet(
                 ThemedButton(
                     onClick = { onApply(selectedCategories) },
                     enabled = selectedChangedCount > 0,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -631,7 +632,7 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("shape_import_diff_row_${diff.spec.id}"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -644,7 +645,7 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 8.dp),
+                .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
         )
         Text(
             text = buildAnnotatedString {

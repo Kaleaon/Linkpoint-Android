@@ -71,6 +71,54 @@ class PipBoyRuntimeContrastTokensTest {
     }
 
     @Test
+    fun allFiveCanonicalPipBoyPalettesMeetChromeContrastAndPreserveDarkPhosphorHierarchy() {
+        val darkPipBoyKeys = listOf("pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white")
+        val allPipBoyKeys = darkPipBoyKeys + "pipboy_manual"
+
+        for (key in allPipBoyKeys) {
+            val palette = Palettes.byKey(key)
+            assertNotNull("Expected canonical $key palette", palette)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+            val tokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = cs,
+                isLight = lp.isLight,
+                trackOutline = lp.trackOutline,
+            )
+            val surfaces = listOf(
+                "background" to cs.background.copy(alpha = 1f),
+                "surface" to cs.surface.copy(alpha = 1f),
+                "surfaceContainerLow" to cs.surfaceContainerLow.copy(alpha = 1f),
+            )
+            val chromeTokens = listOf(
+                "inactiveBorder" to tokens.inactiveBorder,
+                "sectionDivider" to tokens.sectionDivider,
+                "telemetryIdleBar" to tokens.telemetryIdleBar,
+                "badgeBorder" to tokens.badgeBorder,
+            )
+
+            for ((tokenName, tokenColor) in chromeTokens) {
+                for ((surfaceName, surfaceColor) in surfaces) {
+                    val composited = ColorContrast.compositeOver(tokenColor, surfaceColor)
+                    val ratio = ColorContrast.contrastRatio(composited, surfaceColor)
+                    assertTrue(
+                        "$key $tokenName contrast $ratio < 3.0 over $surfaceName",
+                        ratio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+                if (key in darkPipBoyKeys) {
+                    val primaryLum = ColorContrast.relativeLuminance(cs.primary.copy(alpha = 1f))
+                    val tokenLum = ColorContrast.relativeLuminance(tokenColor.copy(alpha = 1f))
+                    assertTrue(
+                        "$key $tokenName (lum=$tokenLum) should remain dimmed below active primary (lum=$primaryLum)",
+                        tokenLum < primaryLum,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun allPalettesMeetPipBoyRuntimeContrastTokensAndTranscriptStyleContracts() {
         assertTrue(
             "Expected both light and dark palettes in Palettes.ALL",
@@ -118,6 +166,28 @@ class PipBoyRuntimeContrastTokensTest {
                 "${palette.key} $label contrast $ratio < 3.0",
                 ratio >= ColorContrast.WCAG_AA_CHROME,
             )
+        }
+
+        // 1b. Shared Pip-Boy chrome tokens >= 3.0:1 against opaque background, surface, and surfaceContainerLow
+        val chromeSurfaces = listOf(
+            "background" to bg,
+            "surface" to cs.surface.copy(alpha = 1f),
+            "surfaceContainerLow" to cs.surfaceContainerLow.copy(alpha = 1f),
+        )
+        for ((label, chromeColor) in listOf(
+            "inactiveBorder" to tokens.inactiveBorder,
+            "sectionDivider" to tokens.sectionDivider,
+            "telemetryIdleBar" to tokens.telemetryIdleBar,
+            "badgeBorder" to tokens.badgeBorder,
+        )) {
+            for ((surfaceLabel, surfaceColor) in chromeSurfaces) {
+                val composited = ColorContrast.compositeOver(chromeColor, surfaceColor)
+                val ratio = ColorContrast.contrastRatio(composited, surfaceColor)
+                assertTrue(
+                    "${palette.key} $label contrast $ratio < 3.0 over $surfaceLabel",
+                    ratio >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
         }
 
         // 2. Outgoing terminal row fills >= 1.20:1 luminance separation and >= 4.5:1 body text contrast

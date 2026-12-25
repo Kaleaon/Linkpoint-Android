@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineInventoryFolder
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -394,7 +395,7 @@ internal fun OfflineInventoryTab(
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        contentPadding = PaddingValues(bottom = 12.dp),
+                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         itemsIndexed(
                             filteredEntries,
@@ -463,7 +464,7 @@ internal fun OfflineInventoryTab(
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        contentPadding = PaddingValues(bottom = 12.dp),
+                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->
                             OfflineInventoryFolderRow(
@@ -691,6 +692,7 @@ private fun OfflineNotecardReaderSheet(
         subtitle = subtitle,
         closeTestTag = "offline_notecard_reader_close",
         closeContentDescription = stringResource(R.string.offline_hub_notecard_close_cd),
+        scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("offline_notecard_reader_sheet"),
     ) {
@@ -699,7 +701,7 @@ private fun OfflineNotecardReaderSheet(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
@@ -802,7 +804,7 @@ private fun OfflineNotecardReaderSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(

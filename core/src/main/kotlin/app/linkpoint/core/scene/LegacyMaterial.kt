@@ -22,6 +22,7 @@ import java.util.zip.Deflater
 import java.util.zip.Inflater
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.roundToInt
 
 /**
  * Legacy Blinn-Phong diffuse alpha modes (`LLMaterial::eDiffuseAlphaMode` / LSL
@@ -236,8 +237,19 @@ data class LegacyMaterial(
 }
 
 /**
+ * Single face entry for a `RenderMaterials` HTTP PUT (`FullMaterialsPerFace`).
+ * A null [material] clears the face's legacy Blinn-Phong material assignment on the simulator.
+ */
+data class LegacyMaterialPutEntry(
+    val localId: Long,
+    val face: Int,
+    val material: LegacyMaterial?,
+)
+
+/**
  * Wire codec for the Second Life `RenderMaterials` capability (POST request of zlib-compressed
- * binary LLSD material IDs; response of LLSD XML or binary containing `"Zipped"` or an entry list).
+ * binary LLSD material IDs; PUT request of zlib-compressed `FullMaterialsPerFace`; response of
+ * LLSD XML or binary containing `"Zipped"` or an entry list).
  */
 object LegacyMaterialCodec {
     private const val MAX_DECOMPRESSED_BYTES: Int = 4 * 1024 * 1024
@@ -266,6 +278,66 @@ object LegacyMaterialCodec {
         val binaryIds = ids.map(::uuidToBytes)
         val zipped = zlibCompress(LlsdBinary.encode(binaryIds))
         return Llsd.toXml(mapOf("Zipped" to zipped)).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Encode a `RenderMaterials` HTTP PUT request body (`FullMaterialsPerFace`) matching
+     * `LLMaterialMgr::processPutQueue`: fixed-point `* 10_000` UV integers, `0..255` `SpecColor`
+     * channels, compressed as binary LLSD with zlib, and wrapped in LLSD XML under `"Zipped"`.
+     */
+    fun encodePutRequest(entries: List<LegacyMaterialPutEntry>): ByteArray {
+        val faceEntries = entries.map { entry ->
+            linkedMapOf<String, Any?>(
+                "ID" to entry.localId.toInt(),
+                "Face" to entry.face,
+            ).apply {
+                if (entry.material != null) {
+                    put("Material", encodePutMaterialMap(entry.material))
+                }
+            }
+        }
+        val payload = mapOf("FullMaterialsPerFace" to faceEntries)
+        val zipped = zlibCompress(LlsdBinary.encode(payload))
+        return Llsd.toXml(mapOf("Zipped" to zipped)).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Encode a [LegacyMaterial] into the `RenderMaterials` wire `Material` map (`LLMaterial::asLLSD()`),
+     * using fixed-point `* 10_000` integers for UV transforms and `0..255` integers for `SpecColor`.
+     */
+    fun encodePutMaterialMap(material: LegacyMaterial): Map<String, Any?> = linkedMapOf(
+        "DiffuseAlphaMode" to material.diffuseAlphaMode.wireValue,
+        "AlphaMaskCutoff" to material.alphaMaskCutoff.coerceIn(0, 255),
+        "NormMap" to (material.normMap ?: FaceAppearance.NULL_ID),
+        "NormOffsetX" to encodeFixedPointUv(material.normTransform.offsetU),
+        "NormOffsetY" to encodeFixedPointUv(material.normTransform.offsetV),
+        "NormRepeatX" to encodeFixedPointUv(material.normTransform.scaleU),
+        "NormRepeatY" to encodeFixedPointUv(material.normTransform.scaleV),
+        "NormRotation" to encodeFixedPointUv(material.normTransform.rotation),
+        "SpecMap" to (material.specMap ?: FaceAppearance.NULL_ID),
+        "SpecOffsetX" to encodeFixedPointUv(material.specTransform.offsetU),
+        "SpecOffsetY" to encodeFixedPointUv(material.specTransform.offsetV),
+        "SpecRepeatX" to encodeFixedPointUv(material.specTransform.scaleU),
+        "SpecRepeatY" to encodeFixedPointUv(material.specTransform.scaleV),
+        "SpecRotation" to encodeFixedPointUv(material.specTransform.rotation),
+        "SpecColor" to listOf(
+            encodeColorByte(material.specColorR),
+            encodeColorByte(material.specColorG),
+            encodeColorByte(material.specColorB),
+            encodeColorByte(material.specColorA),
+        ),
+        "SpecExp" to material.specExp.coerceIn(0, 255),
+        "EnvIntensity" to material.envIntensity.coerceIn(0, 255),
+    )
+
+    private fun encodeFixedPointUv(value: Float): Int {
+        val safe = if (value.isFinite()) value else 0f
+        return (safe * FIXED_POINT_UV_SCALE).roundToInt()
+    }
+
+    private fun encodeColorByte(value: Float): Int {
+        val safe = if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
+        return (safe * 255f).roundToInt().coerceIn(0, 255)
     }
 
     /**
@@ -549,15 +621,26 @@ class LegacyMaterialFetcher(
     private var flushScheduled = false
     private var drainJob: kotlinx.coroutines.Job? = null
 
+    // The null/blank UUIDs, built-in invisible/default-avatar textures,
+    // and Bakes on Mesh sentinels can never name a legacy material (MaterialFetcher
+    // already refuses the same set for glTF materials): a material slot
+    // carrying one has no RenderMaterials entry to fetch, so never
+    // download, cache, tombstone, or serve a poisoned entry for it.
+    private fun isSentinelLegacyMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+        AvatarTextureSlots.isBomSentinel(id)
+
     /** Return the cached [LegacyMaterial] if available, or null if pending, absent, or unknown. */
     fun peek(id: UUID): LegacyMaterial? {
-        if (id == FaceAppearance.NULL_ID) return null
+        if (isSentinelLegacyMaterialId(id)) return null
         return synchronized(lock) { lru[id]?.material }
     }
 
     /** True while [id] is queued or actively being fetched from `RenderMaterials`. */
     fun isPending(id: UUID): Boolean {
-        if (id == FaceAppearance.NULL_ID) return false
+        if (isSentinelLegacyMaterialId(id)) return false
         return synchronized(lock) { id in inFlight }
     }
 
@@ -574,7 +657,7 @@ class LegacyMaterialFetcher(
 
     /** Return the active transient failure while its cooldown is running, or null if retryable. */
     fun failure(id: UUID): Throwable? {
-        if (id == FaceAppearance.NULL_ID) return null
+        if (isSentinelLegacyMaterialId(id)) return null
         return failures.get(id)
     }
 
@@ -583,11 +666,37 @@ class LegacyMaterialFetcher(
         get() = synchronized(lock) { lru.size }
 
     /**
+     * Insert or update a decoded [LegacyMaterial] directly in the cache (for example after a
+     * successful `RenderMaterials` PUT response) and bump [completionVersion].
+     */
+    fun put(id: UUID, material: LegacyMaterial) {
+        if (isSentinelLegacyMaterialId(id)) return
+        synchronized(lock) {
+            failures.remove(id)
+            putBoundedLocked(id, CacheSlot(material))
+            _completionVersion.update { it + 1L }
+        }
+    }
+
+    /**
+     * Evict a cached entry and any transient failure record for [id] so the next render frame
+     * re-fetches updated material data from `RenderMaterials`, bumping [completionVersion].
+     */
+    fun invalidate(id: UUID) {
+        if (isSentinelLegacyMaterialId(id)) return
+        synchronized(lock) {
+            val _ = lru.remove(id)
+            failures.remove(id)
+            _completionVersion.update { it + 1L }
+        }
+    }
+
+    /**
      * Request [id] from `RenderMaterials` if not already cached or in-flight. Safe to call every
      * frame from render loops; duplicate requests are O(1) no-ops.
      */
     fun request(id: UUID) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isSentinelLegacyMaterialId(id)) return
         if (capability() == null) return
         val shouldSchedule: Boolean
         val batchGen: Long

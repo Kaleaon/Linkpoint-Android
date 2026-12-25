@@ -45,6 +45,7 @@ import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.dispatchHardwarePttKeyEvent
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -59,6 +60,21 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.linkpoint.viewer.ui.LinkpointApp as Root
+
+/**
+ * Toggles master audio mute first and emits [UiInteractionSound.TOGGLE_ON] only when the
+ * resulting state is unmuted so the unmute cue plays through active audio and muting stays silent.
+ */
+internal fun toggleMasterMuteWithUiAudio(
+    isMasterMuted: () -> Boolean,
+    toggleMasterMute: () -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit,
+) {
+    toggleMasterMute()
+    if (!isMasterMuted()) {
+        performUiAudio(UiInteractionSound.TOGGLE_ON)
+    }
+}
 
 class MainActivity :
     FragmentActivity(),
@@ -539,7 +555,13 @@ class MainActivity :
                 host.worldInput.tryConsumeGlobalAction(
                     event = event,
                     targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
-                    onTriggered = host::toggleMasterMute,
+                    onTriggered = {
+                        toggleMasterMuteWithUiAudio(
+                            isMasterMuted = { host.audioSettings.value.masterMuted },
+                            toggleMasterMute = host::toggleMasterMute,
+                            performUiAudio = host::playUiInteractionSound,
+                        )
+                    },
                 )
             ) {
                 return@wrapKeyInterceptingWindowCallback true
@@ -788,12 +810,33 @@ class MainActivity :
                 val reminderGridScope = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE)
                     ?.trim()
                     .orEmpty()
-                if (reminderGridScope.isNotEmpty()) {
-                    val _ = host.handleReminderSlurl(slurl, reminderGridScope)
+                val reminderId = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_ID)
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                if (reminderId != null || reminderGridScope.isNotEmpty()) {
+                    val _ = host.handleReminderSlurl(
+                        rawUri = slurl,
+                        reminderGridScope = reminderGridScope,
+                        reminderId = reminderId,
+                    )
                 } else {
                     val _ = host.handleExternalSlurl(slurl)
                 }
             }
+            return
+        }
+        val fallbackReminderId = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_ID)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (fallbackReminderId != null) {
+            val reminderGridScope = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE)
+                ?.trim()
+                .orEmpty()
+            val _ = host.handleReminderSlurl(
+                rawUri = intent.dataString.orEmpty(),
+                reminderGridScope = reminderGridScope,
+                reminderId = fallbackReminderId,
+            )
         }
     }
 
@@ -863,12 +906,19 @@ class MainActivity :
                 host.setRenderEngineBackend(app.linkpoint.viewer.world.RenderEngineBackend.FILAMENT)
                 inferredFilamentApi = app.linkpoint.viewer.world.FilamentGraphicsApi.VULKAN
             } else {
-                val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
-                host.setRenderEngineBackend(backend)
+                // Unknown benchmark values leave the persisted preference
+                // unchanged; byKey would silently reset it to the default.
+                app.linkpoint.viewer.world.RenderEngineBackend.entries
+                    .firstOrNull { it.key.equals(normalizedBackend, ignoreCase = true) }
+                    ?.let { backend -> host.setRenderEngineBackend(backend) }
             }
         }
-        val resolvedFilamentApi = rawFilamentApiExtra?.let {
-            app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(it)
+        val resolvedFilamentApi = rawFilamentApiExtra?.let { rawApi ->
+            // Unknown benchmark values leave the persisted preference
+            // unchanged (falling through to any backend-inferred API);
+            // byKey would silently reset a pinned API to AUTO.
+            app.linkpoint.viewer.world.FilamentGraphicsApi.entries
+                .firstOrNull { it.key.equals(rawApi, ignoreCase = true) }
         } ?: inferredFilamentApi
         resolvedFilamentApi?.let { api ->
             host.setFilamentGraphicsApi(api)
@@ -935,12 +985,7 @@ internal fun resolveApplicationLabel(
     packageManager: PackageManager,
     packageName: String,
 ): String? = runCatching {
-    val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
-    } else {
-        @Suppress("DEPRECATION")
-        packageManager.getApplicationInfo(packageName, 0)
-    }
+    val appInfo = packageManager.getApplicationInfoCompat(packageName)
     packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
 }.getOrNull()
 

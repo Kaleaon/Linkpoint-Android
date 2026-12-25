@@ -467,7 +467,8 @@ class BoundedFailureAndMetadataCacheTest {
             for (batchStart in 0 until totalAssets step batchSize) {
                 val capJobs = ArrayList<kotlinx.coroutines.Deferred<Result<ByteArray>>>(batchSize)
                 for (i in 0 until batchSize) {
-                    val id = UUID(0L, (batchStart + i).toLong())
+                    // Start at 1: the all-zero UUID is the no-asset sentinel, not a failed fetch.
+                    val id = UUID(0L, (batchStart + i + 1).toLong())
                     capJobs += capCache.request(id)!!
                 }
                 for (job in capJobs) {

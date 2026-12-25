@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,7 +18,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryItem
@@ -34,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -556,5 +560,57 @@ class InventoryMediaPreviewSheetRobolectricTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_preview_status_pill").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun animationPreviewSheetScrollsToAoAndMoreActionsAt360dpAnd2xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val animItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Victory Dance Celebration Loop",
+            description = "",
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            invType = 19,
+            flags = 0,
+            ownerMask = 0x7FFF_FFFFL,
+        )
+        var aoAdded = false
+        var moreOpened = false
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
+                MaterialTheme {
+                    InventoryMediaPreviewSheet(
+                        item = animItem,
+                        inv = InventoryState(),
+                        host = app.host,
+                        onDismiss = {},
+                        onOpenMoreActions = { moreOpened = true },
+                        onAddAnimationToAo = { aoAdded = true },
+                        selfAvatarIdOverride = UUID.randomUUID(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_media_preview_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_preview_add_to_ao")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(aoAdded)
+
+        val _ = composeRule.onNodeWithTag("inventory_preview_more_actions")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(moreOpened)
     }
 }

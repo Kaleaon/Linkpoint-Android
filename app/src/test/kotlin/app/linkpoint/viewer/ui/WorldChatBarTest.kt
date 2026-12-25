@@ -10,6 +10,8 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -20,10 +22,13 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
@@ -32,7 +37,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -325,6 +332,62 @@ class WorldChatBarTest {
         } finally {
             scope.cancel()
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun followSlashCommandWhileSeatedReturnsErrorWithoutClearingInputAndSucceedsAfterStanding() = runBlocking {
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val grid = MockGrid()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val login = LoginClient.login(
+                http,
+                LoginRequest(
+                    grid = Grid("local", "MockGrid", grid.loginUrl),
+                    username = "Slash Tester",
+                    password = "secret",
+                    deviceId = "dev-slash-follow-seated",
+                ),
+            )
+            session.connect(login)
+
+            // Wait for MockGrid's CoarseLocationUpdate + UUID name resolution for Visiting Avatar.
+            val _ = withTimeout(5_000L) {
+                session.nearby.first { list ->
+                    list.any { it.name == "Visiting Avatar" }
+                }
+            }
+
+            assertTrue(session.sitOnGround())
+            assertTrue(session.isSeated.value)
+
+            val seatedResult = dispatchChatOrSlashCommandResult(session, "/follow Visiting")
+            assertTrue("Expected Error for seated /follow, got $seatedResult", seatedResult is SlashCommandDispatchResult.Error)
+            assertFalse("Seated /follow must not clear input", seatedResult.clearInput)
+            assertEquals(
+                "Stand up before moving",
+                (seatedResult as SlashCommandDispatchResult.Error).message,
+            )
+            assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+
+            assertTrue(session.standUp())
+            assertFalse(session.isSeated.value)
+
+            val standingResult = dispatchChatOrSlashCommandResult(session, "/follow Visiting")
+            assertTrue("Expected Status for standing /follow, got $standingResult", standingResult is SlashCommandDispatchResult.Status)
+            assertTrue("Standing /follow should clear input", standingResult.clearInput)
+            assertTrue(session.autoPilot.value is AutoPilotState.Following)
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            grid.close()
         }
     }
 
@@ -633,7 +696,9 @@ class WorldChatBarTest {
         val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
         val stringsWorld = read("src/main/res/values/strings_world.xml")
 
-        assertTrue("WorldChatBar must collect chatUnreadState", chatBar.contains("host.session.chatUnreadState.collectAsStateWithLifecycle()"))
+        assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))
+        assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in chatBar)
+        assertFalse("WorldChatBar must not allocate full-history localLines list", "val localLines =" in chatBar)
         assertTrue("WorldChatBar must call markLocalChatRead()", chatBar.contains("host.session.markLocalChatRead()"))
         assertTrue("WorldChatBar must format unread badge with formatShellBadgeCount", chatBar.contains("formatShellBadgeCount("))
         assertTrue("WorldChatBar must check rememberReducedMotionEnabled()", chatBar.contains("rememberReducedMotionEnabled()"))
@@ -1246,7 +1311,185 @@ class WorldChatBarTest {
     }
 
     @Test
-    fun macAquaChatBarUsesTransparentSurfaceForGelAndPreservesFocusBorders() {
+    fun frutigerAeroWorldChatAndToastsDelegateSinglePassGlossToThemedSurface() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val chrome = LookResolver.worldChatChromeFor(aeroPack.navChrome)
+        assertEquals(WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS, chrome.barChromeStyle)
+        assertEquals(NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS, chrome.toastChromeStyle)
+
+        // Both overlays must delegate Aero gloss exclusively to ThemedSurface (no stacked outer modifier).
+        assertTrue(
+            "WorldChatBar FRUTIGER_AERO_GLOSS must delegate gloss to ThemedSurface",
+            worldChatBarChromeDelegatesToSurfaceTreatment(chrome.barChromeStyle),
+        )
+        assertTrue(
+            "NearbyChatOverlayStrip FRUTIGER_AERO_GLOSS must delegate gloss to ThemedSurface",
+            nearbyChatToastChromeDelegatesToSurfaceTreatment(chrome.toastChromeStyle),
+        )
+        assertTrue(
+            "NearbyChatOverlayStrip must keep applySurfaceTreatment enabled under FRUTIGER_AERO",
+            resolveNearbyChatToastApplySurfaceTreatment(aeroPack.navChrome),
+        )
+        assertFalse(
+            "NearbyChatOverlayStrip must keep applySurfaceTreatment disabled under SKEUOMORPH",
+            resolveNearbyChatToastApplySurfaceTreatment(NavChrome.SKEUOMORPH),
+        )
+
+        val expectedToastAlphas = listOf(0.88f, 0.80f, 0.72f)
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val look = LookResolver.resolve(aeroPack, cs, extra)
+            val glossHighlight = ColorContrast.specularHighlightFor(cs, extra)
+            val panelBase = look.panelSurface.copy(alpha = 1f)
+            val panelGlossed = ColorContrast.aeroGlossCompositedSurface(
+                base = panelBase,
+                highlight = glossHighlight,
+            )
+            val tag = "${palette.key}x${aeroPack.key}"
+
+            for (glassEnabled in listOf(true, false)) {
+                for (inputFocused in listOf(false, true)) {
+                    val config = resolveWorldChatBarSurfaceConfig(
+                        navChrome = aeroPack.navChrome,
+                        look = look,
+                        inputFocused = inputFocused,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertTrue("$tag chat bar must keep applySurfaceTreatment=true", config.applySurfaceTreatment)
+                    assertEquals("$tag chat bar must keep panelShape", look.panelShape, config.shape)
+                    if (glassEnabled) {
+                        assertEquals("$tag chat bar must preserve translucent panelSurface", look.panelSurface, config.containerColor)
+                        if (inputFocused) {
+                            assertEquals(
+                                "$tag focused chat bar must keep inputFocusedBorder (drawRim=false)",
+                                look.borderStroke(color = look.inputFocusedBorder),
+                                config.border,
+                            )
+                        } else {
+                            assertNull(
+                                "$tag unfocused chat bar must omit border so ThemedSurface draws one Aero rim",
+                                config.border,
+                            )
+                        }
+                    } else {
+                        assertEquals(
+                            "$tag glass-off chat bar must fall back to opaque panelSurface",
+                            look.panelSurface.copy(alpha = 1f),
+                            config.containerColor,
+                        )
+                        val expectedBorder = look.borderStroke(
+                            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+                        )
+                        assertEquals("$tag glass-off chat bar must preserve focus/unfocused border", expectedBorder, config.border)
+                    }
+
+                    val (_, policy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = config.shape,
+                        containerColor = config.containerColor,
+                        border = config.border,
+                        useDefaultBorder = false,
+                        shadowElevation = null,
+                        allowSurfaceTreatment = config.applySurfaceTreatment,
+                    )
+                    assertEquals(
+                        "$tag chat bar ThemedSurface shader backdrop must match glassEnabled=$glassEnabled",
+                        glassEnabled,
+                        policy.useShaderBackdrop,
+                    )
+                    assertEquals("$tag chat bar ThemedSurface border must match config", config.border, policy.surfaceBorder)
+                }
+
+                // Nearby chat toast pills: every age tier stays >= 0.7f so ThemedSurface runs the single rounded shader pass.
+                expectedToastAlphas.forEachIndexed { ageFromNewest, expectedAlpha ->
+                    val alpha = resolveNearbyChatToastSurfaceAlpha(
+                        pack = aeroPack,
+                        look = look,
+                        ageFromNewest = ageFromNewest,
+                    )
+                    assertEquals("$tag toast tier $ageFromNewest alpha", expectedAlpha, alpha, 0.0001f)
+                    assertTrue(
+                        "$tag toast tier $ageFromNewest alpha ($alpha) must stay >= 0.7f for rounded shader backdrop",
+                        alpha >= 0.7f,
+                    )
+                    val pillContainerColor = look.panelSurface.copy(alpha = alpha)
+                    val borderAlpha = when (ageFromNewest) {
+                        0 -> 0.55f
+                        1 -> 0.42f
+                        else -> 0.30f
+                    }
+                    val pillBorder = resolveNearbyChatToastBorder(
+                        pack = aeroPack,
+                        look = look,
+                        borderAlpha = borderAlpha,
+                        surfaceBackground = pillContainerColor,
+                    )
+                    assertNotNull(
+                        "$tag bordered toast tier $ageFromNewest must supply a border so ThemedSurface sets drawRim=false",
+                        pillBorder,
+                    )
+
+                    val (_, toastPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.chipShape,
+                        containerColor = pillContainerColor,
+                        border = pillBorder,
+                        useDefaultBorder = false,
+                        shadowElevation = null,
+                        allowSurfaceTreatment = resolveNearbyChatToastApplySurfaceTreatment(aeroPack.navChrome),
+                    )
+                    assertEquals(
+                        "$tag toast tier $ageFromNewest ThemedSurface shader backdrop must match glassEnabled=$glassEnabled",
+                        glassEnabled,
+                        toastPolicy.useShaderBackdrop,
+                    )
+                    assertEquals("$tag toast tier $ageFromNewest border", pillBorder, toastPolicy.surfaceBorder)
+                }
+
+                // WCAG 2.2 AA contrast verification against both base and peak-glossed panelSurface.
+                val barColors = resolveWorldChatBarContentColors(cs, look, extra, glassEnabled = glassEnabled)
+                val toastColors = resolveNearbyChatToastColors(cs, look, extra, glassEnabled = glassEnabled)
+                for (bg in listOf(panelBase, panelGlossed)) {
+                    assertTrue(
+                        "$tag inputText contrast < 4.5:1",
+                        ColorContrast.contrastRatio(barColors.inputText, bg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                    assertTrue(
+                        "$tag placeholder contrast < 4.5:1",
+                        ColorContrast.contrastRatio(barColors.placeholder, bg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                    assertTrue(
+                        "$tag activeIcon contrast < 3.0:1",
+                        ColorContrast.contrastRatio(barColors.activeIcon, bg) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                    assertTrue(
+                        "$tag inactiveIcon contrast < 3.0:1",
+                        ColorContrast.contrastRatio(barColors.inactiveIcon, bg) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                    assertTrue(
+                        "$tag toast body contrast < 4.5:1",
+                        ColorContrast.contrastRatio(toastColors.body, bg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                    assertTrue(
+                        "$tag toast sender contrast < 4.5:1",
+                        ColorContrast.contrastRatio(toastColors.sender, bg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun macAquaChatBarUsesPorcelainSurfaceAndPreservesFocusBorders() {
         val aquaPack = LayoutPacks.MAC_AQUA
         val lightPalette = Palettes.ALL.first { it.light }
         val darkPalette = Palettes.ALL.first { !it.light }
@@ -1271,23 +1514,27 @@ class WorldChatBarTest {
                         color = if (inputFocused) aquaLook.inputFocusedBorder else aquaLook.inputUnfocusedBorder,
                     )
                     assertEquals(aquaLook.inputShape, config.shape)
-                    assertEquals(Color.Transparent, config.containerColor)
+                    assertEquals(aquaLook.panelSurface, config.containerColor)
                     assertEquals(expectedBorder, config.border)
+                    assertTrue(config.applySurfaceTreatment)
 
-                    val policy = resolveThemedSurfaceBackdropPolicy(
-                        surfaceTreatment = aquaLook.surfaceTreatment,
+                    val (style, policy) = resolveThemedSurfacePolicy(
+                        look = aquaLook,
                         colorScheme = colorScheme,
                         glassEnabled = glassEnabled,
-                        resolvedContainerColor = config.containerColor,
-                        defaultBorder = aquaLook.panelBorder,
-                        callerBorder = config.border,
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = config.shape,
+                        containerColor = config.containerColor,
+                        border = config.border,
                         useDefaultBorder = false,
-                        shadowElevation = 0.dp,
+                        shadowElevation = null,
+                        allowSurfaceTreatment = config.applySurfaceTreatment,
                     )
                     assertFalse(policy.useShaderBackdrop)
-                    assertEquals(Color.Transparent, policy.surfaceColor)
+                    assertEquals(aquaLook.panelSurface, policy.surfaceColor)
                     assertEquals(expectedBorder, policy.surfaceBorder)
-                    assertEquals(0.dp, policy.shadowElevation)
+                    assertTrue(policy.shadowElevation > 0.dp)
+                    assertEquals(style.shadowElevation, policy.shadowElevation)
                 }
             }
         }
@@ -1642,10 +1889,11 @@ class WorldChatBarTest {
             Palettes.ALL.first { !it.light },
             Palettes.ALL.first { it.light },
         )
-        val nonFrostedPacks = LayoutPacks.ALL.filter {
-            LookResolver.surfaceTreatmentFor(it) != SurfaceTreatment.FROSTED
+        val nonFrostedNonGlossPacks = LayoutPacks.ALL.filter {
+            val treatment = LookResolver.surfaceTreatmentFor(it)
+            treatment != SurfaceTreatment.FROSTED && treatment != SurfaceTreatment.GLOSS
         }
-        assertTrue("Expected non-frosted layout packs", nonFrostedPacks.isNotEmpty())
+        assertTrue("Expected non-frosted, non-gloss layout packs", nonFrostedNonGlossPacks.isNotEmpty())
 
         for (palette in samplePalettes) {
             for (pack in listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)) {
@@ -1677,7 +1925,7 @@ class WorldChatBarTest {
                 assertEquals(colorScheme.secondary, toastColors.sender)
             }
 
-            for (pack in nonFrostedPacks) {
+            for (pack in nonFrostedNonGlossPacks) {
                 val colorScheme = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
                 val look = LookResolver.resolve(pack, colorScheme, extra)
@@ -1696,14 +1944,146 @@ class WorldChatBarTest {
                 assertEquals(colorScheme.error, contentColors.listeningIcon)
                 assertEquals(colorScheme.onSurfaceVariant.copy(alpha = 0.45f), contentColors.disabledSendIcon)
 
-                val toastColors = resolveNearbyChatToastColors(
+                if (look.surfaceTreatment != SurfaceTreatment.AQUA_PORCELAIN) {
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = true,
+                    )
+                    assertEquals(colorScheme.onSurface, toastColors.body)
+                    assertEquals(colorScheme.secondary, toastColors.sender)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun glossChatBarAndToastColorsMeetWcagAaAcrossAll64PalettesRegardlessOfGlassEnabled() {
+        val glossPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.GLOSS
+        }
+        assertTrue("Expected at least one GLOSS layout pack", glossPacks.isNotEmpty())
+
+        for (pack in glossPacks) {
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
+                val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+                val pillBase = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+                val panelBase = look.panelSurface.copy(alpha = 1f)
+                val glossEnvelope = listOf(
+                    pillBase,
+                    panelBase,
+                    ColorContrast.aeroGlossCompositedSurface(pillBase, glossHighlight),
+                    ColorContrast.aeroGlossCompositedSurface(panelBase, glossHighlight),
+                )
+
+                for (glassEnabled in listOf(true, false)) {
+                    val contentColors = resolveWorldChatBarContentColors(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    assertEquals(
+                        "${palette.key}/${pack.key} glassEnabled=$glassEnabled disabledSendIcon alpha",
+                        0.45f,
+                        contentColors.disabledSendIcon.alpha,
+                        0.005f,
+                    )
+                    assertEquals(
+                        "${palette.key}/${pack.key} glassEnabled=$glassEnabled disabledSendIcon base tint",
+                        contentColors.inactiveIcon.copy(alpha = 0.45f),
+                        contentColors.disabledSendIcon,
+                    )
+
+                    for (bg in glossEnvelope) {
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled inputText contrast < 4.5:1",
+                            ColorContrast.contrastRatio(contentColors.inputText, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled placeholder contrast < 4.5:1",
+                            ColorContrast.contrastRatio(contentColors.placeholder, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled cursor contrast < 3.0:1",
+                            ColorContrast.contrastRatio(contentColors.cursor, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled activeIcon contrast < 3.0:1",
+                            ColorContrast.contrastRatio(contentColors.activeIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled inactiveIcon contrast < 3.0:1",
+                            ColorContrast.contrastRatio(contentColors.inactiveIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled listeningIcon contrast < 3.0:1",
+                            ColorContrast.contrastRatio(contentColors.listeningIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast body contrast < 4.5:1",
+                            ColorContrast.contrastRatio(toastColors.body, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast sender contrast < 4.5:1",
+                            ColorContrast.contrastRatio(toastColors.sender, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun macAquaToastColorsMeetWcagAaAcrossAll64PalettesRegardlessOfGlassEnabled() {
+        val aquaPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.AQUA_PORCELAIN
+        }
+        assertTrue("Expected at least one AQUA_PORCELAIN layout pack", aquaPacks.isNotEmpty())
+
+        for (pack in aquaPacks) {
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
+                val aquaEnvelope = resolveNearbyChatToastAquaGelEnvelope(
                     colorScheme = colorScheme,
                     look = look,
                     extra = extra,
-                    glassEnabled = true,
                 )
-                assertEquals(colorScheme.onSurface, toastColors.body)
-                assertEquals(colorScheme.secondary, toastColors.sender)
+                assertTrue("Expected non-empty Aqua gel toast envelope for ${palette.key}/${pack.key}", aquaEnvelope.isNotEmpty())
+
+                for (glassEnabled in listOf(true, false)) {
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    for (bg in aquaEnvelope) {
+                        val bodyRatio = ColorContrast.contrastRatio(toastColors.body, bg)
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled Aqua toast body contrast ($bodyRatio) < 4.5:1 against $bg",
+                            bodyRatio >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        val senderRatio = ColorContrast.contrastRatio(toastColors.sender, bg)
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled Aqua toast sender contrast ($senderRatio) < 4.5:1 against $bg",
+                            senderRatio >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1810,5 +2190,283 @@ class WorldChatBarTest {
                 )
             }
         }
+    }
+
+    private class CountingChatList(private val delegate: List<ChatEntry>) : AbstractList<ChatEntry>() {
+        var reads: Long = 0L
+            private set
+
+        override val size: Int
+            get() = delegate.size
+
+        override fun get(index: Int): ChatEntry {
+            reads++
+            return delegate[index]
+        }
+    }
+
+    @Test
+    fun collectRecentLocalLinesPreservesChronologicalOrderFiltersImAndMutedAndBoundsTailReads() {
+        val mutedSender = UUID.randomUUID()
+        val normalSender = UUID.randomUUID()
+        val entries = (1L..1_000L).map { id ->
+            val kind = when {
+                id % 5L == 0L -> ChatKind.IM
+                id % 7L == 0L -> ChatKind.OBJECT_IM
+                id % 11L == 0L -> ChatKind.SYSTEM
+                else -> ChatKind.LOCAL
+            }
+            val sender = if (id % 6L == 0L) mutedSender else normalSender
+            testChatEntry(
+                id = id,
+                kind = kind,
+                fromId = if (kind == ChatKind.SYSTEM) null else sender,
+                fromName = if (kind == ChatKind.SYSTEM) "System" else "Sender $id",
+                text = "Line $id",
+            )
+        }
+        val mutedIds = setOf(mutedSender)
+        val expected = entries
+            .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM }
+            .filter { it.fromId == null || it.fromId !in mutedIds }
+            .takeLast(WORLD_CHAT_MINI_FEED_LIMIT)
+
+        val counting = CountingChatList(entries)
+        val actual = collectRecentLocalLines(counting, mutedIds)
+
+        assertEquals(expected, actual)
+        assertEquals(WORLD_CHAT_MINI_FEED_LIMIT, actual.size)
+        assertTrue(
+            "Expected bounded tail scan (<= 40 reads on 1,000 entries), got ${counting.reads}",
+            counting.reads <= 40L,
+        )
+        assertTrue(collectRecentLocalLines(emptyList(), mutedIds).isEmpty())
+        assertTrue(collectRecentLocalLines(entries, mutedIds, limit = 0).isEmpty())
+    }
+
+    @Test
+    fun nearbyChatToastQueueHandlesLargeBurstsRingBufferEvictionAndTailOnlyReads() {
+        val mutedSender = UUID.randomUUID()
+        val normalSender = UUID.randomUUID()
+        val queue = NearbyChatToastQueue()
+
+        val initial = (1L..1_000L).map { id ->
+            testChatEntry(id = id, kind = ChatKind.LOCAL, fromId = normalSender, text = "History $id")
+        }
+        assertTrue(queue.ingest(initial, mutedIds = setOf(mutedSender), nowMs = 1_000L).isEmpty())
+
+        // Burst of 20 mixed entries (> 12 mini-feed limit) still reaches toast queue via allChat.
+        val burstEntries = (1_001L..1_020L).map { id ->
+            val kind = if (id % 4L == 0L) ChatKind.IM else ChatKind.LOCAL
+            val from = if (id == 1_019L) mutedSender else normalSender
+            testChatEntry(id = id, kind = kind, fromId = from, text = "Burst $id")
+        }
+        val withBurst = CountingChatList(initial + burstEntries)
+        val afterBurst = queue.ingest(withBurst, mutedIds = setOf(mutedSender), nowMs = 2_000L)
+        assertEquals(listOf(1_015L, 1_017L, 1_018L), afterBurst.map { it.entry.id })
+        assertTrue(
+            "Expected tail-only scan for 20-entry burst (<= 60 reads), got ${withBurst.reads}",
+            withBurst.reads <= 60L,
+        )
+
+        // Ring-buffer eviction drops oldest 50 head entries and appends 1 new local entry.
+        val evictedWindow = (initial + burstEntries).drop(50) +
+            testChatEntry(id = 1_021L, kind = ChatKind.LOCAL, fromId = normalSender, text = "After eviction")
+        val countingEvicted = CountingChatList(evictedWindow)
+        val afterEviction = queue.ingest(countingEvicted, mutedIds = setOf(mutedSender), nowMs = 3_000L)
+        assertEquals(listOf(1_017L, 1_018L, 1_021L), afterEviction.map { it.entry.id })
+        assertTrue(
+            "Expected O(1) tail scan after ring-buffer eviction (<= 5 reads), got ${countingEvicted.reads}",
+            countingEvicted.reads <= 5L,
+        )
+    }
+
+    @Test
+    fun worldChatBarTailFirstMicrobenchmarkComparesBaselineFullScanAt1000Entries() {
+        val mutedSender = UUID.randomUUID()
+        val normalSender = UUID.randomUUID()
+        val mutedIds = setOf(mutedSender)
+        val historySize = 1_000
+        val arrivalCount = 500
+
+        fun buildEntry(id: Long): ChatEntry {
+            val kind = when {
+                id % 5L == 0L -> ChatKind.IM
+                id % 9L == 0L -> ChatKind.OBJECT_IM
+                id % 13L == 0L -> ChatKind.SYSTEM
+                else -> ChatKind.LOCAL
+            }
+            val fromId = when {
+                kind == ChatKind.SYSTEM -> null
+                id % 11L == 0L -> mutedSender
+                else -> normalSender
+            }
+            return testChatEntry(
+                id = id,
+                kind = kind,
+                fromId = fromId,
+                fromName = if (kind == ChatKind.SYSTEM) "System" else "Resident ${id % 20L}",
+                text = "Message $id",
+            )
+        }
+
+        val initialWindow = ArrayList<ChatEntry>(historySize).apply {
+            for (id in 1L..historySize.toLong()) {
+                this += buildEntry(id)
+            }
+        }
+        val arrivalSnapshots = ArrayList<List<ChatEntry>>(arrivalCount)
+        val rolling = ArrayList(initialWindow)
+        for (step in 1..arrivalCount) {
+            val _ = rolling.removeAt(0)
+            rolling += buildEntry(historySize.toLong() + step.toLong())
+            arrivalSnapshots += ArrayList(rolling)
+        }
+
+        fun runBaselinePass(countVisits: Boolean): Pair<Long, Long> {
+            val toastLastSeen = longArrayOf(initialWindow.maxOf { it.id })
+            val toastActive = ArrayList<NearbyChatToastItem>()
+            val coalescerLastSeen = longArrayOf(initialWindow.maxOf { it.id })
+            var totalVisits = 0L
+            var checksum = 0L
+            val t0 = System.nanoTime()
+            for (step in 0 until arrivalCount) {
+                val raw = arrivalSnapshots[step]
+                val entries: List<ChatEntry> = if (countVisits) CountingChatList(raw) else raw
+                val localLines = ArrayList<ChatEntry>(entries.size)
+                for (i in 0 until entries.size) {
+                    val e = entries[i]
+                    if (isWorldChatLocalKind(e.kind) && (e.fromId == null || e.fromId !in mutedIds)) {
+                        localLines += e
+                    }
+                }
+                val recent = if (localLines.size <= WORLD_CHAT_MINI_FEED_LIMIT) {
+                    localLines
+                } else {
+                    localLines.subList(localLines.size - WORLD_CHAT_MINI_FEED_LIMIT, localLines.size)
+                }
+                val nowMs = 10_000L + step * 100L
+                val _ = toastActive.removeAll { it.expiresAtMs <= nowMs }
+                for (i in 0 until localLines.size) {
+                    val e = localLines[i]
+                    if (e.id <= toastLastSeen[0]) continue
+                    toastLastSeen[0] = e.id
+                    if (!e.outgoing && e.text.isNotBlank()) {
+                        toastActive += NearbyChatToastItem(e, nowMs + NearbyChatToastQueue.DEFAULT_TIMEOUT_MS)
+                    }
+                }
+                while (toastActive.size > NearbyChatToastQueue.DEFAULT_MAX_VISIBLE) {
+                    val _ = toastActive.removeAt(0)
+                }
+                for (i in 0 until localLines.size) {
+                    val e = localLines[i]
+                    if (e.id <= coalescerLastSeen[0]) continue
+                    coalescerLastSeen[0] = e.id
+                }
+                if (countVisits) {
+                    totalVisits += (entries as CountingChatList).reads + (localLines.size.toLong() * 2L)
+                }
+                checksum += recent.size + toastActive.size
+                assertTrue(recent.size <= WORLD_CHAT_MINI_FEED_LIMIT)
+            }
+            val elapsed = System.nanoTime() - t0
+            assertTrue(checksum > 0L)
+            return elapsed to totalVisits
+        }
+
+        fun runTailFirstPass(countVisits: Boolean): Pair<Long, Long> {
+            val toastQueue = NearbyChatToastQueue()
+            val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+            assertTrue(toastQueue.ingest(initialWindow, mutedIds = mutedIds, nowMs = 1_000L).isEmpty())
+            assertFalse(coalescer.ingest(initialWindow, mutedIds = mutedIds, entryFilter = { isWorldChatLocalKind(it.kind) }))
+            var totalVisits = 0L
+            var checksum = 0L
+            val t0 = System.nanoTime()
+            for (step in 0 until arrivalCount) {
+                val raw = arrivalSnapshots[step]
+                val entries: List<ChatEntry> = if (countVisits) CountingChatList(raw) else raw
+                val recent = collectRecentLocalLines(entries, mutedIds)
+                val nowMs = 10_000L + step * 100L
+                val activeToasts = toastQueue.ingest(entries, mutedIds = mutedIds, nowMs = nowMs)
+                if (coalescer.ingest(entries, mutedIds = mutedIds, entryFilter = { isWorldChatLocalKind(it.kind) })) {
+                    val announced = coalescer.flush(nowMs)
+                    if (announced != null) checksum += announced.length
+                }
+                if (countVisits) {
+                    totalVisits += (entries as CountingChatList).reads
+                }
+                checksum += recent.size + activeToasts.size
+                assertTrue(recent.size <= WORLD_CHAT_MINI_FEED_LIMIT)
+            }
+            val elapsed = System.nanoTime() - t0
+            assertTrue(checksum > 0L)
+            return elapsed to totalVisits
+        }
+
+        // Warmup
+        repeat(3) {
+            val _ = runBaselinePass(countVisits = false)
+            val _ = runTailFirstPass(countVisits = false)
+        }
+
+        val (baselineNanos, _) = runBaselinePass(countVisits = false)
+        val (tailFirstNanos, _) = runTailFirstPass(countVisits = false)
+        val (_, baselineVisits) = runBaselinePass(countVisits = true)
+        val (_, tailFirstVisits) = runTailFirstPass(countVisits = true)
+
+        val baselineVisitsPerMsg = baselineVisits.toDouble() / arrivalCount
+        val tailFirstVisitsPerMsg = tailFirstVisits.toDouble() / arrivalCount
+        val baselineMs = baselineNanos / 1_000_000.0
+        val tailFirstMs = tailFirstNanos / 1_000_000.0
+        val speedup = baselineMs / tailFirstMs.coerceAtLeast(0.001)
+
+        println(
+            "BENCHMARK world_chat_bar_tail_scans_1000x500: " +
+                "baseline=${"%.2f".format(baselineMs)}ms (${"%.1f".format(baselineVisitsPerMsg)} visits/msg) " +
+                "tail_first=${"%.2f".format(tailFirstMs)}ms (${"%.1f".format(tailFirstVisitsPerMsg)} visits/msg) " +
+                "speedup=${"%.1f".format(speedup)}x",
+        )
+
+        assertTrue(
+            "Expected baseline to visit > 2,000 entries/msg, got $baselineVisitsPerMsg",
+            baselineVisitsPerMsg > 2_000.0,
+        )
+        assertTrue(
+            "Expected tail-first to visit < 40 entries/msg, got $tailFirstVisitsPerMsg",
+            tailFirstVisitsPerMsg < 40.0,
+        )
+    }
+
+    @Test
+    fun parseViewerSlashCommandParsesPublicPrivateAndMalformedRollCommands() {
+        val publicRoll = parseViewerSlashCommand("/roll 2d6+3")
+        assertTrue(publicRoll is SlashCommandAction.RollDice)
+        val pub = publicRoll as SlashCommandAction.RollDice
+        assertFalse(pub.isPrivate)
+        assertEquals(2, pub.spec.count)
+        assertEquals(6, pub.spec.sides)
+        assertEquals(3, pub.spec.modifier)
+
+        val defaultRoll = parseViewerSlashCommand("/roll")
+        assertTrue(defaultRoll is SlashCommandAction.RollDice)
+        val def = defaultRoll as SlashCommandAction.RollDice
+        assertFalse(def.isPrivate)
+        assertEquals(1, def.spec.count)
+        assertEquals(20, def.spec.sides)
+        assertEquals(0, def.spec.modifier)
+
+        val privateRoll = parseViewerSlashCommand("/roll private 1d20-2")
+        assertTrue(privateRoll is SlashCommandAction.RollDice)
+        val priv = privateRoll as SlashCommandAction.RollDice
+        assertTrue(priv.isPrivate)
+        assertEquals(1, priv.spec.count)
+        assertEquals(20, priv.spec.sides)
+        assertEquals(-2, priv.spec.modifier)
+
+        val malformed = parseViewerSlashCommand("/roll notadice")
+        assertEquals(
+            SlashCommandAction.Error("Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"),
+            malformed,
+        )
     }
 }

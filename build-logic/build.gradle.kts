@@ -25,6 +25,7 @@ kotlin {
 dependencies {
     compileOnly("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
     compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
+    testImplementation(libs.junit)
 }
 
 gradlePlugin {
@@ -40,6 +41,10 @@ gradlePlugin {
         register("linkpointKotlinCompileLimiter") {
             id = "linkpoint.kotlin-compile-limiter"
             implementationClass = "app.linkpoint.buildlogic.KotlinCompileLimiterPlugin"
+        }
+        register("linkpointRobolectricTestLimiter") {
+            id = "linkpoint.robolectric-test-limiter"
+            implementationClass = "app.linkpoint.buildlogic.RobolectricTestLimiterPlugin"
         }
         register("linkpointAndroidLibrary") {
             id = "linkpoint.android-library"

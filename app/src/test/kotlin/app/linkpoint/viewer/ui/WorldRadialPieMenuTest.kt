@@ -2,10 +2,14 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.window.layout.FoldingFeature
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
@@ -256,6 +260,14 @@ class WorldRadialPieMenuTest {
             )
         }
 
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Cs, m3Extra)
+        assertNull(
+            "${LayoutPacks.M3_EXPRESSIVE.key} must suppress explicit border under CardStyle.TONAL",
+            resolveRadialPieButtonBorder(look = m3Look, fallbackColor = fallbackColor),
+        )
+
         for (nonRetroPack in listOf(LayoutPacks.POLISHED, LayoutPacks.METRO, LayoutPacks.CYBERPUNK, LayoutPacks.SKEUOMORPH)) {
             val cs = buildLinkpointColorScheme(palette, nonRetroPack)
             val extra = buildLinkpointExtraColors(palette, nonRetroPack)
@@ -266,5 +278,278 @@ class WorldRadialPieMenuTest {
                 resolveRadialPieButtonBorder(look = look, fallbackColor = fallbackColor),
             )
         }
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsMeetsWcagContrastAcrossAllPalettesAndFrostedPacks() {
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected all 4 frosted layout packs", frostedPacks.size >= 4)
+        val failures = mutableListOf<String>()
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+                val frostedColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} frosted inactiveStroke must be opaque calibrated token",
+                    1f,
+                    frostedColors.inactiveStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} frosted inactiveText must be opaque calibrated token",
+                    1f,
+                    frostedColors.inactiveText.alpha,
+                    0.0001f,
+                )
+
+                val baseTint = if (look.paletteOverlayEnabled) {
+                    ColorContrast.applyLiquidGlassOverlayTint(
+                        tint = cs.surfaceContainerHigh,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                } else {
+                    cs.surfaceContainerHigh
+                }
+                val backdropTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseTint,
+                    alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                )
+                val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = backdropTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                )
+                for ((idx, bg) in envelope.withIndex()) {
+                    val rimRatio = ColorContrast.contrastRatio(frostedColors.inactiveStroke, bg)
+                    if (rimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "${pack.key}/${palette.key} env[$idx] rim=${"%.2f".format(rimRatio)}:1 < 3.0:1"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(frostedColors.inactiveText, bg)
+                    if (textRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "${pack.key}/${palette.key} env[$idx] text=${"%.2f".format(textRatio)}:1 < 4.5:1"
+                    }
+                }
+
+                // Glass disabled on frosted packs falls back to opaque fill and standard non-glass tokens
+                val fallbackColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = false,
+                )
+                assertEquals(1f, fallbackColors.inactiveFill.alpha, 0.0001f)
+                assertEquals(cs.onSurface.copy(alpha = 0.16f), fallbackColors.inactiveStroke)
+                assertEquals(cs.onSurface, fallbackColors.inactiveText)
+            }
+        }
+
+        assertTrue(
+            "Frosted radial pie contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+
+        // Non-frosted non-gloss packs keep standard inactive stroke and text tokens
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.METRO)
+        val look = LookResolver.resolve(LayoutPacks.METRO, cs, extra)
+        assertTrue(look.surfaceTreatment != SurfaceTreatment.FROSTED)
+        assertTrue(look.surfaceTreatment != SurfaceTreatment.GLOSS)
+        val metroColors = resolveRadialPieSliceColors(
+            colorScheme = cs,
+            extra = extra,
+            look = look,
+            glassEnabled = true,
+        )
+        assertEquals(cs.onSurface.copy(alpha = 0.16f), metroColors.inactiveStroke)
+        assertEquals(cs.onSurface, metroColors.inactiveText)
+    }
+
+    @Test
+    fun resolveRadialPieSlicesDisablesSitWithUnavailableStateForWornAttachments() {
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = false,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = true,
+            isAttachment = true,
+        )
+
+        assertEquals(8, slices.size)
+        assertEquals(RadialPieAction.entries, slices.map { it.action })
+        val byAction = slices.associateBy { it.action }
+        assertTrue("TOUCH must remain enabled on worn attachments", byAction.getValue(RadialPieAction.TOUCH).enabled)
+        assertFalse("SIT must be disabled on worn attachments", byAction.getValue(RadialPieAction.SIT).enabled)
+        assertEquals(
+            "Unavailable",
+            byAction.getValue(RadialPieAction.SIT).stateDescription,
+        )
+    }
+
+    @Test
+    fun computeRadialMenuAnchorAvoidsVerticalHingeInBookLtrAndRtl() {
+        val margin = RADIAL_PIE_VIEWPORT_MARGIN_DP
+        val cases = listOf(
+            Triple(600f, HingeBoundsPx(left = 288, top = 0, right = 312, bottom = 900), FoldingFeature.OcclusionType.FULL),
+            Triple(720f, HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900), FoldingFeature.OcclusionType.FULL),
+            Triple(840f, HingeBoundsPx(left = 420, top = 0, right = 420, bottom = 900), FoldingFeature.OcclusionType.NONE),
+        )
+
+        for ((width, hinge, occlusion) in cases) {
+            val posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = hinge,
+                isSeparating = true,
+                occlusionType = occlusion,
+            )
+            val minGap = resolveMinHingeGapDp(posture)
+            val rawGap = (hinge.right - hinge.left).toFloat()
+            val effectiveGap = maxOf(rawGap, minGap)
+            val mid = (hinge.left + hinge.right) * 0.5f
+            val gapStart = if (rawGap < effectiveGap) mid - effectiveGap * 0.5f else hinge.left.toFloat()
+            val gapEnd = gapStart + effectiveGap
+
+            // Null tap (Mouselook reticle pick) defaults to trailing pane center: right in LTR, left in RTL
+            val (ltrNullX, _) = computeRadialMenuAnchor(
+                tapXPx = null,
+                tapYPx = null,
+                viewportWidthPx = width,
+                viewportHeightPx = 900f,
+                marginPx = margin,
+                posture = posture,
+                layoutDirection = LayoutDirection.Ltr,
+                density = 1f,
+            )
+            assertTrue(
+                "BOOK LTR null tap ($width) ring must stay right of hinge gap (x=$ltrNullX, gapEnd=$gapEnd)",
+                ltrNullX - 108f >= gapEnd - 0.5f,
+            )
+
+            val (rtlNullX, _) = computeRadialMenuAnchor(
+                tapXPx = null,
+                tapYPx = null,
+                viewportWidthPx = width,
+                viewportHeightPx = 900f,
+                marginPx = margin,
+                posture = posture,
+                layoutDirection = LayoutDirection.Rtl,
+                density = 1f,
+            )
+            assertTrue(
+                "BOOK RTL null tap ($width) ring must stay left of hinge gap (x=$rtlNullX, gapStart=$gapStart)",
+                rtlNullX + 108f <= gapStart + 0.5f,
+            )
+
+            // Near-crease tap just left of midpoint snaps inside left half-pane
+            val (leftTapX, _) = computeRadialMenuAnchor(
+                tapXPx = mid - 5f,
+                tapYPx = 450f,
+                viewportWidthPx = width,
+                viewportHeightPx = 900f,
+                marginPx = margin,
+                posture = posture,
+                layoutDirection = LayoutDirection.Ltr,
+                density = 1f,
+            )
+            assertTrue(
+                "Near-crease left tap ($width) ring must stay left of hinge gap (x=$leftTapX, gapStart=$gapStart)",
+                leftTapX + 108f <= gapStart + 0.5f,
+            )
+
+            // Near-crease tap just right of midpoint snaps inside right half-pane
+            val (rightTapX, _) = computeRadialMenuAnchor(
+                tapXPx = mid + 5f,
+                tapYPx = 450f,
+                viewportWidthPx = width,
+                viewportHeightPx = 900f,
+                marginPx = margin,
+                posture = posture,
+                layoutDirection = LayoutDirection.Ltr,
+                density = 1f,
+            )
+            assertTrue(
+                "Near-crease right tap ($width) ring must stay right of hinge gap (x=$rightTapX, gapEnd=$gapEnd)",
+                rightTapX - 108f >= gapEnd - 0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun computeRadialMenuAnchorAvoidsHorizontalHingeInTabletopAndRespectsOrigin() {
+        val margin = RADIAL_PIE_VIEWPORT_MARGIN_DP
+        val posture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 600, bottom = 450),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+
+        // Container starts at window Y = 40 (e.g. status bar), so local hinge is [390, 410]
+        val (_, nullY) = computeRadialMenuAnchor(
+            tapXPx = null,
+            tapYPx = null,
+            viewportWidthPx = 600f,
+            viewportHeightPx = 800f,
+            marginPx = margin,
+            posture = posture,
+            density = 1f,
+            containerOriginYPx = 40f,
+        )
+        assertTrue(
+            "TABLETOP null tap ring must stay in lower pane below local hinge (y=$nullY)",
+            nullY - 108f >= 410f - 0.5f,
+        )
+
+        val (_, upperTapY) = computeRadialMenuAnchor(
+            tapXPx = 300f,
+            tapYPx = 385f,
+            viewportWidthPx = 600f,
+            viewportHeightPx = 800f,
+            marginPx = margin,
+            posture = posture,
+            density = 1f,
+            containerOriginYPx = 40f,
+        )
+        assertTrue(
+            "TABLETOP near-crease upper tap ring must stay above local hinge (y=$upperTapY)",
+            upperTapY + 108f <= 390f + 0.5f,
+        )
+
+        val (_, lowerTapY) = computeRadialMenuAnchor(
+            tapXPx = 300f,
+            tapYPx = 415f,
+            viewportWidthPx = 600f,
+            viewportHeightPx = 800f,
+            marginPx = margin,
+            posture = posture,
+            density = 1f,
+            containerOriginYPx = 40f,
+        )
+        assertTrue(
+            "TABLETOP near-crease lower tap ring must stay below local hinge (y=$lowerTapY)",
+            lowerTapY - 108f >= 410f - 0.5f,
+        )
     }
 }

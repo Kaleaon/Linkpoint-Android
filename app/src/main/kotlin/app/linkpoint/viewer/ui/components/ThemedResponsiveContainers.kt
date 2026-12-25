@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.withShellOverlayBottom
 
@@ -170,7 +167,7 @@ fun ResponsiveLazyColumn(
     } else {
         baseContentPadding
     }
-    val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(densityTokens.listSpacing)
+    val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(look.cardStackSpacing)
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
         maxWidth = maxWidth,
         lookMeasure = look.measure,
@@ -202,44 +199,4 @@ fun ResponsiveLazyColumn(
             content = content,
         )
     }
-}
-
-/**
- * Lightweight density-aware [Column] whose default vertical arrangement reads
- * [LocalLinkpointDensity.current] (`listArrangement`), matching [ResponsiveLazyColumn].
- */
-@Composable
-fun DensityColumn(
-    modifier: Modifier = Modifier,
-    verticalArrangement: Arrangement.Vertical? = null,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val density = LocalLinkpointDensity.current
-    Column(
-        modifier = modifier,
-        verticalArrangement = verticalArrangement ?: density.listArrangement,
-        horizontalAlignment = horizontalAlignment,
-        content = content,
-    )
-}
-
-/**
- * Lightweight density-aware [Row] whose default horizontal arrangement reads
- * [LocalLinkpointDensity.current] (`itemArrangement`).
- */
-@Composable
-fun DensityRow(
-    modifier: Modifier = Modifier,
-    horizontalArrangement: Arrangement.Horizontal? = null,
-    verticalAlignment: Alignment.Vertical = Alignment.Top,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val density = LocalLinkpointDensity.current
-    Row(
-        modifier = modifier,
-        horizontalArrangement = horizontalArrangement ?: density.itemArrangement,
-        verticalAlignment = verticalAlignment,
-        content = content,
-    )
 }

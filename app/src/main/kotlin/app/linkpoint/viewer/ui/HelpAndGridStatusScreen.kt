@@ -40,6 +40,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -340,7 +341,6 @@ fun HelpAndGridStatusScreen(
                 ) {
                     ThemedSurface(
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainerHighest.copy(alpha = 0.6f),
                         border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -395,7 +395,7 @@ fun HelpAndGridStatusScreen(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = noticeColors.container,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.4f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .linkpointPoliteStatus()
@@ -447,7 +447,7 @@ fun HelpAndGridStatusScreen(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.shell_help_copy_system_info))
                     }
 

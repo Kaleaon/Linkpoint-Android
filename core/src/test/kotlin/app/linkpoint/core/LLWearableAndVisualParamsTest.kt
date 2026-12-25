@@ -557,19 +557,21 @@ class LLWearableAndVisualParamsTest {
         val sliders = VisualParams.EDITABLE_SLIDERS
         assertEquals(83, sliders.size)
 
-        val expectedUnmappedIds = setOf(518, 664, 15, 22, 5, 12, 13)
-        val unmappedSliders = sliders.filter { !it.hasLocalVisualEffect }
-        assertEquals(expectedUnmappedIds, unmappedSliders.map { it.id }.toSet())
-        assertEquals(7, unmappedSliders.size)
+        val classicVertexMorphIds = setOf(518, 664, 15, 22, 5, 12, 13)
+        assertEquals(classicVertexMorphIds, VisualParams.VERTEX_MORPH_PARAM_IDS)
+        assertTrue(
+            "All 83 shape sliders (including the 7 classic vertex morph sliders) must have hasLocalVisualEffect = true",
+            sliders.all { it.hasLocalVisualEffect },
+        )
 
         val hoverSpec = sliders.first { it.id == VisualParams.PARAM_ID_HOVER }
         assertTrue("Hover slider must retain hasLocalVisualEffect = true", hoverSpec.hasLocalVisualEffect)
 
-        val activeMappedSliders = sliders.filter { it.id != VisualParams.PARAM_ID_HOVER && it.id !in expectedUnmappedIds }
-        assertEquals(75, activeMappedSliders.size)
+        val vertexMorphSliders = sliders.filter { it.id in classicVertexMorphIds }
+        assertEquals(7, vertexMorphSliders.size)
         assertTrue(
-            "All 75 mapped shape sliders must have hasLocalVisualEffect = true",
-            activeMappedSliders.all { it.hasLocalVisualEffect },
+            "All 7 classic vertex morph sliders must have hasLocalVisualEffect = true",
+            vertexMorphSliders.all { it.hasLocalVisualEffect },
         )
 
         val nonShapeSliders =
@@ -819,12 +821,13 @@ class LLWearableAndVisualParamsTest {
             )
         }
 
-        // Curated UI slider catalog (83 shape + 71 non-shape, including 4 socks sliders).
+        // Curated UI slider catalog (83 shape + 98 non-shape, including 33 physics and 4 socks sliders).
         assertEquals(83, VisualParams.slidersFor(WearableType.SHAPE).size)
         val curatedNonShapeCount = WearableType.entries
             .filter { it != WearableType.SHAPE }
             .sumOf { VisualParams.slidersFor(it).size }
-        assertEquals(71, curatedNonShapeCount)
+        assertEquals(98, curatedNonShapeCount)
+        assertEquals(33, VisualParams.slidersFor(WearableType.PHYSICS).size)
         assertEquals(4, VisualParams.slidersFor(WearableType.SOCKS).size)
     }
 

@@ -299,7 +299,7 @@ class InventoryAsyncQueryAndFilterTest {
         ).joinToString("") { it.readText() }
 
         assertTrue("InventoryScreen must detect browse mode via isBrowseMode", infoSrc.contains("InventoryActionLogic.isBrowseMode("))
-        assertTrue("InventoryScreen browse mode must use directChildren", infoSrc.contains("InventoryActionLogic.directChildren(inv, current)"))
+        assertTrue("InventoryScreen browse mode must use directChildren", infoSrc.contains("InventoryActionLogic.directChildren("))
         assertTrue(
             "InventoryScreen must dispatch non-browse queries via resolveVisibleEntriesOffMainThread",
             infoSrc.contains("InventoryActionLogic.resolveVisibleEntriesOffMainThread("),

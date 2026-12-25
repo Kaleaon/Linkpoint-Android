@@ -264,43 +264,6 @@ class GyroCameraController internal constructor(
         }
 
         /**
-         * Pure-JVM implementation of [SensorManager.remapCoordinateSystem] for 3x3 row-major
-         * rotation matrices, matching Android's axis semantics for unit tests.
-         */
-        internal fun remapMatrixSoftware(
-            inR: FloatArray,
-            axisX: Int,
-            axisY: Int,
-            outR: FloatArray,
-        ): Boolean {
-            if (inR.size < 9 || outR.size < 9) return false
-            val xAxis = axisX and 0x7F
-            val yAxis = axisY and 0x7F
-            if (xAxis !in 1..3 || yAxis !in 1..3 || xAxis == yAxis) return false
-
-            val xSign = if ((axisX and 0x80) != 0) -1f else 1f
-            val ySign = if ((axisY and 0x80) != 0) -1f else 1f
-            val zAxis = 6 - xAxis - yAxis // Remaining axis in {1, 2, 3}
-
-            // Determine Z sign from right-hand rule: (xSign * e_xAxis) x (ySign * e_yAxis)
-            val cyclicSign = if ((xAxis % 3) + 1 == yAxis) 1f else -1f
-            val zSign = xSign * ySign * cyclicSign
-
-            val colForOriginal = intArrayOf(xAxis - 1, yAxis - 1, zAxis - 1)
-            val signForOriginal = floatArrayOf(xSign, ySign, zSign)
-
-            val tmp = FloatArray(9)
-            for (row in 0 until 3) {
-                for (origCol in 0 until 3) {
-                    val destCol = colForOriginal[origCol]
-                    tmp[row * 3 + destCol] = inR[row * 3 + origCol] * signForOriginal[origCol]
-                }
-            }
-            tmp.copyInto(outR, destinationOffset = 0, startIndex = 0, endIndex = 9)
-            return true
-        }
-
-        /**
          * Extract Second Life Z-up yaw and pitch from a screen-remapped 3x3 ENU rotation matrix.
          *
          * The camera forward vector in screen coordinates is `(0, 0, -1)` (pointing through the

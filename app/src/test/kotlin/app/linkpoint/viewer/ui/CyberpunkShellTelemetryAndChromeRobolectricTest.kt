@@ -10,23 +10,35 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -42,6 +54,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +62,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -65,6 +81,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         telemetry: ShellTelemetrySummary?,
         isCompactHeight: Boolean = false,
         viewportWidthDp: Dp? = null,
+        destinationBadges: Map<NavDestination, Int> = emptyMap(),
     ): ShellChromeState = ShellChromeState(
         title = "Ahern",
         subtitle = "Resident",
@@ -74,6 +91,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         viewportWidthDp = viewportWidthDp,
         snack = SnackbarHostState(),
         host = testHost(),
+        destinationBadges = destinationBadges,
         onOpenBalance = {},
         onOpenMyProfile = {},
         onOpenAppearance = {},
@@ -130,6 +148,151 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
+    fun formatCyberpunkRailTelemetryAccessibility_localizesAllStatusTokensAndOmitsEmDash() {
+        val resources = ApplicationProvider.getApplicationContext<TestLinkpointApp>().resources
+
+        val cases = listOf(
+            ShellTelemetrySummary(
+                fps = 58,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 58 FPS, Status: Simulator healthy, Region: Ahern",
+            ShellTelemetrySummary(
+                fps = 41,
+                simStatus = "SIM WARN",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 41 FPS, Status: Simulator warning, Region: Ahern",
+            ShellTelemetrySummary(
+                fps = 24,
+                simStatus = "SIM LAG",
+                regionName = "Sandbox",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 24 FPS, Status: Simulator lagging, Region: Sandbox",
+            ShellTelemetrySummary(
+                fps = null,
+                simStatus = "ONLINE",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: Unavailable, Status: Online, Region: Ahern",
+            ShellTelemetrySummary(
+                fps = 0,
+                simStatus = null,
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTING,
+            ) to "Frame rate: Unavailable, Status: Connecting, Region: Unavailable",
+            ShellTelemetrySummary(
+                fps = 45,
+                simStatus = null,
+                regionName = "Ahern",
+                connectionState = ConnectionState.RECONNECTING,
+            ) to "Frame rate: Unavailable, Status: Reconnecting, Region: Unavailable",
+            ShellTelemetrySummary(
+                fps = null,
+                simStatus = "OFFLINE",
+                regionName = "—",
+                connectionState = ConnectionState.DISCONNECTED,
+            ) to "Frame rate: Unavailable, Status: Offline, Region: Unavailable",
+            null to "Frame rate: Unavailable, Status: Offline, Region: Unavailable",
+        )
+
+        for ((summary, expected) in cases) {
+            val actual = formatCyberpunkRailTelemetryAccessibility(resources, summary)
+            assertEquals(expected, actual)
+            assertFalse(
+                "Spoken telemetry summary must not contain raw em-dash characters: '$actual'",
+                actual.contains('—'),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCyberpunkRailTelemetry_mergesIntoSingleAccessibleNodeWithLocalizedSummary() {
+        var telemetry by mutableStateOf<ShellTelemetrySummary?>(
+            ShellTelemetrySummary(
+                fps = 60,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(isWide = true, telemetry = telemetry),
+                    ) {
+                        Text("Cyberpunk World")
+                    }
+                }
+            }
+        }
+
+        val stateExpectations = listOf(
+            ShellTelemetrySummary(
+                fps = 60,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 60 FPS, Status: Simulator healthy, Region: Ahern",
+            ShellTelemetrySummary(
+                fps = 19,
+                simStatus = "SIM LAG",
+                regionName = "Sandbox",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 19 FPS, Status: Simulator lagging, Region: Sandbox",
+            ShellTelemetrySummary(
+                fps = null,
+                simStatus = null,
+                regionName = null,
+                connectionState = ConnectionState.RECONNECTING,
+            ) to "Frame rate: Unavailable, Status: Reconnecting, Region: Unavailable",
+            null to "Frame rate: Unavailable, Status: Offline, Region: Unavailable",
+        )
+
+        for ((nextTelemetry, expectedDescription) in stateExpectations) {
+            composeRule.runOnUiThread { telemetry = nextTelemetry }
+            composeRule.waitForIdle()
+
+            val mergedNode = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry")
+            val _ = mergedNode.assertExists()
+            val _ = mergedNode.assertContentDescriptionEquals(expectedDescription)
+
+            val semanticsNode = mergedNode.fetchSemanticsNode()
+            assertTrue(
+                "Merged telemetry container must expose zero separate child accessibility stops",
+                semanticsNode.children.isEmpty(),
+            )
+            assertEquals(
+                "Merged telemetry container must clear raw child Text semantics so TalkBack does not append raw labels",
+                null,
+                semanticsNode.config.getOrNull(SemanticsProperties.Text),
+            )
+            val descriptions = semanticsNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            assertTrue(
+                "Merged telemetry contentDescription must not contain raw em-dash characters: $descriptions",
+                descriptions.none { it.contains('—') },
+            )
+
+            // Child tags are absent from the merged tree (one focus stop) but still exist in the unmerged tree.
+            composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkRail_rendersLiveAndFallbackTelemetryWithinRailBoundsWithoutClippingTabs() {
@@ -161,9 +324,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail").assertExists()
         val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS 60")
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("SIM OK")
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("AHERN")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS 60")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertTextEquals("SIM OK")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertTextEquals("AHERN")
 
         val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
         val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
@@ -207,9 +370,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         // Disconnected / null telemetry falls back gracefully without crashing
         composeRule.runOnUiThread { telemetry = null }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS —")
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("OFFLINE")
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("—")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS —")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertTextEquals("OFFLINE")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertTextEquals("—")
     }
 
     @Test
@@ -545,9 +708,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail").assertExists()
             val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS 58")
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("SIM OK")
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("AHERN")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS 58")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertTextEquals("SIM OK")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertTextEquals("AHERN")
 
             val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
             val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
@@ -582,9 +745,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             // Disconnected session at the same compact landscape viewport renders OFFLINE fallbacks.
             composeRule.runOnUiThread { connected = false }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS —")
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("OFFLINE")
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("—")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS —")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertTextEquals("OFFLINE")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertTextEquals("—")
         }
     }
 
@@ -646,5 +809,730 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         assertFalse("Keypad mode must keep telemetry collection disabled at 640x360dp", observedTelemetryEnabled)
         composeRule.onNodeWithTag("shell_cyberpunk_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compressedLandscapeCyberpunkRail_rendersFullUppercaseLabelsWithoutTruncationAt89dpWidth() {
+        assertCompressedRailLabelsUnclipped(
+            viewports = listOf(800 to 360, 844 to 390),
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compressedLandscapeCyberpunkRail_rtlPreservesBoundsAndUnclippedLabels() {
+        assertCompressedRailLabelsUnclipped(
+            viewports = listOf(800 to 360, 844 to 390),
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    private fun assertCompressedRailLabelsUnclipped(
+        viewports: List<Pair<Int, Int>>,
+        layoutDirection: LayoutDirection,
+    ) {
+        var viewportWidthDp by mutableStateOf(viewports.first().first)
+        var viewportHeightDp by mutableStateOf(viewports.first().second)
+        val telemetry = ShellTelemetrySummary(
+            fps = 58,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            connectionState = ConnectionState.CONNECTED,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyberv"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(
+                                isWide = true,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidthDp.dp,
+                                telemetry = telemetry,
+                            ),
+                        ) {
+                            Text("Cyberpunk Compressed")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((widthDp, heightDp) in viewports) {
+            composeRule.runOnUiThread {
+                viewportWidthDp = widthDp
+                viewportHeightDp = heightDp
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+            assertEquals(
+                "Cyberpunk rail base width must stay at 89.dp at 1.0x font scale ($widthDp x $heightDp, $layoutDirection)",
+                89f,
+                railBounds.width.value,
+                0.5f,
+            )
+            if (layoutDirection == LayoutDirection.Rtl) {
+                assertTrue(
+                    "RTL rail must sit on the right edge of the viewport (railRight=${railBounds.right}, viewport=$widthDp)",
+                    railBounds.right.value >= widthDp - 0.5f,
+                )
+            } else {
+                assertTrue(
+                    "LTR rail must sit on the left edge of the viewport (railLeft=${railBounds.left})",
+                    railBounds.left.value <= 0.5f,
+                )
+            }
+
+            val headerBounds = composeRule.onNodeWithTag("shell_compact_rail_header").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Merged header must stay inside rail bounds in $layoutDirection",
+                headerBounds.left >= railBounds.left - 0.5.dp && headerBounds.right <= railBounds.right + 0.5.dp,
+            )
+            assertTrue("Merged header height ${headerBounds.height} must be >= 48.dp", headerBounds.height >= 47.5.dp)
+
+            var previousBottom = headerBounds.bottom
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                val tabBounds = tabNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp",
+                    tabBounds.height >= 47.5.dp,
+                )
+                assertTrue(
+                    "Tab ${dest.testTagKey} must stay inside rail bounds in $layoutDirection",
+                    tabBounds.left >= railBounds.left - 0.5.dp && tabBounds.right <= railBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "Tab ${dest.testTagKey} (${tabBounds.top}) must not overlap previous item ($previousBottom)",
+                    tabBounds.top >= previousBottom - 0.5.dp,
+                )
+                previousBottom = tabBounds.bottom
+
+                val layouts = mutableListOf<TextLayoutResult>()
+                val getLayoutAction = tabNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+                assertTrue(
+                    "Tab ${dest.testTagKey} must expose GetTextLayoutResult",
+                    getLayoutAction?.action?.invoke(layouts) == true && layouts.isNotEmpty(),
+                )
+                val labelLayout = layouts.first()
+                assertEquals(
+                    "Compressed tab ${dest.testTagKey} label must render on a single line at ${widthDp}x${heightDp}dp",
+                    1,
+                    labelLayout.lineCount,
+                )
+                assertFalse(
+                    "Compressed tab ${dest.testTagKey} label '${labelLayout.layoutInput.text}' must not overflow or ellipsize at ${widthDp}x${heightDp}dp",
+                    labelLayout.hasVisualOverflow,
+                )
+            }
+
+            val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Telemetry strip must stay horizontally inside rail bounds in $layoutDirection",
+                telemetryBounds.left >= railBounds.left - 0.5.dp && telemetryBounds.right <= railBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Telemetry strip (${telemetryBounds.top}) must sit below the last tab ($previousBottom)",
+                telemetryBounds.top >= previousBottom - 0.5.dp,
+            )
+        }
+    }
+
+    @Test
+    fun cyberpunkRailChromeBudget_scalesExtraFixedHeightWithFontScale() {
+        val defaultBudget = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+        )
+        val subUnityBudget = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 0.85f,
+        )
+        val unityBudget = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 1.0f,
+        )
+        val nonFiniteBudget = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = Float.NaN,
+        )
+        assertEquals(defaultBudget, subUnityBudget)
+        assertEquals(defaultBudget, unityBudget)
+        assertEquals(defaultBudget, nonFiniteBudget)
+
+        val scale15Standard = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 1.5f,
+        )
+        val scale20Standard = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 2.0f,
+        )
+        assertEquals(113.dp, scale15Standard.extraFixedHeight)
+        assertEquals(147.dp, scale20Standard.extraFixedHeight)
+
+        val scale15Merged = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 1.dp,
+            fontScale = 1.5f,
+        )
+        val scale20Merged = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 1.dp,
+            fontScale = 2.0f,
+        )
+        assertEquals(118.dp, scale15Merged.extraFixedHeight)
+        assertEquals(152.dp, scale20Merged.extraFixedHeight)
+
+        // At an intermediate available height where 1.0x fits without compression,
+        // 1.5x and 2.0x scaled budgets trigger compression / scrolling earlier.
+        val heightDp = 640.dp
+        val metrics10 = computeFitRailMetrics(
+            availableHeight = heightDp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = unityBudget.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = unityBudget.minHeaderHeight,
+            extraFixedHeight = unityBudget.extraFixedHeight,
+        )
+        val metrics15 = computeFitRailMetrics(
+            availableHeight = heightDp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = scale15Standard.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = scale15Standard.minHeaderHeight,
+            extraFixedHeight = scale15Standard.extraFixedHeight,
+        )
+        val metrics20 = computeFitRailMetrics(
+            availableHeight = heightDp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = scale20Standard.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = scale20Standard.minHeaderHeight,
+            extraFixedHeight = scale20Standard.extraFixedHeight,
+        )
+        assertTrue(
+            "1.5x budget must compress at least as aggressively as 1.0x (1.5x=${metrics15.itemHeight}, 1.0x=${metrics10.itemHeight})",
+            metrics15.itemHeight <= metrics10.itemHeight,
+        )
+        assertTrue(
+            "2.0x budget must trigger compression or scrolling at $heightDp",
+            metrics20.compressionPass > 0 || metrics20.requiresScroll,
+        )
+        assertTrue("2.0x tabs must keep >= 48.dp touch height", metrics20.itemHeight >= 48.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeFontScaleCyberpunkRail_keepsTelemetryInsideRailBoundsWithoutClippingTabs() {
+        var activeFontScale by mutableFloatStateOf(1.5f)
+        val telemetry = ShellTelemetrySummary(
+            fps = 60,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            connectionState = ConnectionState.CONNECTED,
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = 840.dp, height = 620.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(isWide = true, telemetry = telemetry),
+                        ) {
+                            Text("Cyberpunk Large Font")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnUiThread { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+            val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Telemetry strip must stay horizontally inside rail bounds at ${scale}x fontScale",
+                telemetryBounds.left >= railBounds.left - 0.5.dp && telemetryBounds.right <= railBounds.right + 0.5.dp,
+            )
+            assertTrue("Telemetry strip must have positive height at ${scale}x fontScale", telemetryBounds.height > 0.dp)
+
+            var previousBottom = railBounds.top
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp at ${scale}x fontScale",
+                    tabBounds.height >= 47.5.dp,
+                )
+                assertTrue(
+                    "Tab ${dest.testTagKey} must stay inside rail bounds at ${scale}x fontScale",
+                    tabBounds.left >= railBounds.left - 0.5.dp && tabBounds.right <= railBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "Tab ${dest.testTagKey} (${tabBounds.top}) must not overlap previous item ($previousBottom) at ${scale}x fontScale",
+                    tabBounds.top >= previousBottom - 0.5.dp,
+                )
+                previousBottom = tabBounds.bottom
+            }
+            assertTrue(
+                "Telemetry strip (${telemetryBounds.top}) must sit below the last tab ($previousBottom) at ${scale}x fontScale",
+                telemetryBounds.top >= previousBottom - 0.5.dp,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactCyberpunkBar_overflowFadeMatchesSurfaceContainerLowestInLtrAndRtl() {
+        val palette = Palettes.requireByKey("cyber_ice")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDirection,
+                LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(
+                                isWide = false,
+                                viewportWidthDp = 360.dp,
+                                telemetry = null,
+                            ),
+                        ) {
+                            Text("Cyberpunk Compact Overflow")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread { layoutDirection = direction }
+            composeRule.waitForIdle()
+
+            val barBounds = composeRule.onNodeWithTag("shell_cyberpunk_bar").getUnclippedBoundsInRoot()
+            val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+            val _ = overflowEndNode.assertIsDisplayed()
+            val overflowEndBounds = overflowEndNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$direction: overflow fade ($overflowEndBounds) must sit inside compact bar bounds ($barBounds)",
+                overflowEndBounds.left >= barBounds.left - 0.5.dp &&
+                    overflowEndBounds.right <= barBounds.right + 0.5.dp &&
+                    overflowEndBounds.top >= barBounds.top - 0.5.dp &&
+                    overflowEndBounds.bottom <= barBounds.bottom + 0.5.dp,
+            )
+            if (direction == LayoutDirection.Rtl) {
+                assertTrue(
+                    "RTL overflow end fade must align to the left edge of the compact bar",
+                    abs(overflowEndBounds.left.value - barBounds.left.value) <= 2.dp.value,
+                )
+            } else {
+                assertTrue(
+                    "LTR overflow end fade must align to the right edge of the compact bar",
+                    abs(overflowEndBounds.right.value - barBounds.right.value) <= 2.dp.value,
+                )
+            }
+
+            val rootView = requireNotNull(hostView) { "$direction: compose host view must be attached" }
+            val overflowRect = overflowEndNode.fetchSemanticsNode().boundsInRoot
+            val fullBitmap = Bitmap.createBitmap(rootView.width, rootView.height, Bitmap.Config.ARGB_8888)
+            composeRule.runOnUiThread {
+                rootView.draw(Canvas(fullBitmap))
+            }
+            val sampleXFraction = if (direction == LayoutDirection.Rtl) 0.12f else 0.88f
+            val sampleX = (overflowRect.left + overflowRect.width * sampleXFraction)
+                .roundToInt()
+                .coerceIn(0, fullBitmap.width - 1)
+            val sampleY = (overflowRect.top + overflowRect.height * 0.2f)
+                .roundToInt()
+                .coerceIn(0, fullBitmap.height - 1)
+            val sampledColor = Color(fullBitmap.getPixel(sampleX, sampleY))
+            fullBitmap.recycle()
+
+            val distToLowest = colorDistance(sampledColor, scheme.surfaceContainerLowest)
+            val distToSurface = colorDistance(sampledColor, scheme.surface)
+            assertTrue(
+                "$direction: compact bar overflow fade pixel ($sampledColor) must match surfaceContainerLowest " +
+                    "(${scheme.surfaceContainerLowest}, dist=$distToLowest) closer than surface " +
+                    "(${scheme.surface}, dist=$distToSurface)",
+                distToLowest <= 0.08f && distToLowest <= distToSurface,
+            )
+        }
+    }
+
+    private fun colorDistance(a: Color, b: Color): Float {
+        val dr = a.red - b.red
+        val dg = a.green - b.green
+        val db = a.blue - b.blue
+        return sqrt(dr * dr + dg * dg + db * db)
+    }
+
+    @Test
+    fun resolveShellTabBadgeClearance_scalesTopClearanceWithFontScaleAndClampsInvalidInputs() {
+        val defaultClearance = resolveShellTabBadgeClearance()
+        val unityClearance = resolveShellTabBadgeClearance(fontScale = 1.0f)
+        val subUnityClearance = resolveShellTabBadgeClearance(fontScale = 0.85f)
+        val nanClearance = resolveShellTabBadgeClearance(fontScale = Float.NaN)
+        val infClearance = resolveShellTabBadgeClearance(fontScale = Float.POSITIVE_INFINITY)
+
+        assertEquals(5.dp, defaultClearance.top)
+        assertEquals(8.dp, defaultClearance.end)
+        assertEquals(defaultClearance, unityClearance)
+        assertEquals(defaultClearance, subUnityClearance)
+        assertEquals(defaultClearance, nanClearance)
+        assertEquals(defaultClearance, infClearance)
+
+        val scale13 = resolveShellTabBadgeClearance(fontScale = 1.3f)
+        val scale15 = resolveShellTabBadgeClearance(fontScale = 1.5f)
+        val scale20 = resolveShellTabBadgeClearance(fontScale = 2.0f)
+        assertTrue("1.3x top clearance (${scale13.top}) must exceed 1.0x (${defaultClearance.top})", scale13.top > defaultClearance.top)
+        assertTrue("1.5x top clearance (${scale15.top}) must exceed 1.3x (${scale13.top})", scale15.top > scale13.top)
+        assertTrue("2.0x top clearance (${scale20.top}) must exceed 1.5x (${scale15.top})", scale20.top > scale15.top)
+        assertEquals(9.dp, scale15.top)
+        assertEquals(13.dp, scale20.top)
+    }
+
+    @Test
+    fun hasAbbreviatedRailLabel_matchesOnlyAbbreviatedRailDestinations() {
+        assertTrue(hasAbbreviatedRailLabel(NavDestination.INVENTORY))
+        assertTrue(hasAbbreviatedRailLabel(NavDestination.MUTE_LIST))
+        assertTrue(hasAbbreviatedRailLabel(NavDestination.TRANSACTIONS))
+
+        // Longer or distinct non-abbreviated rail labels must remain untouched.
+        assertFalse(hasAbbreviatedRailLabel(NavDestination.WORLD))
+        assertFalse(hasAbbreviatedRailLabel(NavDestination.FRIENDS))
+        assertFalse(hasAbbreviatedRailLabel(NavDestination.CHAT))
+        assertFalse(hasAbbreviatedRailLabel(NavDestination.MAP))
+        assertFalse(hasAbbreviatedRailLabel(NavDestination.MORE))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compressedLandscapeCyberpunkRail_badgesStayInsideClippedTabsInLtrAndRtl() {
+        val badgedDestinations = mapOf(
+            NavDestination.CHAT to 3,
+            NavDestination.FRIENDS to 12,
+            NavDestination.INVENTORY to 120,
+            NavDestination.MUTE_LIST to 2,
+            NavDestination.TRANSACTIONS to 5,
+        )
+        var viewportWidthDp by mutableStateOf(800)
+        var viewportHeightDp by mutableStateOf(360)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        val telemetry = ShellTelemetrySummary(
+            fps = 58,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            connectionState = ConnectionState.CONNECTED,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyberv"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(
+                                isWide = true,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidthDp.dp,
+                                telemetry = telemetry,
+                                destinationBadges = badgedDestinations,
+                            ),
+                        ) {
+                            Text("Cyberpunk Compressed Badges")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            for ((widthDp, heightDp) in listOf(800 to 360, 844 to 390)) {
+                composeRule.runOnUiThread {
+                    layoutDirection = direction
+                    viewportWidthDp = widthDp
+                    viewportHeightDp = heightDp
+                }
+                composeRule.waitForIdle()
+
+                val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+                assertEquals(
+                    "Cyberpunk rail base width must stay at 89.dp with badges (${widthDp}x${heightDp}dp, $direction)",
+                    89f,
+                    railBounds.width.value,
+                    0.5f,
+                )
+
+                for (dest in badgedDestinations.keys) {
+                    val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                    val badgeBounds = composeRule
+                        .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Compressed rail tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp",
+                        tabBounds.height >= 47.5.dp,
+                    )
+                    assertTrue(
+                        "$direction ${widthDp}x${heightDp}dp: badge ${dest.testTagKey} ($badgeBounds) must stay inside tab bounds ($tabBounds)",
+                        badgeBounds.left >= tabBounds.left - 0.5.dp &&
+                            badgeBounds.right <= tabBounds.right + 0.5.dp &&
+                            badgeBounds.top >= tabBounds.top - 0.5.dp &&
+                            badgeBounds.bottom <= tabBounds.bottom + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$direction ${widthDp}x${heightDp}dp: badge ${dest.testTagKey} top (${badgeBounds.top}) must have positive clearance inside tab top (${tabBounds.top})",
+                        badgeBounds.top > tabBounds.top,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactCyberpunkBottomBar_badgesStayInsideClippedTabsAtDefaultAndEnlargedFontScales() {
+        val badgedDestinations = mapOf(
+            NavDestination.CHAT to 7,
+            NavDestination.FRIENDS to 120,
+            NavDestination.INVENTORY to 4,
+        )
+        var activeFontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(
+                                isWide = false,
+                                viewportWidthDp = 360.dp,
+                                telemetry = null,
+                                destinationBadges = badgedDestinations,
+                            ),
+                        ) {
+                            Text("Cyberpunk Compact Badges")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.3f, 1.5f)) {
+            composeRule.runOnUiThread { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            for (dest in badgedDestinations.keys) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                val badgeBounds = composeRule
+                    .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "fontScale=${scale}x: compact bar badge ${dest.testTagKey} ($badgeBounds) must stay inside tab bounds ($tabBounds)",
+                    badgeBounds.left >= tabBounds.left - 0.5.dp &&
+                        badgeBounds.right <= tabBounds.right + 0.5.dp &&
+                        badgeBounds.top >= tabBounds.top - 0.5.dp &&
+                        badgeBounds.bottom <= tabBounds.bottom + 0.5.dp,
+                )
+                assertTrue(
+                    "fontScale=${scale}x: compact bar badge ${dest.testTagKey} top (${badgeBounds.top}) must clear tab top (${tabBounds.top})",
+                    badgeBounds.top > tabBounds.top,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun cyberpunkRailTabs_exposeFullTalkBackLabelsForAbbreviatedTabsAndPreserveBadgeSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var viewportWidthDp by mutableStateOf(800)
+        var viewportHeightDp by mutableStateOf(360)
+        var isCompactHeight by mutableStateOf(true)
+        var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyberv"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidthDp.dp,
+                            telemetry = ShellTelemetrySummary(
+                                fps = 60,
+                                simStatus = "SIM OK",
+                                regionName = "Ahern",
+                                connectionState = ConnectionState.CONNECTED,
+                            ),
+                            destinationBadges = badges,
+                        ),
+                    ) {
+                        Text("Cyberpunk Rail Semantics")
+                    }
+                }
+            }
+        }
+
+        val configurations = listOf(
+            Triple(800, 360, true),
+            Triple(1280, 800, false),
+        )
+        for ((widthDp, heightDp, compactHeight) in configurations) {
+            composeRule.runOnUiThread {
+                viewportWidthDp = widthDp
+                viewportHeightDp = heightDp
+                isCompactHeight = compactHeight
+                badges = emptyMap()
+            }
+            composeRule.waitForIdle()
+
+            val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+                inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertEquals(
+                listOf(app.getString(R.string.tab_inventory)),
+                inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_mute_list_rail).uppercase()),
+                muteNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertEquals(
+                listOf(app.getString(R.string.tab_mute_list)),
+                muteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val transactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_transactions_rail).uppercase()),
+                transactionsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertEquals(
+                listOf(app.getString(R.string.tab_transactions)),
+                transactionsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            // Non-abbreviated rail labels ("3D World", "Friends") must keep their spoken clarity.
+            val worldNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_world_rail).uppercase()),
+                worldNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertNull(worldNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+            val friendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_friends).uppercase()),
+                friendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertNull(friendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+            // With unread badges visible, child shell_tab_unread_count semantics are preserved alongside full names.
+            composeRule.runOnUiThread {
+                badges = mapOf(
+                    NavDestination.INVENTORY to 3,
+                    NavDestination.MUTE_LIST to 1,
+                    NavDestination.TRANSACTIONS to 5,
+                    NavDestination.FRIENDS to 2,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val badgedInventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(
+                    app.getString(R.string.tab_inventory),
+                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3),
+                ),
+                badgedInventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val badgedMuteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(
+                    app.getString(R.string.tab_mute_list),
+                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
+                ),
+                badgedMuteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val badgedTransactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(
+                    app.getString(R.string.tab_transactions),
+                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5),
+                ),
+                badgedTransactionsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val badgedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)),
+                badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+        }
     }
 }

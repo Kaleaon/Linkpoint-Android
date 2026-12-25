@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +62,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -90,6 +90,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -316,7 +317,7 @@ internal fun OfflineOutboxTab(
                             .weight(1f)
                             .testTag("offline_outbox_list"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        contentPadding = PaddingValues(bottom = 12.dp),
+                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         items(items, key = { it.id }) { item ->
                             OfflineOutboxItemCard(
@@ -333,31 +334,54 @@ internal fun OfflineOutboxTab(
                                     undoJob?.cancel()
                                     undoJob = scope.launch {
                                         val removed = withContext(Dispatchers.IO) {
-                                            host.offlineOutboxStore.removeItem(account.canonicalScope, removedItem.id)
+                                            host.offlineOutboxStore.removeItem(
+                                                account.canonicalScope,
+                                                removedItem.id,
+                                                deleteStagedFiles = false,
+                                            )
                                         }
                                         if (removed) {
-                                            val _ = showUndoSnackbar(
-                                                hostState = snack,
-                                                message = undoMessage,
-                                                undoLabel = undoLabel,
-                                                onUndo = {
-                                                    scope.launch {
-                                                        val restored = withContext(Dispatchers.IO) {
-                                                            host.offlineOutboxStore.restoreItem(
-                                                                account.canonicalScope,
-                                                                removedItem,
-                                                            )
+                                            var undone = false
+                                            try {
+                                                undone = showUndoSnackbar(
+                                                    hostState = snack,
+                                                    message = undoMessage,
+                                                    undoLabel = undoLabel,
+                                                    onUndo = {
+                                                        undone = true
+                                                        scope.launch {
+                                                            val restored = withContext(Dispatchers.IO) {
+                                                                host.offlineOutboxStore.restoreItem(
+                                                                    account.canonicalScope,
+                                                                    removedItem,
+                                                                )
+                                                            }
+                                                            if (restored is OfflineOutboxResult.Error) {
+                                                                statusError = formatOfflineOutboxError(
+                                                                    context,
+                                                                    restored.code,
+                                                                    restored.detail,
+                                                                )
+                                                            }
                                                         }
-                                                        if (restored is OfflineOutboxResult.Error) {
-                                                            statusError = formatOfflineOutboxError(
-                                                                context,
-                                                                restored.code,
-                                                                restored.detail,
-                                                            )
+                                                    },
+                                                )
+                                            } finally {
+                                                if (!undone) {
+                                                    val stagedPath = (
+                                                        removedItem.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
+                                                        )?.pfsFilePath
+                                                    if (stagedPath != null) {
+                                                        withContext(NonCancellable + Dispatchers.IO) {
+                                                            val _ = host.offlineOutboxStore
+                                                                .deleteStagedBuildFileIfUnreferenced(
+                                                                    account.canonicalScope,
+                                                                    stagedPath,
+                                                                )
                                                         }
                                                     }
-                                                },
-                                            )
+                                                }
+                                            }
                                         }
                                     }
                                 },
@@ -585,12 +609,12 @@ internal fun OfflineOutboxItemCard(
                     modifier = Modifier.testTag("offline_outbox_stale_${item.id}"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Schedule,
+                            imageVector = LinkpointIcons.Status.PresenceAway,
                             contentDescription = null,
                             tint = cs.onTertiaryContainer,
                             modifier = Modifier.size(12.dp),
@@ -705,7 +729,7 @@ private fun OfflineOutboxStatusBadge(status: OfflineOutboxItemStatus) {
             text = stringResource(labelRes),
             style = MaterialTheme.typography.labelSmall,
             color = fg,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
         )
     }
 }
@@ -1288,13 +1312,14 @@ internal fun OfflineOutboxReviewSheet(
         subtitle = stringResource(R.string.offline_outbox_review_sheet_subtitle),
         canDismiss = !syncing,
         closeTestTag = "offline_outbox_review_close",
+        scrollableBody = false,
         modifier = Modifier.testTag("offline_outbox_review_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             syncNotice?.let { notice ->
@@ -1314,7 +1339,7 @@ internal fun OfflineOutboxReviewSheet(
                     .weight(1f, fill = false)
                     .testTag("offline_outbox_review_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 8.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             ) {
                 items(items, key = { it.id }) { item ->
                     OfflineOutboxItemCard(

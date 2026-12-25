@@ -56,6 +56,25 @@ internal class GlesDrawShadowState {
     private var lastGltfSpecB = 1f
     private var lastGltfSpecFactor = 1f
 
+    private var clearCoatParamsValid = false
+    private var lastClearCoatFactor = 0f
+    private var lastClearCoatRoughness = 0f
+
+    private var sheenParamsValid = false
+    private var lastSheenColorR = 0f
+    private var lastSheenColorG = 0f
+    private var lastSheenColorB = 0f
+    private var lastSheenRoughness = 0f
+
+    private var subsurfaceParamsValid = false
+    private var lastSubsurfaceThickness = 0f
+    private var lastSubsurfacePower = 0f
+
+    private var subsurfaceColorValid = false
+    private var lastSubsurfaceColorR = 0f
+    private var lastSubsurfaceColorG = 0f
+    private var lastSubsurfaceColorB = 0f
+
     private val khrXformValid = BooleanArray(KHR_SLOT_COUNT)
     private val khrOffsetU = FloatArray(KHR_SLOT_COUNT)
     private val khrOffsetV = FloatArray(KHR_SLOT_COUNT)
@@ -144,6 +163,10 @@ internal class GlesDrawShadowState {
         occlusionStrengthValid = false
         iorValid = false
         gltfSpecularValid = false
+        clearCoatParamsValid = false
+        sheenParamsValid = false
+        subsurfaceParamsValid = false
+        subsurfaceColorValid = false
         khrXformValid.fill(false)
         khrRotValid.fill(false)
         emissiveValid = false
@@ -361,6 +384,87 @@ internal class GlesDrawShadowState {
         lastGltfSpecG = g
         lastGltfSpecB = b
         lastGltfSpecFactor = factor
+        return true
+    }
+
+    fun shouldUploadClearCoatParams(
+        loc: Int,
+        factor: Float,
+        roughness: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (clearCoatParamsValid &&
+            lastClearCoatFactor == factor &&
+            lastClearCoatRoughness == roughness
+        ) {
+            return false
+        }
+        clearCoatParamsValid = true
+        lastClearCoatFactor = factor
+        lastClearCoatRoughness = roughness
+        return true
+    }
+
+    fun shouldUploadSheenParams(
+        loc: Int,
+        r: Float,
+        g: Float,
+        b: Float,
+        roughness: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (sheenParamsValid &&
+            lastSheenColorR == r &&
+            lastSheenColorG == g &&
+            lastSheenColorB == b &&
+            lastSheenRoughness == roughness
+        ) {
+            return false
+        }
+        sheenParamsValid = true
+        lastSheenColorR = r
+        lastSheenColorG = g
+        lastSheenColorB = b
+        lastSheenRoughness = roughness
+        return true
+    }
+
+    fun shouldUploadSubsurfaceParams(
+        loc: Int,
+        thickness: Float,
+        power: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (subsurfaceParamsValid &&
+            lastSubsurfaceThickness == thickness &&
+            lastSubsurfacePower == power
+        ) {
+            return false
+        }
+        subsurfaceParamsValid = true
+        lastSubsurfaceThickness = thickness
+        lastSubsurfacePower = power
+        return true
+    }
+
+    fun shouldUploadSubsurfaceColor(
+        loc: Int,
+        r: Float,
+        g: Float,
+        b: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (subsurfaceColorValid &&
+            lastSubsurfaceColorR == r &&
+            lastSubsurfaceColorG == g &&
+            lastSubsurfaceColorB == b
+        ) {
+            return false
+        }
+        subsurfaceColorValid = true
+        lastSubsurfaceColorR = r
+        lastSubsurfaceColorG = g
+        lastSubsurfaceColorB = b
         return true
     }
 

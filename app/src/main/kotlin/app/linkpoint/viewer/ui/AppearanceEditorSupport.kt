@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,40 +25,59 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 internal fun recordAppearanceWearableSaved(
@@ -71,12 +94,99 @@ internal fun recordAppearanceWearableSaved(
         itemId = itemId,
         newItemId = newItemId,
     )
+    host.appearanceBomPreview.clearForWearableType(slot)
     applyShapePreviewToScene(
         host = host,
         selfId = selfId,
         nextParams = host.appearanceDraft.state.value.previewParams,
         authoritative = false,
     )
+}
+
+/**
+ * Decodes and renders a bounded off-thread texture thumbnail for wearable texture slots and
+ * inventory texture picker rows, reusing [TextureData.toUiBitmap] and falling back to the
+ * placeholder texture icon for unset or unavailable textures.
+ */
+@Composable
+internal fun WearableTextureThumbnail(
+    host: ViewerHost,
+    textureId: UUID?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    previewSize: Dp = 48.dp,
+    isLoadingComposite: Boolean = false,
+    imageTestTag: String? = null,
+    placeholderTestTag: String? = null,
+    loadingTestTag: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val validId =
+        textureId?.takeUnless {
+            AvatarTextureSlots.isUnsetTexture(it) || it == Messages.NULL_UUID ||
+                AvatarTextureSlots.isBomSentinel(it)
+        }
+    val hasTex = validId != null
+    val maxDimensionPx = with(LocalDensity.current) { previewSize.roundToPx().coerceAtLeast(1) }
+    var imageBitmap by remember(validId, maxDimensionPx) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(validId, maxDimensionPx) {
+        imageBitmap = null
+        if (validId == null) return@LaunchedEffect
+        val decoded = host.textures.awaitTexture(validId, targetMaxDimension = maxDimensionPx) ?: return@LaunchedEffect
+        imageBitmap = withContext(Dispatchers.Default) {
+            decoded.toUiBitmap(maxDimensionPx)?.asImageBitmap()
+        }
+    }
+
+    val shape = MaterialTheme.shapes.extraSmall
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(previewSize)
+            .clip(shape)
+            .background(
+                if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                shape,
+            )
+            .themedBorder(color = cs.outlineVariant, shape = shape),
+    ) {
+        val bmp = imageBitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .let { base -> if (imageTestTag != null) base.testTag(imageTestTag) else base },
+            )
+        } else {
+            Icon(
+                imageVector = LinkpointIcons.Inventory.Texture,
+                contentDescription = contentDescription,
+                tint = if (hasTex) cs.primary else cs.onSurfaceVariant,
+                modifier = Modifier
+                    .size(22.dp)
+                    .let { base -> if (placeholderTestTag != null) base.testTag(placeholderTestTag) else base },
+            )
+        }
+        if (isLoadingComposite) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(cs.hudOverlaySurface(look))
+                    .let { base -> if (loadingTestTag != null) base.testTag(loadingTestTag) else base },
+            ) {
+                CrystalLoader(
+                    modifier = Modifier.size(18.dp),
+                    variant = CrystalLoaderVariant.Inline,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -109,7 +219,11 @@ internal fun AppearanceTexturePickerDialog(
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                fillMaxWidth = false,
+            ) {
                 ThemedButton(
                     variant = ThemedButtonVariant.TEXT,
                     enabled = canEditTextures,
@@ -139,6 +253,17 @@ internal fun AppearanceTexturePickerDialog(
                 LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 220.dp)) {
                     items(inventoryTextures, key = { it.id }) { texItem ->
                         SafeListItem(
+                            leadingContent = {
+                                WearableTextureThumbnail(
+                                    host = host,
+                                    textureId = texItem.assetId,
+                                    contentDescription = null,
+                                    previewSize = 40.dp,
+                                    imageTestTag = "appearance_picker_thumbnail_image_${texItem.id}",
+                                    placeholderTestTag = "appearance_picker_thumbnail_placeholder_${texItem.id}",
+                                    modifier = Modifier.testTag("appearance_picker_thumbnail_${texItem.id}"),
+                                )
+                            },
                             headlineContent = {
                                 Text(
                                     texItem.name,
@@ -198,14 +323,14 @@ internal fun AppearanceEditorSyncStatusBanner(
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_progress_banner"),
             ) {
                 Row(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
                         .linkpointPoliteStatus(
                             activeSyncStatusMessage,
                             mergeDescendants = true,
@@ -236,11 +361,11 @@ internal fun AppearanceEditorSyncStatusBanner(
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.55f),
+                borderColor = cs.error,
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -291,14 +416,14 @@ internal fun AppearanceEditorSyncStatusBanner(
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_success_banner"),
             ) {
                 Row(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .linkpointPoliteStatus(successMessage, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -344,6 +469,7 @@ internal fun discardAppearanceEditorSlot(
     val previousParams = current.params.copyOf()
     val wasSlotDirty = current.isSlotDirty(slot, itemId)
     val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
+    host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
     onStatus(context.getString(R.string.social_outfits_status_discarded))
     onClearError()
     applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
@@ -362,6 +488,9 @@ internal fun discardAppearanceEditorSlot(
             onStatus(context.getString(R.string.settings_outfits_restored_slot_edits, slotLabel))
             onClearError()
             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+            if (wasSlotDirty) {
+                host.appearanceBomPreview.previewWearableChannels(slot)
+            }
         }
     }
 }

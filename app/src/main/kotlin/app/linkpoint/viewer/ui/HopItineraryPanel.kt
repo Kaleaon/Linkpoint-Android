@@ -20,10 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,8 +52,11 @@ import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
@@ -170,7 +172,7 @@ fun ColumnScope.HopItineraryPanel(
         }
     }
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
 
     if (state.itineraries.isEmpty()) {
         ThemedCard(
@@ -191,7 +193,7 @@ fun ColumnScope.HopItineraryPanel(
                 .fillMaxWidth()
                 .testTag("hop_itinerary_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            contentPadding = PaddingValues(bottom = 12.dp),
+            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
         ) {
             itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
                 val isActive = state.activeItineraryId == itinerary.id
@@ -351,13 +353,17 @@ private fun HopItineraryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     var menuExpanded by remember { mutableStateOf(false) }
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
-        containerColor = if (isActive) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), width = if (isActive) 1.5.dp else look.controlBorderWidth),
+        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        border = look.borderStroke(
+            color = if (isActive) cs.primary else cs.outlineVariant,
+            width = if (isActive) 1.5.dp else look.controlBorderWidth,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hop_itinerary_card_${itinerary.id}"),
@@ -365,8 +371,8 @@ private fun HopItineraryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                .padding(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -398,7 +404,7 @@ private fun HopItineraryCard(
                     enabled = isActive || itinerary.stops.isNotEmpty(),
                     variant = if (isActive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
                     selected = isActive,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("hop_itinerary_start_${itinerary.id}"),
@@ -556,7 +562,7 @@ private fun HopItineraryStopRow(
             Icon(
                 imageVector = when {
                     isVisited -> LinkpointIcons.Action.SelectChecked
-                    isDeferred -> Icons.Filled.Schedule
+                    isDeferred -> LinkpointIcons.Status.PresenceAway
                     else -> Icons.Filled.CheckBoxOutlineBlank
                 },
                 contentDescription = stringResource(
@@ -608,10 +614,11 @@ private fun HopItineraryStopRow(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("hop_stop_teleport_${stop.id}"),
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             Icon(
-                imageVector = Icons.Filled.Explore,
+                imageVector = LinkpointIcons.World.Compass,
                 contentDescription = stringResource(R.string.hop_itinerary_teleport_stop_cd, stop.title),
-                tint = if (canTeleport) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                tint = if (canTeleport) cs.primary else stateTokens.iconButtonDisabledContentColor,
             )
         }
 

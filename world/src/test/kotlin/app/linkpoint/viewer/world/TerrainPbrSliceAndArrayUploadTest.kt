@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureSlot
@@ -1172,5 +1173,114 @@ class TerrainPbrSliceAndArrayUploadTest {
         assertEquals(0x90.toByte(), compositedAfterMrUpdate[3])
 
         uploader.destroy()
+    }
+
+    @Test
+    fun reconcileTerrainPbrLayersRefusesNullBomAndInvisibleIds() {
+        val sentinelMatId = UUID(0L, 900L)
+        val ordinaryMatId = UUID(0L, 901L)
+        val ordinaryDetailId = UUID(0L, 902L)
+        val ordinaryNormalId = UUID(0L, 903L)
+        val ordinaryEmissiveId = UUID(0L, 904L)
+        val legacyDetailId = UUID(0L, 905L)
+        val mats = mapOf(
+            sentinelMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_HEAD,
+                    TextureSlot.NORMAL to AvatarTextureSlots.IMG_INVISIBLE,
+                    TextureSlot.METALLIC_ROUGHNESS to FaceAppearance.NULL_ID,
+                    TextureSlot.OCCLUSION to AvatarTextureSlots.BOM_UPPER,
+                    TextureSlot.EMISSIVE to AvatarTextureSlots.IMG_TRANSPARENT,
+                ),
+            ),
+            ordinaryMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to ordinaryDetailId,
+                    TextureSlot.NORMAL to ordinaryNormalId,
+                    TextureSlot.EMISSIVE to ordinaryEmissiveId,
+                ),
+            ),
+        )
+        val info = TerrainInfo(
+            detailTextureIds = listOf(
+                FaceAppearance.NULL_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                FaceAppearance.NULL_ID,
+                legacyDetailId,
+            ),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = listOf(
+                sentinelMatId,
+                AvatarTextureSlots.BOM_HEAD,
+                ordinaryMatId,
+                FaceAppearance.NULL_ID,
+            ),
+        )
+        val state = TerrainPbrLayerState()
+        val requestedMaterials = mutableListOf<UUID>()
+        val resolvedSlices = mutableListOf<UUID>()
+        val slice = ByteArray(16) { 0x5A }
+        fun resolver(id: UUID): ByteArray {
+            resolvedSlices += id
+            return slice
+        }
+        reconcileTerrainPbrLayers(
+            info = info,
+            state = state,
+            requestMaterial = { requestedMaterials += it },
+            peekMaterial = { mats[it] },
+            resolveDetailSlice = ::resolver,
+            resolveNormalSlice = ::resolver,
+            resolveMrSlice = ::resolver,
+            resolveOcclusionSlice = ::resolver,
+            resolveEmissiveSlice = ::resolver,
+            uploadDetailSlice = { _, _ -> },
+            uploadNormalSlice = { _, _ -> },
+            uploadMrSlice = { _, _ -> },
+            uploadOcclusionSlice = { _, _ -> },
+            uploadEmissiveSlice = { _, _ -> },
+            updateDetailUse = {},
+            updateNormalUse = {},
+            updateMrUse = {},
+            updateOcclusionUse = {},
+            updateEmissiveUse = {},
+            updateFallbackColor = { _, _, _, _ -> },
+            updateBaseColorFactor = { _, _, _, _ -> },
+            updateEmissiveFactor = { _, _, _, _ -> },
+            updateRoughnessFactors = {},
+            updateMetallicFactors = {},
+            updateNormalScales = {},
+            updateOcclusionStrengths = {},
+            updateBaseTransform = { _, _ -> },
+            updateBaseOffsets = {},
+            updateNormalTransform = { _, _ -> },
+            updateNormalOffsets = {},
+            updateMrTransform = { _, _ -> },
+            updateMrOffsets = {},
+            updateOcclusionTransform = { _, _ -> },
+            updateOcclusionOffsets = {},
+            updateEmissiveTransform = { _, _ -> },
+            updateEmissiveOffsets = {},
+        )
+        // Sentinel material id is never requested; only real material ids are.
+        assertEquals(setOf(sentinelMatId, ordinaryMatId), requestedMaterials.toSet())
+        // Only ordinary texture ids reach slice resolution: no null/BoM/invisible fetch.
+        assertEquals(
+            setOf(ordinaryDetailId, ordinaryNormalId, ordinaryEmissiveId, legacyDetailId),
+            resolvedSlices.toSet(),
+        )
+        assertNull(state.detailIds[0])
+        assertNull(state.normalIds[0])
+        assertNull(state.mrIds[0])
+        assertNull(state.occlusionIds[0])
+        assertNull(state.emissiveIds[0])
+        assertNull(state.detailIds[1])
+        assertEquals(ordinaryDetailId, state.detailIds[2])
+        assertTrue(state.detailApplied[2])
+        assertTrue(state.normalApplied[2])
+        assertTrue(state.emissiveApplied[2])
+        assertEquals(legacyDetailId, state.detailIds[3])
+        assertTrue(state.detailApplied[3])
     }
 }

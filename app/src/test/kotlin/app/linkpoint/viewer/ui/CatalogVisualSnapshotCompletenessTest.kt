@@ -27,12 +27,88 @@ class CatalogVisualSnapshotCompletenessTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun allVisualSnapshotTestSuitesAreRegisteredInRegistry() {
+        val testSourceDir = resolveTestKotlinSourceDirectory()
+        val discoveredSuites = testSourceDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith("VisualSnapshotTest.kt") }
+            .map { it.name.removeSuffix(".kt") }
+            .sorted()
+            .toList()
+        val registeredSuites = VisualSnapshotSuiteRegistry.ALL_SUITES
+            .map { it.suiteClassName }
+            .sorted()
+
+        assertEquals(
+            "Duplicate suite registrations in VisualSnapshotSuiteRegistry.ALL_SUITES",
+            registeredSuites.size,
+            registeredSuites.toSet().size,
+        )
+        assertEquals(
+            "Every *VisualSnapshotTest.kt suite must be registered in VisualSnapshotSuiteRegistry.ALL_SUITES.\n" +
+                "Unregistered: ${discoveredSuites - registeredSuites.toSet()}\n" +
+                "Stale registrations: ${registeredSuites - discoveredSuites.toSet()}",
+            discoveredSuites,
+            registeredSuites,
+        )
+    }
+
+    @Test
+    fun allRegisteredVisualSnapshotSuitesHaveCommittedValidGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val missing = mutableListOf<String>()
+        for (suite in VisualSnapshotSuiteRegistry.ALL_SUITES) {
+            assertTrue(
+                "Suite '${suite.suiteClassName}' must declare at least one expected golden PNG",
+                suite.expectedSnapshotFileNames.isNotEmpty(),
+            )
+            val labeled = suite.expectedSnapshotFileNames.map { fileName ->
+                "suite=${suite.suiteClassName} file=$fileName" to fileName
+            }
+            missing += findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = labeled)
+        }
+        assertTrue(
+            "Missing or invalid Roborazzi golden PNGs across registered suites (${missing.size}):\n" +
+                missing.joinToString("\n"),
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun allCanonicalScreensWithNonShellChromeBaselineEntriesAreRepresentative() {
+        val parsed = LayoutInvariantBaseline.loadParsedShards()
+        val missing = findNonShellChromeBaselineScreensMissingFromRepresentativeSet(
+            baselineEntries = parsed.entries,
+            representativeScreenIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet(),
+        )
+        assertTrue(
+            "Canonical screen(s) with non-shell-chrome layout_invariant_baseline/ entries are missing from " +
+                "CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS: $missing",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun baselineCoverageValidatorDetectsMissingNonShellChromeRepresentativeScreen() {
+        val syntheticEntries = setOf(
+            "cache|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'",
+            "cache|font_scale_2.0x_360dp|collapsed_node|text='Clear Cache'",
+            "parcel|compact_phone_360dp_shell_chrome_font_scale_2.0x|sibling_overlap|tag='parcel_action_about_region' <-> tag='parcel_action_teleport_here'",
+            "overlay_desktop_workspace_dark|overlay_desktop_workspace_dark|min_touch_target|tag='desktop_dock_btn_ao'",
+        )
+        val missing = findNonShellChromeBaselineScreensMissingFromRepresentativeSet(
+            baselineEntries = syntheticEntries,
+            representativeScreenIds = setOf("parcel"),
+        )
+        assertEquals(listOf("cache"), missing)
+    }
+
+    @Test
     fun all23CanonicalScreensHaveCommittedGoldenPngsAcrossAllFormFactors() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
-            23,
+            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            44,
             registeredIds.size,
         )
 
@@ -53,10 +129,10 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedLightThemeGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
-            23,
+            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            44,
             registeredIds.size,
         )
         assertTrue(
@@ -160,6 +236,84 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun all22CanonicalOverlaysAndCommerceShellHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        assertEquals(
+            "Expected 22 canonical overlays in OverlayRegistry.CATALOG_ENTRIES",
+            22,
+            OverlayRegistry.CATALOG_ENTRIES.size,
+        )
+        assertEquals(
+            "Expected 23 overlay snapshot entries (22 catalog overlays + ThemedCommerceConfirmationDialog shell)",
+            23,
+            OverlayRegistry.SNAPSHOT_ENTRIES.size,
+        )
+
+        val expectedFiles = CatalogOverlayVisualSnapshotSpec.ALL_EXPECTED_SNAPSHOTS.map { fileName ->
+            "catalogOverlay=$fileName" to fileName
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid catalog overlay Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*CatalogOverlayVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun distinctCatalogOverlayBucketsAndOverlaysProduceDistinctPngHashes() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val representativeSet = CatalogOverlayVisualSnapshotSpec.REPRESENTATIVE_STRESS_SURFACE_IDS.toSet()
+        val duplicateIssues = mutableListOf<String>()
+
+        for (entry in OverlayRegistry.SNAPSHOT_ENTRIES) {
+            val bucketsForOverlay = if (entry.surfaceId in representativeSet) {
+                CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS +
+                    CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS
+            } else {
+                CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS
+            }
+            val bucketFiles = bucketsForOverlay.map { bucket ->
+                bucket to File(
+                    snapshotsDir,
+                    CatalogOverlayVisualSnapshotSpec.snapshotFileName(
+                        surfaceId = entry.surfaceId,
+                        bucket = bucket,
+                    ),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "catalogOverlay=${entry.surfaceId}",
+                labeledFiles = bucketFiles,
+            )
+        }
+
+        for (bucket in CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS) {
+            val overlayFiles = OverlayRegistry.SNAPSHOT_ENTRIES.map { entry ->
+                entry.surfaceId to File(
+                    snapshotsDir,
+                    CatalogOverlayVisualSnapshotSpec.snapshotFileName(
+                        surfaceId = entry.surfaceId,
+                        bucket = bucket,
+                    ),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "catalogOverlayBucket=$bucket",
+                labeledFiles = overlayFiles,
+            )
+        }
+
+        assertTrue(
+            "Detected byte-identical PNGs across catalog overlays or buckets (${duplicateIssues.size}):\n" +
+                duplicateIssues.joinToString("\n"),
+            duplicateIssues.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsSuiteHasCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val expectedFiles = LcarsVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
@@ -175,6 +329,26 @@ class CatalogVisualSnapshotCompletenessTest {
                 missing.joinToString("\n") +
                 "\nRecord missing goldens with: " +
                 "./gradlew :app:recordRoborazziDebug --tests \"*LcarsVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun m3ExpressiveSuiteHasCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedFiles = M3ExpressiveVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
+            "m3_expressive=$fileName" to fileName
+        }
+        assertTrue(
+            "Expected non-empty M3 Expressive snapshot specification",
+            expectedFiles.isNotEmpty(),
+        )
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid M3 Expressive Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*M3ExpressiveVisualSnapshotTest\" --dependency-verification=strict",
             missing.isEmpty(),
         )
     }
@@ -217,7 +391,7 @@ class CatalogVisualSnapshotCompletenessTest {
         val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
         val duplicateIssues = mutableListOf<String>()
 
-        for (entry in CatalogScreenRegistry.ENTRIES) {
+        for (entry in CatalogScreenRegistry.ALL_ENTRIES) {
             val bucketsForScreen = if (entry.id in representativeSet) {
                 CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS +
                     CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS
@@ -246,7 +420,7 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun distinctScreensWithinSameBucketProduceDistinctPngHashes() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val screenIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val screenIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         val duplicateIssues = mutableListOf<String>()
 
         for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {
@@ -285,36 +459,12 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun noOrphanedSpecManagedSnapshotPngsExistOnDisk() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val expectedCatalog = buildSet {
-            val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-            for (entry in CatalogScreenRegistry.ENTRIES) {
-                for (bucket in CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS) {
-                    add(CatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = bucket))
-                }
-                if (entry.id in representativeSet) {
-                    for (bucket in CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS) {
-                        add(CatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = bucket))
-                    }
-                }
-            }
-        }
-        val expectedLayoutPack = buildSet {
-            for (pack in LayoutPacks.ALL) {
-                for (bucket in LayoutPackVisualSnapshotSpec.REQUIRED_BUCKETS) {
-                    add(LayoutPackVisualSnapshotSpec.snapshotFileName(packKey = pack.key, bucket = bucket))
-                }
-            }
-        }
-        val expectedOverlay = OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS.toSet()
-
-        val orphans = findOrphanedSpecManagedPngs(
+        val orphans = findOrphanedRegisteredSnapshotPngs(
             snapshotsDir = snapshotsDir,
-            expectedCatalogFiles = expectedCatalog,
-            expectedLayoutPackFiles = expectedLayoutPack,
-            expectedOverlayFiles = expectedOverlay,
+            expectedFiles = VisualSnapshotSuiteRegistry.ALL_EXPECTED_SNAPSHOT_FILES,
         )
         assertTrue(
-            "Found orphaned spec-managed PNGs in ${snapshotsDir.path} (${orphans.size}):\n" +
+            "Found orphaned PNGs in ${snapshotsDir.path} not owned by any registered suite (${orphans.size}):\n" +
                 orphans.joinToString("\n"),
             orphans.isEmpty(),
         )
@@ -342,6 +492,7 @@ class CatalogVisualSnapshotCompletenessTest {
         File(dir, "catalog_chat_density_comfortable.png").writeBytes(payload)
         File(dir, "layout_pack_legacy_phone_360dp.png").writeBytes(payload)
         File(dir, "overlay_retired_modal.png").writeBytes(payload)
+        File(dir, "${PhoneCatalogVisualSnapshotSpec.SNAPSHOT_PREFIX}.retiredBucket_chat.png").writeBytes(payload)
         File(dir, "app.linkpoint.viewer.ui.MetroVisualSnapshotTest.tile.png").writeBytes(payload)
 
         val orphans = findOrphanedSpecManagedPngs(
@@ -349,11 +500,13 @@ class CatalogVisualSnapshotCompletenessTest {
             expectedCatalogFiles = setOf("catalog_chat_compact_phone_360dp.png"),
             expectedLayoutPackFiles = emptySet(),
             expectedOverlayFiles = emptySet(),
+            expectedPhoneCatalogFiles = emptySet(),
         )
-        assertEquals("Expected 3 spec-managed orphan PNGs", 3, orphans.size)
+        assertEquals("Expected 4 spec-managed orphan PNGs", 4, orphans.size)
         assertTrue(orphans.any { it.contains("catalog_chat_density_comfortable.png") })
         assertTrue(orphans.any { it.contains("layout_pack_legacy_phone_360dp.png") })
         assertTrue(orphans.any { it.contains("overlay_retired_modal.png") })
+        assertTrue(orphans.any { it.contains("retiredBucket_chat.png") })
     }
 
     @Test
@@ -394,6 +547,46 @@ class CatalogVisualSnapshotCompletenessTest {
                 missing.any { it.contains("unrecorded_future_screen") && it.contains(bucket) },
             )
         }
+    }
+
+    @Test
+    fun phoneCatalogAll21NavChromePacksHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val navChromeFiles = LayoutPacks.ALL.map { pack ->
+            "pack=${pack.key} (${pack.navChrome})" to
+                PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack)
+        }
+
+        val missing = findMissingOrInvalidFiles(
+            snapshotsDir = snapshotsDir,
+            labeledFiles = navChromeFiles,
+        )
+        assertTrue(
+            "Missing or invalid NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun modalBottomSheetsHaveCommittedGoldenPngsAcrossPhoneConfigs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedFiles = ModalSheetVisualSnapshotSpec.REQUIRED_PHONE_BUCKETS.flatMap { bucket ->
+            ModalSheetVisualSnapshotSpec.REQUIRED_SHEETS.map { sheetId ->
+                "sheet=$sheetId bucket=$bucket" to
+                    ModalSheetVisualSnapshotSpec.snapshotFileName(bucket = bucket, sheetId = sheetId)
+            }
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid modal bottom sheet Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*ResponsiveLayoutsVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
     }
 
     @Test
@@ -443,6 +636,38 @@ class CatalogVisualSnapshotCompletenessTest {
         assertTrue(duplicates.first().contains("settings"))
         assertTrue(duplicates.first().contains("profile"))
     }
+
+    private fun resolveTestKotlinSourceDirectory(): File {
+        val candidates = listOf(
+            File("src/test/kotlin"),
+            File("app/src/test/kotlin"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error(
+                "Unable to locate :app unit-test Kotlin directory. Checked: " +
+                    candidates.joinToString { it.absolutePath },
+            )
+    }
+
+    private fun findNonShellChromeBaselineScreensMissingFromRepresentativeSet(
+        baselineEntries: Set<String>,
+        representativeScreenIds: Set<String>,
+    ): List<String> = baselineEntries
+        .mapNotNull { entry ->
+            val parts = entry.split('|', limit = 4)
+            if (parts.size != 4) return@mapNotNull null
+            val screenId = parts[0]
+            val nodeDescriptor = parts[3]
+            if (screenId !in CatalogScreenRegistry.BY_ID) return@mapNotNull null
+            if (isShellChromeBaselineDescriptor(nodeDescriptor)) return@mapNotNull null
+            screenId
+        }
+        .filter { it !in representativeScreenIds }
+        .distinct()
+        .sorted()
+
+    private fun isShellChromeBaselineDescriptor(nodeDescriptor: String): Boolean = nodeDescriptor == SHELL_CHROME_REGION_SUBTITLE_DESCRIPTOR ||
+        nodeDescriptor.startsWith("tag='shell_")
 
     private fun resolveSnapshotsDirectory(): File {
         val candidates = listOf(
@@ -518,16 +743,35 @@ class CatalogVisualSnapshotCompletenessTest {
             }
     }
 
-    private fun findOrphanedSpecManagedPngs(
+    private fun findOrphanedRegisteredSnapshotPngs(
         snapshotsDir: File,
-        expectedCatalogFiles: Set<String>,
-        expectedLayoutPackFiles: Set<String>,
-        expectedOverlayFiles: Set<String>,
+        expectedFiles: Set<String>,
     ): List<String> {
         val pngFiles = snapshotsDir.listFiles { file -> file.isFile && file.name.endsWith(".png") }
             ?.map { it.name }
             ?.sorted()
             ?: emptyList()
+        return pngFiles
+            .filter { it !in expectedFiles }
+            .map { fileName ->
+                val owner = VisualSnapshotSuiteRegistry.resolveSuiteForFileName(fileName)?.suiteClassName
+                    ?: "unregistered"
+                "$owner orphan: $fileName"
+            }
+    }
+
+    private fun findOrphanedSpecManagedPngs(
+        snapshotsDir: File,
+        expectedCatalogFiles: Set<String>,
+        expectedLayoutPackFiles: Set<String>,
+        expectedOverlayFiles: Set<String>,
+        expectedPhoneCatalogFiles: Set<String>,
+    ): List<String> {
+        val pngFiles = snapshotsDir.listFiles { file -> file.isFile && file.name.endsWith(".png") }
+            ?.map { it.name }
+            ?.sorted()
+            ?: emptyList()
+        val phoneCatalogPrefix = "${PhoneCatalogVisualSnapshotSpec.SNAPSHOT_PREFIX}."
         val orphans = mutableListOf<String>()
         for (fileName in pngFiles) {
             when {
@@ -541,6 +785,10 @@ class CatalogVisualSnapshotCompletenessTest {
 
                 fileName.startsWith("overlay_") && fileName !in expectedOverlayFiles -> {
                     orphans += "overlay spec orphan: $fileName"
+                }
+
+                fileName.startsWith(phoneCatalogPrefix) && fileName !in expectedPhoneCatalogFiles -> {
+                    orphans += "phone_catalog spec orphan: $fileName"
                 }
             }
         }
@@ -571,16 +819,9 @@ class CatalogVisualSnapshotCompletenessTest {
         return issues
     }
 
-    private fun resolveSnapshotSuiteName(fileName: String): String = when {
-        fileName.startsWith("catalog_") -> "CatalogFormFactorVisualSnapshotTest"
-
-        fileName.startsWith("layout_pack_") -> "LayoutPackMatrixVisualSnapshotTest"
-
-        fileName.startsWith("overlay_") -> "OverlayAndDesktopVisualSnapshotTest"
-
-        else -> fileName.substringBeforeLast('.', missingDelimiterValue = fileName)
+    private fun resolveSnapshotSuiteName(fileName: String): String = VisualSnapshotSuiteRegistry.resolveSuiteForFileName(fileName)?.suiteClassName
+        ?: fileName.substringBeforeLast('.', missingDelimiterValue = fileName)
             .substringBeforeLast('.', missingDelimiterValue = fileName)
-    }
 
     private fun sha256Hex(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -602,15 +843,25 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     private companion object {
+        private const val SHELL_CHROME_REGION_SUBTITLE_DESCRIPTOR = "text='Ahern · 128,128'"
+
         /**
-         * Canonical cross-suite anchor where `LayoutPackMatrixVisualSnapshotTest`'s default
-         * `m3_expressive` pack on `settings` at `360dp` intentionally matches
-         * `CatalogFormFactorVisualSnapshotTest`'s default `settings` capture at `360dp`.
+         * Canonical cross-suite anchors where `LayoutPackMatrixVisualSnapshotTest`'s default
+         * `m3_expressive` pack on `settings` at `360dp` (dark, light, and RTL) intentionally
+         * matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings` captures.
          */
         val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
             setOf(
                 "catalog_settings_compact_phone_360dp.png",
                 "layout_pack_m3_expressive_phone_360dp.png",
+            ),
+            setOf(
+                "catalog_settings_compact_phone_360dp_light.png",
+                "layout_pack_m3_expressive_phone_360dp_light.png",
+            ),
+            setOf(
+                "catalog_settings_compact_phone_360dp_rtl.png",
+                "layout_pack_m3_expressive_phone_360dp_rtl.png",
             ),
         )
 

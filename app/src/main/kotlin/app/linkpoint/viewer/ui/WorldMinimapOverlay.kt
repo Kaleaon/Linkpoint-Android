@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -106,6 +105,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
@@ -154,12 +154,13 @@ internal object MinimapAccessibility {
         rlvaCanShowNames: Boolean,
         context: android.content.Context? = null,
         maskedName: String = MASKED_RESIDENT_NAME,
+        residentFallback: String = "Resident",
     ): String = if (!rlvaCanShowNames) {
         context?.getString(R.string.world_minimap_masked_resident_name) ?: maskedName
     } else {
         pip.name.takeIf { it.isNotBlank() }
             ?: context?.getString(app.linkpoint.viewer.R.string.world_minimap_resident_fallback)
-            ?: "Resident"
+            ?: residentFallback
     }
 
     fun relationshipLabel(
@@ -909,7 +910,7 @@ fun WorldMinimapOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     MinimapCoordinateHeader(
@@ -937,7 +938,7 @@ fun WorldMinimapOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 2.dp),
+                        .padding(start = LocalLinkpointDensity.current.listSpacing, end = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1022,7 +1023,7 @@ fun WorldMinimapOverlay(
         showTopStrip = true,
     ) {
         Box {
-            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+            Column(modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 MinimapExpandedHeader(
                     stackExpandedHeader = stackExpandedHeader,
                     state = state,
@@ -1938,7 +1939,7 @@ private fun MinimapOverflowMenuButton(
                 text = { Text(stringResource(R.string.world_minimap_clear_all_marks)) },
                 enabled = hasMarkedAvatars,
                 leadingIcon = {
-                    Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = {
                     menuExpanded = false
@@ -2444,6 +2445,7 @@ internal fun MinimapResidentCalloutPill(
         pip,
         rlvaCanShowNames,
         maskedName = stringResource(R.string.world_minimap_masked_resident_name),
+        residentFallback = stringResource(R.string.world_minimap_resident_fallback),
     )
     val badgeLabel = MinimapAccessibility.relationshipLabel(
         pip.relationship,
@@ -2487,7 +2489,7 @@ internal fun MinimapResidentCalloutPill(
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
@@ -2621,7 +2623,7 @@ internal fun MinimapResidentCalloutPill(
                 )
                 ThemedHudChip(
                     label = markLabel,
-                    icon = Icons.Filled.Palette,
+                    icon = LinkpointIcons.System.ThemeStudio,
                     active = markPickerExpanded || activeMarkColor != null,
                     checked = markPickerExpanded,
                     onClick = { markPickerExpanded = !markPickerExpanded },
@@ -2681,6 +2683,7 @@ fun WaypointAutopilotStrip(
         else -> stringResource(R.string.world_minimap_autopilot_active)
     }
 
+    val autopilotBorderColor = resolveAutopilotStripBorderColor(cs)
     ThemedHudSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -2688,10 +2691,10 @@ fun WaypointAutopilotStrip(
         accentColor = cs.tertiary,
         containerColorOverride = cs.tertiaryContainer,
         contentColorOverride = cs.onTertiaryContainer,
-        borderOverride = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
+        borderOverride = LocalLinkpointLook.current.borderStroke(color = autopilotBorderColor),
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -2715,3 +2718,9 @@ fun WaypointAutopilotStrip(
         }
     }
 }
+
+internal fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+    fg = colorScheme.tertiary,
+    bg = colorScheme.tertiaryContainer.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)

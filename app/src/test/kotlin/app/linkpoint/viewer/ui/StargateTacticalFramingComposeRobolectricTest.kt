@@ -6,9 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -18,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -31,6 +37,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -42,8 +50,12 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.audio.StreamMeta
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
@@ -55,19 +67,33 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import app.linkpoint.viewer.ui.components.resolveHudSurfaceBorderPolicy
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
+import app.linkpoint.viewer.ui.components.resolveStargateChromeFramingSpec
+import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
+import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
+import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.components.stargateChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1091,6 +1117,26 @@ class StargateTacticalFramingComposeRobolectricTest {
 
     @Test
     fun loginCardShellAppliesStargateTacticalFramingAndSuppressesDuplicateBorder() {
+        assertEquals(
+            "STARGATE LoginCardShell chamfer must match LookResolver.cardShapeFor (6.dp)",
+            6.dp,
+            resolveLoginCardShellChamferSize(LayoutPacks.STARGATE),
+        )
+        assertEquals(
+            "LookResolver.cardShapeFor(STARGATE) must match 6.dp CutCornerShape",
+            CutCornerShape(6.dp),
+            LookResolver.cardShapeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(
+            "LoginCardShell chamfer must coerce smaller cornerMedium values to 6.dp",
+            6.dp,
+            resolveLoginCardShellChamferSize(LayoutPacks.STARGATE.copy(cornerMedium = 2.dp)),
+        )
+        assertEquals(
+            "LoginCardShell chamfer must preserve cornerMedium values larger than 6.dp",
+            10.dp,
+            resolveLoginCardShellChamferSize(LayoutPacks.STARGATE.copy(cornerMedium = 10.dp)),
+        )
         for (targetPalette in stargatePalettes) {
             val stargateCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
             val stargateLook = LookResolver.resolve(
@@ -1227,7 +1273,7 @@ class StargateTacticalFramingComposeRobolectricTest {
 
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)
-        var overlayScale by mutableStateOf(1f)
+        var overlayScale by mutableFloatStateOf(1f)
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = layout) {
@@ -1277,6 +1323,303 @@ class StargateTacticalFramingComposeRobolectricTest {
                     composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
                     composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
                 }
+            }
+        }
+    }
+
+    @Test
+    fun stargateDockedBottomAndTrailingSideSheetsRespectCornerGeometryInLtrAndRtl() {
+        val density = Density(1f)
+        val topRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.STARGATE,
+            shape = sheetTopShapeFor(LayoutPacks.STARGATE),
+        )
+        val topChamfersLtr = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = topRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 300f,
+            heightPx = 200f,
+            density = density,
+        )
+        assertEquals(8f, topChamfersLtr.topLeftPx, 0.001f)
+        assertEquals(8f, topChamfersLtr.topRightPx, 0.001f)
+        assertEquals(0f, topChamfersLtr.bottomLeftPx, 0.001f)
+        assertEquals(0f, topChamfersLtr.bottomRightPx, 0.001f)
+
+        val sideRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.STARGATE,
+            shape = sheetLeadingEdgeShapeFor(LayoutPacks.STARGATE),
+        )
+        val sideChamfersLtr = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = sideRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 300f,
+            heightPx = 200f,
+            density = density,
+        )
+        assertEquals(8f, sideChamfersLtr.topLeftPx, 0.001f)
+        assertEquals(0f, sideChamfersLtr.topRightPx, 0.001f)
+        assertEquals(8f, sideChamfersLtr.bottomLeftPx, 0.001f)
+        assertEquals(0f, sideChamfersLtr.bottomRightPx, 0.001f)
+
+        val sideChamfersRtl = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = sideRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 300f,
+            heightPx = 200f,
+            density = density,
+        )
+        assertEquals(0f, sideChamfersRtl.topLeftPx, 0.001f)
+        assertEquals(8f, sideChamfersRtl.topRightPx, 0.001f)
+        assertEquals(0f, sideChamfersRtl.bottomLeftPx, 0.001f)
+        assertEquals(8f, sideChamfersRtl.bottomRightPx, 0.001f)
+
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var useLeadingEdgeShape by mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("stargate_atlantis"),
+                    layout = LayoutPacks.STARGATE,
+                ) {
+                    val pack = LocalLinkpointLayout.current
+                    ThemedDockedSheetSurface(
+                        modifier = Modifier.testTag("stargate_docked_sheet_test"),
+                        shape = if (useLeadingEdgeShape) sheetLeadingEdgeShapeFor(pack) else sheetTopShapeFor(pack),
+                    ) {
+                        Text("Stargate Docked Sheet Content")
+                    }
+                }
+            }
+        }
+
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            for (leadingEdge in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    layoutDirection = direction
+                    useLeadingEdgeShape = leadingEdge
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("stargate_docked_sheet_test").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun stargateHudSurfaceWithBorderOverrideSuppressesDuplicateBorderAndRendersCleanly() {
+        for (targetPalette in stargatePalettes) {
+            val cs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
+            val overrideBorder = BorderStroke(1.5.dp, cs.tertiary)
+            val policy = resolveHudSurfaceBorderPolicy(
+                pack = LayoutPacks.STARGATE,
+                styleBorder = BorderStroke(1.25.dp, cs.primary),
+                fallbackBorder = BorderStroke(1.dp, cs.outlineVariant),
+                borderOverride = overrideBorder,
+            )
+            assertNull(
+                "STARGATE_COMMAND ThemedHudSurface with borderOverride must suppress surfaceBorder (${targetPalette.key})",
+                policy.surfaceBorder,
+            )
+        }
+
+        var pack by mutableStateOf(LayoutPacks.STARGATE)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_sg1"),
+                layout = pack,
+            ) {
+                ThemedHudSurface(
+                    modifier = Modifier.testTag("stargate_hud_override_surface_test"),
+                    borderOverride = BorderStroke(1.5.dp, Color.Cyan),
+                ) {
+                    Text("Autopilot / MCP Approval")
+                }
+            }
+        }
+
+        for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.CYBERPUNK, LayoutPacks.DEFAULT)) {
+            composeRule.runOnIdle { pack = targetPack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("stargate_hud_override_surface_test").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun stargateSharedChromeFramingHelperSuppressesOuterBorderAndMeetsWcagAaAcrossAllPalettes() {
+        val sampleBorder = BorderStroke(1.dp, Color.White)
+        assertTrue("Expected light palettes in Palettes.ALL", Palettes.ALL.any { it.light })
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+            val look = LookResolver.resolve(LayoutPacks.STARGATE, cs, lp)
+
+            val containers = listOf(
+                "parcelAudioBar(surfaceContainerLow)" to cs.surfaceContainerLow,
+                "chatComposer(surfaceContainerLow)" to cs.surfaceContainerLow,
+                "snackbar(inverseSurface)" to cs.inverseSurface,
+            )
+            for ((label, bg) in containers) {
+                val opaqueBg = bg.copy(alpha = 1f)
+                val showNotches = label != "snackbar(inverseSurface)"
+                val chamferSize = if (showNotches) LayoutPacks.STARGATE.cornerSmall else 8.dp
+                val spec = resolveStargateChromeFramingSpec(
+                    pack = LayoutPacks.STARGATE,
+                    colorScheme = cs,
+                    containerColor = bg,
+                    border = sampleBorder,
+                    chamferSize = chamferSize,
+                    showChevronNotches = showNotches,
+                )
+                assertTrue("Expected isStargateFrame=true for ${palette.key}/$label", spec.isStargateFrame)
+                assertNull(
+                    "Expected suppressed outer Surface border under STARGATE for ${palette.key}/$label",
+                    spec.surfaceBorder,
+                )
+                assertEquals(chamferSize, spec.chamferSize)
+                assertEquals(showNotches, spec.showChevronNotches)
+                val tactical = requireNotNull(spec.tacticalColors) {
+                    "Expected non-null tacticalColors under STARGATE for ${palette.key}/$label"
+                }
+                assertTrue(
+                    "Border contrast < 3.0:1 for ${palette.key}/$label",
+                    ColorContrast.contrastRatio(tactical.border, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Chevron contrast < 3.0:1 for ${palette.key}/$label",
+                    ColorContrast.contrastRatio(tactical.chevronActive, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Divider contrast < 3.0:1 for ${palette.key}/$label",
+                    ColorContrast.contrastRatio(tactical.divider, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                val framedModifier = Modifier.stargateChromeSurfaceFrame(
+                    pack = LayoutPacks.STARGATE,
+                    colorScheme = cs,
+                    containerColor = bg,
+                    chamferSize = chamferSize,
+                    showChevronNotches = showNotches,
+                )
+                assertNotEquals(
+                    "Expected stargateChromeSurfaceFrame to attach draw modifier for ${palette.key}/$label",
+                    Modifier,
+                    framedModifier,
+                )
+            }
+
+            val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, LayoutPacks.STARGATE)
+            assertNull(
+                "STARGATE LinkpointSnackbarStyle must suppress outer Surface border (${palette.key})",
+                snackbarStyle.border,
+            )
+        }
+
+        val testPalette = Palettes.byKey("stargate_atlantis")
+        for (nonStargatePack in listOf(LayoutPacks.DEFAULT, LayoutPacks.PIP_BOY, LayoutPacks.ORBITAL, LayoutPacks.METRO)) {
+            val cs = buildLinkpointColorScheme(testPalette, nonStargatePack)
+            val lp = buildLinkpointExtraColors(testPalette, nonStargatePack)
+            val look = LookResolver.resolve(nonStargatePack, cs, lp)
+            val spec = resolveStargateChromeFramingSpec(
+                pack = nonStargatePack,
+                colorScheme = cs,
+                containerColor = cs.inverseSurface,
+                border = sampleBorder,
+            )
+            assertFalse("Expected isStargateFrame=false for ${nonStargatePack.key}", spec.isStargateFrame)
+            assertNull("Expected null tacticalColors for ${nonStargatePack.key}", spec.tacticalColors)
+            assertEquals(
+                "Expected outer border preserved for ${nonStargatePack.key}",
+                sampleBorder,
+                spec.surfaceBorder,
+            )
+            val baseModifier = Modifier
+            val resultModifier = baseModifier.stargateChromeSurfaceFrame(
+                pack = nonStargatePack,
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+            )
+            assertSame(
+                "Expected stargateChromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
+                baseModifier,
+                resultModifier,
+            )
+            if (nonStargatePack == LayoutPacks.METRO || nonStargatePack == LayoutPacks.ORBITAL) {
+                val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, nonStargatePack)
+                assertNotNull(
+                    "Expected ${nonStargatePack.key} snackbar to preserve non-null border",
+                    snackbarStyle.border,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun parcelAudioBarChatComposerAndSnackbarRenderStargateFramingAndPreserveNonStargatePacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val lightPalette = Palettes.ALL.first { it.light }
+        val targetPalettes = stargatePalettes + lightPalette
+        var palette by mutableStateOf(targetPalettes.first())
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        val snackbarHostState = SnackbarHostState()
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/stargate",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Pegasus Drift", station = "Atlantis FM"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout) {
+                LaunchedEffect(Unit) {
+                    val _ = snackbarHostState.showSnackbar(
+                        message = "Chevron 7 locked",
+                        actionLabel = "Undo",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ParcelAudioBarContent(
+                        audioState = audioState,
+                        audioSettings = audioSettings,
+                        compact = false,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                    Composer(
+                        host = app.host,
+                        text = "",
+                        onText = {},
+                        hint = "Send message",
+                        onSend = {},
+                    )
+                    LinkpointSnackbarHost(hostState = snackbarHostState)
+                }
+            }
+        }
+
+        for (targetPalette in targetPalettes) {
+            for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.DEFAULT, LayoutPacks.PIP_BOY)) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    layout = targetPack
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("chat_composer_bar").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("undo_snackbar_action")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("undo_snackbar_dismiss")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
             }
         }
     }

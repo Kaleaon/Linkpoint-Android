@@ -12,6 +12,9 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -34,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
@@ -43,11 +48,18 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,9 +71,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.io.FileNotFoundException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -155,6 +171,9 @@ class OfflineBuildStudioComposeRobolectricTest {
         val planarChip = composeRule.onNodeWithTag("build_legacy_mapping_planar")
         val _ = planarChip.performScrollTo()
         val _ = planarChip.performClick()
+        val shininessChannel = composeRule.onNodeWithTag("build_legacy_channel_shininess")
+        val _ = shininessChannel.performScrollTo()
+        val _ = shininessChannel.performClick()
         val highShinyChip = composeRule.onNodeWithTag("build_legacy_shininess_high")
         val _ = highShinyChip.performScrollTo()
         val _ = highShinyChip.performClick()
@@ -700,6 +719,10 @@ class OfflineBuildStudioComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("offline_build_collada_face_warning").fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertIsDisplayed()
     }
 
@@ -1088,10 +1111,16 @@ class OfflineBuildStudioComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("offline_build_collada_confirm").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
 
-            val stagedFilesBeforeRestore = app.cacheDir.listFiles { file ->
+            val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir)
+            val stagedFilesBeforeRestore = stageDir.listFiles { file ->
                 file.name.startsWith("collada_export_stage_") && file.name.endsWith(".dae")
             }.orEmpty()
-            assertEquals("Expected one staged .dae file in cacheDir", 1, stagedFilesBeforeRestore.size)
+            assertEquals("Expected one staged .dae file in managed stage dir", 1, stagedFilesBeforeRestore.size)
+            assertEquals(
+                "Root cacheDir must not contain newly staged COLLADA files",
+                0,
+                app.cacheDir.listFiles { file -> file.name.startsWith("collada_export_stage_") }.orEmpty().size,
+            )
 
             // Simulate activity/state recreation while the document picker is open.
             restorationTester.emulateSavedInstanceStateRestore()
@@ -1167,7 +1196,8 @@ class OfflineBuildStudioComposeRobolectricTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
 
             // Simulate cache eviction of the staged file while the picker is open.
-            val stagedFiles = app.cacheDir.listFiles { file ->
+            val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir)
+            val stagedFiles = stageDir.listFiles { file ->
                 file.name.startsWith("collada_export_stage_")
             }.orEmpty()
             assertTrue("Expected staged file before eviction", stagedFiles.isNotEmpty())
@@ -1201,5 +1231,472 @@ class OfflineBuildStudioComposeRobolectricTest {
         } finally {
             val _ = outputFile.delete()
         }
+    }
+
+    @Test
+    fun colladaExportShowsLowStorageBannerAndSkipsSafPickerWhenFreeSpaceTooLow() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        var pickerLaunched = false
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    pickerLaunched = true
+                }
+            }
+        }
+        val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir)
+        val _ = stageDir.deleteRecursively()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(
+                        state = state,
+                        host = host,
+                        colladaAvailableSpaceBytesProvider = { 2L * 1024L * 1024L },
+                    )
+                }
+            }
+        }
+
+        val exportButton = composeRule.onNodeWithTag("offline_build_export_dae_button")
+        val _ = exportButton.performScrollTo()
+        val _ = exportButton.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_build_collada_confirm").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val expectedError = app.getString(
+            R.string.offline_build_collada_insufficient_storage_error,
+            AssetCacheManager.formatBytes(OfflineColladaExportHelper.DEFAULT_MIN_FREE_SPACE_BYTES),
+            AssetCacheManager.formatBytes(2L * 1024L * 1024L),
+        )
+        val banner = composeRule.onNodeWithTag("offline_build_status_banner")
+        val _ = banner.performScrollTo()
+        val _ = banner.assertIsDisplayed()
+        val _ = banner.assertTextContains(expectedError, substring = true)
+        assertFalse("SAF picker must not launch when pre-flight space check fails", pickerLaunched)
+        assertEquals(0L, OfflineColladaExportHelper.stagedBytesUsed(app.cacheDir))
+    }
+
+    @Test
+    fun activeStagedColladaExportSurvivesReclaimAndTrimMemoryWhileSafPickerOpen() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val authority = "app.linkpoint.test.collada.active"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeColladaSafProvider::class.java)
+            .create(info)
+            .get()
+        val outputFile = File.createTempFile("collada_active_out_", ".dae", app.cacheDir)
+        provider.backingFile = outputFile
+        val outputUri = "content://$authority/document/active.dae".toUri()
+
+        val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir).apply { val _ = mkdirs() }
+        val orphanManaged = File(stageDir, "collada_export_stage_orphan_active_test.dae").apply {
+            writeBytes(ByteArray(2048) { 1 })
+            val _ = setLastModified(1_000L)
+        }
+
+        var pendingRequestCode: Int? = null
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    pendingRequestCode = requestCode
+                }
+            }
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                        OfflineBuildStudioScreen(state = state, host = host)
+                    }
+                }
+            }
+
+            val exportButton = composeRule.onNodeWithTag("offline_build_export_dae_button")
+            val _ = exportButton.performScrollTo()
+            val _ = exportButton.performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_build_collada_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
+
+            val activePath = requireNotNull(host.activeColladaStagedExportPath)
+            val activeFile = File(activePath)
+            assertTrue("Expected active staged file to exist", activeFile.isFile)
+
+            // Reclaim pass must remove the orphan while preserving the active staged file.
+            val freed = host.caches.reclaimBytes(bytesToFree = 100_000L)
+            assertTrue("Expected orphan bytes to be reclaimed", freed.bytesFreed >= 2048L)
+            assertFalse("Orphan COLLADA staging file must be reclaimed", orphanManaged.exists())
+            assertTrue("Active staged COLLADA file must survive reclaimBytes", activeFile.isFile)
+
+            // Direct sweep must also preserve the active staged file while SAF picker is open.
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = host.activeColladaStagedExportPath,
+            )
+            assertTrue("Active staged COLLADA file must survive sweep while SAF picker is open", activeFile.isFile)
+
+            val requestCode = requireNotNull(pendingRequestCode)
+            composeRule.runOnUiThread {
+                val _ = registryOwner.activityResultRegistry.dispatchResult(requestCode, outputUri)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val banner = composeRule.onNodeWithTag("offline_build_status_banner")
+            val _ = banner.performScrollTo()
+            val _ = banner.assertIsDisplayed()
+            val _ = banner.assertTextContains("Exported 1 prim to COLLADA (.dae)", substring = true)
+            assertFalse("Staged file must be deleted after SAF write completes", activeFile.exists())
+            assertEquals(null, host.activeColladaStagedExportPath)
+        } finally {
+            val _ = orphanManaged.delete()
+            val _ = outputFile.delete()
+        }
+    }
+
+    internal class FakeBlockingPfsSafProvider : ContentProvider() {
+        var openStartedLatch: CountDownLatch? = null
+        var releaseOpenLatch: CountDownLatch? = null
+
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = null
+
+        override fun getType(uri: Uri): String = "application/zip"
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            openStartedLatch?.countDown()
+            val _ = releaseOpenLatch?.await(5L, TimeUnit.SECONDS)
+            throw FileNotFoundException("Simulated .pfs read failure")
+        }
+    }
+
+    @Test
+    fun pfsOpenBypassesConfirmationWhenEmptyAndCleanAndPromptsWhenSceneHasPrims() {
+        val state = OfflineBuildStudioState()
+        val pickerLaunches = AtomicInteger(0)
+        var lastRequestCode: Int? = null
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    val _ = pickerLaunches.incrementAndGet()
+                    lastRequestCode = requestCode
+                }
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(state = state)
+                }
+            }
+        }
+
+        // Empty and clean scene bypasses confirmation dialog and launches picker immediately.
+        val openButton = composeRule.onNodeWithTag("offline_build_pfs_open_button")
+        val _ = openButton.performScrollTo()
+        val _ = openButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, pickerLaunches.get())
+        composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
+
+        // Cancelling the SAF picker keeps state clean and button enabled.
+        composeRule.runOnUiThread {
+            val _ = registryOwner.activityResultRegistry.dispatchResult(requireNotNull(lastRequestCode), null)
+        }
+        composeRule.waitForIdle()
+        val _ = openButton.assertIsEnabled()
+
+        // Creating a prim requires confirmation before opening another .pfs project.
+        composeRule.runOnUiThread {
+            val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        }
+        composeRule.waitForIdle()
+        val _ = openButton.performScrollTo()
+        val _ = openButton.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertIsDisplayed()
+        assertEquals("Picker must not launch before confirmation", 1, pickerLaunches.get())
+
+        val cancelBtn = composeRule.onNodeWithTag("offline_build_pfs_overwrite_cancel")
+        val _ = cancelBtn.assertHeightIsAtLeast(48.dp)
+        val _ = cancelBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
+        assertEquals(1, pickerLaunches.get())
+        assertEquals(1, state.primsSnapshot().size)
+
+        // Confirming launches the picker.
+        val _ = openButton.performScrollTo()
+        val _ = openButton.performClick()
+        composeRule.waitForIdle()
+        val confirmBtn = composeRule.onNodeWithTag("offline_build_pfs_overwrite_confirm")
+        val _ = confirmBtn.assertHeightIsAtLeast(48.dp)
+        val _ = confirmBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
+        assertEquals(2, pickerLaunches.get())
+    }
+
+    @Test
+    fun pfsRecoverBypassesConfirmationWhenSceneIsEmptyAndClean() {
+        val tempDir = Files.createTempDirectory("offline-studio-recover-empty-ui-test").toFile()
+        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        try {
+            val assetStore = StudioLocalAssetStore(
+                projectDir = File(tempDir, "studio_local_assets"),
+                pngCodec = MinimalRgbaPngCodec,
+                autoLoad = false,
+            )
+            val controller = OfflineBuildStudioController(
+                filesDir = tempDir,
+                studioLocalAssetStore = assetStore,
+                tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+                scope = controllerScope,
+                autosaveDebounceMs = 60_000L,
+            )
+            val store = OfflineBuildStudioController.studioProjectStore(tempDir)
+            val _ = store.saveAtomic(
+                PrimforgeProject(
+                    manifest = PfsManifest(projectName = "Empty Saved"),
+                    prims = emptyList(),
+                ),
+                clearJournal = true,
+            )
+            store.tempFile.writeText("partial-temp")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(controller = controller)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 15_000L) {
+                ShadowLooper.idleMainLooper()
+                controller.persistenceState.value.isInitialized
+            }
+            assertTrue(controller.persistenceState.value.showRecoveryBanner)
+            assertTrue(controller.state.primsSnapshot().isEmpty())
+
+            // Empty and clean scene: clicking Recover bypasses confirmation and runs immediately.
+            val recoverButton = composeRule.onNodeWithTag("offline_build_pfs_recover_button")
+            val _ = recoverButton.performScrollTo()
+            val _ = recoverButton.performClick()
+            composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
+                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+        } finally {
+            controllerScope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pfsRecoverRequiresConfirmationWhenSceneHasPrimsAndEdits() {
+        val tempDir = Files.createTempDirectory("offline-studio-recover-dirty-ui-test").toFile()
+        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        try {
+            val assetStore = StudioLocalAssetStore(
+                projectDir = File(tempDir, "studio_local_assets"),
+                pngCodec = MinimalRgbaPngCodec,
+                autoLoad = false,
+            )
+            val controller = OfflineBuildStudioController(
+                filesDir = tempDir,
+                studioLocalAssetStore = assetStore,
+                tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+                scope = controllerScope,
+                autosaveDebounceMs = 60_000L,
+            )
+            val store = OfflineBuildStudioController.studioProjectStore(tempDir)
+            val _ = store.saveAtomic(
+                PrimforgeProject(
+                    manifest = PfsManifest(projectName = "Empty Saved"),
+                    prims = emptyList(),
+                ),
+                clearJournal = true,
+            )
+            store.tempFile.writeText("partial-temp")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(controller = controller)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 15_000L) {
+                ShadowLooper.idleMainLooper()
+                controller.persistenceState.value.isInitialized
+            }
+            composeRule.runOnUiThread {
+                val _ = controller.state.createPrim(preset = OfflinePrimShapePreset.SPHERE)
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, controller.state.primsSnapshot().size)
+            assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+
+            val recoverBtn = composeRule.onNodeWithTag("offline_build_pfs_recover_button")
+            val _ = recoverBtn.performScrollTo()
+            val _ = recoverBtn.performClick()
+            composeRule.waitForIdle()
+
+            // Confirmation dialog must appear; cancelling preserves the prim.
+            val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_cancel").performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, controller.state.primsSnapshot().size)
+
+            // Confirming runs recovery and replaces the scene with the saved empty project.
+            val _ = recoverBtn.performScrollTo()
+            val _ = recoverBtn.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
+                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(controller.state.primsSnapshot().isEmpty())
+            assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+        } finally {
+            controllerScope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pfsOpenShowsToolbarBusyIndicatorAndResetsWorkingStateAfterErrorAndCancellation() {
+        val state = OfflineBuildStudioState()
+        val authority = "app.linkpoint.test.pfs.busy"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeBlockingPfsSafProvider::class.java)
+            .create(info)
+            .get()
+        val pfsUri = "content://$authority/document/blocked.pfs".toUri()
+
+        var pendingRequestCode: Int? = null
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    pendingRequestCode = requestCode
+                }
+            }
+        }
+
+        var showScreen by mutableStateOf(true)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    if (showScreen) {
+                        OfflineBuildStudioScreen(state = state)
+                    }
+                }
+            }
+        }
+
+        // Phase 1: block on IO, assert toolbar busy indicator & disabled buttons, then fail and assert reset.
+        val started1 = CountDownLatch(1)
+        val release1 = CountDownLatch(1)
+        provider.openStartedLatch = started1
+        provider.releaseOpenLatch = release1
+
+        val openButton = composeRule.onNodeWithTag("offline_build_pfs_open_button")
+        val _ = openButton.performScrollTo()
+        val _ = openButton.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
+        composeRule.runOnUiThread {
+            val _ = registryOwner.activityResultRegistry.dispatchResult(requireNotNull(pendingRequestCode), pfsUri)
+        }
+
+        assertTrue("Expected provider.openFile to start", started1.await(5L, TimeUnit.SECONDS))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("offline_build_toolbar_busy_indicator").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_build_toolbar_progress_bar").assertIsDisplayed()
+        val _ = openButton.assertIsNotEnabled()
+
+        release1.countDown()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("offline_build_toolbar_busy_indicator").fetchSemanticsNodes().isEmpty()
+        }
+        val _ = openButton.assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("offline_build_status_banner").assertIsDisplayed()
+
+        // Phase 2: start another blocked open and cancel its coroutine by disposing the screen.
+        pendingRequestCode = null
+        val started2 = CountDownLatch(1)
+        val release2 = CountDownLatch(1)
+        provider.openStartedLatch = started2
+        provider.releaseOpenLatch = release2
+
+        val _ = openButton.performScrollTo()
+        val _ = openButton.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
+        composeRule.runOnUiThread {
+            val _ = registryOwner.activityResultRegistry.dispatchResult(requireNotNull(pendingRequestCode), pfsUri)
+        }
+        assertTrue("Expected second provider.openFile to start", started2.await(5L, TimeUnit.SECONDS))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("offline_build_toolbar_busy_indicator").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.runOnUiThread {
+            showScreen = false
+        }
+        release2.countDown()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("offline_build_toolbar_busy_indicator").assertDoesNotExist()
     }
 }

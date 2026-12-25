@@ -46,6 +46,7 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -168,6 +169,10 @@ data class PbrPackUploadSession(
     val remainingUploadCount: Int
         get() = remainingTextureSlots.size + 1
 
+    /** True when every remaining unconfirmed texture slot still holds encoded J2C payload bytes. */
+    val hasAllRemainingPayloads: Boolean
+        get() = remainingTextureSlots.all { slot -> encodedMapsJ2c[slot]?.isNotEmpty() == true }
+
     /** Clear stale server quotes while preserving [confirmedTextureIds] across retries. */
     fun invalidateQuotes(): PbrPackUploadSession = copy(
         quotedMaps = emptyMap(),
@@ -220,8 +225,12 @@ data class PbrPackUploadSession(
             maps: SynthesizedPbrMaps,
             localMaterialId: UUID? = null,
             faceTargets: List<PbrPackFaceTarget> = emptyList(),
+            maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
         ): PbrPackUploadSession {
-            val opts = J2kEncodeOptions(maxDimension = LocalTextureRegistry.MAX_DIMENSION, resizeToPowerOfTwo = true)
+            val opts = J2kEncodeOptions(
+                maxDimension = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION),
+                resizeToPowerOfTwo = true,
+            )
             val baseJ2c = J2kEncoder.encode(
                 width = maps.size,
                 height = maps.size,
@@ -602,7 +611,7 @@ object PbrPackUploadCoordinator {
         val normalTex = host.session.localTextures.get(pbrEntry.normalTextureId) ?: return null
         val ormTex = host.session.localTextures.get(pbrEntry.ormTextureId) ?: return null
         val opts = J2kEncodeOptions(
-            maxDimension = LocalTextureRegistry.MAX_DIMENSION,
+            maxDimension = host.session.localTextures.maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION),
             resizeToPowerOfTwo = true,
         )
 
@@ -896,7 +905,7 @@ internal fun PbrPackUploadSummaryCard(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
         border = look.borderStroke(
-            color = cs.outlineVariant.copy(alpha = 0.65f),
+            color = cs.outlineVariant,
             width = look.controlBorderWidth.coerceAtLeast(1.dp),
         ),
         modifier = Modifier
@@ -906,7 +915,7 @@ internal fun PbrPackUploadSummaryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(

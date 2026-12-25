@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.scene.FilamentQualityLevel
 
 /**
  * User-configurable power and frame-pacing settings forwarded from [app.linkpoint.viewer.ViewerHost]
@@ -23,6 +24,11 @@ data class DressingRoomRenderProfile(
     val antiAliasingEnabled: Boolean,
     val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
     val anisotropyLevel: Float = 0f,
+    val shadowsEnabled: Boolean = false,
+    val shadowMapSize: Int = 0,
+    val ssaoEnabled: Boolean = false,
+    val ssaoResolution: Float = 0.5f,
+    val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
 )
 
 fun resolveDressingRoomRenderProfile(
@@ -60,12 +66,36 @@ fun resolveDressingRoomRenderProfile(
             tierAnisotropy
         }
     }
+    val shadowsEnabled = postProcessingSupported && !reducedQuality
+    val shadowMapSize = if (!shadowsEnabled) {
+        0
+    } else if (deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE) {
+        HIGH_END_STUDIO_SHADOW_MAP_SIZE
+    } else {
+        DEFAULT_STUDIO_SHADOW_MAP_SIZE
+    }
+    val ssaoEnabled = postProcessingSupported && !reducedQuality
+    val ssaoResolution = if (ssaoEnabled && deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE) {
+        1.0f
+    } else {
+        0.5f
+    }
+    val ssaoQuality = when {
+        !ssaoEnabled -> FilamentQualityLevel.LOW
+        deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
+        else -> FilamentQualityLevel.MEDIUM
+    }
     return DressingRoomRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,
         antiAliasingEnabled = postProcessingSupported && !reducedQuality,
         resolutionProfile = resolutionProfile,
         anisotropyLevel = anisotropyLevel,
+        shadowsEnabled = shadowsEnabled,
+        shadowMapSize = shadowMapSize,
+        ssaoEnabled = ssaoEnabled,
+        ssaoResolution = ssaoResolution,
+        ssaoQuality = ssaoQuality,
     )
 }
 

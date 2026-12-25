@@ -1264,4 +1264,208 @@ class AutomationRuleEngineTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `friend nearby and friend online fire when a second matching friend arrives after cooldown`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val nowMs = AtomicLong(100_000L)
+        val fired = CopyOnWriteArrayList<Pair<String, String>>()
+
+        val anyNearbyRule = AutomationRule(
+            id = "rule_any_nearby",
+            name = "Any Friend Nearby",
+            routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+            triggerType = AutomationTriggerType.FRIEND_NEARBY,
+            matchValue = "",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 5_000L,
+        )
+        val nameOnlineRule = AutomationRule(
+            id = "rule_aria_online",
+            name = "Aria Online",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.FRIEND_ONLINE,
+            matchValue = "Aria",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 5_000L,
+        )
+        val contactSetNearbyRule = AutomationRule(
+            id = "rule_vip_set_nearby",
+            name = "VIP Set Nearby",
+            routineId = BuiltInRoutines.CLUB_ARRIVAL.id,
+            triggerType = AutomationTriggerType.FRIEND_NEARBY,
+            matchValue = AutomationContactSetMatch.forContactSet("close_friends"),
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 5_000L,
+        )
+        val contactSetOnlineRule = AutomationRule(
+            id = "rule_vip_set_online",
+            name = "VIP Set Online",
+            routineId = BuiltInRoutines.STEALTH_AWAY.id,
+            triggerType = AutomationTriggerType.FRIEND_ONLINE,
+            matchValue = AutomationContactSetMatch.forContactSet("close_friends"),
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 5_000L,
+        )
+
+        var activeRules = listOf(anyNearbyRule, nameOnlineRule)
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { activeRules },
+            routinesProvider = { BuiltInRoutines.ALL },
+            onBeforeExecute = { rule, _, reason -> fired += rule.id to reason },
+            clockMs = { nowMs.get() },
+        )
+
+        try {
+            // Cold-start baseline with one matching friend already nearby and online.
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    nearbyFriendIds = setOf("friend-1"),
+                    nearbyFriendNames = setOf("Aria Vance"),
+                    onlineFriendIds = setOf("friend-1"),
+                    onlineFriendNames = setOf("Aria Vance"),
+                    nearbyContactSetIds = setOf("close_friends"),
+                    onlineContactSetIds = setOf("close_friends"),
+                    nearbyContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                    onlineContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                ),
+            )
+            assertTrue("Cold-start baseline must not fire", fired.isEmpty())
+
+            // Unchanged snapshot must not fire.
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    nearbyFriendIds = setOf("friend-1"),
+                    nearbyFriendNames = setOf("Aria Vance"),
+                    onlineFriendIds = setOf("friend-1"),
+                    onlineFriendNames = setOf("Aria Vance"),
+                    nearbyContactSetIds = setOf("close_friends"),
+                    onlineContactSetIds = setOf("close_friends"),
+                    nearbyContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                    onlineContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                ),
+            )
+            assertTrue("Unchanged friend set must not fire", fired.isEmpty())
+
+            // 1. Any-friend nearby: second friend arrives while friend-1 stays nearby -> fires.
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    nearbyFriendIds = setOf("friend-1", "friend-2"),
+                    nearbyFriendNames = setOf("Aria Vance", "Aria Sol"),
+                    onlineFriendIds = setOf("friend-1"),
+                    onlineFriendNames = setOf("Aria Vance"),
+                    nearbyContactSetIds = setOf("close_friends"),
+                    onlineContactSetIds = setOf("close_friends"),
+                    nearbyContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                    onlineContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                ),
+            )
+            delay(20L)
+            assertEquals(listOf(anyNearbyRule.id), fired.map { it.first })
+
+            // Third friend arrives within cooldown -> suppressed.
+            nowMs.addAndGet(1_000L)
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    nearbyFriendIds = setOf("friend-1", "friend-2", "friend-3"),
+                    nearbyFriendNames = setOf("Aria Vance", "Aria Sol", "Aria Lux"),
+                    onlineFriendIds = setOf("friend-1"),
+                    onlineFriendNames = setOf("Aria Vance"),
+                    nearbyContactSetIds = setOf("close_friends"),
+                    onlineContactSetIds = setOf("close_friends"),
+                    nearbyContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                    onlineContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                ),
+            )
+            delay(20L)
+            assertEquals("Cooldown must suppress rapid nearby arrivals", 1, fired.size)
+
+            // 2. Specific name filter online: second "Aria" comes online while "Aria Vance" stays online -> fires.
+            nowMs.addAndGet(10_000L)
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    nearbyFriendIds = setOf("friend-1", "friend-2", "friend-3"),
+                    nearbyFriendNames = setOf("Aria Vance", "Aria Sol", "Aria Lux"),
+                    onlineFriendIds = setOf("friend-1", "friend-2"),
+                    onlineFriendNames = setOf("Aria Vance", "Aria Sol"),
+                    nearbyContactSetIds = setOf("close_friends"),
+                    onlineContactSetIds = setOf("close_friends"),
+                    nearbyContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                    onlineContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                ),
+            )
+            delay(20L)
+            assertEquals(listOf(anyNearbyRule.id, nameOnlineRule.id), fired.map { it.first })
+
+            // 3. Contact Set nearby & online: second VIP member arrives nearby, then comes online.
+            activeRules = listOf(contactSetNearbyRule, contactSetOnlineRule)
+            nowMs.addAndGet(10_000L)
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    nearbyFriendIds = setOf("friend-1", "friend-2", "friend-3"),
+                    nearbyFriendNames = setOf("Aria Vance", "Aria Sol", "Aria Lux"),
+                    onlineFriendIds = setOf("friend-1", "friend-2"),
+                    onlineFriendNames = setOf("Aria Vance", "Aria Sol"),
+                    nearbyContactSetIds = setOf("close_friends"),
+                    onlineContactSetIds = setOf("close_friends"),
+                    nearbyContactSetMemberIds = mapOf("close_friends" to setOf("friend-1", "friend-2")),
+                    onlineContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                ),
+            )
+            delay(20L)
+            assertEquals(
+                listOf(anyNearbyRule.id, nameOnlineRule.id, contactSetNearbyRule.id),
+                fired.map { it.first },
+            )
+
+            nowMs.addAndGet(10_000L)
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    nearbyFriendIds = setOf("friend-1", "friend-2", "friend-3"),
+                    nearbyFriendNames = setOf("Aria Vance", "Aria Sol", "Aria Lux"),
+                    onlineFriendIds = setOf("friend-1", "friend-2"),
+                    onlineFriendNames = setOf("Aria Vance", "Aria Sol"),
+                    nearbyContactSetIds = setOf("close_friends"),
+                    onlineContactSetIds = setOf("close_friends"),
+                    nearbyContactSetMemberIds = mapOf("close_friends" to setOf("friend-1", "friend-2")),
+                    onlineContactSetMemberIds = mapOf("close_friends" to setOf("friend-1", "friend-2")),
+                ),
+            )
+            delay(20L)
+            assertEquals(
+                listOf(anyNearbyRule.id, nameOnlineRule.id, contactSetNearbyRule.id, contactSetOnlineRule.id),
+                fired.map { it.first },
+            )
+
+            // Friend departing must not re-fire.
+            nowMs.addAndGet(10_000L)
+            val countBeforeDeparture = fired.size
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    nearbyFriendIds = setOf("friend-1"),
+                    nearbyFriendNames = setOf("Aria Vance"),
+                    onlineFriendIds = setOf("friend-1"),
+                    onlineFriendNames = setOf("Aria Vance"),
+                    nearbyContactSetIds = setOf("close_friends"),
+                    onlineContactSetIds = setOf("close_friends"),
+                    nearbyContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                    onlineContactSetMemberIds = mapOf("close_friends" to setOf("friend-1")),
+                ),
+            )
+            delay(20L)
+            assertEquals("Departing friends must not fire arrival triggers", countBeforeDeparture, fired.size)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

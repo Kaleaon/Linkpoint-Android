@@ -44,6 +44,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -350,7 +351,7 @@ internal fun AnimationExplorerPanelContent(
                     checked = hideOwned,
                     onCheckedChange = onToggleHideOwned,
                     modifier = Modifier
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
                         .testTag("animation_explorer_hide_owned_toggle"),
                 )
             }
@@ -406,7 +407,7 @@ internal fun AnimationExplorerPanelContent(
                         color = if (!isConnected && statusMessage == null) cs.error else cs.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
                             .linkpointPoliteStatus()
                             .testTag("animation_explorer_status"),
                     )
@@ -455,7 +456,7 @@ private fun AnimationExplorerRowItem(
     }
     val metadataLine = "$statusWord · $priorityLabel · $tailLabel"
 
-    val rowBg = if (expanded) cs.surfaceContainerHigh.copy(alpha = 0.5f) else Color.Transparent
+    val rowBg = if (expanded) look.sectionSurface else Color.Transparent
 
     val density = look.densityTokens
     Column(
@@ -525,7 +526,7 @@ private fun AnimationExplorerRowItem(
         if (expanded) {
             val blacklistEnabled = row.canRevokeOrBlacklist && !row.isBlacklisted
             ThemedFlowActionRow(
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(top = LocalLinkpointDensity.current.rowVerticalPadding),
                 horizontalSpacing = 8.dp,
                 verticalSpacing = 8.dp,
             ) {
@@ -585,7 +586,7 @@ private fun AnimationExplorerRowItem(
                     enabled = blacklistEnabled,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = LocalLinkpointLook.current.borderStroke(color = if (blacklistEnabled) cs.error.copy(alpha = 0.55f) else cs.error.copy(alpha = 0.25f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = if (blacklistEnabled) cs.error else cs.error),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("animation_explorer_action_blacklist_${row.animationId}"),

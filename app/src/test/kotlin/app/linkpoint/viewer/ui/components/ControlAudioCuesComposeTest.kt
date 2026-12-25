@@ -1183,39 +1183,44 @@ class ControlAudioCuesComposeTest {
                             onOpenAppearance = { appearanceClicks++ },
                             onLogout = {},
                             host = null,
+                            forceCollapseSecondary = true,
                         )
                     }
                 }
             }
         }
 
+        // Direct modal-opening balance pill suppresses BUTTON_TAP so the balance sheet owns DRAWER_OPEN.
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
         composeRule.waitForIdle()
         assertEquals(1, balanceClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // Declutter slice 5 (#2444): at 600dp the header collapses to
-        // mute + balance + overflow; appearance/account live in the menu.
+        // mute + balance + overflow; opening the menu emits BUTTON_TAP while modal-opening
+        // appearance/account items suppress BUTTON_TAP.
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
         composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, appearanceClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
         composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
-        assertTrue(
-            "Tapping topbar_account_hub_button must emit BUTTON_TAP before opening the Account Hub sheet",
-            captured.firstOrNull() == UiInteractionSound.BUTTON_TAP,
+        assertEquals(
+            "Tapping topbar_account_hub_button must emit only DRAWER_OPEN with zero BUTTON_TAP",
+            listOf(UiInteractionSound.DRAWER_OPEN),
+            captured,
         )
-        assertEquals(1, captured.count { it == UiInteractionSound.BUTTON_TAP })
     }
 
     @Test
@@ -1267,13 +1272,11 @@ class ControlAudioCuesComposeTest {
     fun sharedMediaScrubberEmitsSliderDetentAcrossIntervals() {
         val mediaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt")
         val scrubberBlock = mediaSrc
-            .substringAfter("val scrubberHapticTracker = remember")
-            .substringBefore("shared_media_scrubber")
+            .substringAfter("val scrubberState = stringResource(")
+            .substringBefore(".testTag(\"shared_media_scrubber\")")
         assertTrue(
-            "SharedMediaSheet scrubber must track detents with SliderHapticTracker and emit SLIDER_DETENT",
-            scrubberBlock.contains("SliderHapticTracker(") &&
-                scrubberBlock.contains("scrubberHapticTracker.onUserValueChange(") &&
-                scrubberBlock.contains("performUiAudio(UiInteractionSound.SLIDER_DETENT)"),
+            "SharedMediaSheet scrubber must route through shared ThemedSlider for centralized SLIDER_DETENT audio",
+            scrubberBlock.contains("ThemedSlider("),
         )
 
         val captured = mutableListOf<UiInteractionSound>()
@@ -1282,21 +1285,9 @@ class ControlAudioCuesComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                 CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
-                    val performUiAudio = rememberUiAudioPerformer()
-                    val tracker = remember {
-                        SliderHapticTracker(initialValue = fraction, valueRange = 0f..1f, steps = 0)
-                    }
-                    SideEffect {
-                        tracker.sync(fraction, 0f..1f, 0)
-                    }
-                    SkinSlider(
+                    ThemedSlider(
                         value = fraction,
-                        onValueChange = { frac ->
-                            if (tracker.onUserValueChange(frac, 0f..1f, 0)) {
-                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                            }
-                            fraction = frac
-                        },
+                        onValueChange = { frac -> fraction = frac },
                         modifier = Modifier.testTag("test_shared_media_scrubber"),
                     )
                 }
@@ -1773,18 +1764,19 @@ class ControlAudioCuesComposeTest {
         assertFalse(zenMode)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
-        // NotificationBellButton (both standard and tonalFloating) emits exactly one BUTTON_TAP.
+        // NotificationBellButton (both standard and tonalFloating) suppresses BUTTON_TAP by default
+        // so NotificationCenterDrawer owns DRAWER_OPEN without double-firing.
         captured.clear()
         val _ = composeRule.onNodeWithTag("test_bell_standard").performClick()
         composeRule.waitForIdle()
         assertEquals(1, bellClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         captured.clear()
         val _ = composeRule.onNodeWithTag("test_bell_tonal").performClick()
         composeRule.waitForIdle()
         assertEquals(1, tonalBellClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // AccessibleControls opt-out forwarding suppresses audio on both trigger and menu item.
         captured.clear()

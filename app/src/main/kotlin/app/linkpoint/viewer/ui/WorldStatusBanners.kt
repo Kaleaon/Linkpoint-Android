@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -91,20 +92,25 @@ internal fun WorldFrozenBanner(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+    val bannerSurface = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
-        containerColor = cs.hudOverlaySurface(look),
+        containerColor = bannerSurface,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            minAlpha = look.hudBannerBorderAlpha,
+            surfaceBackground = bannerSurface,
+        ),
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 2.dp, bottom = 2.dp),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Action.ScrollFreeze,
@@ -125,7 +131,11 @@ internal fun WorldFrozenBanner(
                 shape = look.buttonShape,
                 color = resumeColors.container,
                 contentColor = resumeColors.content,
-                borderColor = cs.hudOverlayBorderColor(look, cs.secondary),
+                borderColor = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.secondary,
+                    surfaceBackground = resumeColors.container,
+                ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics { contentDescription = resumeCd }
@@ -133,7 +143,7 @@ internal fun WorldFrozenBanner(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 ) {
                     Text(
                         text = stringResource(R.string.world_frozen_banner_resume),
@@ -175,8 +185,8 @@ internal fun WorldCaptureStatusBanner(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .padding(
-                        start = 10.dp,
-                        end = if (captureInProgress) 10.dp else 2.dp,
+                        start = LocalLinkpointDensity.current.listSpacing,
+                        end = if (captureInProgress) LocalLinkpointDensity.current.listSpacing else 2.dp,
                         top = 6.dp,
                         bottom = 6.dp,
                     ),
@@ -207,16 +217,21 @@ internal fun WorldQuickTouchBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val bannerSurface = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.hudOverlaySurface(look),
+        containerColor = bannerSurface,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            minAlpha = look.hudBannerBorderAlpha,
+            surfaceBackground = bannerSurface,
+        ),
         modifier = modifier.testTag("world_quick_touch_banner"),
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

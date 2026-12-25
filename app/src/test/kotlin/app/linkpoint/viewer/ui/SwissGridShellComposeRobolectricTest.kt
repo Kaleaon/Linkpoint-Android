@@ -349,4 +349,129 @@ class SwissGridShellComposeRobolectricTest {
             )
         }
     }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun compressedRailSeparatesUnreadBadgeFromLabelAndShowsActiveIndicator() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                var selected by remember { mutableStateOf(NavDestination.INVENTORY) }
+                val state = ShellChromeState(
+                    title = "Inventory",
+                    subtitle = "128, 128, 25",
+                    balance = "L$ 0",
+                    isWide = true,
+                    snack = SnackbarHostState(),
+                    host = app.host,
+                    destinationBadges = mapOf(NavDestination.CHAT to 3),
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { dest -> selected = dest },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("swiss"),
+                )
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    SwissGridShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val chatBadgeNode = composeRule.onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true)
+        chatBadgeNode.assertIsDisplayed()
+        val chatLabelNode = composeRule.onNode(
+            hasText("Chat") and hasAnyAncestor(hasTestTag("nav_tab_chat")),
+            useUnmergedTree = true,
+        )
+        chatLabelNode.assertIsDisplayed()
+
+        val badgeBounds = chatBadgeNode.getUnclippedBoundsInRoot()
+        val labelBounds = chatLabelNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compressed rail badge right (${badgeBounds.right}) must not overlap Chat label left (${labelBounds.left})",
+            badgeBounds.right <= labelBounds.left,
+        )
+
+        composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.INVENTORY.testTagKey}", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.INVENTORY.testTagKey}", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun compressedRailSeparatesMultiDigitBadgeUnderLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("bauhaus"),
+                    layout = LayoutPacks.SWISS,
+                ) {
+                    val state = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "128, 128, 25",
+                        balance = "L$ 0",
+                        isWide = true,
+                        snack = SnackbarHostState(),
+                        host = app.host,
+                        destinationBadges = mapOf(NavDestination.CHAT to 120),
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("swiss"),
+                    )
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        SwissGridShell(state = state) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        val chatBadgeNode = composeRule.onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true)
+        chatBadgeNode.assertIsDisplayed()
+        val chatLabelNode = composeRule.onNode(
+            hasText("Chat") and hasAnyAncestor(hasTestTag("nav_tab_chat")),
+            useUnmergedTree = true,
+        )
+        chatLabelNode.assertIsDisplayed()
+
+        val badgeBounds = chatBadgeNode.getUnclippedBoundsInRoot()
+        val labelBounds = chatLabelNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compressed rail 99+ badge right (${badgeBounds.right}) must not overlap Chat label left (${labelBounds.left}) at 1.5x font scale",
+            badgeBounds.right <= labelBounds.left,
+        )
+        composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
 }

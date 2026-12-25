@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -143,6 +144,7 @@ internal fun OxpImportWizardDialog(
     }
 
     val connectionState by importSession.state.collectAsStateWithLifecycle()
+    val agentPosition by importSession.agentPosition.collectAsStateWithLifecycle()
     val parcel by importSession.parcel.collectAsStateWithLifecycle()
     val activeGroupId by importSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by importSession.groups.collectAsStateWithLifecycle()
@@ -175,7 +177,15 @@ internal fun OxpImportWizardDialog(
     var progress by remember { mutableStateOf<OxpImportProgress?>(null) }
     var outcome by remember { mutableStateOf<OxpImportOutcome?>(null) }
 
-    val preflight = remember(selectedArchive, connectionState, parcel, activeGroupId, groups, rlvaAllowsRez) {
+    val preflight = remember(
+        selectedArchive,
+        connectionState,
+        parcel,
+        activeGroupId,
+        groups,
+        rlvaAllowsRez,
+        agentPosition,
+    ) {
         selectedArchive?.let { archive ->
             evaluateOxpImportPreflight(
                 connectionState = connectionState,
@@ -185,6 +195,7 @@ internal fun OxpImportWizardDialog(
                 groups = groups,
                 rlvaAllowsRez = rlvaAllowsRez && importSession.rlvaAllowsRez,
                 archive = archive,
+                anchorAvailable = agentPosition != null,
             )
         }
     }
@@ -413,6 +424,7 @@ internal fun OxpImportWizardDialog(
         canDismiss = !isRunning,
         showCloseButton = !isRunning,
         closeTestTag = "oxp_import_close_icon",
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("oxp_import_wizard_dialog"),
         dismissButton = {
             if (isRunning) {
@@ -596,7 +608,7 @@ private fun OxpImportArchiveSummarySection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        modifier = Modifier.weight(1f).padding(end = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -629,8 +641,11 @@ private fun OxpImportArchiveSummarySection(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.small)
                         .background(cs.surfaceContainerLowest)
-                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.small)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small)
+                        .padding(
+                            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                            vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
+                        )
                         .testTag("oxp_import_counts_grid"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -699,7 +714,7 @@ private fun OxpImportArchiveSummarySection(
                             R.string.world_oxp_import_change_file
                         },
                     ),
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                 )
             }
         }
@@ -939,7 +954,7 @@ private fun OxpImportCrossGridAssetsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.weight(1f).padding(end = density.textButtonHorizontalPadding),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1165,12 +1180,15 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
 }
 
 @Composable
-private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
+internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
     StudioPlanPreflightBlocker.NotConnected ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_disconnected)
 
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
+
+    StudioPlanPreflightBlocker.AnchorUnavailable ->
+        stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
 
     StudioPlanPreflightBlocker.EmptyPlan ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_empty)
@@ -1193,6 +1211,13 @@ private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Str
             R.string.world_build_rez_studio_plan_blocker_linkset_limit,
             blocker.primCount,
             blocker.maxPrims,
+        )
+
+    is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_distance,
+            blocker.maxDistanceMeters,
+            blocker.maxAllowedMeters,
         )
 }
 

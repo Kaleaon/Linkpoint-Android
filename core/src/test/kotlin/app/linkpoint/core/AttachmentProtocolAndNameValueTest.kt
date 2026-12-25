@@ -45,6 +45,54 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 class AttachmentProtocolAndNameValueTest {
 
+    @Test
+    fun attachmentPointTableMatchesOfficialAssignments() {
+        // Official attachment points are ids 1..55, contiguous, HUD at 31..38.
+        assertEquals(55, AttachmentPoint.ALL.size)
+        assertEquals((1..55).toList(), AttachmentPoint.ALL.map { it.id }.sorted())
+        assertEquals(55, AttachmentPoint.ALL.map { it.name }.toSet().size)
+        assertEquals(31, AttachmentPoint.HUD_CENTER_2)
+        assertEquals(32, AttachmentPoint.HUD_TOP_RIGHT)
+        assertEquals(33, AttachmentPoint.HUD_TOP)
+        assertEquals(34, AttachmentPoint.HUD_TOP_LEFT)
+        assertEquals(35, AttachmentPoint.HUD_CENTER)
+        assertEquals(36, AttachmentPoint.HUD_BOTTOM_LEFT)
+        assertEquals(37, AttachmentPoint.HUD_BOTTOM)
+        assertEquals(38, AttachmentPoint.HUD_BOTTOM_RIGHT)
+        assertEquals((31..38).toList(), AttachmentPoint.ALL.filter { it.isHud }.map { it.id }.sorted())
+        assertEquals("Chest", AttachmentPoint.of(1)?.name)
+        assertEquals("Right Hand", AttachmentPoint.of(6)?.name)
+        assertEquals("Avatar Center", AttachmentPoint.of(40)?.name)
+        assertEquals("Right Hind Foot", AttachmentPoint.of(55)?.name)
+        assertNull(AttachmentPoint.of(0))
+        assertNull(AttachmentPoint.of(56))
+        assertNull(AttachmentPoint.of(-1))
+        assertFalse(AttachmentPoint.isHud(30))
+        assertTrue(AttachmentPoint.isHud(31))
+        assertTrue(AttachmentPoint.isHud(38))
+        assertFalse(AttachmentPoint.isHud(39))
+        assertFalse(AttachmentPoint.isHud(0))
+        // HUD anchors: y horizontal (positive = left), z vertical (positive = up).
+        assertEquals(0.5f, AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)?.anchorY)
+        assertEquals(0.5f, AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)?.anchorZ)
+        assertEquals(-0.5f, AttachmentPoint.of(AttachmentPoint.HUD_BOTTOM_RIGHT)?.anchorY)
+        assertEquals(-0.5f, AttachmentPoint.of(AttachmentPoint.HUD_BOTTOM_RIGHT)?.anchorZ)
+        assertEquals(
+            setOf(2, 11, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 51, 52),
+            AttachmentPoint.HEAD_REGION_IDS,
+        )
+        assertTrue(AttachmentPoint.isHeadRegion(2))
+        assertFalse(AttachmentPoint.isHeadRegion(1))
+        // State byte carries the point id nibble-swapped (Center 35=0x23 arrives 0x32).
+        assertEquals(35, AttachmentPoint.fromState(0x32))
+        assertEquals(32, AttachmentPoint.fromState(0x02))
+        assertEquals(0x7F, AttachmentPoint.fromState(0xFF))
+        for (id in 1..55) {
+            val state = ((id and 0x0F) shl 4) or ((id and 0xF0) shr 4)
+            assertEquals(id, AttachmentPoint.fromState(state))
+        }
+    }
+
     // ---- 1. ObjectDecoder NameValue parsing ----
 
     @Test
@@ -348,7 +396,7 @@ class AttachmentProtocolAndNameValueTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsBatchesAttachmentsWithStackingBit() = runBlocking {
+    fun wearFolderOutfitItemsResultBatchesAttachmentsWithStackingBit() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val folderId = UUID.randomUUID()
@@ -363,8 +411,9 @@ class AttachmentProtocolAndNameValueTest {
                 session.connect(loginResult(sim, rootId, cofId))
                 setInventoryItems(session, mapOf(cofId to emptyList(), folderId to listOf(att1, att2, att3)))
 
-                val count = session.wearFolderOutfitItems(folderId)
-                assertEquals(3, count)
+                val result = session.wearFolderOutfitItemsResult(folderId)
+                assertTrue("Expected Success wearing folder attachments, got $result", result is OutfitActionResult.Success)
+                assertEquals(3, (result as OutfitActionResult.Success).itemCount)
                 sim.activitySignal.awaitCondition(what = "multi-rez batch") {
                     sim.multiRezzedBatches.isNotEmpty()
                 }

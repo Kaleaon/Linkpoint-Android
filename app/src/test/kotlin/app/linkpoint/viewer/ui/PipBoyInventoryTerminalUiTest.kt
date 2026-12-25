@@ -26,10 +26,12 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -143,22 +145,25 @@ class PipBoyInventoryTerminalUiTest {
     @Test
     fun shouldSuppressTopAndDockBottomSubViewBarForPipBoy() {
         // Compact Pip-Boy suppresses top sub-view bar for all live shell screens and docks bottom bar for non-inventory.
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
-        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null, useStartRail = false))
+        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, null, useStartRail = false))
+        assertTrue(shouldDockInventoryThumbTabsAtBottom(useStartRail = false, inSplitPane = false))
 
-        // Wide / split-cockpit Pip-Boy keeps pane-local top bars for non-inventory screens while suppressing Inventory.
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = true))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
+        // Start-rail and split-cockpit Pip-Boy keep pane-local top bars for non-inventory screens while suppressing Inventory.
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = true))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = true))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = true))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = true, inSplitPane = false))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = false, inSplitPane = true))
 
         // Non-Pip-Boy themes never suppress top bars or dock bottom bars.
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
     }
 
     @Test
@@ -594,8 +599,8 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("[CHERCHER]", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("[FILTRE(1)]", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CHERCHER", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("FILTRE(1)", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
 
         val breadcrumbBounds = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
             .assertIsDisplayed()
@@ -810,6 +815,34 @@ class PipBoyInventoryTerminalUiTest {
             "Short split-screen maxDockHeight (${shortSplit.maxDockHeight}) must reserve >= 120.dp for list",
             248.dp - shortSplit.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
         )
+
+        val withBulkBar = computePipBoyCompactInspectorBudget(
+            availableHeight = 340.dp,
+            reservedSiblingHeight = 96.dp,
+        )
+        assertFalse(
+            "Bulk action bar height must force canExpand=false when fields cannot fit alongside 120.dp list",
+            withBulkBar.canExpand,
+        )
+        assertEquals(124.dp, withBulkBar.maxDockHeight)
+        assertTrue(
+            "Reserved sibling height must still leave >= 120.dp for list",
+            340.dp - 96.dp - withBulkBar.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        val tallWithBulkBar = computePipBoyCompactInspectorBudget(
+            availableHeight = 420.dp,
+            reservedSiblingHeight = 80.dp,
+        )
+        assertTrue("Tall-enough viewport with bulk bar should still allow bounded expansion", tallWithBulkBar.canExpand)
+        assertEquals(220.dp, tallWithBulkBar.maxDockHeight)
+        assertEquals(108.dp, tallWithBulkBar.maxFieldsHeight)
+
+        val negativeSibling = computePipBoyCompactInspectorBudget(
+            availableHeight = 340.dp,
+            reservedSiblingHeight = (-24).dp,
+        )
+        assertEquals(mediumShort, negativeSibling)
     }
 
     @Test
@@ -924,6 +957,77 @@ class PipBoyInventoryTerminalUiTest {
         assertTrue(
             "Expected inventory_content_list height >= 120.dp on 412x480dp viewport, was ${listBounds.height}",
             listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
+    fun compactMultiSelectAutoCollapsesInspectorAndPreservesListHeightOnShortViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val landmarksFolderId = UUID.fromString("00000000-0000-4000-8000-000000000112")
+        val localLandmark = landmarkItem.copy(parentId = landmarksFolderId)
+        setSessionInventory(
+            host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+                ),
+                items = linkedMapOf(
+                    landmarksFolderId to listOf(localLandmark),
+                ),
+                loaded = setOf(rootId, landmarksFolderId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(412f, 480f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(412.dp, 480.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into folder and focus an item so the compact inspector starts expanded.
+        composeRule.onNodeWithText("Landmarks").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Megaton Plaza").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertIsDisplayed()
+
+        // Enter multi-select via long-click; bulk action bar appears and inspector auto-collapses.
+        val _ = composeRule.onNodeWithText("Megaton Plaza").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_bulk_action_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertDoesNotExist()
+        val listBoundsAfterMultiSelect = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp during 412x480dp multi-select, was ${listBoundsAfterMultiSelect.height}",
+            listBoundsAfterMultiSelect.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        // Attempting to manually re-expand the inspector must still preserve >= 120.dp for the list.
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle").performClick()
+        composeRule.waitForIdle()
+        val listBoundsAfterManualToggle = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp after manual inspector toggle in multi-select, was ${listBoundsAfterManualToggle.height}",
+            listBoundsAfterManualToggle.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
         )
     }
 

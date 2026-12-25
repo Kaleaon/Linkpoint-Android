@@ -19,7 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -28,10 +30,13 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpRect
@@ -240,19 +245,21 @@ class MacAquaChromeComposeRobolectricTest {
         )
     }
 
-    private fun collectModifierNames(root: SemanticsNode): List<String> {
-        val result = mutableListOf<String>()
+    private fun collectModifierEntries(root: SemanticsNode): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
         val stack = ArrayDeque<SemanticsNode>()
         stack.add(root)
         while (stack.isNotEmpty()) {
             val node = stack.removeFirst()
             node.layoutInfo.getModifierInfo().forEach { info ->
-                result += info.modifier.javaClass.simpleName
+                result += info.modifier.javaClass.simpleName to info.modifier.toString()
             }
             stack.addAll(node.children)
         }
         return result
     }
+
+    private fun collectModifierNames(root: SemanticsNode): List<String> = collectModifierEntries(root).map { it.first }
 
     @Test
     fun loginScreenRendersMacAquaHeaderWithAquaPinstripe() {
@@ -739,20 +746,27 @@ class MacAquaChromeComposeRobolectricTest {
             val _ = hudNode.assertExists().assertIsDisplayed()
             val hudBounds = hudNode.getUnclippedBoundsInRoot()
 
-            val trafficLightsNode = composeRule.onNode(
+            composeRule.onNode(
                 hasTestTag("mac_aqua_traffic_lights") and hasAnyAncestor(hasTestTag("desktop_camera_hud")),
                 useUnmergedTree = true,
-            )
-            val _ = trafficLightsNode.assertExists().assertIsDisplayed()
-            val trafficBounds = trafficLightsNode.getUnclippedBoundsInRoot()
+            ).assertDoesNotExist()
 
             val closeNode = composeRule.onNodeWithTag("desktop_camera_hud_close")
             val _ = closeNode.assertExists().assertIsDisplayed()
             val closeBounds = closeNode.getUnclippedBoundsInRoot()
 
+            val _ = composeRule.onNode(
+                hasTestTag("desktop_camera_hud_close_orb") and hasAnyAncestor(hasTestTag("desktop_camera_hud")),
+                useUnmergedTree = true,
+            ).assertExists().assertIsDisplayed()
+
+            val titleNode = composeRule.onNodeWithTag("desktop_camera_hud_title")
+            val _ = titleNode.assertExists().assertIsDisplayed()
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+
             assertTrue(
-                "MacAquaTrafficLights must be left-aligned before close button (glass=$effectsEnabled)",
-                trafficBounds.right <= closeBounds.left,
+                "Interactive Aqua close orb must be left-aligned before title (glass=$effectsEnabled)",
+                closeBounds.right <= titleBounds.left,
             )
             assertTrue(
                 "desktop_camera_hud_close width (${closeBounds.width}) must be >= 48.dp (glass=$effectsEnabled)",
@@ -765,6 +779,31 @@ class MacAquaChromeComposeRobolectricTest {
             assertTrue(
                 "desktop_camera_hud_close right edge (${closeBounds.right}) must fit within HUD (${hudBounds.right})",
                 closeBounds.right <= hudBounds.right + 1.dp,
+            )
+
+            val titleLayoutResults = mutableListOf<TextLayoutResult>()
+            val layoutAction = titleNode.fetchSemanticsNode().config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue(
+                "Expected GetTextLayoutResult semantics action on desktop_camera_hud_title (glass=$effectsEnabled)",
+                layoutAction != null,
+            )
+            assertTrue(
+                "Expected TextLayoutResult to populate on desktop_camera_hud_title (glass=$effectsEnabled)",
+                layoutAction!!.invoke(titleLayoutResults),
+            )
+            assertTrue(
+                "Expected at least one TextLayoutResult on desktop_camera_hud_title (glass=$effectsEnabled)",
+                titleLayoutResults.isNotEmpty(),
+            )
+            val titleLayout = titleLayoutResults.first()
+            assertFalse(
+                "desktop_camera_hud_title must not overflow width at 1.0x font scale under MAC_AQUA (glass=$effectsEnabled)",
+                titleLayout.didOverflowWidth,
+            )
+            assertFalse(
+                "desktop_camera_hud_title must not have visual overflow or ellipsis at 1.0x font scale under MAC_AQUA (glass=$effectsEnabled)",
+                titleLayout.hasVisualOverflow,
             )
 
             val _ = closeNode.performClick()
@@ -853,5 +892,165 @@ class MacAquaChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
         composeRule.waitForIdle()
         assertEquals(1, closeClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun macAquaNearbyChatToastsUseAquaGelWithoutPorcelainDoublePaint() {
+        val palette = aquaPinstripePalette()
+        var glassEnabled by mutableStateOf(true)
+        var toastTaps by mutableIntStateOf(0)
+        val activeToasts = listOf(
+            NearbyChatToastItem(
+                entry = ChatEntry(
+                    id = 101L,
+                    timestampMs = 1_700_000_000_000L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Alice",
+                    text = "Oldest Aqua toast pill (alpha 0.72)",
+                ),
+                expiresAtMs = 1_700_000_010_000L,
+            ),
+            NearbyChatToastItem(
+                entry = ChatEntry(
+                    id = 102L,
+                    timestampMs = 1_700_000_001_000L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Bob",
+                    text = "Middle Aqua toast pill (alpha 0.80)",
+                ),
+                expiresAtMs = 1_700_000_011_000L,
+            ),
+            NearbyChatToastItem(
+                entry = ChatEntry(
+                    id = 103L,
+                    timestampMs = 1_700_000_002_000L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Clara",
+                    text = "Newest Aqua toast pill (alpha 0.88)",
+                ),
+                expiresAtMs = 1_700_000_012_000L,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    Box(Modifier.fillMaxWidth()) {
+                        NearbyChatOverlayStripForTest(
+                            toasts = activeToasts,
+                            translationStates = emptyMap(),
+                            privacyShieldActive = false,
+                            shape = look.feedShape,
+                            onTapToast = { toastTaps += 1 },
+                        )
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            composeRule.waitForIdle()
+
+            for (toast in activeToasts) {
+                val toastNode = composeRule.onNodeWithTag("world_chat_toast_item_${toast.entry.id}")
+                val _ = toastNode.assertExists().assertIsDisplayed()
+                val modifiers = collectModifierNames(toastNode.fetchSemanticsNode())
+                assertTrue(
+                    "Expected MAC_AQUA toast ${toast.entry.id} to apply macAquaGel (glass=$effectsEnabled), got $modifiers",
+                    "ThemedMacAquaGelElement" in modifiers,
+                )
+                assertFalse(
+                    "Expected MAC_AQUA toast ${toast.entry.id} not to double-paint macAquaPorcelainSurface (glass=$effectsEnabled), got $modifiers",
+                    "ThemedMacAquaPorcelainSurfaceElement" in modifiers,
+                )
+                val bounds = toastNode.getBoundsInRoot()
+                assertTrue(
+                    "Expected MAC_AQUA toast ${toast.entry.id} height >= 48.dp (glass=$effectsEnabled), got ${bounds.height}",
+                    bounds.height >= 48.dp,
+                )
+            }
+
+            val beforeTaps = toastTaps
+            val _ = composeRule.onNodeWithTag("world_chat_toast_item_103").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Toast tap must invoke callback (glass=$effectsEnabled)", beforeTaps + 1, toastTaps)
+        }
+    }
+
+    @Test
+    fun loginCardShellPorcelainCornerRadiusMatchesLookCardShape() {
+        val palette = aquaPinstripePalette()
+        var glassEnabled by mutableStateOf(true)
+        var includeHeader by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    LoginCardShell(
+                        layout = LayoutPacks.MAC_AQUA,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("login_card_shell_porcelain_radius"),
+                        headerContent = if (includeHeader) {
+                            {
+                                Text(
+                                    text = "Aqua Titlebar",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("login_card_shell_porcelain_header"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
+                        Text(
+                            text = "Body Field",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("login_card_shell_porcelain_body"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            for (withHeader in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    glassEnabled = effectsEnabled
+                    includeHeader = withHeader
+                }
+                composeRule.waitForIdle()
+
+                val shellNode = composeRule.onNodeWithTag("login_card_shell_porcelain_radius")
+                val _ = shellNode.assertExists()
+                val modifierEntries = collectModifierEntries(shellNode.fetchSemanticsNode())
+                val porcelainEntries = modifierEntries.filter { it.first == "ThemedMacAquaPorcelainSurfaceElement" }
+                assertEquals(
+                    "Expected single ThemedMacAquaPorcelainSurfaceElement on MAC_AQUA LoginCardShell (glass=$effectsEnabled, header=$withHeader), got $porcelainEntries",
+                    1,
+                    porcelainEntries.size,
+                )
+                val porcelainSpec = porcelainEntries.single().second
+                assertTrue(
+                    "Expected MAC_AQUA LoginCardShell porcelain radius to match look.cardShape (${LayoutPacks.MAC_AQUA.cornerMedium}), got $porcelainSpec",
+                    porcelainSpec.contains("cornerRadius=${LayoutPacks.MAC_AQUA.cornerMedium}") &&
+                        porcelainSpec.contains("bottomCornerRadius=${LayoutPacks.MAC_AQUA.cornerMedium}") &&
+                        !porcelainSpec.contains("cornerRadius=${LayoutPacks.MAC_AQUA.cornerLarge}"),
+                )
+            }
+        }
     }
 }

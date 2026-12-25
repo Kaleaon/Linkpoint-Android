@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.viewer.world.gles.GlesGpuTimerBackend
 import app.linkpoint.viewer.world.gles.GlesGpuTimerPolicy
 import app.linkpoint.viewer.world.gles.GlesGpuTimerRing
+import app.linkpoint.viewer.world.gles.reportGlesFramePacingAndAdpf
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -211,6 +215,207 @@ class GlesGpuTimerTest {
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
             ring.pollCompleted(),
+        )
+    }
+
+    @Test
+    fun `GlesGpuTimerRing drainCompleted preserves multi-frame bursts in FIFO order and handles disjoint`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Submit 3 frames before polling.
+        repeat(3) {
+            assertTrue(ring.beginFrameQuery())
+            ring.endFrameQuery()
+        }
+        assertEquals(3, ring.activePendingCount)
+
+        // All 3 complete before the next poll -> drainCompleted preserves every sample in FIFO order.
+        backend.completedResults[1] = 4_000_000L
+        backend.completedResults[2] = 7_000_000L
+        backend.completedResults[3] = 11_000_000L
+        val out = LongArray(4)
+        val count = ring.drainCompleted(out)
+        assertEquals(3, count)
+        assertEquals(4_000_000L, out[0])
+        assertEquals(7_000_000L, out[1])
+        assertEquals(11_000_000L, out[2])
+        assertEquals(11_000_000L, ring.lastMeasuredGpuNanos)
+        assertEquals(0, ring.activePendingCount)
+        assertTrue("Drained queries should be recycled, not deleted", backend.deletedIds.isEmpty())
+
+        // Second drain with nothing pending returns 0.
+        assertEquals(0, ring.drainCompleted(out))
+
+        // Disjoint clears pending queries and returns 0.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        backend.disjointFlag = true
+        assertEquals(0, ring.drainCompleted(out))
+        assertEquals(0, ring.activePendingCount)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.lastMeasuredGpuNanos,
+        )
+    }
+
+    @Test
+    fun `GlesGpuTimerRing pollCompleted drains every completed positive sample in FIFO order without dropping earlier queries`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Submit 4 queries (IDs 1..4): first 3 complete before poll, 4th stays in flight.
+        repeat(4) {
+            assertTrue(ring.beginFrameQuery())
+            ring.endFrameQuery()
+        }
+        backend.completedResults[1] = 4_000_000L
+        backend.completedResults[2] = 6_000_000L
+        backend.completedResults[3] = 8_000_000L
+
+        val drained = ArrayList<Long>()
+        val newestNs = ring.pollCompleted { elapsedNanos -> drained.add(elapsedNanos) }
+
+        assertEquals(8_000_000L, newestNs)
+        assertEquals(listOf(4_000_000L, 6_000_000L, 8_000_000L), drained)
+        assertEquals(1, ring.activePendingCount)
+        assertTrue("Completed query IDs should be recycled, not deleted", backend.deletedIds.isEmpty())
+
+        // Zero-duration completed query is drained/recycled without invoking the sample consumer.
+        drained.clear()
+        backend.completedResults[4] = 0L
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted { elapsedNanos -> drained.add(elapsedNanos) },
+        )
+        assertTrue(drained.isEmpty())
+        assertEquals(0, ring.activePendingCount)
+    }
+
+    @Test
+    fun `GlesGpuTimerRing pollCompleted discards pending queries on GL_GPU_DISJOINT_EXT without invoking sample consumer`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        repeat(2) {
+            assertTrue(ring.beginFrameQuery())
+            ring.endFrameQuery()
+        }
+        backend.completedResults[1] = 3_000_000L
+        backend.completedResults[2] = 5_000_000L
+        backend.disjointFlag = true
+
+        val drained = ArrayList<Long>()
+        val newestNs = ring.pollCompleted { elapsedNanos -> drained.add(elapsedNanos) }
+
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, newestNs)
+        assertTrue("Disjoint poll must not emit any samples", drained.isEmpty())
+        assertEquals(0, ring.activePendingCount)
+        assertEquals(listOf(1, 2), backend.deletedIds)
+    }
+
+    @Test
+    fun `GLES timer drain plus reportGlesFramePacingAndAdpf records every sample once with GLES source tag`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        repeat(3) {
+            assertTrue(ring.beginFrameQuery())
+            ring.endFrameQuery()
+        }
+        backend.completedResults[1] = 4_000_000L
+        backend.completedResults[2] = 6_000_000L
+        backend.completedResults[3] = 8_000_000L
+
+        val frameTelemetry = FramePacingTelemetry(
+            windowSize = 16,
+            gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+        )
+        val measuredGpuExecutionNanos = ring.pollCompleted { elapsedNanos ->
+            frameTelemetry.recordGpuDurationSample(elapsedNanos)
+        }
+        assertEquals(8_000_000L, measuredGpuExecutionNanos)
+
+        val coordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val displayTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = displayTelemetry,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_60,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        var reportedAdpfGpuNs = -1L
+        val adpfController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, _ ->
+                object : PerformanceHintSessionAdapter {
+                    override fun reportActualWorkDuration(actualDurationNanos: Long) = Unit
+
+                    override fun reportActualWorkDuration(
+                        totalDurationNanos: Long,
+                        cpuDurationNanos: Long,
+                        gpuDurationNanos: Long,
+                        workPeriodStartTimestampNanos: Long,
+                    ) {
+                        reportedAdpfGpuNs = gpuDurationNanos
+                    }
+
+                    override fun updateTargetWorkDuration(targetDurationNanos: Long) = Unit
+
+                    override fun close() = Unit
+                }
+            },
+            tidProvider = { 4321 },
+        )
+
+        val frameResult = reportGlesFramePacingAndAdpf(
+            framePacing = coordinator,
+            frameTelemetry = frameTelemetry,
+            performanceHintController = adpfController,
+            frameTimeNanos = 1_000_000_000L,
+            workStartNanos = 995_000_000L,
+            workNanos = 5_000_000L,
+            swapWaitNanos = 1_000_000L,
+            measuredGpuExecutionNanos = measuredGpuExecutionNanos,
+            batterySaverEnabled = false,
+            telemetry = displayTelemetry,
+            capturingCubemap = false,
+            decision = coordinator.currentVSyncDecision,
+            appliedSwapInterval = 1,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            drawCalls = 40,
+            triangleCount = 12_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            gpuTelemetryAlreadyRecorded = true,
+        )
+
+        assertEquals(8_000_000L, frameResult.measuredGpuDurationNanos)
+        assertEquals(8_000_000L, reportedAdpfGpuNs)
+
+        val snap = frameTelemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(1, snap.sampleCount)
+        assertEquals(3, snap.gpuDurationSampleCount)
+        assertEquals(6.0f, snap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(6.0f, snap.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(8.0f, snap.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+            snap.gpuDurationSource,
         )
     }
 }

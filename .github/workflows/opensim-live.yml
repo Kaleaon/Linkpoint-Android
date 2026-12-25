@@ -37,7 +37,7 @@ name: OpenSim Live Tests
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, closed]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]
   merge_group:
   schedule:
     - cron: '0 4 * * *'
@@ -75,7 +75,14 @@ jobs:
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}
     outputs:
       run_opensim: ${{ steps.decision.outputs.run_opensim }}
+      live_tests_passed: ${{ steps.run-opensim-live.outcome == 'success' }}
     steps:
+      - name: Fail closed on duplicate-pr label
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')
+        run: |
+          echo "::error::OpenSim Live Gate failed closed because this pull request carries the 'duplicate-pr' label. Remove 'duplicate-pr' after closing the canonical PR to re-run verification."
+          exit 1
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -307,10 +314,18 @@ jobs:
     name: OpenSim Workload (${{ matrix.profile }})
     needs: [opensim-live-gate]
     if: >-
-      github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none') ||
-      (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
+      always() &&
+      !cancelled() &&
+      (
+        (github.event_name == 'schedule' && needs.opensim-live-gate.outputs.live_tests_passed == 'true') ||
+        (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none' && needs.opensim-live-gate.outputs.live_tests_passed == 'true') ||
+        (
+          needs.opensim-live-gate.result == 'success' && (
+            (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
+            (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
+          )
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -393,7 +408,7 @@ jobs:
             "${BUDGET_FLAGS[@]}"
 
       - name: Save OpenSim 0.9.3.0 distribution
-        if: success() && steps.select.outputs.run_profile == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-opensim-dist.outcome == 'success' && steps.restore-opensim-dist.outputs.cache-hit != 'true'
+        if: success() && steps.select.outputs.run_profile == 'true' && matrix.profile == 'sparse-baseline' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-opensim-dist.outcome == 'success' && steps.restore-opensim-dist.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip

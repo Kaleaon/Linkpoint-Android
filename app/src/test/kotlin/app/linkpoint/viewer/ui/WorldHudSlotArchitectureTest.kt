@@ -699,6 +699,74 @@ class WorldHudSlotArchitectureTest {
             WorldHudSlotLayout.defaultChromeCoverageFraction(390f, 844f, desktopCameraHudVisible = false),
             1e-6f,
         )
+
+        // 6. hasDesktopTaskbar suppresses floating toggle horizontal/vertical clearance, obstacles, and area.
+        val chatWidthWithoutTaskbar = computeChatBarMaxWidthDp(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            hasDesktopTaskbar = false,
+        )
+        val chatWidthWithTaskbar = computeChatBarMaxWidthDp(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            hasDesktopTaskbar = true,
+        )
+        assertEquals(HUD_CHAT_BAR_MAX_WIDTH, chatWidthWithTaskbar)
+        assertTrue(
+            "Chat bar must reclaim floating toggle horizontal reserve when DesktopTaskbar is active",
+            chatWidthWithTaskbar > chatWidthWithoutTaskbar,
+        )
+
+        val placementWithoutTaskbar = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            bottomEndClusterVisible = false,
+            hasDesktopTaskbar = false,
+        )
+        val placementWithTaskbar = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            bottomEndClusterVisible = false,
+            hasDesktopTaskbar = true,
+        )
+        assertEquals(6.dp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER, placementWithoutTaskbar.panelBottomPaddingDp)
+        assertEquals(HUD_HIDDEN_BOTTOM_CLEARANCE, placementWithTaskbar.panelBottomPaddingDp)
+
+        val obstaclesWithoutTaskbar = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            placement = placementWithoutTaskbar,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = false,
+        )
+        val obstaclesWithTaskbar = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            placement = placementWithTaskbar,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = true,
+        )
+        assertEquals(2, obstaclesWithoutTaskbar.size)
+        assertEquals(1, obstaclesWithTaskbar.size)
+
+        val coverageWithoutTaskbar = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 1440f,
+            viewportHeightDp = 900f,
+            desktopCameraHudVisible = false,
+            hasDesktopTaskbar = false,
+        )
+        val coverageWithTaskbar = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 1440f,
+            viewportHeightDp = 900f,
+            desktopCameraHudVisible = false,
+            hasDesktopTaskbar = true,
+        )
+        val expectedToggleFraction = (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * DESKTOP_TASKBAR_HEIGHT.value) / (1440f * 900f)
+        assertEquals(expectedToggleFraction, coverageWithoutTaskbar - coverageWithTaskbar, 1e-4f)
     }
 
     @Test
@@ -811,6 +879,112 @@ class WorldHudSlotArchitectureTest {
         assertTrue(
             "Inline strip bottom ($inlineWithMacroBottomPadding) must clear macro strip top ($macroStripTopFromBottom) + 8dp gutter",
             inlineWithMacroBottomPadding >= macroStripTopFromBottom + HUD_SLOT_VERTICAL_GUTTER,
+        )
+    }
+
+    @Test
+    fun sharedDefaultTopEssentialsChipRegistryDrivesSingleRowBarAndOpenCenterAcrossViewports() {
+        val phoneChips = defaultTopEssentialsChips(isTabletViewport = false)
+        assertEquals(
+            listOf(
+                DefaultTopEssentialsChip.VOICE,
+                DefaultTopEssentialsChip.QUICK_PREFS,
+                DefaultTopEssentialsChip.TOOLS_MENU,
+            ),
+            phoneChips,
+        )
+        assertEquals(
+            phoneChips.map { it.estimatedWidthDp() },
+            DEFAULT_TOP_START_CHIP_WIDTHS_DP,
+        )
+
+        val tabletChips = defaultTopEssentialsChips(isTabletViewport = true)
+        assertEquals(
+            listOf(
+                DefaultTopEssentialsChip.AUDIO_MUTE,
+                DefaultTopEssentialsChip.VOICE,
+                DefaultTopEssentialsChip.QUICK_PREFS,
+                DefaultTopEssentialsChip.TOOLS_MENU,
+            ),
+            tabletChips,
+        )
+        assertEquals(
+            tabletChips.map { it.estimatedWidthDp() },
+            DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP,
+        )
+
+        val compactWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMPACT,
+        )
+        val standardWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.STANDARD,
+        )
+        val comfortableWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMFORTABLE,
+        )
+        val scaledWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMFORTABLE,
+            fontScale = 1.3f,
+        )
+        for (i in compactWidths.indices) {
+            assertTrue(compactWidths[i] < standardWidths[i])
+            assertTrue(standardWidths[i] < comfortableWidths[i])
+            assertTrue(comfortableWidths[i] < scaledWidths[i])
+        }
+
+        for (profile in app.linkpoint.viewer.theme.DensityProfile.entries) {
+            val portrait = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                densityProfile = profile,
+            )
+            assertTrue(
+                "Expected default HUD chrome coverage <= 15% on 390x844dp under $profile, got ${portrait * 100f}%",
+                portrait <= 0.15f,
+            )
+            val landscape = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 844f,
+                viewportHeightDp = 390f,
+                densityProfile = profile,
+            )
+            assertTrue(
+                "Expected default HUD chrome coverage <= 15% on 844x390dp under $profile, got ${landscape * 100f}%",
+                landscape <= 0.15f,
+            )
+        }
+
+        val viewports = listOf(
+            360f to 800f,
+            390f to 844f,
+            800f to 360f,
+            844f to 390f,
+            800f to 1280f,
+            1280f to 800f,
+        )
+        for ((w, h) in viewports) {
+            val top = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = w, viewportHeightDp = h)
+            val bounds = requireNotNull(top.topStartBounds)
+            assertEquals(
+                "Idle top-start essentials bar on ${w.toInt()}x${h.toInt()}dp must stay on one 48dp row",
+                48f,
+                bounds.height,
+                1e-3f,
+            )
+        }
+
+        val openCenter390 = WorldHudSlotLayout.openVerticalCenterFraction(390f, 844f)
+        assertTrue(
+            "Expected open vertical center >= 67% on 390x844dp phone, got ${openCenter390 * 100f}%",
+            openCenter390 >= 0.67f,
+        )
+        val openCenter360 = WorldHudSlotLayout.openVerticalCenterFraction(360f, 800f)
+        assertTrue(
+            "Expected open vertical center >= 65% on 360x800dp phone, got ${openCenter360 * 100f}%",
+            openCenter360 >= 0.65f,
         )
     }
 }

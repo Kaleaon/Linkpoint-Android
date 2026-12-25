@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -68,6 +69,10 @@ enum class StateBlockKind {
 /** Shared defaults and pure helpers for [LinkpointStateBlock] and skeleton primitives. */
 object StatePrimitivesDefaults {
     val MIN_CTA_TOUCH_TARGET: Dp = 48.dp
+    val MIN_SKELETON_HEIGHT: Dp = 320.dp
+    const val SKELETON_TREE_DEFAULT_ROWS: Int = 7
+    val SKELETON_TREE_DEPTH_PATTERN: List<Int> = listOf(0, 0, 1, 1, 2, 0, 1)
+    val SKELETON_TREE_LABEL_WIDTH_FRACTIONS: List<Float> = listOf(0.56f, 0.68f, 0.44f, 0.62f, 0.50f, 0.72f, 0.38f)
     const val SHIMMER_MIN_ALPHA: Float = 0.32f
     const val SHIMMER_MAX_ALPHA: Float = 0.78f
     const val SHIMMER_DURATION_MS: Int = 1_050
@@ -128,7 +133,7 @@ fun LinkpointStateBlock(
         else -> null
     }
     val borderStroke: BorderStroke? = if (kind == StateBlockKind.ERROR && look.cardBorder != null) {
-        LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f))
+        LocalLinkpointLook.current.borderStroke(color = cs.error)
     } else {
         null
     }
@@ -260,7 +265,7 @@ fun LinkpointStateBlock(
                                 fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             ),
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         )
                     }
                 }
@@ -359,6 +364,7 @@ fun SkeletonCardList(
     modifier: Modifier = Modifier,
     count: Int = 3,
     contentDescription: String? = null,
+    minHeight: Dp = StatePrimitivesDefaults.MIN_SKELETON_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -373,8 +379,9 @@ fun SkeletonCardList(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .linkpointLoadingStatusSemantics(resolved)
-            .testTag("skeleton_card_list"),
+            .then(if (minHeight > 0.dp) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+            .testTag("skeleton_card_list")
+            .linkpointLoadingStatusSemantics(resolved),
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         repeat(count.coerceAtLeast(1)) { index ->
@@ -414,6 +421,76 @@ fun SkeletonCardList(
 }
 
 /**
+ * Themed shimmer skeleton for hierarchical folder trees (e.g., Inventory) with indented chevron,
+ * folder icon, and variable label placeholders, reduced-motion support, and polite TalkBack
+ * live-region announcements.
+ */
+@Composable
+fun SkeletonTree(
+    modifier: Modifier = Modifier,
+    rows: Int = StatePrimitivesDefaults.SKELETON_TREE_DEFAULT_ROWS,
+    contentDescription: String? = null,
+    minHeight: Dp = StatePrimitivesDefaults.MIN_SKELETON_HEIGHT,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val fallback = stringResource(R.string.loading_state_default)
+    val resolved = LinkpointLoadingStateDefaults.resolveContentDescription(
+        contentDescription = contentDescription,
+        label = null,
+        fallbackDescription = fallback,
+    )
+    val shimmerAlpha = rememberSkeletonShimmerAlpha()
+    val depthPattern = StatePrimitivesDefaults.SKELETON_TREE_DEPTH_PATTERN
+    val labelWidths = StatePrimitivesDefaults.SKELETON_TREE_LABEL_WIDTH_FRACTIONS
+    val rowCount = rows.coerceAtLeast(1)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (minHeight > 0.dp) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+            .testTag("skeleton_tree")
+            .linkpointLoadingStatusSemantics(resolved),
+    ) {
+        repeat(rowCount) { index ->
+            val depth = depthPattern[index % depthPattern.size]
+            val startIndent = 16.dp + (depth * 18).dp
+            val widthFraction = labelWidths[index % labelWidths.size]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(start = startIndent, end = look.densityTokens.sectionSpacing)
+                    .testTag("skeleton_tree_row_$index"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(look.badgeShape)
+                        .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha * 0.85f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(look.badgeShape)
+                        .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
+                )
+                SkeletonBar(
+                    widthFraction = widthFraction,
+                    height = 14.dp,
+                    shimmerAlpha = shimmerAlpha,
+                )
+            }
+            if (index < rowCount - 1) {
+                ThemedHorizontalDivider()
+            }
+        }
+    }
+}
+
+/**
  * Themed shimmer skeleton for detail panels, previews, and media cards with polite TalkBack
  * live-region announcements.
  */
@@ -421,6 +498,7 @@ fun SkeletonCardList(
 fun SkeletonDetail(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    minHeight: Dp = StatePrimitivesDefaults.MIN_SKELETON_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -435,8 +513,9 @@ fun SkeletonDetail(
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
-            .linkpointLoadingStatusSemantics(resolved)
-            .testTag("skeleton_detail"),
+            .then(if (minHeight > 0.dp) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+            .testTag("skeleton_detail")
+            .linkpointLoadingStatusSemantics(resolved),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

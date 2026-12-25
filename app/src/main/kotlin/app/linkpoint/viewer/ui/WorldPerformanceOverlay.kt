@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +39,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
@@ -87,6 +88,7 @@ internal fun WorldPerformanceMonitorOverlay(
     assetTelemetry: AssetPipelineTelemetry? = null,
     streamerStats: TextureStreamerTelemetry? = null,
     networkTelemetry: NetworkTelemetry? = null,
+    avatarComplexity: AvatarComplexitySummary? = null,
     simTelemetry: SimTelemetry? = null,
     thermalGovernor: ThermalGovernorTelemetry? = stats.thermalGovernor,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
@@ -136,11 +138,10 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         "—"
     }
-    val gpuFrameText = if (stats.gpuFrameMs > 0f) {
-        LocaleFormatters.formatMilliseconds(stats.gpuFrameMs)
-    } else {
-        "—"
-    }
+    val gpuFrameText = formatGpuFrameText(
+        gpuFrameMs = stats.gpuFrameMs,
+        gpuDurationSource = stats.gpuDurationSource,
+    )
     val sourceBadge = stringResource(R.string.world_world_performance_source_render_loop)
     val hasPhaseSamples = hasPacingSamples ||
         stats.syncPhaseMs > 0f ||
@@ -158,7 +159,10 @@ internal fun WorldPerformanceMonitorOverlay(
     val nativePssText = if (stats.nativePssMb >= 0) "${stats.nativePssMb}" else "—"
     val gfxPssText = if (stats.graphicsPssMb >= 0) "${stats.graphicsPssMb}" else "—"
     val totalPssText = if (stats.totalPssMb >= 0) "${stats.totalPssMb}" else "—"
-    val gpuTimeText = stats.gpuDurationMeanMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    val gpuTimeText = formatGpuTimeText(
+        gpuDurationMeanMs = stats.gpuDurationMeanMs,
+        gpuDurationSource = stats.gpuDurationSource,
+    )
     val simFpsText = stats.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val timeDilationText = stats.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
     val pingText = stats.pingRttMs?.let { "${it}ms" } ?: "—"
@@ -307,7 +311,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 horizontalArrangement = Arrangement.spacedBy(headerGap),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Speed,
+                    imageVector = LinkpointIcons.System.PerformanceFps,
                     contentDescription = null,
                     tint = fpsColor,
                     modifier = Modifier.size(speedIconSize),
@@ -505,9 +509,52 @@ internal fun WorldPerformanceMonitorOverlay(
             if (networkSectionExpanded) {
                 PerfOverlayNetworkSection(
                     networkTelemetry = networkTelemetry,
+                    assetTelemetry = assetTelemetry,
                     simTelemetry = simTelemetry,
                     bodyTextStyle = bodyTextStyle,
                     rowSpacing = (2f * clampedScale).dp,
+                )
+            }
+            val hasArc = avatarComplexity != null && avatarComplexity.hasAnyData
+            val totalArcText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.totalNearbyArc.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) else "—"
+            val selfArcText = avatarComplexity?.selfArc?.let { LocaleFormatters.formatInteger(it) } ?: "—"
+            val overLimitText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.overLimitCount) else "—"
+            val arcJellyText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.jellyDollCount) else "—"
+            val arcLimitText = if (hasArc) {
+                if (avatarComplexity.maxComplexityLimit > 0) {
+                    LocaleFormatters.formatInteger(avatarComplexity.maxComplexityLimit)
+                } else {
+                    "∞"
+                }
+            } else {
+                "—"
+            }
+            Text(
+                text = stringResource(
+                    R.string.world_perf_overlay_arc_summary,
+                    totalArcText,
+                    selfArcText,
+                    overLimitText,
+                    arcJellyText,
+                    arcLimitText,
+                ),
+                style = bodyTextStyle,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_arc_row"),
+            )
+            if (hasArc && avatarComplexity.topHeaviestAvatars.isNotEmpty()) {
+                val topArcText = avatarComplexity.topHeaviestAvatars.joinToString(", ") { entry ->
+                    val scoreStr = LocaleFormatters.formatInteger(entry.score)
+                    if (entry.isJellyDoll) "$scoreStr(J)" else scoreStr
+                }
+                Text(
+                    text = stringResource(
+                        R.string.world_perf_overlay_arc_top,
+                        topArcText,
+                    ),
+                    style = bodyTextStyle,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("world_perf_overlay_arc_top_row"),
                 )
             }
         }
@@ -690,6 +737,7 @@ private fun PerfOverlayAssetSection(
 @Composable
 private fun PerfOverlayNetworkSection(
     networkTelemetry: NetworkTelemetry?,
+    assetTelemetry: AssetPipelineTelemetry?,
     simTelemetry: SimTelemetry?,
     bodyTextStyle: TextStyle,
     rowSpacing: Dp,
@@ -698,6 +746,13 @@ private fun PerfOverlayNetworkSection(
     val hasUdp = networkTelemetry != null && networkTelemetry.hasUdpActivity
     val inKbpsText = if (hasUdp) LocaleFormatters.formatDecimal(networkTelemetry.udpInKbps, decimals = 1) else "—"
     val outKbpsText = if (hasUdp) LocaleFormatters.formatDecimal(networkTelemetry.udpOutKbps, decimals = 1) else "—"
+    val hasHttpAssets = assetTelemetry != null && assetTelemetry.hasHttpBandwidthActivity
+    val httpInKbpsText = if (hasHttpAssets) LocaleFormatters.formatDecimal(assetTelemetry.totalHttpInKbps, decimals = 1) else "—"
+    val httpTotalMbText = if (hasHttpAssets) {
+        LocaleFormatters.formatDecimal(assetTelemetry.totalHttpBytesIn / (1024f * 1024f), decimals = 2)
+    } else {
+        "—"
+    }
     val lossText = if (hasUdp) "${LocaleFormatters.formatDecimal(networkTelemetry.windowPacketLossRatio * 100f, decimals = 1)}%" else "—"
     val resendRateText = if (hasUdp) "${LocaleFormatters.formatDecimal(networkTelemetry.windowResendRate.coerceIn(0f, 1f) * 100f, decimals = 1)}%" else "—"
     val resentText = if (hasUdp) LocaleFormatters.formatInteger(networkTelemetry.packetsResent.toInt()) else "—"
@@ -813,6 +868,16 @@ private fun PerfOverlayNetworkSection(
         )
         Text(
             text = stringResource(
+                R.string.world_perf_overlay_network_http,
+                httpInKbpsText,
+                httpTotalMbText,
+            ),
+            style = bodyTextStyle,
+            color = cs.onSurface,
+            modifier = Modifier.testTag("world_perf_overlay_network_http_row"),
+        )
+        Text(
+            text = stringResource(
                 R.string.world_perf_overlay_network_resend_rate,
                 resendRateText,
             ),
@@ -857,6 +922,32 @@ private fun PerfOverlayNetworkSection(
             modifier = Modifier.testTag("world_perf_overlay_network_sim_times_row"),
         )
     }
+}
+
+internal fun formatGpuFrameText(
+    gpuFrameMs: Float,
+    gpuDurationSource: String?,
+): String = if (gpuFrameMs > 0f) {
+    formatGpuTimeText(
+        gpuDurationMeanMs = gpuFrameMs,
+        gpuDurationSource = gpuDurationSource,
+    )
+} else {
+    "—"
+}
+
+internal fun formatGpuTimeText(
+    gpuDurationMeanMs: Float?,
+    gpuDurationSource: String?,
+): String {
+    val formattedMs = gpuDurationMeanMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: return "—"
+    val qualifier = when (gpuDurationSource) {
+        FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME -> " (wall)"
+        FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK -> " (swap wall)"
+        FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED -> " (GL)"
+        else -> ""
+    }
+    return "$formattedMs$qualifier"
 }
 
 private fun formatDecodeSummary(fetcher: AssetFetcherTelemetry?): String {

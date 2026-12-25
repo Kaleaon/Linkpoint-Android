@@ -5,8 +5,14 @@
         // cf58687). Accumulated into postAdd and written to postLightingColor
         // after the lit BRDF and before tone mapping.
         if (materialParams.uUseProjector > 0.5 || materialParams.uUseProjector1 > 0.5) {
+#ifdef PBR_LIT_REFRACTIVE
+            float projIor = max(materialParams.uIor, 1.0);
+            float projIorRatio = (projIor - 1.0) / (projIor + 1.0);
+            float projDielectricBaseF0 = projIorRatio * projIorRatio;
+#else
             float projDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
-#ifndef TERRAIN_SKIP_LOCAL_BOX_PROBE
+#endif
+#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SUBSURFACE)
             vec3 projDielectricF0 = min(vec3(projDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
 #else
             vec3 projDielectricF0 = vec3(projDielectricBaseF0);
@@ -134,8 +140,18 @@
                 float probeLod = probeRoughness * max(materialParams.uLocalProbeParams.x, 0.0);
                 vec3 probeBoxRadiance = textureLod(materialParams_uLocalProbeMap, probeBoxDir, probeLod).rgb;
                 float probeNdotV = max(dot(worldNormal, probeV), 0.001);
+#ifdef PBR_LIT_REFRACTIVE
+                float probeIor = max(materialParams.uIor, 1.0);
+                float probeIorRatio = (probeIor - 1.0) / (probeIor + 1.0);
+                float probeDielectricBaseF0 = probeIorRatio * probeIorRatio;
+#else
                 float probeDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
+#endif
+#ifdef PBR_LIT_SUBSURFACE
+                vec3 probeDielectricF0 = vec3(probeDielectricBaseF0);
+#else
                 vec3 probeDielectricF0 = min(vec3(probeDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
+#endif
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
                 vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);
 #else

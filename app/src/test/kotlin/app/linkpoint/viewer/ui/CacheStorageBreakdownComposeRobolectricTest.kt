@@ -571,6 +571,10 @@ class CacheStorageBreakdownComposeRobolectricTest {
             AssetCacheManager.CONTRIBUTOR_UPDATE_APKS to 12L * mib,
             AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS to 4L * mib,
             AssetCacheManager.CONTRIBUTOR_UI_SOUNDS to 2L * mib,
+            AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES to 6L * mib,
+            AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL to 8L * mib,
+            AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP to 10L * mib,
+            AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE to 5L * mib,
         )
         val totalShared = stagingContributors.values.sum()
         val testOverview = CacheOverview(
@@ -624,6 +628,10 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 AssetCacheManager.CONTRIBUTOR_UPDATE_APKS to app.getString(R.string.settings_cache_shared_update_apks_label),
                 AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS to app.getString(R.string.settings_cache_shared_exports_label),
                 AssetCacheManager.CONTRIBUTOR_UI_SOUNDS to app.getString(R.string.settings_cache_shared_ui_sounds_label),
+                AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES to app.getString(R.string.settings_cache_shared_inbound_shares_label),
+                AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL to app.getString(R.string.settings_cache_shared_bulk_upload_spool_label),
+                AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP to app.getString(R.string.settings_cache_shared_video_clip_temp_label),
+                AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE to app.getString(R.string.settings_cache_shared_collada_export_stage_label),
             )
             for ((contributorId, bytes) in stagingContributors) {
                 val row = composeRule.onNodeWithTag("settings_cache_shared_row_$contributorId")
@@ -633,6 +641,148 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag("settings_cache_shared_size_$contributorId")
                     .assertTextContains(AssetCacheManager.formatBytes(bytes))
             }
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
+
+    @Test
+    fun studioBuildSyncContributorRendersLocalizedLabelAndByteSize() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val syncBytes = 128L * 1024L
+        val contributors = linkedMapOf(
+            AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC to syncBytes,
+        )
+        val testOverview = originalOverview.copy(
+            totalBytesUsed = syncBytes,
+            cachedGridCount = 1,
+            gridEntries = listOf(
+                GridCacheSummary(gridKey = Grid.AGNI.key, bytesUsed = 0L, isActive = true),
+            ),
+            activeGridBytesUsed = 0L,
+            sharedExternalBytesUsed = syncBytes,
+            sharedExternalContributorBytes = contributors,
+            sharedReclaimableExternalBytes = 0L,
+            sharedPreservedExternalBytes = syncBytes,
+            clearAllReclaimableBytes = 0L,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            val expectedLabel = app.getString(R.string.settings_cache_shared_studio_build_sync_label)
+            val row = composeRule.onNodeWithTag("settings_cache_shared_row_${AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC}")
+            val _ = row.performScrollTo()
+            val _ = row.assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(expectedLabel).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC}")
+                .assertTextContains(AssetCacheManager.formatBytes(syncBytes))
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
+
+    @Test
+    fun clearAllDialogExcludesSharedWebViewOverheadAndProtectedTranslationPacksWhileKeepingSharedRows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+
+        val agniBytes = 10L * mib
+        val osgridBytes = 5L * mib
+        val sharedWebViewBytes = 2L * mib
+        val mlKitTotalBytes = 90L * mib
+        val mlKitReclaimableBytes = 30L * mib
+        val totalSharedBytes = sharedWebViewBytes + mlKitTotalBytes
+        val expectedClearAllReclaimable = agniBytes + osgridBytes + mlKitReclaimableBytes
+
+        val testOverview = CacheOverview(
+            totalBytesUsed = agniBytes,
+            totalLimitBytes = 2048L * mib,
+            freeDiskBytes = 4L * AssetCacheManager.BYTES_PER_GIB,
+            externalLocation = false,
+            rootPath = "/tmp/cache/grids/agni",
+            buckets = CacheBucket.entries.map { bucket ->
+                BucketStats(
+                    bucket = bucket,
+                    bytesUsed = if (bucket == CacheBucket.TEXTURES) agniBytes else 0L,
+                    limitBytes = 256L * mib,
+                    entryCount = if (bucket == CacheBucket.TEXTURES) 1 else 0,
+                    hits = 0L,
+                    misses = 0L,
+                    enabled = true,
+                )
+            },
+            activeGridKey = Grid.AGNI.key,
+            allGridsBytesUsed = agniBytes + osgridBytes,
+            cachedGridCount = 2,
+            gridEntries = listOf(
+                GridCacheSummary(gridKey = Grid.AGNI.key, bytesUsed = agniBytes, isActive = true),
+                GridCacheSummary(gridKey = Grid.OSGRID.key, bytesUsed = osgridBytes, isActive = false),
+            ),
+            externalContributorBytes = mapOf(
+                AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS to mlKitTotalBytes,
+                AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES to osgridBytes + sharedWebViewBytes,
+            ),
+            externalContributorsTotalBytes = mlKitTotalBytes + osgridBytes + sharedWebViewBytes,
+            activeGridBytesUsed = agniBytes,
+            sharedExternalBytesUsed = totalSharedBytes,
+            sharedExternalContributorBytes = mapOf(
+                AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS to mlKitTotalBytes,
+                AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES to sharedWebViewBytes,
+            ),
+            sharedReclaimableExternalBytes = mlKitReclaimableBytes,
+            sharedPreservedExternalBytes = totalSharedBytes - mlKitReclaimableBytes,
+            clearAllReclaimableBytes = expectedClearAllReclaimable,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            // Shared App Storage rows still display full on-disk sizes (90.0 MB and 2.0 MB).
+            val sharedPanel = composeRule.onNodeWithTag("settings_cache_shared_storage_panel")
+            val _ = sharedPanel.performScrollTo()
+            val _ = sharedPanel.assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS}")
+                .assertTextContains("90.0 MB")
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES}")
+                .assertTextContains("2.0 MB")
+
+            // Clear All Grids dialog promises only 45.0 MB total (10 + 5 + 30), excluding 2 MB WebView overhead and 60 MB protected packs.
+            val clearAllBtn = composeRule.onNodeWithTag("settings_cache_clear_all")
+            val _ = clearAllBtn.performScrollTo()
+            val _ = clearAllBtn.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("45.0 MB total", substring = true).assertIsDisplayed()
         } finally {
             host.cacheOverview.value = originalOverview
         }

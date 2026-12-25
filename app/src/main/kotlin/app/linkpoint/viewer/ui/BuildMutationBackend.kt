@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GeometrySnapAlignMove
 import app.linkpoint.core.scene.GeometrySnapTarget
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
@@ -22,6 +23,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -165,6 +167,12 @@ interface BuildMutationBackend {
         onError: (String) -> Unit = {},
     ): Boolean
 
+    fun updateObjectSculpt(
+        localId: Long,
+        sculpt: SculptInfo?,
+        onError: (String) -> Unit = {},
+    ): Boolean
+
     // ---- Legacy textures & planar texture alignment ----
 
     fun updateObjectTextureEntry(
@@ -179,6 +187,15 @@ interface BuildMutationBackend {
         forcePlanarOnTargets: Boolean = false,
         onError: (String) -> Unit = {},
     ): PlanarAlignResult?
+
+    // ---- Legacy Blinn-Phong materials (RenderMaterials) ----
+
+    suspend fun commitLegacyMaterialEdit(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+        onError: (String) -> Unit = {},
+    ): Boolean
 
     // ---- PBR materials & overrides ----
 
@@ -261,6 +278,12 @@ interface BuildMutationBackend {
     fun updateObjectClickAction(
         localId: Long,
         clickAction: Int,
+        onError: (String) -> Unit = {},
+    ): Boolean
+
+    fun updateObjectMaterial(
+        localId: Long,
+        material: Int,
         onError: (String) -> Unit = {},
     ): Boolean
 

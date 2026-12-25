@@ -5,7 +5,8 @@
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
 `:macrobenchmark`, `app/src/benchmark/`, `app/src/main/design-tokens/`,
-`core/src/testFixtures/`, `world/src/testFixtures/`, `test-vectors/`,
+`core/src/testFixtures/`, `world/src/testFixtures/`, `build-logic/src/test/`,
+`test-vectors/`,
 `tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
 the exact source `main` commit SHA.
 """
@@ -93,15 +94,16 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "world/src/testFixtures/",
     "world/src/benchmarkTest/",
     "viewer-data/src/test/",
+    "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
-    "wear/src/test/",
-    "wear/src/androidTest/",
+    "media-audio/src/benchmarkTest/",
+    "build-logic/src/test/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
-    "tools/ci/test_",
+    "tools/ci/raw_material_icons_allowlist/",
 )
 
 TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
@@ -109,10 +111,10 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
         "tools/ci/benchmark_baseline.json",
         "tools/ci/collect_as_state_allowlist.txt",
         "tools/ci/macrobenchmark_baseline.json",
+        "tools/ci/macrobenchmark_baseline_physical.json",
         "tools/ci/opensim_live_latency_baseline.json",
         "tools/ci/opensim_workload_baseline.json",
         "tools/ci/pss_soak_baseline.json",
-        "tools/ci/raw_material_icons_allowlist.txt",
         "tools/ci/real_dispatcher_test_baseline.txt",
         "tools/ci/source_scraping_test_allowlist.txt",
         "tools/ci/thermal_stability_baseline.json",
@@ -387,6 +389,11 @@ def tune_import_build_gradle_properties(text: str) -> str:
         if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
             updated_lines.append("\n")
         updated_lines.append(f"org.gradle.workers.max={IMPORT_BUILD_GRADLE_WORKERS_MAX}\n")
+
+    if not any(line.strip() == "linkpoint.exportedImportBuild=true" for line in updated_lines):
+        if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
+            updated_lines.append("\n")
+        updated_lines.append("linkpoint.exportedImportBuild=true\n")
 
     return "".join(updated_lines)
 

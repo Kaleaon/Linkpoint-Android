@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -166,6 +167,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
+    val residentFallback = stringResource(R.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
     val conversations = remember(
         chat,
         offers,
@@ -178,6 +181,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
         selfId,
         activeLocaleTags,
         defaultLocale,
+        residentFallback,
+        teleportOfferFallback,
     ) {
         val ims = chat.filter { it.kind == ChatKind.IM }
         val imsBySession = ims.mapNotNull { entry -> entry.sessionId?.let { it to entry } }
@@ -188,6 +193,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
             openPeerId = null,
             openPeerName = "",
             selfId = selfId,
+            residentFallback = residentFallback,
+            teleportOfferFallback = teleportOfferFallback,
         )
         buildInboundShareConversations(
             imThreads = imThreads,
@@ -236,6 +243,7 @@ internal fun InboundShareDestinationSheetContent(
         onClose = onDismiss,
         closeTestTag = "inbound_share_sheet_close",
         closeContentDescription = stringResource(R.string.inbound_share_sheet_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("inbound_share_destination_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -249,7 +257,7 @@ internal fun InboundShareDestinationSheetContent(
             ThemedSurface(
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainer,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("inbound_share_preview_card"),
@@ -257,7 +265,7 @@ internal fun InboundShareDestinationSheetContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
@@ -291,7 +299,7 @@ internal fun InboundShareDestinationSheetContent(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
                     subtitle = stringResource(R.string.inbound_share_dest_local_chat_subtitle),
                     badgeBackground = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    badgeBorder = cs.primary.copy(alpha = 0.4f),
+                    badgeBorder = cs.primary,
                     badgeContent = {
                         Icon(
                             imageVector = Icons.Filled.ChatBubbleOutline,
@@ -309,7 +317,7 @@ internal fun InboundShareDestinationSheetContent(
                         text = stringResource(R.string.inbound_share_recent_conversations),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = 2.dp),
                     )
 
                     conversations.forEach { dest ->
@@ -321,9 +329,9 @@ internal fun InboundShareDestinationSheetContent(
                             cs.subtleContainerTint(ContainerTone.SECONDARY)
                         }
                         val badgeBorder = if (isGroup) {
-                            cs.primary.copy(alpha = 0.45f)
+                            cs.primary
                         } else {
-                            cs.secondary.copy(alpha = 0.45f)
+                            cs.secondary
                         }
                         val badgeTextColor = if (isGroup) cs.primary else cs.secondary
                         val subtitle = if (isGroup) {
@@ -374,7 +382,7 @@ internal fun InboundShareDestinationSheetContent(
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = stringResource(R.string.inbound_share_dest_notecard),
                     maxLines = 1,
@@ -403,7 +411,7 @@ private fun ShareDestinationRow(
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.cardShape)
             .audioClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {

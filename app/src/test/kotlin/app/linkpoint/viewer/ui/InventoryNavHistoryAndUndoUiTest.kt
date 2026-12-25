@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -21,10 +23,12 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,6 +48,8 @@ class InventoryNavHistoryAndUndoUiTest {
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val folderA = UUID.fromString("00000000-0000-4000-8000-000000000010")
     private val folderB = UUID.fromString("00000000-0000-4000-8000-000000000020")
+    private val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+    private val libFolderId = UUID.fromString("00000000-0000-4000-8000-000000000110")
     private val itemA = InventoryItem(
         id = UUID.fromString("10000000-0000-4000-8000-000000000001"),
         parentId = folderA,
@@ -56,15 +62,18 @@ class InventoryNavHistoryAndUndoUiTest {
 
     private fun sampleState(): InventoryState = InventoryState(
         rootId = rootId,
+        libraryRootId = libRootId,
         folders = linkedMapOf(
             rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
             folderA to InventoryFolder(folderA, rootId, "Folder Alpha", -1, 1),
             folderB to InventoryFolder(folderB, rootId, "Folder Beta", -1, 1),
+            libRootId to InventoryFolder(libRootId, null, "Library", -1, 1),
+            libFolderId to InventoryFolder(libFolderId, libRootId, "Library Outfits", -1, 1),
         ),
         items = linkedMapOf(
             folderA to listOf(itemA),
         ),
-        loaded = setOf(rootId, folderA, folderB),
+        loaded = setOf(rootId, folderA, folderB, libRootId, libFolderId),
     )
 
     @Suppress("UNCHECKED_CAST")
@@ -147,8 +156,8 @@ class InventoryNavHistoryAndUndoUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_undo_button").assertIsEnabled()
 
-        // Disconnecting disables Undo button.
-        setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        // Losing connection disables Undo button even while an undo command is still queued.
+        setSessionConnectionState(host.session, ConnectionState.RECONNECTING)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_undo_button").assertIsNotEnabled()
 
@@ -160,5 +169,212 @@ class InventoryNavHistoryAndUndoUiTest {
         assertFalse(host.inventoryUndoCoordinator.state.value.canUndo)
         assertFalse(host.inventoryUndoCoordinator.state.value.canRedo)
         assertTrue(host.inventoryNavigationHistory.value.backStack.isEmpty())
+    }
+
+    @Test
+    fun classicBackAndForwardClearActiveSearchToRevealTargetFolder() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryNavigation.reset()
+        host.inventoryUndoCoordinator.clear()
+        setSessionInventory(host.session, sampleState())
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+                    InventoryScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into Folder Alpha.
+        composeRule.onNodeWithText("Folder Alpha").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+
+        // Type a search query that hides Folder Beta, then step Back -> search clears and root contents appear.
+        composeRule.onNodeWithTag("inventory_search_input").performTextInput("Jacket")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Folder Beta").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("inventory_nav_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Folder Beta").assertIsDisplayed()
+
+        // Type a search query that hides Summer Jacket, then step Forward -> search clears and Folder Alpha appears.
+        composeRule.onNodeWithTag("inventory_search_input").performTextInput("Beta")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Summer Jacket").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("inventory_nav_forward").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+    }
+
+    @Test
+    fun subViewBarHostTabSwitchesRecordHistoryAndBackRestoresNestedFolder() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryNavigation.reset()
+        host.inventoryUndoCoordinator.clear()
+        setSessionInventory(host.session, sampleState())
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+                    Column {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = ScreenSubViewRegistry.SCREEN_INVENTORY,
+                        )
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Visit nested Folder Alpha in All.
+        composeRule.onNodeWithText("Folder Alpha").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+
+        // Switch to Recent via SubViewBarHost, then tap Back -> returns to Folder Alpha in All.
+        composeRule.onNodeWithTag("inventory_tab_recent").performClick()
+        composeRule.waitForIdle()
+        assertEquals("recent", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+
+        composeRule.onNodeWithTag("inventory_nav_back").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertEquals(listOf(folderA), host.inventoryNavigation.allPath.value)
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+
+        // Switch to Library via SubViewBarHost, then tap Back -> returns to Folder Alpha in All.
+        composeRule.onNodeWithTag("inventory_tab_library").performClick()
+        composeRule.waitForIdle()
+        assertEquals("library", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+
+        composeRule.onNodeWithTag("inventory_nav_back").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertEquals(listOf(folderA), host.inventoryNavigation.allPath.value)
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+    }
+
+    @Test
+    fun pipBoyCommandBarControlsMeetParitySearchResetTabHistoryAndLogoutCleanup() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryNavigation.reset()
+        host.inventoryUndoCoordinator.clear()
+        setSessionInventory(host.session, sampleState())
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+                    InventoryScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Back, Forward, Undo, Redo render in Pip-Boy with >= 48dp touch targets and start disabled.
+        composeRule.onNodeWithTag("inventory_nav_back")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_nav_forward")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_undo_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_redo_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+
+        // Navigate into Folder Alpha -> Back becomes enabled.
+        composeRule.onNodeWithText("Folder Alpha").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_nav_back").assertIsEnabled()
+
+        // Expand Pip-Boy search, type query, tap Back -> search clears & collapses, root folder is shown.
+        composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_search_input").performTextInput("Jacket")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_nav_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_search_input").assertDoesNotExist()
+        composeRule.onNodeWithText("Folder Beta").assertIsDisplayed()
+
+        // Tap Forward -> returns to Folder Alpha.
+        composeRule.onNodeWithTag("inventory_nav_forward").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+
+        // Switch tab via PipBoyInventoryThumbTabs -> Back restores nested Folder Alpha.
+        composeRule.onNodeWithTag("inventory_tab_recent").performClick()
+        composeRule.waitForIdle()
+        assertEquals("recent", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+
+        composeRule.onNodeWithTag("inventory_nav_back").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertEquals(listOf(folderA), host.inventoryNavigation.allPath.value)
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+
+        // Undo enables when connected and command is recorded, disables when disconnected.
+        host.inventoryUndoCoordinator.record(
+            InventoryUndoCommand.Rename(itemA.id, false, "Summer Jacket", "Winter Jacket"),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_undo_button").assertIsEnabled()
+
+        setSessionConnectionState(host.session, ConnectionState.RECONNECTING)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_undo_button").assertIsNotEnabled()
+
+        // Switching to Library hides Undo/Redo while keeping Back enabled to return to Folder Alpha.
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        composeRule.onNodeWithTag("inventory_tab_library").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_undo_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_redo_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_nav_back").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertEquals(listOf(folderA), host.inventoryNavigation.allPath.value)
+
+        // Logout clears both folder paths and navigation history stacks.
+        host.logout()
+        composeRule.waitForIdle()
+        assertTrue(host.inventoryNavigation.allPath.value.isEmpty())
+        assertTrue(host.inventoryNavigation.libraryPath.value.isEmpty())
+        assertFalse(host.inventoryNavigation.history.value.canGoBack)
+        assertFalse(host.inventoryNavigation.history.value.canGoForward)
     }
 }

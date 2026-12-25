@@ -26,10 +26,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -38,10 +35,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Stop
@@ -90,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EstateAccessDeltaFlags
@@ -125,11 +119,18 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadarCrosshairStyle
+import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -137,10 +138,13 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
@@ -175,9 +179,9 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
+import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -302,7 +306,7 @@ fun AutoPilotStatusBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -344,7 +348,7 @@ fun AutoPilotStatusBanner(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_people_stop))
             }
         }
@@ -407,7 +411,8 @@ fun PeopleHubScreen(host: ViewerHost) {
 
     val dockParentTabsAtBottom = shouldDockPeopleHubParentTabsAtBottom(
         navChrome = LocalLinkpointLayout.current.navChrome,
-        isWide = currentLinkpointWindowClass().useWideRail,
+        useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+        inSplitPane = LocalInSplitCockpitPane.current,
     )
     val imeVisible = rememberImeVisible()
     val renderParentHubTabs: @Composable () -> Unit = {
@@ -492,8 +497,9 @@ fun PeopleHubScreen(host: ViewerHost) {
 
 internal fun shouldDockPeopleHubParentTabsAtBottom(
     navChrome: NavChrome,
-    isWide: Boolean,
-): Boolean = navChrome == NavChrome.PIP_BOY && !isWide
+    useStartRail: Boolean,
+    inSplitPane: Boolean = false,
+): Boolean = navChrome == NavChrome.PIP_BOY && !useStartRail && !inSplitPane
 
 internal fun peopleSubScreenFilterTabTag(screenKey: String, entryId: String): String = when (screenKey) {
     ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_$entryId"
@@ -529,6 +535,16 @@ internal fun PeopleSubScreenFilterStrip(
     val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val isPivot = look.look.seg == SegStyle.PIVOT
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
+    val pipBoyContrastTokens = if (isPipBoy) {
+        val lp = LocalLinkpoint.current
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    } else {
+        null
+    }
     val pipBoyRuleWidth = look.panelBorder?.width ?: 1.5.dp
     val trackColor = when {
         isPipBoy -> cs.surface
@@ -537,21 +553,21 @@ internal fun PeopleSubScreenFilterStrip(
     }
     val trackBorder = when {
         isPipBoy -> look.borderStroke(
-            color = cs.primary.copy(alpha = 0.55f),
+            color = pipBoyContrastTokens?.inactiveBorder ?: cs.primary,
             width = pipBoyRuleWidth,
         )
 
         isPivot -> null
 
         else -> look.borderStroke(
-            color = cs.outlineVariant.copy(alpha = 0.45f),
+            color = cs.outlineVariant,
             width = look.controlBorderWidth,
         )
     }
     val selectedBg = if (isPipBoy) {
         cs.primary
     } else {
-        cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
+        cs.subtleContainerTint(ContainerTone.PRIMARY).compositeOver(trackColor)
     }
     val selectedFg = when {
         isPipBoy -> ColorContrast.ensureMinContrast(
@@ -644,10 +660,9 @@ internal fun PeopleSubScreenFilterStrip(
                         look.uppercaseLabels -> rawLabel.uppercase(currentLocale)
                         else -> rawLabel
                     }
-                    val displayLabel = if (isPipBoy && selected) "> $baseLabel" else baseLabel
                     val interactionSource = remember { MutableInteractionSource() }
                     val minTouchHeight = if (isPipBoy) {
-                        densityTokens.minTouchTarget.coerceAtLeast(48.dp)
+                        densityTokens.minTouchTarget.coerceAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
                     } else {
                         densityTokens.minTouchTarget
                     }
@@ -660,61 +675,87 @@ internal fun PeopleSubScreenFilterStrip(
                             .weight(1f)
                             .defaultMinSize(minHeight = minTouchHeight)
                     }
-                    val activeModifier = if (selected) {
-                        if (isPivot && !isPipBoy) {
-                            Modifier.drawBehind {
-                                val barPx = 2.dp.toPx()
-                                drawRect(
-                                    color = selectedFg,
-                                    topLeft = Offset(0f, size.height - barPx),
-                                    size = Size(size.width, barPx),
-                                )
-                            }
-                        } else {
-                            Modifier
-                                .background(selectedBg, segmentShape)
-                                .themedBorder(
-                                    border = look.borderStroke(
-                                        color = selectedBorderColor,
-                                        width = if (isPipBoy) pipBoyRuleWidth else 1.dp,
-                                    ),
-                                    shape = segmentShape,
-                                )
+                    val showSelectedChip = selected && (!isPivot || isPipBoy)
+                    val pivotIndicatorModifier = if (selected && isPivot && !isPipBoy) {
+                        Modifier.drawBehind {
+                            val barPx = 2.dp.toPx()
+                            drawRect(
+                                color = selectedFg,
+                                topLeft = Offset(0f, size.height - barPx),
+                                size = Size(size.width, barPx),
+                            )
                         }
                     } else {
                         Modifier
                     }
                     CompositionLocalProvider(LocalFocusRingShape provides segmentShape) {
-                        Box(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = segmentShape,
+                            containerColor = if (showSelectedChip) selectedBg else Color.Transparent,
+                            contentColor = if (selected) selectedFg else inactiveFg,
+                            border = if (showSelectedChip) {
+                                look.borderStroke(selectedBorderColor, if (isPipBoy) pipBoyRuleWidth else 1.dp)
+                            } else {
+                                null
+                            },
+                            useDefaultBorder = false,
+                            applySurfaceTreatment = false,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
                             modifier = itemBaseModifier
                                 .clip(segmentShape)
-                                .then(activeModifier)
+                                .then(pivotIndicatorModifier)
                                 .audioSelectable(
                                     selected = selected,
                                     interactionSource = interactionSource,
                                     indication = LocalIndication.current,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,
+                                    hapticEffect = if (isPipBoy) HapticEffect.SELECTION_TICK else null,
                                     onClick = { host.subViews.select(screenKey, entry.id) },
                                 )
-                                .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = 6.dp)
                                 .testTag(peopleSubScreenFilterTabTag(screenKey, entry.id)),
-                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = displayLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = densityTokens.compactSpacing),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val labelWeight = if (selected) {
                                     if (isPipBoy) FontWeight.Bold else FontWeight.SemiBold
                                 } else {
                                     FontWeight.Medium
-                                },
-                                letterSpacing = if (isPipBoy) 0.8.sp else MaterialTheme.typography.labelMedium.letterSpacing,
-                                color = if (selected) selectedFg else inactiveFg,
-                                maxLines = 1,
-                                softWrap = !useScroll,
-                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                            )
+                                }
+                                val labelLetterSpacing = if (isPipBoy) {
+                                    0.8.sp
+                                } else {
+                                    MaterialTheme.typography.labelMedium.letterSpacing
+                                }
+                                val labelColor = if (selected) selectedFg else inactiveFg
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (isPipBoy && selected) {
+                                        PipBoyTerminalPromptPrefix(
+                                            glyph = "> ",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = labelWeight,
+                                            letterSpacing = labelLetterSpacing,
+                                            color = labelColor,
+                                            testTagValue = "${peopleSubScreenFilterTabTag(screenKey, entry.id)}_pipboy_prompt",
+                                        )
+                                    }
+                                    Text(
+                                        text = baseLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = labelWeight,
+                                        letterSpacing = labelLetterSpacing,
+                                        color = labelColor,
+                                        maxLines = 1,
+                                        softWrap = !useScroll,
+                                        overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -732,6 +773,11 @@ fun FriendsScreen(
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val friendLocations by host.session.friendLocations.collectAsStateWithLifecycle()
+    val nearbyById = remember(nearby) { nearby.associateBy { it.id } }
     val offers by host.session.offers.collectAsStateWithLifecycle()
     val pendingFriendOffers = remember(offers) { offers.filterIsInstance<PendingOffer.Friend>() }
     val contacts by host.contacts.collectAsStateWithLifecycle()
@@ -872,6 +918,27 @@ fun FriendsScreen(
                         locale = defaultLocale,
                     )
                 }
+                val remoteLocatableFriendIds = remember(visibleFriends, nearbyById, host.session.selfId) {
+                    visibleFriends.mapNotNull { friend ->
+                        if (canLocateFriendOnMap(friend, host.session.selfId) && friend.id !in nearbyById) {
+                            friend.id
+                        } else {
+                            null
+                        }
+                    }
+                }
+                LaunchedEffect(isConnected, remoteLocatableFriendIds) {
+                    if (isConnected && remoteLocatableFriendIds.isNotEmpty()) {
+                        var remaining = remoteLocatableFriendIds.size
+                        while (remaining > 0) {
+                            val sent = host.session.requestFriendLocations(remoteLocatableFriendIds)
+                            if (sent <= 0) break
+                            remaining -= sent
+                            if (sent < ViewerSession.AUTO_FIND_AGENT_MAX_BATCH_SIZE || remaining <= 0) break
+                            delay(ViewerSession.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS)
+                        }
+                    }
+                }
                 val look = LocalLinkpointLook.current
                 Column(listMod) {
                     Box(
@@ -883,7 +950,7 @@ fun FriendsScreen(
                                 .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                                 .fillMaxSize()
                                 .testTag("friends_list"),
-                            contentPadding = PaddingValues(bottom = 8.dp).withAddedBottom(
+                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding).withAddedBottom(
                                 LocalShellOverlayInsets.current.calculateBottomPadding(),
                             ),
                         ) {
@@ -891,7 +958,7 @@ fun FriendsScreen(
                                 Column(Modifier.fillMaxWidth()) {
                                     if (!isConnected) {
                                         SimulatorReconnectingBanner(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                             testTag = "people_friends_reconnecting_banner",
                                         )
                                     }
@@ -1021,7 +1088,7 @@ fun FriendsScreen(
                                         scrollable = false,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 24.dp),
+                                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                                     )
                                 }
                             } else {
@@ -1030,11 +1097,19 @@ fun FriendsScreen(
                                     val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
                                     val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
                                     val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
+                                    val onlineLocation = resolveFriendOnlineLocation(
+                                        friend = f,
+                                        selfId = host.session.selfId,
+                                        nearbyById = nearbyById,
+                                        region = region,
+                                        friendLocations = friendLocations,
+                                        mapBlocks = mapBlocks,
+                                    )
                                     Box(
                                         modifier = Modifier.padding(
-                                            start = 12.dp,
-                                            end = 12.dp,
-                                            top = if (index == 0) 8.dp else look.listSpacing,
+                                            start = LocalLinkpointDensity.current.screenPadding,
+                                            end = LocalLinkpointDensity.current.screenPadding,
+                                            top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing,
                                         ),
                                     ) {
                                         FriendListCard(
@@ -1043,6 +1118,7 @@ fun FriendsScreen(
                                             isConnected = isConnected,
                                             blocked = blocked,
                                             resolvedSet = resolvedSet,
+                                            onlineLocation = onlineLocation,
                                             conferenceSelectMode = conferenceSelectMode,
                                             isConferenceSelected = isConferenceSelected,
                                             isSelected = isSelected,
@@ -1059,6 +1135,7 @@ fun FriendsScreen(
                                                     selectedFriendId = f.id
                                                 }
                                             },
+                                            onLocateOnMap = { host.locateFriendOnMap(f.id) },
                                             onQuickMessage = {
                                                 host.imTarget.value = f.id to (f.name ?: "")
                                             },
@@ -1069,6 +1146,12 @@ fun FriendsScreen(
                                                     mode = TeleportMessageMode.OFFER,
                                                     isFriend = true,
                                                 )
+                                            },
+                                            onOpenProfile = {
+                                                host.openProfile(f.id, f.name ?: "")
+                                            },
+                                            onPayLinden = {
+                                                host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—"))
                                             },
                                             onToggleRight = { updatedMask ->
                                                 val _ = runConnectedSessionAction(host.session) {
@@ -1143,7 +1226,7 @@ fun FriendsScreen(
                                 .width(detailPaneWidth)
                                 .fillMaxHeight()
                                 .testTag("friends_detail_pane")
-                                .padding(10.dp),
+                                .padding(LocalLinkpointDensity.current.listSpacing),
                         ) {
                             friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
                         }
@@ -1176,7 +1259,7 @@ fun FriendsScreen(
                         friendDetailContent(
                             activeFriend,
                             { selectedFriendId = null },
-                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         )
                     }
                 }
@@ -1208,7 +1291,7 @@ private fun FriendsHeaderSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Column(
@@ -1254,14 +1337,14 @@ private fun FriendsHeaderSection(
                 variant = ThemedButtonVariant.PRIMARY,
             ) {
                 Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.social_people_add_friend))
             }
             ThemedHudChip(
                 label = stringResource(
                     if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
                 ),
-                icon = Icons.Filled.Groups,
+                icon = LinkpointIcons.Avatar.NearbyGroup,
                 checked = conferenceSelectMode,
                 onClick = onToggleConferenceSelect,
                 modifier = Modifier.testTag("friends_conference_select_toggle"),
@@ -1322,7 +1405,7 @@ private fun FriendsHeaderSection(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(LinkpointIcons.Avatar.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.social_people_my_profile))
             }
         }
@@ -1370,7 +1453,7 @@ private fun PendingFriendRequestsBanner(
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("friends_pending_requests_banner"),
         containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
     ) {
@@ -1436,7 +1519,7 @@ private fun PendingFriendRequestsBanner(
                                 .testTag("friends_pending_accept_${offer.id}"),
                         ) {
                             Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(acceptLabel)
                         }
                         ThemedButton(
@@ -1449,7 +1532,7 @@ private fun PendingFriendRequestsBanner(
                                 .testTag("friends_pending_decline_${offer.id}"),
                         ) {
                             Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(declineLabel)
                         }
                     }
@@ -1466,12 +1549,16 @@ private fun FriendListCard(
     isConnected: Boolean,
     blocked: Boolean,
     resolvedSet: ResolvedContactSetInfo,
+    onlineLocation: FriendOnlineLocation?,
     conferenceSelectMode: Boolean,
     isConferenceSelected: Boolean,
     isSelected: Boolean,
     onRowClick: () -> Unit,
+    onLocateOnMap: () -> Unit,
     onQuickMessage: () -> Unit,
     onQuickOfferTeleport: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onPayLinden: () -> Unit,
     onToggleRight: (Int) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1521,31 +1608,43 @@ private fun FriendListCard(
                     }
                 },
                 supportingContent = {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     ) {
-                        ThemedStatusBadge(
-                            label = presenceLabel,
-                            icon = if (friend.online == true) LinkpointIcons.Status.Confirm else null,
-                            tone = if (friend.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
-                            stateDescriptionText = presenceLabel,
-                        )
-                        if (blocked) {
-                            val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
                             ThemedStatusBadge(
-                                label = blockedLabel,
-                                icon = LinkpointIcons.Action.BlockBan,
-                                tone = StatusBadgeTone.ERROR,
-                                stateDescriptionText = blockedLabel,
+                                label = presenceLabel,
+                                icon = if (friend.online == true) LinkpointIcons.Status.Confirm else null,
+                                tone = if (friend.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                                stateDescriptionText = presenceLabel,
                             )
-                        } else {
-                            for (set in resolvedSet.sets.take(3)) {
-                                ContactSetBadge(
-                                    set = set,
-                                    modifier = Modifier.testTag("friend_set_badge_${friend.id}_${set.id}"),
+                            if (blocked) {
+                                val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                                ThemedStatusBadge(
+                                    label = blockedLabel,
+                                    icon = LinkpointIcons.Action.BlockBan,
+                                    tone = StatusBadgeTone.ERROR,
+                                    stateDescriptionText = blockedLabel,
                                 )
+                            } else {
+                                for (set in resolvedSet.sets.take(3)) {
+                                    ContactSetBadge(
+                                        set = set,
+                                        modifier = Modifier.testTag("friend_set_badge_${friend.id}_${set.id}"),
+                                    )
+                                }
                             }
+                        }
+                        if (onlineLocation != null) {
+                            FriendOnlineLocationRow(
+                                friend = friend,
+                                location = onlineLocation,
+                                residentFallback = residentFallback,
+                                onLocateOnMap = onLocateOnMap,
+                            )
                         }
                     }
                 },
@@ -1617,13 +1716,16 @@ private fun FriendListCard(
                 val modifyObjectsLabel = stringResource(R.string.social_people_modify_objects)
                 val messageLabel = stringResource(R.string.social_people_message)
                 val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
+                val profileLabel = stringResource(R.string.social_people_profile)
+                val payLabel = stringResource(R.string.social_people_pay_linden)
 
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                        .testTag("friend_row_permissions_${friend.id}"),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_people_perm_short_online),
@@ -1656,6 +1758,7 @@ private fun FriendListCard(
                     ThemedHudChip(
                         label = stringResource(R.string.social_people_perm_short_edit),
                         checked = modifyGranted,
+                        accent = cs.secondary,
                         enabled = isConnected,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             modifyObjectsLabel,
@@ -1667,10 +1770,25 @@ private fun FriendListCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("friend_row_perm_modify_${friend.id}"),
                     )
+                }
+
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("friend_row_divider_${friend.id}"),
+                )
+
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = look.densityTokens.screenPadding, vertical = look.densityTokens.menuItemVerticalPadding)
+                        .testTag("friend_row_actions_${friend.id}"),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
                     ThemedHudChip(
                         label = messageLabel,
                         icon = Icons.AutoMirrored.Filled.Chat,
-                        active = true,
+                        active = friend.online == true,
+                        stateDescription = presenceLabel,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             messageLabel,
@@ -1695,6 +1813,34 @@ private fun FriendListCard(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("friend_row_offer_tp_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = profileLabel,
+                        icon = LinkpointIcons.Avatar.Profile,
+                        enabled = friend.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            profileLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = onOpenProfile,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_profile_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = payLabel,
+                        icon = LinkpointIcons.World.Currency,
+                        enabled = friend.id != selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            payLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = onPayLinden,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_pay_${friend.id}"),
                     )
                 }
             }
@@ -1780,6 +1926,8 @@ private class RadarUiState(
     var confirmRemoveFriendId by mutableStateOf<Pair<UUID, String>?>(null)
     var pendingTeleportPrompt by mutableStateOf<PendingTeleportPrompt?>(null)
     var confirmEstateBanTarget by mutableStateOf<Pair<UUID, String>?>(null)
+    var confirmFreezeTarget by mutableStateOf<Pair<UUID, String>?>(null)
+    var confirmEjectTarget by mutableStateOf<Pair<UUID, String>?>(null)
     var pendingParcelBanTarget by mutableStateOf<PendingParcelBanTarget?>(null)
 }
 
@@ -1849,6 +1997,9 @@ internal fun RadarScreenContent(
         val parcelBannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
         val canModerateLand = remember(parcel, groups, estateCovenant) {
             host.session.canManageParcel(parcel)
+        }
+        val canModerateParcelAvatars = remember(parcel, region, groups, estateCovenant) {
+            host.session.canModerateParcelAvatars(parcel, region)
         }
         val canManageEstate = remember(region, host.session.selfId) {
             host.session.canManageEstate(region)
@@ -1963,6 +2114,46 @@ internal fun RadarScreenContent(
                         )
                     }
                 },
+            )
+        }
+        confirmFreezeTarget?.let { (targetId, targetName) ->
+            ParcelFreezeConfirmDialog(
+                residentName = targetName,
+                isConnected = isConnected,
+                testTagPrefix = "radar_freeze",
+                onFreeze = {
+                    confirmFreezeTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.freezeParcelUser(targetId, unfreeze = false)
+                    }
+                },
+                onUnfreeze = {
+                    confirmFreezeTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.freezeParcelUser(targetId, unfreeze = true)
+                    }
+                },
+                onDismiss = { confirmFreezeTarget = null },
+            )
+        }
+        confirmEjectTarget?.let { (targetId, targetName) ->
+            ParcelEjectConfirmDialog(
+                residentName = targetName,
+                isConnected = isConnected,
+                testTagPrefix = "radar_eject",
+                onEjectAndBan = {
+                    confirmEjectTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.ejectParcelUser(targetId, banFromParcel = true)
+                    }
+                },
+                onEjectOnly = {
+                    confirmEjectTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.ejectParcelUser(targetId, banFromParcel = false)
+                    }
+                },
+                onDismiss = { confirmEjectTarget = null },
             )
         }
         confirmRemoveFriendId?.let { (fid, fname) ->
@@ -2115,40 +2306,45 @@ internal fun RadarScreenContent(
             selectedAvatarId?.let { id -> displayedNearby.firstOrNull { it.id == id } }
         }
 
-        val radarPlot: @Composable (Modifier, Boolean) -> Unit = { mod, compactLayout ->
-            RadarPlotPanel(
-                host = host,
-                uiState = uiState,
-                modifier = mod,
-                compactLayout = compactLayout,
-                onRadarPlotRecompose = onRadarPlotRecompose,
-                nearby = nearby,
-                contactSetState = contactSetState,
-                avatarMarkColors = avatarMarkColors,
-                isObjectMode = isObjectMode,
-                refPos = refPos,
-                nearbyObjects = nearbyObjects,
-                mutedIds = mutedIds,
-                hideNames = hideNames,
-                hideLocation = hideLocation,
-                decorativeMotionAllowed = decorativeMotionAllowed,
-                tapToTeleportMode = tapToTeleportMode,
-                onTapToTeleportModeChange = { tapToTeleportMode = it },
-                listState = listState,
-                objectListState = objectListState,
-                uiScope = uiScope,
-                friendIdSet = friendIdSet,
-                displayedNearby = displayedNearby,
-                selectedAvatar = selectedAvatar,
-            )
-        }
+        val radarPlot: @Composable (Modifier, Boolean, Dp, Boolean, (@Composable () -> Unit)?) -> Unit =
+            { mod, portraitLayout, portraitScopeSize, chipBelowScope, collapseToggle ->
+                RadarPlotPanel(
+                    host = host,
+                    uiState = uiState,
+                    modifier = mod,
+                    portraitLayout = portraitLayout,
+                    portraitScopeSize = portraitScopeSize,
+                    chipBelowScope = chipBelowScope,
+                    collapseToggle = collapseToggle,
+                    onRadarPlotRecompose = onRadarPlotRecompose,
+                    nearby = nearby,
+                    contactSetState = contactSetState,
+                    avatarMarkColors = avatarMarkColors,
+                    isObjectMode = isObjectMode,
+                    refPos = refPos,
+                    nearbyObjects = nearbyObjects,
+                    mutedIds = mutedIds,
+                    hideNames = hideNames,
+                    hideLocation = hideLocation,
+                    decorativeMotionAllowed = decorativeMotionAllowed,
+                    tapToTeleportMode = tapToTeleportMode,
+                    onTapToTeleportModeChange = { tapToTeleportMode = it },
+                    listState = listState,
+                    objectListState = objectListState,
+                    uiScope = uiScope,
+                    friendIdSet = friendIdSet,
+                    displayedNearby = displayedNearby,
+                    selectedAvatar = selectedAvatar,
+                )
+            }
 
-        val nearbyList: @Composable (Modifier, Boolean, Boolean) -> Unit = { mod, isPortrait, scrollableHeader ->
+        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit = { mod, isPortrait, showFilterChips, scrollableHeader ->
             val filterHeader: @Composable () -> Unit = {
                 RadarNearbyFilterHeader(
                     host = host,
                     uiState = uiState,
                     isPortrait = isPortrait,
+                    showFilterChips = showFilterChips,
                     nearby = nearby,
                     isObjectMode = isObjectMode,
                     refPos = refPos,
@@ -2215,6 +2411,7 @@ internal fun RadarScreenContent(
                         autoPilot = autoPilot,
                         activeBeacon = activeBeacon,
                         canModerateLand = canModerateLand,
+                        canModerateParcelAvatars = canModerateParcelAvatars,
                         canManageEstate = canManageEstate,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
@@ -2273,13 +2470,12 @@ internal fun RadarScreenContent(
                 if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
-                        radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false)
+                        radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)
                         ThemedVerticalDivider()
-                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, availH < 460.dp)
+                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true, availH < 460.dp)
                     }
                 } else {
-                    val isCompactHeight = availH < 460.dp
-                    val portraitFontScale = LocalDensity.current.fontScale
+                    val isCompactHeight = availH < if (currentEffectiveFontScale() >= 1.8f) 640.dp else 460.dp
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2288,47 +2484,30 @@ internal fun RadarScreenContent(
                     )
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (showPortraitPlot) {
-                            val maxPortraitPlotHeight = if (portraitFontScale > 1.25f) {
-                                160.dp * portraitFontScale.coerceIn(1f, 1.48f)
-                            } else {
-                                160.dp
-                            }
-                            val portraitHeightFraction = if (portraitFontScale > 1.25f) 0.44f else 0.26f
-                            val plotHeight = if (isCompactHeight) {
-                                minOf(availH, maxPortraitPlotHeight)
-                            } else if (portraitFontScale > 1.25f) {
-                                minOf(
-                                    availW,
-                                    availH * portraitHeightFraction,
-                                    maxPortraitPlotHeight,
-                                    (availH - 76.dp).coerceAtLeast(120.dp),
-                                )
-                            } else {
-                                minOf(availH * portraitHeightFraction, maxPortraitPlotHeight)
-                            }
-                            val plotModifier = Modifier.fillMaxWidth().height(plotHeight)
+                            val scopeSize = minOf(availW * 0.32f, availH * 0.22f, 112.dp).coerceAtLeast(72.dp)
+                            val chipBelowScope = availW < 280.dp
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("radar_portrait_plot_container"),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
-                                radarPlot(plotModifier, true)
-                                ThemedIconButton(
-                                    onClick = { portraitPlotExpanded = false },
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .semantics { stateDescription = toggleStateDesc }
-                                        .testTag("radar_portrait_plot_toggle"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ExpandLess,
-                                        contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
-                                    )
+                                radarPlot(Modifier.fillMaxWidth(), true, scopeSize, chipBelowScope) {
+                                    ThemedIconButton(
+                                        onClick = { portraitPlotExpanded = false },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .semantics { stateDescription = toggleStateDesc }
+                                            .testTag("radar_portrait_plot_toggle"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ExpandLess,
+                                            contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                                        )
+                                    }
                                 }
                             }
-                        } else {
+                        } else if (availH >= 260.dp) {
                             val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
                             val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
                                 RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
@@ -2368,16 +2547,16 @@ internal fun RadarScreenContent(
                                 role = ThemedSurfaceRole.TILE,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp)
                                     .testTag("radar_portrait_collapsed_bar"),
                                 shape = MaterialTheme.shapes.small,
                                 containerColor = cs.surfaceContainer,
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                borderColor = cs.outlineVariant,
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
@@ -2406,7 +2585,7 @@ internal fun RadarScreenContent(
                                 }
                             }
                         }
-                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, isCompactHeight)
+                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, availH >= 240.dp, isCompactHeight)
                     }
                 }
             }
@@ -2439,7 +2618,10 @@ private fun RadarPlotPanel(
     host: ViewerHost,
     uiState: RadarUiState,
     modifier: Modifier,
-    compactLayout: Boolean = false,
+    portraitLayout: Boolean = false,
+    portraitScopeSize: Dp = 120.dp,
+    chipBelowScope: Boolean = false,
+    collapseToggle: (@Composable () -> Unit)? = null,
     onRadarPlotRecompose: (() -> Unit)?,
     nearby: List<NearbyAvatar>,
     contactSetState: ContactSetState,
@@ -2462,6 +2644,7 @@ private fun RadarPlotPanel(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val primary = cs.primary
     val okColor = lp.ok
     val selfFill = cs.primary
@@ -2580,59 +2763,182 @@ private fun RadarPlotPanel(
             ColorContrast.ensureMinContrast(tertiary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
         }
 
-        BoxWithConstraints(modifier = mod) {
-            val fontScale = LocalDensity.current.fontScale
-            val hPad = if (compactLayout) 8.dp else 10.dp
-            val vPad = if (compactLayout) 4.dp else 6.dp
-            val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
-            val innerH = (maxHeight - vPad * 2).coerceAtLeast(0.dp)
-            val useSidecarRow = compactLayout ||
-                maxWidth >= maxHeight * 1.1f ||
-                maxHeight < (220.dp * fontScale.coerceAtLeast(1f))
-            val panelGap = if (useSidecarRow) minOf(listSpacing, 6.dp) else listSpacing
-            val metadataGap = minOf(listSpacing, 4.dp)
+        val scopeFrame: @Composable (Dp, Boolean) -> Unit = { scopeSize, compactScope ->
+            RadarScope(
+                host = host,
+                nearby = nearby,
+                contactSetState = contactSetState,
+                avatarMarkColors = avatarMarkColors,
+                friendIdSet = friendIdSet,
+                mutedIds = mutedIds,
+                hideNames = hideNames,
+                hideLocation = hideLocation,
+                tapToTeleportMode = tapToTeleportMode,
+                isObjectMode = isObjectMode,
+                nearbyObjects = nearbyObjects,
+                selectedAvatar = selectedAvatar,
+                selectedObjectLocalId = selectedObjectLocalId,
+                selfX = selfX,
+                selfY = selfY,
+                selfZ = selfZ,
+                radarSummary = radarSummary,
+                nearestAvatar = nearestAvatar,
+                nearestObject = nearestObject,
+                nearestReadoutText = nearestReadoutText,
+                pulseMotionActive = pulseMotionActive,
+                pulseScaleState = pulseScaleState,
+                pulseAlphaState = pulseAlphaState,
+                onSelectAvatar = onSelectAvatar,
+                onSelectObject = onSelectObject,
+                modifier = Modifier.size(scopeSize),
+                showRingLegend = false,
+                showNearestReadout = false,
+                compact = compactScope,
+            )
+        }
 
-            val scopeFrame: @Composable (Dp) -> Unit = { scopeSize ->
-                RadarScope(
-                    host = host,
-                    nearby = nearby,
-                    contactSetState = contactSetState,
-                    avatarMarkColors = avatarMarkColors,
-                    friendIdSet = friendIdSet,
-                    mutedIds = mutedIds,
-                    hideNames = hideNames,
-                    hideLocation = hideLocation,
-                    tapToTeleportMode = tapToTeleportMode,
-                    isObjectMode = isObjectMode,
-                    nearbyObjects = nearbyObjects,
-                    selectedAvatar = selectedAvatar,
-                    selectedObjectLocalId = selectedObjectLocalId,
-                    selfX = selfX,
-                    selfY = selfY,
-                    selfZ = selfZ,
-                    radarSummary = radarSummary,
-                    nearestAvatar = nearestAvatar,
-                    nearestObject = nearestObject,
-                    nearestReadoutText = nearestReadoutText,
-                    pulseMotionActive = pulseMotionActive,
-                    pulseScaleState = pulseScaleState,
-                    pulseAlphaState = pulseAlphaState,
-                    onSelectAvatar = onSelectAvatar,
-                    onSelectObject = onSelectObject,
-                    modifier = Modifier.size(scopeSize),
-                    showRingLegend = false,
-                    showNearestReadout = false,
-                    compact = useSidecarRow,
-                )
-            }
-
-            val metadataColumn: @Composable (Modifier) -> Unit = { metaMod ->
-                Column(
-                    modifier = metaMod.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(metadataGap),
-                    horizontalAlignment = Alignment.Start,
+        if (portraitLayout) {
+            val portraitGap = minOf(listSpacing, 2.dp)
+            val horizontalGap = minOf(look.densityTokens.sectionSpacing, 8.dp)
+            val isScaledText = currentEffectiveFontScale() > 1.15f
+            Column(
+                modifier = mod.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 1.dp),
+                verticalArrangement = Arrangement.spacedBy(portraitGap),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(horizontalGap),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    if (!isObjectMode) {
+                    scopeFrame(portraitScopeSize, true)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(portraitGap),
+                        horizontalAlignment = Alignment.Start,
+                    ) {
+                        if (isObjectMode) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(portraitGap),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.BADGE,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("radar_ring_legend"),
+                                    shape = MaterialTheme.shapes.small,
+                                    containerColor = cs.hudOverlaySurface(look),
+                                    borderColor = cs.outlineVariant,
+                                ) {
+                                    FlowRow(
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
+                                        verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                                    ) {
+                                        RadarRingLegendRow(
+                                            label = stringResource(R.string.radar_ring_whisper_label),
+                                            color = legendWhisperColor,
+                                        )
+                                        RadarRingLegendRow(
+                                            label = stringResource(R.string.radar_ring_chat_label),
+                                            color = legendChatColor,
+                                        )
+                                        RadarRingLegendRow(
+                                            label = stringResource(R.string.radar_ring_shout_label),
+                                            color = legendShoutColor,
+                                        )
+                                    }
+                                }
+                                if (collapseToggle != null) {
+                                    collapseToggle()
+                                }
+                            }
+                        } else {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("radar_ring_legend"),
+                                shape = MaterialTheme.shapes.small,
+                                containerColor = cs.hudOverlaySurface(look),
+                                borderColor = cs.outlineVariant,
+                            ) {
+                                FlowRow(
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                                ) {
+                                    RadarRingLegendRow(
+                                        label = stringResource(R.string.radar_ring_whisper_label),
+                                        color = legendWhisperColor,
+                                    )
+                                    RadarRingLegendRow(
+                                        label = stringResource(R.string.radar_ring_chat_label),
+                                        color = legendChatColor,
+                                    )
+                                    RadarRingLegendRow(
+                                        label = stringResource(R.string.radar_ring_shout_label),
+                                        color = legendShoutColor,
+                                    )
+                                }
+                            }
+                        }
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("radar_nearest_readout"),
+                            shape = MaterialTheme.shapes.small,
+                            containerColor = cs.hudOverlaySurface(look),
+                            borderColor = cs.outlineVariant,
+                        ) {
+                            Text(
+                                text = nearestReadoutText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                            )
+                        }
+                        if (!isObjectMode && !chipBelowScope) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(portraitGap),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ThemedChip(
+                                    selected = tapToTeleportMode,
+                                    onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
+                                    label = {
+                                        Text(
+                                            text = if (tapToTeleportMode) {
+                                                stringResource(R.string.social_people_tap_radar_teleport)
+                                            } else {
+                                                stringResource(R.string.social_people_tap_radar_walk_to)
+                                            },
+                                            maxLines = if (isScaledText) 2 else 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("radar_toggle_tap_mode"),
+                                )
+                                if (collapseToggle != null) {
+                                    collapseToggle()
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!isObjectMode && chipBelowScope) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(portraitGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         ThemedChip(
                             selected = tapToTeleportMode,
                             onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
@@ -2643,94 +2949,145 @@ private fun RadarPlotPanel(
                                     } else {
                                         stringResource(R.string.social_people_tap_radar_walk_to)
                                     },
-                                    maxLines = 2,
+                                    maxLines = if (isScaledText) 2 else 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            modifier = Modifier.testTag("radar_toggle_tap_mode"),
-                        )
-                    }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("radar_nearest_readout"),
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
-                    ) {
-                        Text(
-                            text = nearestReadoutText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("radar_ring_legend"),
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
-                    ) {
-                        FlowRow(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                            verticalArrangement = Arrangement.spacedBy(metadataGap),
-                        ) {
-                            RadarRingLegendRow(
-                                label = stringResource(R.string.radar_ring_whisper_label),
-                                color = legendWhisperColor,
-                            )
-                            RadarRingLegendRow(
-                                label = stringResource(R.string.radar_ring_chat_label),
-                                color = legendChatColor,
-                            )
-                            RadarRingLegendRow(
-                                label = stringResource(R.string.radar_ring_shout_label),
-                                color = legendShoutColor,
-                            )
+                                .weight(1f)
+                                .testTag("radar_toggle_tap_mode"),
+                        )
+                        if (collapseToggle != null) {
+                            collapseToggle()
                         }
                     }
-                    RadarShapeLegend(
-                        friendColor = okColor,
-                        residentColor = primary,
-                        blockedColor = cs.error,
-                        selfColor = selfFill,
-                        compact = useSidecarRow,
-                    )
                 }
+                RadarShapeLegend(
+                    friendColor = okColor,
+                    residentColor = primary,
+                    blockedColor = cs.error,
+                    selfColor = selfFill,
+                    compact = true,
+                )
             }
+        } else {
+            BoxWithConstraints(modifier = mod) {
+                val fontScale = currentEffectiveFontScale()
+                val hPad = 10.dp
+                val vPad = 6.dp
+                val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
+                val innerH = (maxHeight - vPad * 2).coerceAtLeast(0.dp)
+                val useSidecarRow = maxWidth >= maxHeight * 1.1f ||
+                    maxHeight < (220.dp * fontScale.coerceAtLeast(1f))
+                val panelGap = if (useSidecarRow) minOf(listSpacing, 6.dp) else listSpacing
+                val metadataGap = minOf(listSpacing, 4.dp)
 
-            if (useSidecarRow) {
-                val scopeSize = minOf(innerH, innerW * 0.42f).coerceAtLeast(0.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = hPad, vertical = vPad),
-                    horizontalArrangement = Arrangement.spacedBy(panelGap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    scopeFrame(scopeSize)
-                    metadataColumn(Modifier.weight(1f).fillMaxHeight())
+                val metadataColumn: @Composable (Modifier) -> Unit = { metaMod ->
+                    Column(
+                        modifier = metaMod.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(metadataGap),
+                        horizontalAlignment = Alignment.Start,
+                    ) {
+                        if (!isObjectMode) {
+                            ThemedChip(
+                                selected = tapToTeleportMode,
+                                onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
+                                label = {
+                                    Text(
+                                        text = if (tapToTeleportMode) {
+                                            stringResource(R.string.social_people_tap_radar_teleport)
+                                        } else {
+                                            stringResource(R.string.social_people_tap_radar_walk_to)
+                                        },
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier.testTag("radar_toggle_tap_mode"),
+                            )
+                        }
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("radar_nearest_readout"),
+                            shape = MaterialTheme.shapes.small,
+                            containerColor = cs.hudOverlaySurface(look),
+                            borderColor = cs.outlineVariant,
+                        ) {
+                            Text(
+                                text = nearestReadoutText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
+                            )
+                        }
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("radar_ring_legend"),
+                            shape = MaterialTheme.shapes.small,
+                            containerColor = cs.hudOverlaySurface(look),
+                            borderColor = cs.outlineVariant,
+                        ) {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                                verticalArrangement = Arrangement.spacedBy(metadataGap),
+                            ) {
+                                RadarRingLegendRow(
+                                    label = stringResource(R.string.radar_ring_whisper_label),
+                                    color = legendWhisperColor,
+                                )
+                                RadarRingLegendRow(
+                                    label = stringResource(R.string.radar_ring_chat_label),
+                                    color = legendChatColor,
+                                )
+                                RadarRingLegendRow(
+                                    label = stringResource(R.string.radar_ring_shout_label),
+                                    color = legendShoutColor,
+                                )
+                            }
+                        }
+                        RadarShapeLegend(
+                            friendColor = okColor,
+                            residentColor = primary,
+                            blockedColor = cs.error,
+                            selfColor = selfFill,
+                            compact = useSidecarRow,
+                        )
+                    }
                 }
-            } else {
-                val scopeSize = minOf(innerW, innerH * 0.55f).coerceAtLeast(0.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = hPad, vertical = vPad),
-                    verticalArrangement = Arrangement.spacedBy(panelGap),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    scopeFrame(scopeSize)
-                    metadataColumn(Modifier.weight(1f).fillMaxWidth())
+
+                if (useSidecarRow) {
+                    val scopeSize = minOf(innerH, innerW * 0.42f).coerceAtLeast(0.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = hPad, vertical = vPad),
+                        horizontalArrangement = Arrangement.spacedBy(panelGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        scopeFrame(scopeSize, true)
+                        metadataColumn(Modifier.weight(1f).fillMaxHeight())
+                    }
+                } else {
+                    val scopeSize = minOf(innerW, innerH * 0.55f).coerceAtLeast(0.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = hPad, vertical = vPad),
+                        verticalArrangement = Arrangement.spacedBy(panelGap),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        scopeFrame(scopeSize, false)
+                        metadataColumn(Modifier.weight(1f).fillMaxWidth())
+                    }
                 }
             }
         }
@@ -2924,7 +3281,7 @@ internal fun RadarScope(
         border = look.cardBorder,
         borderColor = outline,
     ) {
-        Box(Modifier.fillMaxSize().padding(if (compact) 4.dp else 6.dp)) {
+        Box(Modifier.fillMaxSize().padding(if (compact) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing)) {
             RadarPlotCanvas(
                 host = host,
                 radarSurfaceColor = radarSurfaceColor,
@@ -2958,14 +3315,14 @@ internal fun RadarScope(
                     role = ThemedSurfaceRole.BADGE,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_ring_legend"),
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    containerColor = cs.hudOverlaySurface(look),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                     ) {
@@ -2991,11 +3348,11 @@ internal fun RadarScope(
                     role = ThemedSurfaceRole.BADGE,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(if (compact) 2.dp else 4.dp)
+                        .padding(if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_nearest_readout"),
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    containerColor = cs.hudOverlaySurface(look),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Text(
                         text = nearestReadoutText,
@@ -3004,8 +3361,8 @@ internal fun RadarScope(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
-                            horizontal = if (compact) 6.dp else 8.dp,
-                            vertical = if (compact) 2.dp else 4.dp,
+                            horizontal = if (compact) LocalLinkpointDensity.current.compactSpacing else LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing,
                         ),
                     )
                 }
@@ -3046,6 +3403,8 @@ private fun RadarPlotCanvas(
     val lp = LocalLinkpoint.current
     val navChrome = LocalLinkpointLayout.current.navChrome
     val crtEnabled = LocalCrtEffectsEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
@@ -3097,6 +3456,32 @@ private fun RadarPlotCanvas(
                 tertiary = tertiary,
                 okColor = okColor,
                 radarSurfaceColor = radarSurfaceColor,
+            )
+        } else {
+            null
+        }
+    }
+    val artDecoRadarColors = remember(
+        navChrome,
+        lp.metallic,
+        primary,
+        secondary,
+        tertiary,
+        okColor,
+        radarSurfaceColor,
+        reducedMotion,
+        highContrast,
+    ) {
+        if (navChrome == NavChrome.LEFT_RAIL) {
+            resolveArtDecoRadarColors(
+                metallic = lp.metallic,
+                primary = primary,
+                secondary = secondary,
+                tertiary = tertiary,
+                okColor = okColor,
+                radarSurfaceColor = radarSurfaceColor,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
             )
         } else {
             null
@@ -3296,14 +3681,18 @@ private fun RadarPlotCanvas(
             gy += gridStep
         }
 
+        val radarProfile = LookResolver.radarChromeProfileFor(navChrome)
+
         // Cardinal crosshair axes centered on self (Pip-Boy delegates crosshairs + 16 ticks to shared helper)
-        if (navChrome != NavChrome.PIP_BOY) {
-            val crosshairColor = when (navChrome) {
-                NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
-                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
-                NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
-                else -> outline.copy(alpha = 0.40f)
-            }
+        val crosshairColor = when (radarProfile.crosshairStyle) {
+            RadarCrosshairStyle.STARGATE_RETICLE -> reticleStroke.copy(alpha = 0.55f)
+            RadarCrosshairStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
+            RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> primary.copy(alpha = 0.45f)
+            RadarCrosshairStyle.ART_DECO -> requireNotNull(artDecoRadarColors).crosshair
+            RadarCrosshairStyle.PIP_BOY_DELEGATED -> null
+            RadarCrosshairStyle.STANDARD_OUTLINE -> outline.copy(alpha = 0.40f)
+        }
+        if (crosshairColor != null) {
             drawLine(
                 color = crosshairColor,
                 start = Offset(scopeCenter.x, 0f),
@@ -3332,14 +3721,16 @@ private fun RadarPlotCanvas(
             radarSurfaceColor = radarSurfaceColor,
             cyberpunkRadarColors = cyberpunkRadarColors,
             pipBoyTokens = pipBoyTokens,
+            artDecoRadarColors = artDecoRadarColors,
         )
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
         drawCircle(
-            color = when (navChrome) {
-                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
-                NavChrome.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
-                else -> shoutRingColor.copy(alpha = 0.45f)
+            color = when (radarProfile.ringStyle) {
+                RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
+                RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).shoutRing
+                RadarRingStyle.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
+                RadarRingStyle.STANDARD -> shoutRingColor.copy(alpha = 0.45f)
             },
             radius = shoutRadius,
             center = scopeCenter,
@@ -3349,20 +3740,25 @@ private fun RadarPlotCanvas(
             ),
         )
         drawCircle(
-            color = if (navChrome == NavChrome.CYBERPUNK) {
-                requireNotNull(cyberpunkRadarColors).chatRing
-            } else {
-                chatRingColor.copy(alpha = 0.55f)
+            color = when (radarProfile.ringStyle) {
+                RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
+
+                RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).chatRing
+
+                RadarRingStyle.PIP_BOY,
+                RadarRingStyle.STANDARD,
+                -> chatRingColor.copy(alpha = 0.55f)
             },
             radius = chatRadius,
             center = scopeCenter,
             style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.5f),
         )
         drawCircle(
-            color = when (navChrome) {
-                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
-                NavChrome.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
-                else -> whisperRingColor.copy(alpha = 0.65f)
+            color = when (radarProfile.ringStyle) {
+                RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
+                RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).whisperRing
+                RadarRingStyle.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
+                RadarRingStyle.STANDARD -> whisperRingColor.copy(alpha = 0.65f)
             },
             radius = whisperRadius,
             center = scopeCenter,
@@ -3567,6 +3963,7 @@ private fun RadarNearbyFilterHeader(
     host: ViewerHost,
     uiState: RadarUiState,
     isPortrait: Boolean,
+    showFilterChips: Boolean = true,
     nearby: List<NearbyAvatar>,
     isObjectMode: Boolean,
     refPos: Vec3,
@@ -3601,8 +3998,8 @@ private fun RadarNearbyFilterHeader(
         if (!isConnected) {
             SimulatorReconnectingBanner(
                 modifier = Modifier.padding(
-                    horizontal = (horizontalPadding - 4.dp).coerceAtLeast(0.dp),
-                    vertical = 6.dp,
+                    horizontal = (horizontalPadding - LocalLinkpointDensity.current.microSpacing).coerceAtLeast(0.dp),
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 testTag = "people_radar_reconnecting_banner",
             )
@@ -3649,11 +4046,14 @@ private fun RadarNearbyFilterHeader(
                 pluralStringResource(R.plurals.radar_avatar_census, displayedNearby.size, displayedNearby.size, inChatCount)
             }
         }
+        val headerDensity = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else LocalLinkpointDensity.current.microSpacing),
+            verticalArrangement = Arrangement.spacedBy(
+                if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
+            ),
         ) {
             Text(
                 text = censusText,
@@ -3914,7 +4314,7 @@ private fun RadarNearbyFilterHeader(
                             label = stringResource(
                                 if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
                             ),
-                            icon = Icons.Filled.Groups,
+                            icon = LinkpointIcons.Avatar.NearbyGroup,
                             checked = conferenceSelectMode,
                             onClick = {
                                 conferenceSelectMode = !conferenceSelectMode
@@ -3941,24 +4341,27 @@ private fun RadarNearbyFilterHeader(
                     },
                 )
             }
-            if (isPortrait) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("radar_filter_chip_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(chipItems.size) { index ->
-                        chipItems[index]()
+            if (showFilterChips) {
+                if (isPortrait) {
+                    LazyRow(
+                        state = remember { LazyListState() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_filter_chip_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(chipItems.size) { index ->
+                            chipItems[index]()
+                        }
                     }
-                }
-            } else {
-                ThemedFlowActionRow(
-                    horizontalSpacing = 6.dp,
-                    verticalSpacing = 4.dp,
-                ) {
-                    chipItems.forEach { it() }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 4.dp,
+                    ) {
+                        chipItems.forEach { it() }
+                    }
                 }
             }
         }
@@ -3980,7 +4383,7 @@ internal fun resolveRadarCardBorderStyle(
 ): RadarCardBorderStyle {
     val selectedColor = when {
         isConferenceSelected -> colorScheme.primary
-        isSelected -> colorScheme.primary.copy(alpha = 0.65f)
+        isSelected -> colorScheme.primary
         else -> null
     }
     if (look.look.card == CardStyle.QUIET) {
@@ -3988,6 +4391,23 @@ internal fun resolveRadarCardBorderStyle(
             border = null,
             borderColor = colorScheme.outlineVariant,
             accentBarColor = if (isConferenceSelected || isSelected) colorScheme.primary else null,
+        )
+    }
+    if (look.look.card == CardStyle.FLAT) {
+        val accentBarColor = if (isConferenceSelected || isSelected) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = colorScheme.primary,
+                bg1 = colorScheme.background,
+                bg2 = ColorContrast.compositeOver(look.cardSurface, colorScheme.background),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            Color.Transparent
+        }
+        return RadarCardBorderStyle(
+            border = null,
+            borderColor = null,
+            accentBarColor = accentBarColor,
         )
     }
     return RadarCardBorderStyle(
@@ -4027,7 +4447,7 @@ private fun ColumnScope.RadarObjectListSection(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(LocalLinkpointDensity.current.sectionSpacing),
                 contentAlignment = Alignment.Center,
             ) {
                 if (hasActiveObjectFilter) {
@@ -4065,23 +4485,31 @@ private fun ColumnScope.RadarObjectListSection(
             }
         } else {
             val toggleObjModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
             ResponsiveLazyColumn(
                 state = objectListState,
                 modifier = Modifier.weight(1f),
                 listModifier = Modifier.testTag("radar_object_list"),
                 contentPadding = PaddingValues(
-                    start = 12.dp,
-                    top = if (headerContent != null) 0.dp else 6.dp,
-                    end = 12.dp,
-                    bottom = 6.dp,
+                    start = LocalLinkpointDensity.current.screenPadding,
+                    top = if (headerContent != null) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                    end = LocalLinkpointDensity.current.screenPadding,
+                    bottom = LocalLinkpointDensity.current.compactSpacing,
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (headerContent != null) {
                     item(key = "radar_filter_header") {
-                        headerContent()
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
                     }
                 }
                 if (displayedObjects.isEmpty()) {
@@ -4089,7 +4517,7 @@ private fun ColumnScope.RadarObjectListSection(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(LocalLinkpointDensity.current.sectionSpacing),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (hasActiveObjectFilter) {
@@ -4248,7 +4676,7 @@ private fun ColumnScope.RadarObjectListSection(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     ThemedFlowActionRow(
@@ -4390,7 +4818,7 @@ private fun ColumnScope.RadarObjectListSection(
                                             val returnLabel = stringResource(R.string.world_confirm_return_action)
                                             ThemedHudChip(
                                                 label = returnLabel,
-                                                icon = Icons.AutoMirrored.Filled.Undo,
+                                                icon = LinkpointIcons.Action.Undo,
                                                 accent = cs.error,
                                                 enabled = isConnected && canModerateLand,
                                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -4493,6 +4921,7 @@ private fun ColumnScope.RadarAvatarListSection(
     autoPilot: AutoPilotState,
     activeBeacon: WorldBeacon?,
     canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
     canManageEstate: Boolean,
     hideNames: Boolean,
     hideLocation: Boolean,
@@ -4517,7 +4946,7 @@ private fun ColumnScope.RadarAvatarListSection(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(LocalLinkpointDensity.current.sectionSpacing),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -4546,23 +4975,31 @@ private fun ColumnScope.RadarAvatarListSection(
             }
         } else {
             val toggleAvatarModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
             ResponsiveLazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
                 listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
                 contentPadding = PaddingValues(
-                    start = 12.dp,
-                    top = if (headerContent != null) 0.dp else 6.dp,
-                    end = 12.dp,
-                    bottom = 6.dp,
+                    start = LocalLinkpointDensity.current.screenPadding,
+                    top = if (headerContent != null) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                    end = LocalLinkpointDensity.current.screenPadding,
+                    bottom = LocalLinkpointDensity.current.compactSpacing,
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (headerContent != null) {
                     item(key = "radar_filter_header") {
-                        headerContent()
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
                     }
                 }
                 if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {
@@ -4570,7 +5007,7 @@ private fun ColumnScope.RadarAvatarListSection(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(LocalLinkpointDensity.current.sectionSpacing),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
@@ -4616,6 +5053,7 @@ private fun ColumnScope.RadarAvatarListSection(
                         autoPilot = autoPilot,
                         activeBeacon = activeBeacon,
                         canModerateLand = canModerateLand,
+                        canModerateParcelAvatars = canModerateParcelAvatars,
                         canManageEstate = canManageEstate,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
@@ -4646,6 +5084,7 @@ private fun RadarAvatarCard(
     autoPilot: AutoPilotState,
     activeBeacon: WorldBeacon?,
     canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
     canManageEstate: Boolean,
     hideNames: Boolean,
     hideLocation: Boolean,
@@ -4773,7 +5212,7 @@ private fun RadarAvatarCard(
                                 text = detail,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             val showComplexityControls = complexityReport != null && a.id != host.session.selfId
@@ -4884,7 +5323,7 @@ private fun RadarAvatarCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                            .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
                             .testTag("radar_selected_action_bar"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -4896,7 +5335,7 @@ private fun RadarAvatarCard(
                             val profileRadarLabel = stringResource(R.string.social_people_profile)
                             ThemedHudChip(
                                 label = profileRadarLabel,
-                                icon = Icons.Filled.Info,
+                                icon = LinkpointIcons.Status.Info,
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     profileRadarLabel,
                                     residentDisplayName,
@@ -5080,7 +5519,7 @@ private fun RadarAvatarCard(
                             }
                             ThemedHudChip(
                                 label = friendActionLabel,
-                                icon = if (isFriend) Icons.Filled.PersonRemove else LinkpointIcons.Avatar.AddFriend,
+                                icon = if (isFriend) LinkpointIcons.Avatar.RemoveBlock else LinkpointIcons.Avatar.AddFriend,
                                 enabled = isConnected,
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     friendActionLabel,
@@ -5131,7 +5570,7 @@ private fun RadarAvatarCard(
                             val markLabel = stringResource(R.string.world_minimap_mark)
                             ThemedHudChip(
                                 label = markLabel,
-                                icon = Icons.Filled.Palette,
+                                icon = LinkpointIcons.System.ThemeStudio,
                                 active = markPickerExpanded || activeMarkColor != null,
                                 checked = markPickerExpanded,
                                 accent = cs.primary,
@@ -5162,6 +5601,7 @@ private fun RadarAvatarCard(
                             residentDisplayName = residentDisplayName,
                             isConnected = isConnected,
                             canModerateLand = canModerateLand,
+                            canModerateParcelAvatars = canModerateParcelAvatars,
                             canManageEstate = canManageEstate,
                         )
                     }
@@ -5181,6 +5621,7 @@ private fun RadarAvatarModerationPanel(
     residentDisplayName: String,
     isConnected: Boolean,
     canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
     canManageEstate: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -5189,7 +5630,7 @@ private fun RadarAvatarModerationPanel(
         if (isModerationOpen) {
             RadarModerationBar(
                 headerText = stringResource(R.string.radar_moderation_avatar_header),
-                permissionHint = if (!canModerateLand) {
+                permissionHint = if (!canModerateLand || !canModerateParcelAvatars) {
                     stringResource(R.string.radar_moderation_no_land_permission)
                 } else {
                     null
@@ -5244,38 +5685,34 @@ private fun RadarAvatarModerationPanel(
                 val freezeLabel = stringResource(R.string.radar_action_freeze)
                 ThemedHudChip(
                     label = freezeLabel,
-                    icon = Icons.Filled.AcUnit,
+                    icon = LinkpointIcons.Action.ScrollFreeze,
                     accent = cs.error,
-                    enabled = isConnected && canModerateLand,
+                    enabled = isConnected && canModerateParcelAvatars && a.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         freezeLabel,
                         residentDisplayName,
                         stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.sendEstateOwnerMessage("freeze", listOf(a.id.toString()))
-                        }
+                        confirmFreezeTarget = a.id to residentDisplayName
                     },
-                    modifier = Modifier.testTag("radar_action_freeze"),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_freeze"),
                 )
                 val ejectLabel = stringResource(R.string.group_action_eject)
                 ThemedHudChip(
                     label = ejectLabel,
-                    icon = Icons.AutoMirrored.Filled.ExitToApp,
+                    icon = LinkpointIcons.System.Logout,
                     accent = cs.error,
-                    enabled = isConnected && canModerateLand,
+                    enabled = isConnected && canModerateParcelAvatars && a.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         ejectLabel,
                         residentDisplayName,
                         stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.sendEstateOwnerMessage("eject", listOf(a.id.toString()))
-                        }
+                        confirmEjectTarget = a.id to residentDisplayName
                     },
-                    modifier = Modifier.testTag("radar_action_eject"),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_eject"),
                 )
                 val banLabel = stringResource(R.string.group_action_ban)
                 ThemedHudChip(

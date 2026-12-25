@@ -21,14 +21,22 @@
             float env = clamp(materialParams.uEnvIntensity * specSample.a, 0.0, 1.0);
             material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
             material.metallic = 0.0;
+#ifdef PBR_LIT_REFRACTIVE
+            material.ior = 1.5;
+#else
             material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);
+#endif
+            material.ambientOcclusion = 1.0;
+#ifndef PBR_LIT_SUBSURFACE
             material.specularFactor = 1.0;
             material.specularColorFactor = vec3(1.0);
-            material.ambientOcclusion = 1.0;
             material.clearCoat = 0.0;
             material.clearCoatRoughness = 0.0;
             material.sheenColor = vec3(0.0);
             material.sheenRoughness = 0.0;
+            material.anisotropy = 0.0;
+            material.anisotropyDirection = vec3(1.0, 0.0, 0.0);
+#endif
         } else {
             float packedOcc = 1.0;
             if (materialParams.uUseMetallicRoughnessMap > 0.5) {
@@ -53,9 +61,16 @@
             // KHR_materials_ior -> Filament dielectric reflectance (`0.16 * reflectance^2 = ((ior - 1)/(ior + 1))^2`,
             // so reflectance = 2.5 * (ior - 1) / (ior + 1); ior = 1.5 maps to Filament's default 0.5 without
             // conflicting with material.reflectance in legacy specular, local box probe, or underwater fog).
+            // Under PBR_LIT_REFRACTIVE, Filament MaterialInputs treats material.ior and material.reflectance
+            // as mutually exclusive, so prim_lit_refract.mat assigns material.ior directly.
             float clampedIor = max(materialParams.uIor, 1.0);
+#ifdef PBR_LIT_REFRACTIVE
+            material.ior = clampedIor;
+#else
             float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
             material.reflectance = 2.5 * iorRatio;
+#endif
+#ifndef PBR_LIT_SUBSURFACE
             // KHR_materials_specular: channel-masked uSpecularMap (bit 0 = linear alpha ->
             // specularFactor, bit 1 = sRGB RGB -> specularColorFactor, 3.0 = packed RGBA).
             float specFactor = clamp(materialParams.uSpecularFactor, 0.0, 1.0);
@@ -82,7 +97,15 @@
             material.clearCoatRoughness = clamp(materialParams.uClearCoatRoughness, 0.0, 1.0);
             material.sheenColor = clamp(materialParams.uSheenColor, vec3(0.0), vec3(1.0));
             material.sheenRoughness = clamp(materialParams.uSheenRoughness, 0.0, 1.0);
+            material.anisotropy = clamp(materialParams.uAnisotropy, -1.0, 1.0);
+            material.anisotropyDirection = materialParams.uAnisotropyDirection;
+#endif
         }
+#ifdef PBR_LIT_SUBSURFACE
+        material.thickness = clamp(materialParams.uSubsurfaceThickness, 0.0, 1.0);
+        material.subsurfacePower = max(materialParams.uSubsurfacePower, 0.001);
+        material.subsurfaceColor = max(materialParams.uSubsurfaceColor, vec3(0.0));
+#endif
         // Emissive (design §6, step 5): the resolved emissive factor times the
         // sRGB emissive texture sample (hardware-decoded via SRGB8_A8 when
         // uUseEmissiveMap == 1.0, or shader-decoded from compacted RGB565 when

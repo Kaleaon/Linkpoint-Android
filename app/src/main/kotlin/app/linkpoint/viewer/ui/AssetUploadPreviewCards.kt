@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
@@ -40,20 +40,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
+import app.linkpoint.core.scene.MeshLodTier
+import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -102,6 +108,11 @@ internal fun ColladaToGltfPipelineCard(
     onRunConversion: () -> Unit,
     onExportGlb: () -> Unit,
     modifier: Modifier = Modifier,
+    meshUploadOptions: MeshUploadOptions = MeshUploadOptions(),
+    onMeshUploadOptionsChanged: (MeshUploadOptions) -> Unit = {},
+    onPickCustomLodFile: (MeshLodTier) -> Unit = {},
+    onPickCustomPhysicsFile: () -> Unit = {},
+    onPreviewInAr: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -127,13 +138,12 @@ internal fun ColladaToGltfPipelineCard(
             .fillMaxWidth()
             .testTag("collada_gltf_pipeline_card"),
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.72f),
         borderColor = accent.copy(alpha = 0.55f),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -223,75 +233,41 @@ internal fun ColladaToGltfPipelineCard(
                 )
             }
 
-            if (isCollada && rawByteSize > 0) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                ThemedSwitchRow(
-                    title = stringResource(R.string.world_upload_convert_z_up_title),
-                    summary = stringResource(R.string.world_upload_convert_z_up_summary),
-                    checked = options.convertToYUp,
-                    onCheckedChange = { checked ->
-                        onOptionsChanged(options.copy(convertToYUp = checked))
-                    },
-                    modifier = Modifier.testTag("collada_convert_yup_switch"),
-                )
-                ThemedSwitchRow(
-                    title = stringResource(R.string.world_upload_normalize_unit_title),
-                    summary = stringResource(R.string.world_upload_normalize_unit_summary),
-                    checked = options.applyUnitScale,
-                    onCheckedChange = { checked ->
-                        onOptionsChanged(options.copy(applyUnitScale = checked))
-                    },
-                    modifier = Modifier.testTag("collada_unit_scale_switch"),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    val needsConvert = stage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ||
+            if (isCollada && rawByteSize > 0 &&
+                (
+                    stage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ||
                         stage == MeshConversionStage.CONVERSION_FAILED
-                    if (needsConvert) {
-                        ThemedButton(
-                            onClick = onRunConversion,
-                            enabled = stage != MeshConversionStage.CONVERTING_COLLADA_TO_GLTF,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("collada_convert_now_btn"),
-                        ) {
-                            Icon(Icons.Filled.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.commerce_asset_upload_preview_c_convert_dae_gltf_2_0))
-                        }
-                    } else {
-                        ThemedButton(
-                            onClick = onRunConversion,
-                            enabled = stage != MeshConversionStage.CONVERTING_COLLADA_TO_GLTF,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("collada_reconvert_btn"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(Icons.Filled.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.commerce_asset_upload_preview_c_re_convert_to_gltf))
-                        }
-                    }
-                    if (meshInspection?.glbBytes != null) {
-                        ThemedButton(
-                            onClick = onExportGlb,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("collada_save_glb_btn"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.commerce_asset_upload_preview_c_save_glb))
-                        }
-                    }
+                    )
+            ) {
+                ThemedButton(
+                    onClick = onRunConversion,
+                    enabled = stage != MeshConversionStage.CONVERTING_COLLADA_TO_GLTF,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("collada_convert_now_btn"),
+                ) {
+                    Icon(Icons.Filled.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.commerce_asset_upload_preview_c_convert_dae_gltf_2_0))
                 }
+            }
+
+            if (meshInspection != null || (isCollada && rawByteSize > 0)) {
+                MeshUploadStudioCard(
+                    isCollada = isCollada,
+                    rawByteSize = rawByteSize,
+                    stage = stage,
+                    colladaOptions = options,
+                    meshInspection = meshInspection,
+                    meshUploadOptions = meshUploadOptions,
+                    onColladaOptionsChanged = onOptionsChanged,
+                    onMeshUploadOptionsChanged = onMeshUploadOptionsChanged,
+                    onPickCustomLodFile = onPickCustomLodFile,
+                    onPickCustomPhysicsFile = onPickCustomPhysicsFile,
+                    onRunConversion = onRunConversion,
+                    onExportGlb = onExportGlb,
+                )
             }
 
             meshInspection?.let { mesh ->
@@ -345,56 +321,24 @@ internal fun ColladaToGltfPipelineCard(
                     )
                 }
 
-                // Multi-LOD & Physics Hull breakdown (matching Local Asset Upload Studio spec)
-                val pkg = mesh.lodPackage
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainerLowest,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("upload_mesh_lod_breakdown"),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                if (mesh.llMeshBytes.isNotEmpty() && onPreviewInAr != null) {
+                    val previewArCd = stringResource(R.string.ar_inspector_launch_mesh_upload_cd)
+                    ThemedButton(
+                        onClick = onPreviewInAr,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics { contentDescription = previewArCd }
+                            .testTag("collada_preview_ar_btn"),
                     ) {
-                        Text(
-                            text = stringResource(R.string.commerce_upload_multi_lod_physics_hull),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.primary,
+                        Icon(
+                            imageVector = LinkpointIcons.Media.Camera,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
-                        TelemetryStatRow(
-                            stringResource(R.string.commerce_upload_stat_high_lod),
-                            pluralStringResource(R.plurals.commerce_upload_tris_count, pkg.highTriangles, pkg.highTriangles),
-                        )
-                        TelemetryStatRow(
-                            stringResource(R.string.commerce_upload_stat_medium_lod),
-                            pluralStringResource(R.plurals.commerce_upload_tris_count, pkg.mediumTriangles, pkg.mediumTriangles),
-                        )
-                        TelemetryStatRow(
-                            stringResource(R.string.commerce_upload_stat_low_lod),
-                            pluralStringResource(R.plurals.commerce_upload_tris_count, pkg.lowTriangles, pkg.lowTriangles),
-                        )
-                        TelemetryStatRow(
-                            stringResource(R.string.commerce_upload_stat_lowest_lod),
-                            pluralStringResource(R.plurals.commerce_upload_tris_count, pkg.lowestTriangles, pkg.lowestTriangles),
-                        )
-                        val hullVertsText = pluralStringResource(
-                            R.plurals.commerce_upload_verts_count,
-                            pkg.physicsHullVertices,
-                            pkg.physicsHullVertices,
-                        )
-                        val convexHullText = pluralStringResource(
-                            R.plurals.commerce_upload_convex_hulls_count,
-                            1,
-                            1,
-                        )
-                        TelemetryStatRow(
-                            stringResource(R.string.commerce_upload_stat_physics_hull),
-                            "$hullVertsText · $convexHullText",
-                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.ar_inspector_launch_mesh_upload))
                     }
                 }
 
@@ -410,7 +354,7 @@ internal fun ColladaToGltfPipelineCard(
                         .testTag("upload_mesh_diagnostics_banner"),
                 ) { colors ->
                     Row(
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -472,7 +416,7 @@ internal fun ColladaToGltfPipelineCard(
                                 color = cs.onSurface,
                                 modifier = Modifier
                                     .verticalScroll(rememberScrollState())
-                                    .padding(8.dp),
+                                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                             )
                         }
                     }
@@ -504,7 +448,7 @@ private fun PipelineStageBadge(stage: MeshConversionStage) {
             text = stringResource(labelRes),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = tint,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
         )
     }
 }
@@ -627,13 +571,12 @@ internal fun NonMeshAssetInspectionCard(
             .fillMaxWidth()
             .testTag("asset_inspection_card"),
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
         borderColor = cs.outlineVariant,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (inspection) {
@@ -890,7 +833,7 @@ internal fun NonMeshAssetInspectionCard(
                                 color = cs.onSurface,
                                 maxLines = 6,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(8.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                             )
                         }
                     }
@@ -920,7 +863,28 @@ internal fun UploadReceiptsCard(
     val pack = LocalLinkpointLayout.current
     val rawHeaderAccent = when (pack.navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
-        else -> cs.primary
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        NavChrome.CYBERPUNK,
+        -> cs.primary
     }
     ThemedStatusCard(
         tone = StatusBadgeTone.POSITIVE,
@@ -935,7 +899,7 @@ internal fun UploadReceiptsCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             ThemedSectionTitle(
@@ -994,30 +958,54 @@ internal fun UploadReceiptsCard(
 }
 
 @Composable
-private fun TelemetryStatRow(label: String, value: String) {
+internal fun TelemetryStatRow(label: String, value: String) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                fontFeatureSettings = "tnum",
-                fontWeight = FontWeight.Medium,
-            ),
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val fontScale = LocalDensity.current.fontScale
+    val valueStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+        fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Medium,
+    )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackVertically = maxWidth < 280.dp || fontScale >= 1.5f
+        if (stackVertically) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Text(
+                    text = value,
+                    style = valueStyle,
+                    color = cs.onSurface,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Text(
+                    text = value,
+                    style = valueStyle,
+                    color = cs.onSurface,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
     }
 }
 
@@ -1031,7 +1019,7 @@ private fun InlineWarningBanner(message: String) {
         modifier = Modifier.fillMaxWidth(),
     ) { colors ->
         Row(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -1090,15 +1078,15 @@ internal fun ServerFeeQuoteTray(
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
-            shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error.copy(alpha = 0.65f)
-            quote != null -> lp.ok.copy(alpha = 0.55f)
+            shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error
+            quote != null -> lp.ok
             else -> cs.outlineVariant
         },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -1142,7 +1130,7 @@ internal fun ServerFeeQuoteTray(
                         text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = badgeTint,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     )
                 }
             }
@@ -1289,7 +1277,7 @@ internal fun ServerFeeQuoteTray(
                         .testTag("upload_submit_btn"),
                 ) {
                     Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(text = confirmLabel)
                 }
             }

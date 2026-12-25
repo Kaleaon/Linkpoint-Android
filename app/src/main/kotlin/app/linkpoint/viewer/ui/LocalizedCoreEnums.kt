@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -13,6 +14,7 @@ import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
@@ -21,11 +23,13 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -35,6 +39,7 @@ import app.linkpoint.core.scene.PoseJointSpec
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
@@ -257,6 +262,25 @@ fun GridSearchPlaceCategory.labelRes(): Int = when (this) {
     GridSearchPlaceCategory.STAGE -> R.string.enum_grid_search_place_category_stage
     GridSearchPlaceCategory.OTHER -> R.string.enum_grid_search_place_category_other
     GridSearchPlaceCategory.RENTAL -> R.string.enum_grid_search_place_category_rental
+}
+
+@StringRes
+fun ParcelCategory.labelRes(): Int = when (this) {
+    ParcelCategory.NONE -> R.string.enum_parcel_category_none
+    ParcelCategory.LINDEN -> R.string.enum_parcel_category_linden
+    ParcelCategory.ADULT -> R.string.enum_parcel_category_adult
+    ParcelCategory.ARTS -> R.string.enum_parcel_category_arts
+    ParcelCategory.BUSINESS -> R.string.enum_parcel_category_business
+    ParcelCategory.EDUCATIONAL -> R.string.enum_parcel_category_educational
+    ParcelCategory.GAMING -> R.string.enum_parcel_category_gaming
+    ParcelCategory.HANGOUT -> R.string.enum_parcel_category_hangout
+    ParcelCategory.NEWCOMER -> R.string.enum_parcel_category_newcomer
+    ParcelCategory.PARK -> R.string.enum_parcel_category_park
+    ParcelCategory.RESIDENTIAL -> R.string.enum_parcel_category_residential
+    ParcelCategory.SHOPPING -> R.string.enum_parcel_category_shopping
+    ParcelCategory.STAGE -> R.string.enum_parcel_category_stage
+    ParcelCategory.OTHER -> R.string.enum_parcel_category_other
+    ParcelCategory.RENTAL -> R.string.enum_parcel_category_rental
 }
 
 @StringRes
@@ -636,3 +660,161 @@ fun routineGraphicsPresetLabelResOrNull(presetKey: String): Int? = when (presetK
 
 @StringRes
 fun routineGraphicsPresetLabelRes(presetKey: String): Int = routineGraphicsPresetLabelResOrNull(presetKey) ?: GraphicsPreset.MID.labelRes
+
+/**
+ * Maps standard Second Life attachment point IDs (`1..55`, matching `AttachmentPoints.ALL`) to
+ * localized `@StringRes` display labels, or returns `null` for non-positive or unknown point IDs.
+ */
+@StringRes
+fun attachmentPointLabelResOrNull(pointId: Int): Int? = when (pointId) {
+    1 -> R.string.enum_attachment_point_chest
+    2 -> R.string.enum_attachment_point_skull
+    3 -> R.string.enum_attachment_point_left_shoulder
+    4 -> R.string.enum_attachment_point_right_shoulder
+    5 -> R.string.enum_attachment_point_left_hand
+    6 -> R.string.enum_attachment_point_right_hand
+    7 -> R.string.enum_attachment_point_left_foot
+    8 -> R.string.enum_attachment_point_right_foot
+    9 -> R.string.enum_attachment_point_spine
+    10 -> R.string.enum_attachment_point_pelvis
+    11 -> R.string.enum_attachment_point_mouth
+    12 -> R.string.enum_attachment_point_chin
+    13 -> R.string.enum_attachment_point_left_ear
+    14 -> R.string.enum_attachment_point_right_ear
+    15 -> R.string.enum_attachment_point_left_eyeball
+    16 -> R.string.enum_attachment_point_right_eyeball
+    17 -> R.string.enum_attachment_point_nose
+    18 -> R.string.enum_attachment_point_right_upper_arm
+    19 -> R.string.enum_attachment_point_right_forearm
+    20 -> R.string.enum_attachment_point_left_upper_arm
+    21 -> R.string.enum_attachment_point_left_forearm
+    22 -> R.string.enum_attachment_point_right_hip
+    23 -> R.string.enum_attachment_point_right_upper_leg
+    24 -> R.string.enum_attachment_point_right_lower_leg
+    25 -> R.string.enum_attachment_point_left_hip
+    26 -> R.string.enum_attachment_point_left_upper_leg
+    27 -> R.string.enum_attachment_point_left_lower_leg
+    28 -> R.string.enum_attachment_point_stomach
+    29 -> R.string.enum_attachment_point_left_pec
+    30 -> R.string.enum_attachment_point_right_pec
+    31 -> R.string.enum_attachment_point_hud_center_2
+    32 -> R.string.enum_attachment_point_hud_top_right
+    33 -> R.string.enum_attachment_point_hud_top
+    34 -> R.string.enum_attachment_point_hud_top_left
+    35 -> R.string.enum_attachment_point_hud_center
+    36 -> R.string.enum_attachment_point_hud_bottom_left
+    37 -> R.string.enum_attachment_point_hud_bottom
+    38 -> R.string.enum_attachment_point_hud_bottom_right
+    39 -> R.string.enum_attachment_point_neck
+    40 -> R.string.enum_attachment_point_avatar_center
+    41 -> R.string.enum_attachment_point_left_ring_finger
+    42 -> R.string.enum_attachment_point_right_ring_finger
+    43 -> R.string.enum_attachment_point_tail_base
+    44 -> R.string.enum_attachment_point_tail_tip
+    45 -> R.string.enum_attachment_point_left_wing
+    46 -> R.string.enum_attachment_point_right_wing
+    47 -> R.string.enum_attachment_point_jaw
+    48 -> R.string.enum_attachment_point_alt_left_ear
+    49 -> R.string.enum_attachment_point_alt_right_ear
+    50 -> R.string.enum_attachment_point_alt_left_eye
+    51 -> R.string.enum_attachment_point_alt_right_eye
+    52 -> R.string.enum_attachment_point_tongue
+    53 -> R.string.enum_attachment_point_groin
+    54 -> R.string.enum_attachment_point_left_hind_foot
+    55 -> R.string.enum_attachment_point_right_hind_foot
+    else -> null
+}
+
+/**
+ * Resolves a localized [UiText] display label for any Second Life attachment point ID, falling
+ * back to a localized generic label for non-positive IDs (`<= 0`) and a localized numbered label
+ * for unknown positive IDs (`> 55`).
+ */
+fun attachmentPointLabelUiText(pointId: Int): UiText {
+    if (pointId <= 0) {
+        return UiText.StringResource(R.string.enum_attachment_point_generic)
+    }
+    val resId = attachmentPointLabelResOrNull(pointId)
+    return if (resId != null) {
+        UiText.StringResource(resId)
+    } else {
+        UiText.StringResource(R.string.enum_attachment_point_numbered, pointId)
+    }
+}
+
+/**
+ * Resolves a localized display label for [pointId] when [context] is available, falling back to
+ * the canonical [AttachmentPoints.ALL] label for pure-JVM unit tests without an Android runtime.
+ */
+fun attachmentPointLabel(context: Context?, pointId: Int): String = if (context != null) {
+    attachmentPointLabelUiText(pointId).asString(context)
+} else {
+    AttachmentPoints.ALL.firstOrNull { it.first == pointId }?.second ?: "Point $pointId"
+}
+
+/**
+ * Maps all 11 official Second Life / OpenSim Bakes on Mesh composite channel baked-slot IDs
+ * (`AvatarTextureSlots.BOM_CHANNELS`) to localized full `@StringRes` titles.
+ */
+@StringRes
+fun bomChannelLabelResOrNull(bakedSlot: Int): Int? = when (bakedSlot) {
+    AvatarTextureSlots.HEAD_BAKED -> R.string.enum_bom_channel_head
+    AvatarTextureSlots.UPPER_BAKED -> R.string.enum_bom_channel_upper_body
+    AvatarTextureSlots.LOWER_BAKED -> R.string.enum_bom_channel_lower_body
+    AvatarTextureSlots.EYES_BAKED -> R.string.enum_bom_channel_eyes
+    AvatarTextureSlots.SKIRT_BAKED -> R.string.enum_bom_channel_skirt
+    AvatarTextureSlots.HAIR_BAKED -> R.string.enum_bom_channel_hair
+    AvatarTextureSlots.LEFTARM_BAKED -> R.string.enum_bom_channel_left_arm
+    AvatarTextureSlots.LEFTLEG_BAKED -> R.string.enum_bom_channel_left_leg
+    AvatarTextureSlots.AUX1_BAKED -> R.string.enum_bom_channel_aux1
+    AvatarTextureSlots.AUX2_BAKED -> R.string.enum_bom_channel_aux2
+    AvatarTextureSlots.AUX3_BAKED -> R.string.enum_bom_channel_aux3
+    else -> null
+}
+
+/**
+ * Maps all 11 official Second Life / OpenSim Bakes on Mesh composite channel baked-slot IDs
+ * (`AvatarTextureSlots.BOM_CHANNELS`) to localized compact chip `@StringRes` labels.
+ */
+@StringRes
+fun bomChannelShortLabelResOrNull(bakedSlot: Int): Int? = when (bakedSlot) {
+    AvatarTextureSlots.HEAD_BAKED -> R.string.enum_bom_channel_short_head
+    AvatarTextureSlots.UPPER_BAKED -> R.string.enum_bom_channel_short_upper_body
+    AvatarTextureSlots.LOWER_BAKED -> R.string.enum_bom_channel_short_lower_body
+    AvatarTextureSlots.EYES_BAKED -> R.string.enum_bom_channel_short_eyes
+    AvatarTextureSlots.SKIRT_BAKED -> R.string.enum_bom_channel_short_skirt
+    AvatarTextureSlots.HAIR_BAKED -> R.string.enum_bom_channel_short_hair
+    AvatarTextureSlots.LEFTARM_BAKED -> R.string.enum_bom_channel_short_left_arm
+    AvatarTextureSlots.LEFTLEG_BAKED -> R.string.enum_bom_channel_short_left_leg
+    AvatarTextureSlots.AUX1_BAKED -> R.string.enum_bom_channel_short_aux1
+    AvatarTextureSlots.AUX2_BAKED -> R.string.enum_bom_channel_short_aux2
+    AvatarTextureSlots.AUX3_BAKED -> R.string.enum_bom_channel_short_aux3
+    else -> null
+}
+
+@StringRes
+fun AvatarTextureSlots.BomChannelSpec.labelRes(): Int = bomChannelLabelResOrNull(bakedSlot) ?: R.string.bom_layer_this_channel
+
+@StringRes
+fun AvatarTextureSlots.BomChannelSpec.shortLabelRes(): Int = bomChannelShortLabelResOrNull(bakedSlot) ?: R.string.bom_layer_this_channel
+
+/**
+ * Resolves the localized short label for a BoM baked slot when [context] is available, falling back
+ * to the canonical [AvatarTextureSlots.BOM_CHANNELS] short label for pure-JVM unit tests.
+ */
+fun bomChannelShortLabel(context: Context?, bakedSlot: Int): String? = if (context != null) {
+    bomChannelShortLabelResOrNull(bakedSlot)?.let(context::getString)
+} else {
+    AvatarTextureSlots.BOM_CHANNELS.firstOrNull { it.bakedSlot == bakedSlot }?.shortLabel
+}
+
+@StringRes
+fun VideoPolicyBlockReason.labelRes(): Int = when (this) {
+    VideoPolicyBlockReason.CONSTRAINED_DEVICE -> R.string.phototools_video_block_constrained_device
+    VideoPolicyBlockReason.LOW_GRAPHICS_PRESET -> R.string.phototools_video_block_low_graphics_preset
+    VideoPolicyBlockReason.BATTERY_SAVER -> R.string.phototools_video_block_battery_saver
+    VideoPolicyBlockReason.THERMAL_THROTTLING -> R.string.phototools_video_block_thermal_throttling
+    VideoPolicyBlockReason.CONSERVE_BUDGET -> R.string.phototools_video_block_conserve_budget
+    VideoPolicyBlockReason.GPU_OVERLOADED -> R.string.phototools_video_block_gpu_overloaded
+    VideoPolicyBlockReason.INSUFFICIENT_STORAGE -> R.string.phototools_video_block_insufficient_storage
+}

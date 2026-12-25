@@ -1,5 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.content.res.Configuration
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -9,15 +17,25 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
+import app.linkpoint.core.lsl.LslPreprocessorDiagnosticCode
+import app.linkpoint.core.lsl.LslPreprocessorDiagnosticSeverity
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -25,6 +43,22 @@ class LslScriptEditorPreprocessorRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun localizedContext(locale: Locale): Context {
+        val base = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val config = Configuration(base.resources.configuration).apply {
+            setLocale(locale)
+        }
+        return base.createConfigurationContext(config)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionConnectionState(app: TestLinkpointApp, state: ConnectionState) {
+        val field = app.host.session.javaClass.getDeclaredField("_state")
+        field.isAccessible = true
+        val flow = field.get(app.host.session) as MutableStateFlow<ConnectionState>
+        flow.value = state
+    }
 
     private fun sampleScript(): InventoryItem = InventoryItem(
         id = UUID.fromString("33333333-4444-4555-8666-777777777777"),
@@ -131,5 +165,230 @@ class LslScriptEditorPreprocessorRobolectricTest {
         assertTrue(cfg.optimizerEnabled)
         assertTrue(cfg.switchStatementEnabled)
         assertTrue(cfg.lazyListsEnabled)
+    }
+
+    @Test
+    fun formatLslPreprocessorDiagnosticLocalizesAllCodesAndSeveritiesInGermanAndJapanese() {
+        val locales = listOf(Locale.GERMAN, Locale.JAPANESE)
+        for (locale in locales) {
+            val ctx = localizedContext(locale)
+            val errPrefix = ctx.getString(R.string.world_lsl_preproc_severity_error)
+            val warnPrefix = ctx.getString(R.string.world_lsl_preproc_severity_warning)
+
+            for ((idx, code) in LslPreprocessorDiagnosticCode.entries.withIndex()) {
+                val severity = if (code == LslPreprocessorDiagnosticCode.WARNING_DIRECTIVE) {
+                    LslPreprocessorDiagnosticSeverity.WARNING
+                } else {
+                    LslPreprocessorDiagnosticSeverity.ERROR
+                }
+                val args = when (code) {
+                    LslPreprocessorDiagnosticCode.UNKNOWN_DIRECTIVE -> listOf("bogus")
+
+                    LslPreprocessorDiagnosticCode.UNTERMINATED_MACRO_PARAM_LIST,
+                    LslPreprocessorDiagnosticCode.INVALID_MACRO_PARAM,
+                    -> listOf("MY_MACRO")
+
+                    LslPreprocessorDiagnosticCode.CIRCULAR_INCLUDE -> listOf("a.lsl -> b.lsl -> a.lsl")
+
+                    LslPreprocessorDiagnosticCode.MAX_INCLUDE_DEPTH_EXCEEDED -> listOf("16", "deep.lsl")
+
+                    LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND -> listOf("missing.lsl")
+
+                    LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND_WITH_LOCATIONS -> listOf("missing.lsl", "Inventory")
+
+                    LslPreprocessorDiagnosticCode.INCLUDE_LOAD_FAILED -> listOf("broken.lsl", "timeout")
+
+                    LslPreprocessorDiagnosticCode.MACRO_ARG_COUNT_MISMATCH -> listOf("MUL", "2", "1")
+
+                    LslPreprocessorDiagnosticCode.IF_EXPR_UNEXPECTED_TOKEN -> listOf("@")
+
+                    LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_HEX_LITERAL -> listOf("ZZ")
+
+                    LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_INT_LITERAL -> listOf("999999999999999999999")
+
+                    LslPreprocessorDiagnosticCode.EXPANSION_CHAR_BUDGET_EXCEEDED -> listOf("131072")
+
+                    LslPreprocessorDiagnosticCode.MAX_MACRO_EXPANSIONS_EXCEEDED -> listOf("4096", "BOMB")
+
+                    LslPreprocessorDiagnosticCode.MAX_INCLUDE_EXPANSIONS_EXCEEDED -> listOf("64", "inc.lsl")
+
+                    LslPreprocessorDiagnosticCode.SWITCH_EXPECTED_OPEN_BRACE,
+                    LslPreprocessorDiagnosticCode.SWITCH_DUPLICATE_DEFAULT,
+                    -> listOf("gState")
+
+                    LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED -> listOf("70000", "65536")
+
+                    else -> emptyList()
+                }
+                val line = idx + 1
+                val col = 1
+                val diag = LslPreprocessorDiagnostic(
+                    severity = severity,
+                    message = "English fallback for $code",
+                    line = line,
+                    col = col,
+                    file = "DoorController.lsl",
+                    code = code,
+                    args = args,
+                )
+                val formatted = formatLslPreprocessorDiagnostic(ctx, diag)
+                val expectedPrefix = if (severity == LslPreprocessorDiagnosticSeverity.WARNING) warnPrefix else errPrefix
+                assertTrue(
+                    "Expected localized prefix for $code in $locale, got: $formatted",
+                    formatted.startsWith("($line, $col) : $expectedPrefix [DoorController.lsl]: "),
+                )
+                assertFalse("Hardcoded English severity leaked: $formatted", formatted.contains("Preprocessor error"))
+                assertFalse("Hardcoded English severity leaked: $formatted", formatted.contains("Preprocessor warning"))
+                val parsed = LslScriptEditorLogic.parseCompileErrorLocation(formatted)
+                assertNotNull("Jump target must remain parseable for $code in $locale: $formatted", parsed)
+                assertEquals(line, parsed?.line)
+                assertEquals(col, parsed?.col)
+            }
+
+            // User-authored #warning and #error text is preserved verbatim while prefix is localized.
+            val userWarn = LslPreprocessorDiagnostic(
+                severity = LslPreprocessorDiagnosticSeverity.WARNING,
+                message = "Keep custom warning verbatim",
+                line = 4,
+                col = 1,
+                file = "DoorController.lsl",
+                code = LslPreprocessorDiagnosticCode.WARNING_DIRECTIVE,
+                args = listOf("Keep custom warning verbatim"),
+            )
+            assertEquals(
+                "(4, 1) : $warnPrefix [DoorController.lsl]: Keep custom warning verbatim",
+                formatLslPreprocessorDiagnostic(ctx, userWarn),
+            )
+            val userErr = LslPreprocessorDiagnostic(
+                severity = LslPreprocessorDiagnosticSeverity.ERROR,
+                message = "Keep custom error verbatim",
+                line = 7,
+                col = 1,
+                file = "DoorController.lsl",
+                code = LslPreprocessorDiagnosticCode.ERROR_DIRECTIVE,
+                args = listOf("Keep custom error verbatim"),
+            )
+            assertEquals(
+                "(7, 1) : $errPrefix [DoorController.lsl]: Keep custom error verbatim",
+                formatLslPreprocessorDiagnostic(ctx, userErr),
+            )
+        }
+    }
+
+    @Test
+    fun previewBannerRendersLocalizedDiagnosticAndTapJumpsToSourceTab() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.updateLslPreprocessorConfig {
+            LslPreprocessorConfig(enabled = true)
+        }
+        val jaContext = localizedContext(Locale.JAPANESE)
+        val expectedSeverity = jaContext.getString(R.string.world_lsl_preproc_severity_error)
+        val expectedMessage = jaContext.getString(R.string.world_lsl_preproc_diag_invalid_define_directive)
+
+        composeRule.setContent {
+            val registryOwner = requireNotNull(LocalActivityResultRegistryOwner.current)
+            CompositionLocalProvider(
+                LocalContext provides jaContext,
+                LocalActivityResultRegistryOwner provides registryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = sampleScript(),
+                        onDismiss = {},
+                        readOnly = false,
+                        isNewScript = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        sourceInput.performTextClearance()
+        sourceInput.performTextInput(
+            "integer a = 1;\n" +
+                "#define 123\n" +
+                "default { state_entry() {} }\n",
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_tab_preprocessed").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("lsl_compile_error_row_0").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val errorRow = composeRule.onNodeWithTag("lsl_compile_error_row_0")
+        val _ = errorRow.assertTextContains("(2, 1) : $expectedSeverity", substring = true)
+        val _ = errorRow.assertTextContains(expectedMessage, substring = true)
+
+        // Tapping the localized error row jumps back to the Source tab.
+        val _ = errorRow.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_source_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun saveFailureRendersLocalizedDiagnosticsAndReformatsOnLocaleSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.updateLslPreprocessorConfig {
+            LslPreprocessorConfig(enabled = true)
+        }
+        setSessionConnectionState(app, ConnectionState.CONNECTED)
+        try {
+            val jaContext = localizedContext(Locale.JAPANESE)
+            val esContext = localizedContext(Locale.forLanguageTag("es"))
+            var activeContext by mutableStateOf(jaContext)
+
+            composeRule.setContent {
+                val registryOwner = requireNotNull(LocalActivityResultRegistryOwner.current)
+                CompositionLocalProvider(
+                    LocalContext provides activeContext,
+                    LocalActivityResultRegistryOwner provides registryOwner,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LslScriptEditorDialog(
+                            host = app.host,
+                            inventoryItem = sampleScript(),
+                            onDismiss = {},
+                            readOnly = false,
+                            isNewScript = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            sourceInput.performTextClearance()
+            sourceInput.performTextInput(
+                "#define 123\n" +
+                    "default { state_entry() {} }\n",
+            )
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("lsl_save_compile_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("lsl_compile_error_row_0").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+
+            val jaMessage = jaContext.getString(R.string.world_lsl_preproc_diag_invalid_define_directive)
+            val _ = composeRule.onNodeWithTag("lsl_compile_error_row_0").assertTextContains(jaMessage, substring = true)
+
+            // Runtime locale switch reformats existing structured diagnostics without re-running preprocessor.
+            activeContext = esContext
+            composeRule.waitForIdle()
+
+            val esMessage = esContext.getString(R.string.world_lsl_preproc_diag_invalid_define_directive)
+            val _ = composeRule.onNodeWithTag("lsl_compile_error_row_0").assertTextContains(esMessage, substring = true)
+        } finally {
+            setSessionConnectionState(app, ConnectionState.DISCONNECTED)
+        }
     }
 }

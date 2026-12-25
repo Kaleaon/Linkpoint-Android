@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -53,6 +55,44 @@ class SoundAssetTest {
     // ---- SoundFetcher ----------------------------------------------------------------------------
 
     private val cap = "https://sim.test/ViewerAsset"
+
+    @Test fun nullUuidSoundFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val f = SoundFetcher(http, sc, { cap })
+        val nullId = UUID(0L, 0L)
+        f.request(nullId)
+        assertTrue(f.fetch(nullId).isFailure)
+        assertTrue(f.fetch(nullId, forceRetry = true).isFailure)
+        assertFalse(f.isReady(nullId))
+        assertNull(f.peek(nullId))
+        assertNull(f.failure(nullId))
+        assertTrue(http.requests.isEmpty())
+        sc.cancel()
+    }
+
+    @Test fun sentinelTextureIdsFailClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val f = SoundFetcher(http, sc, { cap })
+        val sentinels = listOf(
+            FaceAppearance.BLANK_ID,
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_TRANSPARENT,
+            AvatarTextureSlots.BOM_HEAD,
+            AvatarTextureSlots.BOM_AUX3,
+        )
+        for (id in sentinels) {
+            f.request(id)
+            assertTrue("sentinel $id must not fetch a sound", f.fetch(id).isFailure)
+            assertTrue(f.fetch(id, forceRetry = true).isFailure)
+            assertFalse(f.isReady(id))
+            assertNull(f.peek(id))
+            assertNull(f.failure(id))
+        }
+        assertTrue("no sentinel may reach HTTP", http.requests.isEmpty())
+        sc.cancel()
+    }
 
     @Test fun aSoundIsDownloadedThroughTheViewerAssetCapabilityAndChecked() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
@@ -149,7 +189,7 @@ class SoundAssetTest {
 
     @Test fun theCacheEvictsTheLeastRecentlyUsedSound() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val f = SoundFetcher(http, sc, { cap }, maxCacheBytes = tone.size * 2L + 10)
         val a = UUID.randomUUID()
         val b = UUID.randomUUID()
@@ -174,7 +214,7 @@ class SoundAssetTest {
 
     @Test fun clearForgetsEverything() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val f = SoundFetcher(http, sc, { cap })
         val id = UUID.randomUUID()
         f.request(id)

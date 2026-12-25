@@ -652,7 +652,7 @@ class GridWebViewStorageRobolectricTest {
                     ),
                 ),
             )
-            val preOverview = host.caches.overview()
+            var preOverview = host.caches.overview()
             assertEquals(4096L + 2048L, preOverview.activeGridBytesUsed)
             assertEquals(preOverview.allGridsBytesUsed, preOverview.gridEntries.sumOf { it.bytesUsed })
             assertTrue(
@@ -660,6 +660,98 @@ class GridWebViewStorageRobolectricTest {
                 preOverview.gridEntries.any { it.gridKey == inactiveKey && !it.isActive && it.bytesUsed == 4096L },
             )
             assertEquals(512L, preOverview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES])
+
+            // Shared app_webview/ overhead must stay in sharedExternalContributorBytes and
+            // sharedPreservedExternalBytes while being excluded from clearAllReclaimableBytes.
+            //
+            // Isolation: host.caches reads ~25 live file-backed external contributors
+            // (bug reports, chat logs, studio stores, ...) from the real app dirs on every
+            // overview(), and the contributor list is a private constructor val, so it
+            // cannot be reset/seeded from this test. A background write between the two
+            // snapshots (CI: +920 bytes from a non-WebView contributor) breaks the exact
+            // delta assertions below even though WebView accounting is exact. Re-take the
+            // snapshot pair until every non-WebView contributor, bucket, and grid entry
+            // is identical across the pair; the delta assertions then run unchanged on a
+            // quiescent pair. Delta-accounting around other contributors would instead
+            // be tautological (sharedExternalBytesUsed is defined as their sum).
+            fun nonWebViewContributors(contributors: Map<String, Long>): Map<String, Long> = contributors - AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES
+            var increasedSharedOverview = preOverview
+            var stablePair = false
+            var pairAttempt = 0
+            while (!stablePair && pairAttempt < 20) {
+                pairAttempt++
+                host.webViewStorage.setCachedStorageSnapshotForTest(
+                    WebViewStorageSnapshot(
+                        sharedBytes = 512L + 4096L,
+                        perGridBytes = mapOf(
+                            activeKey to 2048L,
+                            inactiveKey to 4096L,
+                        ),
+                    ),
+                )
+                increasedSharedOverview = host.caches.overview()
+                stablePair =
+                    nonWebViewContributors(preOverview.sharedExternalContributorBytes) ==
+                    nonWebViewContributors(increasedSharedOverview.sharedExternalContributorBytes) &&
+                    nonWebViewContributors(preOverview.externalContributorBytes) ==
+                    nonWebViewContributors(increasedSharedOverview.externalContributorBytes) &&
+                    preOverview.buckets.map { it.bytesUsed } ==
+                    increasedSharedOverview.buckets.map { it.bytesUsed } &&
+                    preOverview.gridEntries == increasedSharedOverview.gridEntries
+                if (!stablePair) {
+                    host.webViewStorage.setCachedStorageSnapshotForTest(
+                        WebViewStorageSnapshot(
+                            sharedBytes = 512L,
+                            perGridBytes = mapOf(
+                                activeKey to 2048L,
+                                inactiveKey to 4096L,
+                            ),
+                        ),
+                    )
+                    preOverview = host.caches.overview()
+                }
+            }
+            assertTrue(
+                "Non-WebView contributors must be stable across the snapshot pair: " +
+                    "pre=${nonWebViewContributors(preOverview.sharedExternalContributorBytes)} " +
+                    "increased=${nonWebViewContributors(increasedSharedOverview.sharedExternalContributorBytes)}",
+                stablePair,
+            )
+            assertEquals(
+                512L + 4096L,
+                increasedSharedOverview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES],
+            )
+            assertEquals(
+                preOverview.sharedExternalBytesUsed + 4096L,
+                increasedSharedOverview.sharedExternalBytesUsed,
+            )
+            assertEquals(
+                preOverview.sharedPreservedExternalBytes + 4096L,
+                increasedSharedOverview.sharedPreservedExternalBytes,
+            )
+            assertEquals(
+                preOverview.sharedReclaimableExternalBytes,
+                increasedSharedOverview.sharedReclaimableExternalBytes,
+            )
+            assertEquals(
+                preOverview.clearAllReclaimableBytes,
+                increasedSharedOverview.clearAllReclaimableBytes,
+            )
+            assertEquals(
+                preOverview.enforcedGlobalBytesUsed + 4096L,
+                increasedSharedOverview.enforcedGlobalBytesUsed,
+            )
+
+            // Restore original test snapshot before clear assertions.
+            host.webViewStorage.setCachedStorageSnapshotForTest(
+                WebViewStorageSnapshot(
+                    sharedBytes = 512L,
+                    perGridBytes = mapOf(
+                        activeKey to 2048L,
+                        inactiveKey to 4096L,
+                    ),
+                ),
+            )
 
             // Clearing active grid resets active-grid bytes to 0 while keeping inactive grid profile intact.
             host.clearAllCaches()

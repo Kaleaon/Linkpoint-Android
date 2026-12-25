@@ -1,0 +1,524 @@
+name: Promote Device Baselines
+
+on:
+  schedule:
+    # Weekly on Sundays at 08:00 UTC (after macrobenchmark, PSS soak, thermal stability,
+    # baseline profile, and physical device lab refresh runs complete on main).
+    - cron: '0 8 * * 0'
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: 'Staged calibration scope to validate and promote via pull request'
+        required: false
+        default: 'emulator-and-profile'
+        type: choice
+        options:
+          - emulator-macrobenchmark
+          - emulator
+          - profile
+          - emulator-and-profile
+          - physical
+          - opensim
+          - all
+      macrobenchmark_run_id:
+        description: 'Optional GitHub Actions run ID for Macrobenchmark Baseline Refresh (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      pss_soak_run_id:
+        description: 'Optional GitHub Actions run ID for PSS Soak Baseline Refresh (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      thermal_stability_run_id:
+        description: 'Optional GitHub Actions run ID for Thermal Stability Baseline Refresh (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      baseline_profile_run_id:
+        description: 'Optional GitHub Actions run ID for Baseline Profile Refresh (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      physical_lab_run_id:
+        description: 'Optional GitHub Actions run ID for Physical Device Lab (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      opensim_latency_run_id:
+        description: 'Optional GitHub Actions run ID for OpenSim Live Latency Baseline Refresh (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      opensim_workload_run_id:
+        description: 'Optional GitHub Actions run ID for Benchmark Baseline Refresh (OpenSim workload; defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Validate candidate artifacts only without creating or updating a pull request'
+        required: false
+        default: false
+        type: boolean
+
+# Least-privilege default: top-level permissions stay read-only.
+# contents: write and pull-requests: write are granted ONLY to the PR creation job.
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-device-baselines-${{ github.ref }}-${{ github.event_name == 'schedule' && 'schedule' || inputs.scope || 'emulator-and-profile' }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-scopes:
+    name: Resolve Staged Promotion Scopes
+    if: >-
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      scopes: ${{ steps.resolve-scopes.outputs.scopes }}
+      has_scopes: ${{ steps.resolve-scopes.outputs.has_scopes }}
+    steps:
+      - name: Resolve promotion scopes
+        id: resolve-scopes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SCOPE: ${{ inputs.scope || 'emulator-and-profile' }}
+        run: |
+          set -euo pipefail
+
+          has_verified_candidate() {
+            local workflow_file="$1"
+            local artifact_prefix="$2"
+            local run_id run_json workflow_json workflow_id attempt head_sha
+
+            run_id="$(gh run list \
+              --repo "${REPO}" \
+              --workflow "${workflow_file}" \
+              --branch main \
+              --status success \
+              --limit 1 \
+              --json databaseId \
+              --jq '.[0].databaseId // ""')"
+            if [ -z "${run_id}" ]; then
+              return 1
+            fi
+
+            run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")"
+            workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")"
+            workflow_id="$(jq -er '.id' <<< "${workflow_json}")"
+            if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
+              --argjson workflow_id "${workflow_id}" \
+              --arg run_id "${run_id}" '
+                (.id|tostring) == $run_id and
+                .workflow_id == $workflow_id and
+                (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                .repository.full_name == $repo and .head_repository.full_name == $repo and
+                .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+                (.event == "schedule" or .event == "workflow_dispatch") and
+                (.head_sha|test("^[0-9a-f]{40}$"))
+              ' <<< "${run_json}" >/dev/null; then
+              return 1
+            fi
+
+            attempt="$(jq -er '.run_attempt' <<< "${run_json}")"
+            head_sha="$(jq -er '.head_sha' <<< "${run_json}")"
+            if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+              return 1
+            fi
+
+            gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100" | jq -es \
+              --arg name "${artifact_prefix}${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                [.[].artifacts[] | select(.name == $name)] |
+                length == 1 and
+                .[0].expired == false and
+                (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                (.[0].workflow_run.id|tostring) == $run_id and
+                .[0].workflow_run.head_sha == $sha
+              ' >/dev/null
+          }
+
+          if [ "${EVENT_NAME}" = "schedule" ]; then
+            SCOPES=()
+            if has_verified_candidate "macrobenchmark-baseline-refresh.yml" "macrobenchmark-baseline-candidate-"; then
+              SCOPES+=("emulator-macrobenchmark")
+            else
+              echo "::notice::Skipping scheduled 'emulator-macrobenchmark' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-"; then
+              SCOPES+=("physical")
+            else
+              echo "::notice::Skipping scheduled 'physical' promotion: no verified main candidate artifact found."
+            fi
+
+            if [ "${#SCOPES[@]}" -eq 0 ]; then
+              echo "scopes=[]" >> "${GITHUB_OUTPUT}"
+              echo "has_scopes=false" >> "${GITHUB_OUTPUT}"
+              echo "No verified macrobenchmark candidate artifacts found on main for scheduled promotion." >> "${GITHUB_STEP_SUMMARY}"
+            else
+              SCOPES_JSON="$(printf '%s\n' "${SCOPES[@]}" | jq -R . | jq -cs .)"
+              echo "scopes=${SCOPES_JSON}" >> "${GITHUB_OUTPUT}"
+              echo "has_scopes=true" >> "${GITHUB_OUTPUT}"
+            fi
+          else
+            SCOPE="${INPUT_SCOPE}"
+            case "${SCOPE}" in
+              emulator-macrobenchmark|emulator|profile|emulator-and-profile|physical|opensim|all) ;;
+              *)
+                echo "::error::Invalid promotion scope '${SCOPE}'."
+                exit 1
+                ;;
+            esac
+            SCOPES_JSON="$(jq -cn --arg s "${SCOPE}" '[$s]')"
+            echo "scopes=${SCOPES_JSON}" >> "${GITHUB_OUTPUT}"
+            echo "has_scopes=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+  collect-candidates:
+    name: Collect & Strictly Validate Candidate Artifacts (${{ matrix.scope }})
+    needs: [resolve-scopes]
+    if: >-
+      success() &&
+      needs.resolve-scopes.outputs.has_scopes == 'true' &&
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJson(needs.resolve-scopes.outputs.scopes) }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Download verified refresh workflow artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SCOPE: ${{ matrix.scope }}
+          MACROBENCHMARK_RUN_ID: ${{ inputs.macrobenchmark_run_id }}
+          PSS_SOAK_RUN_ID: ${{ inputs.pss_soak_run_id }}
+          THERMAL_STABILITY_RUN_ID: ${{ inputs.thermal_stability_run_id }}
+          BASELINE_PROFILE_RUN_ID: ${{ inputs.baseline_profile_run_id }}
+          PHYSICAL_LAB_RUN_ID: ${{ inputs.physical_lab_run_id }}
+          OPENSIM_LATENCY_RUN_ID: ${{ inputs.opensim_latency_run_id }}
+          OPENSIM_WORKLOAD_RUN_ID: ${{ inputs.opensim_workload_run_id }}
+        run: |
+          set -euo pipefail
+          CANDIDATES_DIR="build/reports/promotion-candidates"
+          rm -rf "${CANDIDATES_DIR}"
+          mkdir -p "${CANDIDATES_DIR}"
+
+          download_latest_artifact() {
+            local workflow_file="$1"
+            local explicit_run_id="$2"
+            local artifact_prefix="$3"
+            local dest_subdir="$4"
+
+            local run_id="${explicit_run_id}"
+            if [ -n "${run_id}" ]; then
+              if [[ ! "${run_id}" =~ ^[1-9][0-9]*$ ]]; then
+                echo "::error::Invalid run ID '${run_id}' for ${workflow_file}; expected a positive integer."
+                exit 1
+              fi
+            else
+              run_id="$(gh run list \
+                --repo "${REPO}" \
+                --workflow "${workflow_file}" \
+                --branch main \
+                --status success \
+                --limit 1 \
+                --json databaseId \
+                --jq '.[0].databaseId // ""')"
+            fi
+
+            if [ -z "${run_id}" ]; then
+              echo "::error::No successful main run found for ${workflow_file}. Trigger ${workflow_file} first or provide an explicit run ID."
+              exit 1
+            fi
+
+            # Explicit IDs are never trusted merely because they exist.
+            local run_json workflow_json artifact_json artifact_id artifact_digest archive
+            run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")"
+            workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")"
+            jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
+              --argjson workflow_id "$(jq -er '.id' <<< "${workflow_json}")" \
+              --arg run_id "${run_id}" '
+                (.id|tostring) == $run_id and
+                .workflow_id == $workflow_id and
+                (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                .repository.full_name == $repo and .head_repository.full_name == $repo and
+                .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+                (.event == "schedule" or .event == "workflow_dispatch") and
+                (.head_sha|test("^[0-9a-f]{40}$"))
+              ' <<< "${run_json}" >/dev/null
+            local attempt head_sha workflow_name
+            attempt="$(jq -er '.run_attempt' <<< "${run_json}")"
+            head_sha="$(jq -er '.head_sha' <<< "${run_json}")"
+            workflow_name="$(jq -er '.name' <<< "${run_json}")"
+            gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"
+            artifact_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100" | jq -es \
+              --arg name "${artifact_prefix}${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                [.[].artifacts[] | select(.name == $name)] |
+                if length != 1 then error("Expected exactly one current-attempt artifact")
+                else .[0] |
+                  if .expired == false and (.digest|test("^sha256:[0-9a-f]{64}$")) and
+                     (.workflow_run.id|tostring) == $run_id and .workflow_run.head_sha == $sha
+                  then . else error("Artifact identity, expiry, or digest invalid") end
+                end')"
+            artifact_id="$(jq -er '.id' <<< "${artifact_json}")"
+            artifact_digest="$(jq -er '.digest | split(":")[1]' <<< "${artifact_json}")"
+            archive="$(mktemp)"
+            gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"
+            printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c -
+            # Do not unzip arbitrary archive paths or transfer raw reports to the write job.
+            python3 - "${archive}" "${CANDIDATES_DIR}/${dest_subdir}" "${dest_subdir}" "${run_id}" "${head_sha}" "${workflow_name}" <<'PY'
+          import json
+          from pathlib import Path, PurePosixPath
+          import stat
+          import sys
+          import zipfile
+
+          archive, dest, suite, run_id, sha, workflow = sys.argv[1:]
+          names = {
+              "macrobenchmark": ["macrobenchmark_baseline_candidate.json"],
+              "pss-soak": ["pss_soak_baseline_candidate.json"],
+              "thermal-stability": ["thermal_stability_baseline_candidate.json"],
+              "baseline-profile": ["baseline-prof.txt", "startup-prof.txt"],
+              "physical-macrobenchmark": ["macrobenchmark_baseline_physical_candidate.json"],
+              "physical-instrumentation": [
+                  "pss_soak_baseline_physical_candidate.json",
+                  "thermal_stability_baseline_physical_candidate.json",
+              ],
+              "opensim-live-latency": ["opensim_live_latency_baseline_candidate.json"],
+              "opensim-workload": ["opensim_workload_baseline_candidate.json"],
+          }[suite]
+          dest = Path(dest)
+          dest.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive) as bundle:
+              for name in names:
+                  matches = [i for i in bundle.infolist() if PurePosixPath(i.filename).name == name]
+                  if len(matches) != 1:
+                      raise ValueError(f"Missing or ambiguous candidate: {name}")
+                  info = matches[0]
+                  path = PurePosixPath(info.filename)
+                  if (path.is_absolute() or ".." in path.parts or "\\" in info.filename
+                          or stat.S_ISLNK(info.external_attr >> 16) or info.is_dir()
+                          or info.file_size > 32 * 1024 * 1024):
+                      raise ValueError(f"Unsafe candidate archive entry: {name}")
+                  content = bundle.read(info)
+                  if name.endswith(".json"):
+                      document = json.loads(content)
+                      uses_commit = suite in {
+                          "macrobenchmark",
+                          "physical-macrobenchmark",
+                          "opensim-live-latency",
+                          "opensim-workload",
+                      }
+                      provenance = document["commit" if uses_commit else "provenance"]
+                      if (str(provenance.get("runId")) != run_id
+                              or provenance.get("sha" if uses_commit else "commitSha") != sha
+                              or provenance.get("workflow") != workflow):
+                          raise ValueError(f"Candidate provenance does not match verified run: {name}")
+                  (dest / name).write_bytes(content)
+          PY
+            printf "%s | run %s attempt %s | commit %s | artifact %s | sha256:%s\n" \
+              "${workflow_file}" "${run_id}" "${attempt}" "${head_sha}" "${artifact_id}" "${artifact_digest}" \
+              >> "${CANDIDATES_DIR}/verified-artifact-identities.txt"
+            rm -f "${archive}"
+          }
+
+          if [ "${SCOPE}" = "emulator-macrobenchmark" ] || [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
+            download_latest_artifact "macrobenchmark-baseline-refresh.yml" "${MACROBENCHMARK_RUN_ID}" "macrobenchmark-baseline-candidate-" "macrobenchmark"
+          fi
+
+          if [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
+            download_latest_artifact "pss-soak-baseline-refresh.yml" "${PSS_SOAK_RUN_ID}" "pss-soak-baseline-candidate-" "pss-soak"
+            download_latest_artifact "thermal-stability-baseline-refresh.yml" "${THERMAL_STABILITY_RUN_ID}" "thermal-stability-baseline-candidate-" "thermal-stability"
+          fi
+
+          if [ "${SCOPE}" = "profile" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
+            download_latest_artifact "baseline-profile-refresh.yml" "${BASELINE_PROFILE_RUN_ID}" "baseline-profile-candidate-" "baseline-profile"
+          fi
+
+          if [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
+            RESOLVED_PHYSICAL_LAB_RUN_ID="${PHYSICAL_LAB_RUN_ID}"
+            if [ -z "${RESOLVED_PHYSICAL_LAB_RUN_ID}" ]; then
+              RESOLVED_PHYSICAL_LAB_RUN_ID="$(gh run list \
+                --repo "${REPO}" \
+                --workflow "physical-device-lab.yml" \
+                --branch main \
+                --status success \
+                --limit 1 \
+                --json databaseId \
+                --jq '.[0].databaseId // ""')"
+            fi
+            download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-macrobenchmark-reports-" "physical-macrobenchmark"
+            download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-instrumentation-reports-" "physical-instrumentation"
+          fi
+
+          if [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
+            download_latest_artifact "opensim-live-latency-baseline-refresh.yml" "${OPENSIM_LATENCY_RUN_ID}" "opensim-live-latency-baseline-candidate-" "opensim-live-latency"
+            download_latest_artifact "benchmark-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
+          fi
+
+      - name: Strictly validate candidate artifacts (dry-run)
+        env:
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/promote_device_baselines.py \
+            --scope "${SCOPE}" \
+            --artifacts-dir build/reports/promotion-candidates \
+            --dry-run \
+            --summary-out build/reports/promotion-summary.md
+          cat build/reports/promotion-summary.md >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload validated promotion candidate bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: promotion-candidates-${{ github.run_id }}-${{ matrix.scope }}
+          path: build/reports/promotion-candidates/**
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  open-promotion-pr:
+    name: Open Device Baseline Promotion Pull Request (${{ matrix.scope }})
+    needs: [resolve-scopes, collect-candidates]
+    if: >-
+      success() &&
+      needs.resolve-scopes.outputs.has_scopes == 'true' &&
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || inputs.dry_run != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJson(needs.resolve-scopes.outputs.scopes) }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+
+      - name: Download validated promotion candidate bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: promotion-candidates-${{ github.run_id }}-${{ matrix.scope }}
+          path: build/reports/promotion-candidates
+
+      - name: Stage calibrated baselines, profiles, and one-way CI ratchets
+        id: promote
+        env:
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/promote_device_baselines.py \
+            --scope "${SCOPE}" \
+            --artifacts-dir build/reports/promotion-candidates \
+            --summary-out build/reports/promotion-summary.md
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "has_changes=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "has_changes=false" >> "${GITHUB_OUTPUT}"
+            echo "No baseline or profile changes detected for scope '${SCOPE}'." >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Push promotion branch and open or update pull request
+        if: steps.promote.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          BRANCH="chore/promote-device-baselines-${SCOPE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "${BRANCH}"
+          git add \
+            tools/ci/macrobenchmark_baseline.json \
+            tools/ci/macrobenchmark_baseline_physical.json \
+            tools/ci/pss_soak_baseline.json \
+            tools/ci/thermal_stability_baseline.json \
+            tools/ci/opensim_live_latency_baseline.json \
+            tools/ci/opensim_workload_baseline.json \
+            tools/ci/check_repo_guardrails.sh \
+            .github/workflows/reusable-verify.yml \
+            .github/workflows/physical-device-lab.yml \
+            app/src/main/baseline-prof.txt
+          if [ -f app/src/main/startup-prof.txt ]; then
+            git add app/src/main/startup-prof.txt
+          fi
+          if [ -f tools/ci/pss_soak_baseline_physical.json ]; then
+            git add tools/ci/pss_soak_baseline_physical.json
+          fi
+          if [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
+            git add tools/ci/thermal_stability_baseline_physical.json
+          fi
+
+          git commit -m "chore(ci): promote calibrated device baselines (${SCOPE})"
+          git push origin "HEAD:refs/heads/${BRANCH}"
+
+          PR_TITLE="chore(ci): promote calibrated device baselines (${SCOPE})"
+          PR_BODY_FILE="build/reports/promotion-pr-body.md"
+          {
+            cat build/reports/promotion-summary.md
+            echo ""
+            echo "Verified GitHub run and artifact identities:"
+            echo '```'
+            cat build/reports/promotion-candidates/verified-artifact-identities.txt
+            echo '```'
+            echo ""
+            echo "Generated automatically by \`.github/workflows/promote-device-baselines.yml\` (run \`${GITHUB_RUN_ID}\`)."
+            echo "All candidate artifacts passed strict provenance, renderer trace coverage, and zero-wildcard ART profile validation."
+          } > "${PR_BODY_FILE}"
+
+          EXISTING_PR="$(gh pr list \
+            --repo "${REPO}" \
+            --base main \
+            --head "${BRANCH}" \
+            --state open \
+            --json number \
+            --jq '.[0].number // ""')"
+
+          if [ -n "${EXISTING_PR}" ]; then
+            gh pr edit "${EXISTING_PR}" \
+              --repo "${REPO}" \
+              --title "${PR_TITLE}" \
+              --body-file "${PR_BODY_FILE}"
+            echo "Updated existing promotion PR #${EXISTING_PR} on branch '${BRANCH}'." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            PR_URL="$(gh pr create \
+              --repo "${REPO}" \
+              --base main \
+              --head "${BRANCH}" \
+              --title "${PR_TITLE}" \
+              --draft \
+              --body-file "${PR_BODY_FILE}")"
+            echo "Opened promotion PR: ${PR_URL}" >> "${GITHUB_STEP_SUMMARY}"
+          fi

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -45,10 +46,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -86,6 +89,19 @@ private fun DetailMetadataRow(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun DetailHydratingSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        SkeletonDetail(modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -139,7 +155,8 @@ internal fun ChatDetailInspector(
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val thread = selectionState.selectedChatThread
-    var replyDraft by rememberSaveable { mutableStateOf("") }
+    val draftKey = remember(thread) { thread.draftStorageKey() }
+    var replyDraft by rememberSaveable(draftKey) { mutableStateOf("") }
 
     val threadTitle = when (thread) {
         ChatDetailSelection.Local -> stringResource(R.string.inbound_share_dest_local_chat)
@@ -284,6 +301,20 @@ internal fun ChatDetailInspector(
     }
 }
 
+@StringRes
+internal fun inventoryDetailPrimaryActionLabelRes(
+    decision: InventoryPrimaryTapDecision,
+): Int? = when (decision) {
+    InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> R.string.notecard_action_teleport
+    InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> R.string.social_info_read
+    InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> R.string.notecard_action_preview
+    InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> R.string.social_info_edit
+    InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW -> R.string.media_action_play
+    InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW -> R.string.notecard_action_preview
+    InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> R.string.notecard_action_open
+    InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> null
+}
+
 @Composable
 internal fun InventoryDetailInspector(
     host: ViewerHost,
@@ -302,7 +333,9 @@ internal fun InventoryDetailInspector(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(inv) {
-        selectionState.pruneStaleInventory(inv)
+        if (inv.rootId != null || inv.folders.isNotEmpty()) {
+            selectionState.pruneStaleInventory(inv)
+        }
     }
 
     val selectedId = selectionState.selectedInventoryItemId
@@ -320,6 +353,10 @@ internal fun InventoryDetailInspector(
             .fillMaxSize()
             .testTag("detail_inspector_inventory"),
     ) {
+        if (selectionState.isDetailHydrating || (selectedId != null && selectedItem == null)) {
+            DetailHydratingSkeleton()
+            return@Column
+        }
         if (selectedItem == null) {
             val totalItems = remember(inv) { inv.items.values.sumOf { it.size } }
             val wornCount = remember(wornWearables, wornAttachmentIds) {
@@ -337,6 +374,12 @@ internal fun InventoryDetailInspector(
         }
 
         val resolved = remember(inv, selectedItem) { inv.resolveItem(selectedItem) }
+        val primaryTapDecision = remember(inv, selectedItem) {
+            InventoryActionLogic.primaryTapDecision(inv, selectedItem)
+        }
+        val primaryOpenActionLabelRes = remember(primaryTapDecision) {
+            inventoryDetailPrimaryActionLabelRes(primaryTapDecision)
+        }
         val creatorName = remember(resolved.creatorId) {
             if (resolved.creatorId == UUID(0L, 0L)) "—" else host.session.knownName(resolved.creatorId) ?: resolved.creatorId.toString()
         }
@@ -411,8 +454,9 @@ internal fun InventoryDetailInspector(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("detail_inventory_rename_input"),
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ThemedFlowActionRow(
+                            horizontalSpacing = densityTokens.listSpacing,
+                            verticalSpacing = densityTokens.listSpacing,
                         ) {
                             ThemedButton(
                                 onClick = {
@@ -476,6 +520,22 @@ internal fun InventoryDetailInspector(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
+                if (primaryOpenActionLabelRes != null) {
+                    ThemedButton(
+                        onClick = {
+                            if (!isTrashBusy && !isRenameBusy) {
+                                selectionState.requestOpenInventoryItem(selectedItem.id)
+                            }
+                        },
+                        enabled = !isTrashBusy && !isRenameBusy,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_open"),
+                    ) {
+                        Text(stringResource(primaryOpenActionLabelRes))
+                    }
+                }
                 ThemedButton(
                     onClick = {
                         if (isConnected && !isTrashBusy && !isRenameBusy) {
@@ -499,7 +559,7 @@ internal fun InventoryDetailInspector(
                         }
                     },
                     enabled = isConnected && !isTrashBusy && !isRenameBusy,
-                    variant = ThemedButtonVariant.PRIMARY,
+                    variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_inventory_action_wear"),
@@ -668,7 +728,9 @@ internal fun OutfitsDetailInspector(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(inv) {
-        selectionState.pruneStaleInventory(inv)
+        if (inv.rootId != null || inv.folders.isNotEmpty()) {
+            selectionState.pruneStaleInventory(inv)
+        }
     }
 
     val folderId = selectionState.selectedOutfitFolderId
@@ -679,6 +741,10 @@ internal fun OutfitsDetailInspector(
             .fillMaxSize()
             .testTag("detail_inspector_outfits"),
     ) {
+        if (selectionState.isDetailHydrating || (folderId != null && folder == null)) {
+            DetailHydratingSkeleton()
+            return@Column
+        }
         if (folder == null) {
             val wornCount = remember(wornWearables, wornAttachmentIds) {
                 wornWearables.values.sumOf { it.size } + wornAttachmentIds.size
@@ -699,6 +765,10 @@ internal fun OutfitsDetailInspector(
 
         val items = remember(inv, folder.id) {
             inv.items[folder.id].orEmpty().filter { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+        }
+        if (isConnected && folder.id !in inv.loaded && items.isEmpty()) {
+            DetailHydratingSkeleton()
+            return@Column
         }
         val isPinned = folder.id in pinnedIds
         val tags = outfitTagsByFolder[folder.id].orEmpty()
@@ -767,7 +837,11 @@ internal fun OutfitsDetailInspector(
                         scope.launch {
                             try {
                                 val status = ctx.executeOutfitWearAction(folder.name, replace = true) {
-                                    host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                    if (res.isSuccess) {
+                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                    }
+                                    res
                                 }
                                 actionCoordinator.showOutcome(status.text, isError = status.isError)
                             } finally {
@@ -790,7 +864,11 @@ internal fun OutfitsDetailInspector(
                         scope.launch {
                             try {
                                 val status = ctx.executeOutfitWearAction(folder.name, replace = false) {
-                                    host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                    if (res.isSuccess) {
+                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                    }
+                                    res
                                 }
                                 actionCoordinator.showOutcome(status.text, isError = status.isError)
                             } finally {
@@ -882,6 +960,10 @@ internal fun ObjectsDetailInspector(
             .fillMaxSize()
             .testTag("detail_inspector_objects"),
     ) {
+        if (selectionState.isDetailHydrating || (selectionState.selectedObjectLocalId != null && selected == null)) {
+            DetailHydratingSkeleton()
+            return@Column
+        }
         if (selected == null) {
             val objectCount = remember(sceneRevision) { host.session.scene.size }
             DetailEmptySummaryCard(
@@ -945,6 +1027,11 @@ internal fun ObjectsDetailInspector(
             }
 
             val selectedFullId = selected.fullId
+            val selectedSceneObj = remember(sceneRevision, selected.localId, selectedFullId) {
+                selectedFullId?.let { host.session.scene.findByFullId(it) } ?: host.session.scene.get(selected.localId)
+            }
+            val canSitSelected = !selected.isAvatar && !selected.isAttachment &&
+                (selectedSceneObj == null || host.session.scene.canSitOn(selectedSceneObj))
             val isolatedObjectName = LocaleFormatters.isolateBidi(selected.name.ifBlank { "—" })
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -1001,7 +1088,7 @@ internal fun ObjectsDetailInspector(
                 ) {
                     Text(stringResource(R.string.world_action_touch_fallback))
                 }
-                if (selectedFullId != null) {
+                if (selectedFullId != null && canSitSelected) {
                     ThemedButton(
                         onClick = {
                             if (isConnected) {
@@ -1163,6 +1250,7 @@ internal fun ParcelDetailInspector(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
@@ -1174,6 +1262,10 @@ internal fun ParcelDetailInspector(
             .testTag("detail_inspector_parcel"),
     ) {
         val currentParcel = parcel
+        if (selectionState.isDetailHydrating || (currentParcel == null && connState == ConnectionState.CONNECTING)) {
+            DetailHydratingSkeleton()
+            return@Column
+        }
         if (currentParcel == null) {
             DetailEmptySummaryCard(
                 message = stringResource(R.string.split_detail_empty_parcel),

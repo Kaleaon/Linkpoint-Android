@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
+import android.opengl.GLES30
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.TextureFetcher
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.world.gles.mediaSubRectFitsTexture
 import app.linkpoint.viewer.world.gles.resolveGlesFaceBaseTexture
 import app.linkpoint.viewer.world.gles.resolveGlesFaceSlotTexture
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -200,15 +202,25 @@ class GlesMediaFramePipelineTest {
             assertTrue("Retained draw cache must be invalidated on new media texture creation", drawCache.isDirty)
             assertFalse("markMediaTextureCreated must clear needsNewTexture", impl.needsNewTexture)
 
-            val createdTex = textures.peekResident(mediaTexId)
-            assertNotNull("Media texture must be resident after upload", createdTex)
-            assertEquals(500, createdTex!!.glId)
-            assertTrue("Media texture must be flagged as top-down", createdTex.isTopDown)
-            assertTrue("topDownGlIds must track newly created media texture", textures.isTopDownGlId(500))
-            assertEquals(1, uploadedRects.size)
-            assertEquals(500, uploadedRects[0].first)
+            val createdSrgbTex = textures.peekResident(mediaTexId, TextureColorSpace.SRGB)
+            assertNotNull("SRGB media texture must be resident after upload", createdSrgbTex)
+            assertEquals(500, createdSrgbTex!!.glId)
+            assertTrue("SRGB media texture must be flagged as top-down", createdSrgbTex.isTopDown)
+            assertTrue("SRGB media texture must be flagged as sRGB on ES 3.0", createdSrgbTex.isSrgb)
+            assertTrue("topDownGlIds must track newly created SRGB media texture", textures.isTopDownGlId(500))
+            assertTrue("srgbGlIds must track newly created SRGB media texture", textures.isSrgbGlId(500))
 
-            // Frame 2: steady-state dirty-rect update reuses GL texture 500 -> does NOT invalidate draw cache.
+            val createdLinearTex = textures.peekResident(mediaTexId)
+            assertNotNull("LINEAR media texture must be resident after upload", createdLinearTex)
+            assertEquals(501, createdLinearTex!!.glId)
+            assertTrue("LINEAR media texture must be flagged as top-down", createdLinearTex.isTopDown)
+            assertFalse("LINEAR media texture must not be flagged as sRGB", createdLinearTex.isSrgb)
+            assertTrue("topDownGlIds must track newly created LINEAR media texture", textures.isTopDownGlId(501))
+            assertFalse("srgbGlIds must not track LINEAR media texture", textures.isSrgbGlId(501))
+            assertEquals(2, uploadedRects.size)
+            assertEquals(listOf(500, 501), uploadedRects.map { it.first })
+
+            // Frame 2: steady-state dirty-rect update reuses GL textures 500/501 -> does NOT invalidate draw cache.
             warmDrawCache(drawCache, glId = 500)
             val subRectFrame = mediaFrame(
                 textureWidth = 64,
@@ -239,11 +251,11 @@ class GlesMediaFramePipelineTest {
             assertFalse("Steady-state dirty-rect update must not report texture replacement", createdSecond)
             assertFalse("Steady-state update must not needlessly invalidate draw cache", drawCache.isDirty)
             assertEquals(2, markedCreated.size)
-            assertEquals(2, uploadedRects.size)
-            assertEquals(500, uploadedRects[1].first)
+            assertEquals(4, uploadedRects.size)
+            assertEquals(listOf(500, 501), uploadedRects.drop(2).map { it.first })
             assertTrue(deletedGlIds.isEmpty())
 
-            // Frame 3: resized media frame replaces GL texture 500 -> 501, updates topDownGlIds, invalidates draw cache.
+            // Frame 3: resized media frame replaces GL textures 500/501 -> 502/503, updates metadata sets, invalidates draw cache.
             val resizedFrame = mediaFrame(textureWidth = 128, textureHeight = 128)
             queue.addLast(MediaFrameEvent(objectId, 0, resizedFrame))
 
@@ -265,10 +277,16 @@ class GlesMediaFramePipelineTest {
 
             assertTrue("Resized media frame must report texture replacement", createdThird)
             assertTrue("Retained draw cache must be invalidated on media texture replacement", drawCache.isDirty)
-            assertEquals(listOf(500), deletedGlIds)
-            assertFalse("Replaced GL texture ID must be removed from topDownGlIds", textures.isTopDownGlId(500))
-            assertTrue("Replacement GL texture ID must be tracked in topDownGlIds", textures.isTopDownGlId(501))
-            assertEquals(501, textures.peekResident(mediaTexId)?.glId)
+            assertEquals(listOf(500, 501), deletedGlIds)
+            assertFalse("Replaced SRGB GL texture ID must be removed from topDownGlIds", textures.isTopDownGlId(500))
+            assertFalse("Replaced LINEAR GL texture ID must be removed from topDownGlIds", textures.isTopDownGlId(501))
+            assertFalse("Replaced SRGB GL texture ID must be removed from srgbGlIds", textures.isSrgbGlId(500))
+            assertTrue("Replacement SRGB GL texture ID must be tracked in topDownGlIds", textures.isTopDownGlId(502))
+            assertTrue("Replacement LINEAR GL texture ID must be tracked in topDownGlIds", textures.isTopDownGlId(503))
+            assertTrue("Replacement SRGB GL texture ID must be tracked in srgbGlIds", textures.isSrgbGlId(502))
+            assertFalse("Replacement LINEAR GL texture ID must not be tracked in srgbGlIds", textures.isSrgbGlId(503))
+            assertEquals(502, textures.peekResident(mediaTexId, TextureColorSpace.SRGB)?.glId)
+            assertEquals(503, textures.peekResident(mediaTexId)?.glId)
         } finally {
             scope.cancel()
         }
@@ -569,18 +587,18 @@ class GlesMediaFramePipelineTest {
             val mediaId = UUID.randomUUID()
             val oversized = mediaFrame(textureWidth = 1024, textureHeight = 512)
             assertTrue(constrainedCache.updateMediaFrame(mediaId, oversized, 0xFF224466.toInt(), clearFirst = true))
-            assertEquals(listOf(256 to 256), createdSizes)
+            assertEquals(listOf(256 to 256, 256 to 256), createdSizes)
             val allocated = constrainedCache.peekResident(mediaId)
             assertNotNull(allocated)
             assertEquals(256, allocated!!.width)
             assertEquals(256, allocated.height)
-            assertEquals(256L * 256L * 4L, constrainedCache.mediaTextureBytesUsed)
+            assertEquals(256L * 256L * 4L * 2L, constrainedCache.mediaTextureBytesUsed)
             assertTrue("Out-of-bounds dirty rect after CONSTRAINED clamping must be rejected", uploadedRects.isEmpty())
 
-            // In-bounds dirty rect within the clamped 256x256 surface succeeds.
+            // In-bounds dirty rect within the clamped 256x256 surface succeeds for both SRGB and LINEAR variants.
             val inBounds = mediaFrame(textureWidth = 256, textureHeight = 256, dirtyX = 0, dirtyY = 0, dirtyWidth = 128, dirtyHeight = 128)
             assertTrue(constrainedCache.updateMediaFrame(mediaId, inBounds, 0xFF224466.toInt(), clearFirst = false))
-            assertEquals(1, uploadedRects.size)
+            assertEquals(2, uploadedRects.size)
 
             // HIGH_END tier preserves up to ObjectMediaPlayback.MAX_TEXTURE_SIZE (2048 px).
             val highEndCreatedSizes = ArrayList<Pair<Int, Int>>()
@@ -598,7 +616,7 @@ class GlesMediaFramePipelineTest {
             assertEquals(ObjectMediaPlayback.MAX_TEXTURE_SIZE, highEndCache.effectiveMediaMaxDimension)
             val highEndMediaId = UUID.randomUUID()
             assertTrue(highEndCache.updateMediaFrame(highEndMediaId, mediaFrame(2048, 1024, dirtyX = 0, dirtyY = 0, dirtyWidth = 64, dirtyHeight = 64), 0xFF000000.toInt(), clearFirst = true))
-            assertEquals(listOf(2048 to 1024), highEndCreatedSizes)
+            assertEquals(listOf(2048 to 1024, 2048 to 1024), highEndCreatedSizes)
 
             // Dynamic tier downgrade to CONSTRAINED immediately tightens effectiveMediaMaxDimension
             // and evicts oversized resident media textures.
@@ -639,8 +657,8 @@ class GlesMediaFramePipelineTest {
             textures.onBeforeDestroyTexture = { id, oldGlId, replacementGlId ->
                 beforeDestroyEvents += Triple(id, oldGlId, replacementGlId)
             }
-            // Budget holds exactly 1 constrained 256x256 RGBA8 media texture (262,144 bytes).
-            val oneConstrainedMediaBytes = 256L * 256L * 4L
+            // Budget holds exactly 1 constrained 256x256 ES 3.0 media pair (SRGB + LINEAR = 524,288 bytes).
+            val oneConstrainedMediaBytes = 256L * 256L * 4L * 2L
             textures.budgetBytes = oneConstrainedMediaBytes
 
             val media1 = UUID.randomUUID()
@@ -649,22 +667,25 @@ class GlesMediaFramePipelineTest {
             // Frame requests 1024x1024, but CONSTRAINED tier clamps allocation to 256x256.
             textures.beginFrame()
             assertTrue(textures.updateMediaFrame(media1, mediaFrame(1024, 1024), 0xFF112233.toInt(), clearFirst = true))
-            assertEquals(listOf(256 to 256), createdSizes)
+            assertEquals(listOf(256 to 256, 256 to 256), createdSizes)
             assertEquals(oneConstrainedMediaBytes, textures.mediaTextureBytesUsed)
 
             // Advance 2 frames so media1 is eligible for LRU eviction when media2 arrives.
             textures.beginFrame()
             textures.beginFrame()
             assertTrue(textures.updateMediaFrame(media2, mediaFrame(512, 512), 0xFF112233.toInt(), clearFirst = true))
-            assertEquals(listOf(256 to 256, 256 to 256), createdSizes)
+            assertEquals(listOf(256 to 256, 256 to 256, 256 to 256, 256 to 256), createdSizes)
             assertEquals(oneConstrainedMediaBytes, textures.textureBytesUsed + textures.mediaTextureBytesUsed)
             assertNull("media1 must be evicted to stay within tier VRAM budget", textures.peekResident(media1))
             assertNotNull("media2 must remain resident", textures.peekResident(media2))
-            assertEquals(1, beforeDestroyEvents.size)
-            assertEquals(media1, beforeDestroyEvents[0].first)
-            assertEquals(101, beforeDestroyEvents[0].second)
-            assertNull(beforeDestroyEvents[0].third)
-            assertEquals(listOf(101), deletedGlIds)
+            assertEquals(
+                listOf(
+                    Triple(media1, 101, null),
+                    Triple(media1, 102, null),
+                ),
+                beforeDestroyEvents,
+            )
+            assertEquals(listOf(101, 102), deletedGlIds)
         } finally {
             scope.cancel()
         }
@@ -711,12 +732,13 @@ class GlesMediaFramePipelineTest {
                 capability = { null },
                 scope = scope,
             )
+            val nextGlId = AtomicInteger(712)
             val deletedGlIds = ArrayList<Int>()
             val textures = GlesTextureCache(
                 fetcher = fetcher,
                 isEs3 = true,
                 deleteOverride = { deletedGlIds += it },
-                createMediaTextureIdOverride = { _, _, _ -> 712 },
+                createMediaTextureIdOverride = { _, _, _ -> nextGlId.getAndIncrement() },
                 uploadMediaSubRectOverride = { _, _ -> },
             )
             val drawCache = RetainedGlesDrawCache<String>()
@@ -750,9 +772,12 @@ class GlesMediaFramePipelineTest {
             )
             assertFalse(afterStillScene)
             assertNotNull("Visible paused media texture must stay resident while active", textures.peekResident(mediaTexId))
-            assertEquals(712, textures.peekResident(mediaTexId)?.glId)
-            assertTrue("Active paused media GL texture must not be deleted", deletedGlIds.isEmpty())
-            assertTrue("Active paused media GL texture must remain tracked as top-down", textures.isTopDownGlId(712))
+            assertEquals(712, textures.peekResident(mediaTexId, TextureColorSpace.SRGB)?.glId)
+            assertEquals(713, textures.peekResident(mediaTexId)?.glId)
+            assertTrue("Active paused media GL textures must not be deleted", deletedGlIds.isEmpty())
+            assertTrue("Active paused SRGB media GL texture must remain tracked as top-down", textures.isTopDownGlId(712))
+            assertTrue("Active paused LINEAR media GL texture must remain tracked as top-down", textures.isTopDownGlId(713))
+            assertTrue("Active paused SRGB media GL texture must remain tracked as sRGB", textures.isSrgbGlId(712))
             assertFalse("Retained draw cache must remain clean on still scene", drawCache.isDirty)
 
             // Remove mediaTexId from the active set and advance past MAX_INACTIVE_MS -> pruned cleanly.
@@ -768,8 +793,10 @@ class GlesMediaFramePipelineTest {
             )
             assertFalse(afterDeactivation)
             assertNull("Deactivated media texture must be pruned once idle", textures.peekResident(mediaTexId))
-            assertEquals(listOf(712), deletedGlIds)
-            assertFalse("Pruned GL texture ID must be removed from topDownGlIds", textures.isTopDownGlId(712))
+            assertEquals(listOf(712, 713), deletedGlIds)
+            assertFalse("Pruned SRGB GL texture ID must be removed from topDownGlIds", textures.isTopDownGlId(712))
+            assertFalse("Pruned LINEAR GL texture ID must be removed from topDownGlIds", textures.isTopDownGlId(713))
+            assertFalse("Pruned SRGB GL texture ID must be removed from srgbGlIds", textures.isSrgbGlId(712))
         } finally {
             scope.cancel()
         }
@@ -908,8 +935,10 @@ class GlesMediaFramePipelineTest {
             assertTrue(cache.updateMediaFrame(oversizedTallId, mediaFrame(256, 512), 0xFF000000.toInt(), clearFirst = true))
             assertTrue(cache.updateMediaFrame(compliantId, mediaFrame(256, 256), 0xFF000000.toInt(), clearFirst = true))
 
-            val wideGlId = cache.peekResident(oversizedWideId)!!.glId
-            val tallGlId = cache.peekResident(oversizedTallId)!!.glId
+            val wideSrgbGlId = cache.peekResident(oversizedWideId, TextureColorSpace.SRGB)!!.glId
+            val wideLinearGlId = cache.peekResident(oversizedWideId)!!.glId
+            val tallSrgbGlId = cache.peekResident(oversizedTallId, TextureColorSpace.SRGB)!!.glId
+            val tallLinearGlId = cache.peekResident(oversizedTallId)!!.glId
             val compliantGlId = cache.peekResident(compliantId)!!.glId
 
             // Downgrade HIGH_END (2048) -> STANDARD (1024): all three are <= 1024, so none are evicted.
@@ -923,7 +952,8 @@ class GlesMediaFramePipelineTest {
 
             // Add a 1024x1024 media texture at STANDARD tier.
             assertTrue(cache.updateMediaFrame(veryLargeId, mediaFrame(2048, 1024), 0xFF000000.toInt(), clearFirst = true))
-            val veryLargeGlId = cache.peekResident(veryLargeId)!!.glId
+            val veryLargeSrgbGlId = cache.peekResident(veryLargeId, TextureColorSpace.SRGB)!!.glId
+            val veryLargeLinearGlId = cache.peekResident(veryLargeId)!!.glId
 
             // Downgrade STANDARD (1024) -> CONSTRAINED (256): oversized media textures are evicted immediately,
             // even while actively visible; compliant 256x256 media stays resident.
@@ -934,25 +964,38 @@ class GlesMediaFramePipelineTest {
             assertNull(cache.peekResident(veryLargeId))
             assertEquals(compliantGlId, cache.peekResident(compliantId)?.glId)
 
-            val expectedCompliantBytes = 256L * 256L * 4L
+            val expectedCompliantBytes = 256L * 256L * 4L * 2L
             assertEquals(expectedCompliantBytes, cache.mediaTextureBytesUsed)
             assertEquals(0L, cache.textureBytesUsed)
             assertEquals(
                 setOf(
-                    Triple(oversizedWideId, wideGlId, null),
-                    Triple(oversizedTallId, tallGlId, null),
-                    Triple(veryLargeId, veryLargeGlId, null),
+                    Triple(oversizedWideId, wideSrgbGlId, null),
+                    Triple(oversizedWideId, wideLinearGlId, null),
+                    Triple(oversizedTallId, tallSrgbGlId, null),
+                    Triple(oversizedTallId, tallLinearGlId, null),
+                    Triple(veryLargeId, veryLargeSrgbGlId, null),
+                    Triple(veryLargeId, veryLargeLinearGlId, null),
                 ),
                 beforeDestroyEvents.toSet(),
             )
-            assertEquals(setOf(wideGlId, tallGlId, veryLargeGlId), deletedGlIds.toSet())
+            assertEquals(
+                setOf(
+                    wideSrgbGlId,
+                    wideLinearGlId,
+                    tallSrgbGlId,
+                    tallLinearGlId,
+                    veryLargeSrgbGlId,
+                    veryLargeLinearGlId,
+                ),
+                deletedGlIds.toSet(),
+            )
 
             // Upgrade CONSTRAINED -> HIGH_END must not evict resident media textures.
             cache.updateDeviceTier(DeviceTier.HIGH_END)
             assertEquals(ObjectMediaPlayback.MAX_TEXTURE_SIZE, cache.effectiveMediaMaxDimension)
             assertEquals(compliantGlId, cache.peekResident(compliantId)?.glId)
-            assertEquals(3, beforeDestroyEvents.size)
-            assertEquals(3, deletedGlIds.size)
+            assertEquals(6, beforeDestroyEvents.size)
+            assertEquals(6, deletedGlIds.size)
             assertEquals(expectedCompliantBytes, cache.mediaTextureBytesUsed)
 
             // Hardware-clamped cache where effectiveMediaMaxDimension does not decrease keeps media intact.
@@ -1128,27 +1171,410 @@ class GlesMediaFramePipelineTest {
             assertEquals(0L, textures.mediaTextureBytesUsed)
             assertTrue(uploadedRects.isEmpty())
 
-            // 2. Stale pre-existing errors are drained before glTexImage2D; retry succeeds cleanly.
+            // 2. Stale pre-existing errors are drained before glTexImage2D; retry succeeds cleanly for SRGB (402) and LINEAR (403).
             texImageError = GLES20.GL_NO_ERROR
             staleErrors.addLast(GLES20.GL_INVALID_OPERATION)
             staleErrors.addLast(GLES20.GL_INVALID_VALUE)
             assertTrue(textures.updateMediaFrame(mediaId, mediaFrame(64, 64), 0xFF000000.toInt(), clearFirst = true))
             assertTrue(staleErrors.isEmpty())
             assertEquals(0, boundTextureId)
-            assertEquals(402, textures.peekResident(mediaId)?.glId)
+            assertEquals(402, textures.peekResident(mediaId, TextureColorSpace.SRGB)?.glId)
+            assertEquals(403, textures.peekResident(mediaId)?.glId)
             assertTrue(textures.isTopDownGlId(402))
-            assertEquals(1, uploadedRects.size)
-            assertEquals(402, uploadedRects[0].first)
+            assertTrue(textures.isTopDownGlId(403))
+            assertTrue(textures.isSrgbGlId(402))
+            assertFalse(textures.isSrgbGlId(403))
+            assertEquals(2, uploadedRects.size)
+            assertEquals(listOf(402, 403), uploadedRects.map { it.first })
 
-            // 3. Replacement allocation fails on resize -> failed handle deleted, prior resident texture preserved.
+            // 3. Replacement allocation fails on resize -> failed handle deleted, prior resident textures preserved.
             texImageError = GLES20.GL_OUT_OF_MEMORY
             assertFalse(textures.updateMediaFrame(mediaId, mediaFrame(128, 128), 0xFF000000.toInt(), clearFirst = true))
-            assertEquals(listOf(401, 403), deletedGlIds)
+            assertEquals(listOf(401, 404), deletedGlIds)
             assertEquals(0, boundTextureId)
-            assertFalse(textures.isTopDownGlId(403))
-            assertEquals(402, textures.peekResident(mediaId)?.glId)
+            assertFalse(textures.isTopDownGlId(404))
+            assertFalse(textures.isSrgbGlId(404))
+            assertEquals(402, textures.peekResident(mediaId, TextureColorSpace.SRGB)?.glId)
+            assertEquals(403, textures.peekResident(mediaId)?.glId)
             assertTrue(textures.isTopDownGlId(402))
-            assertEquals(1, uploadedRects.size)
+            assertTrue(textures.isTopDownGlId(403))
+            assertTrue(textures.isSrgbGlId(402))
+            assertEquals(2, uploadedRects.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun es3MediaTextureAllocatesHardwareSrgbAndLinearVariantsWithExpectedGlFormats() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(CopyOnWriteArrayList()),
+                capability = { null },
+                scope = scope,
+            )
+            var nextHandle = 601
+            val allocatedCalls = ArrayList<Triple<Int, Int, Int>>() // (boundTexId, internalFormat, format)
+            var boundTexId = 0
+            val glOps = object : GlesTextureGlOps {
+                override fun glGenTexture(): Int = nextHandle++
+                override fun glDeleteTexture(glId: Int) = Unit
+                override fun glActiveTexture(texture: Int) = Unit
+                override fun glBindTexture(target: Int, texture: Int) {
+                    if (target == GLES20.GL_TEXTURE_2D) boundTexId = texture
+                }
+
+                override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
+                override fun glPixelStorei(pname: Int, param: Int) = Unit
+                override fun glTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    format: Int,
+                    type: Int,
+                    pixels: ByteBuffer,
+                ) {
+                    allocatedCalls += Triple(boundTexId, internalFormat, format)
+                }
+
+                override fun glCompressedTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    imageSize: Int,
+                    data: ByteBuffer,
+                ) = Unit
+
+                override fun glGenerateMipmap(target: Int) = Unit
+                override fun glGetError(): Int = GLES20.GL_NO_ERROR
+            }
+
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                uploadMediaSubRectOverride = { _, _ -> },
+                glOps = glOps,
+            )
+            val mediaId = UUID.randomUUID()
+            assertTrue(textures.updateMediaFrame(mediaId, mediaFrame(64, 32), 0xFF000000.toInt(), clearFirst = true))
+
+            assertEquals(
+                listOf(
+                    Triple(601, GLES30.GL_SRGB8_ALPHA8, GLES20.GL_RGBA),
+                    Triple(602, GLES20.GL_RGBA, GLES20.GL_RGBA),
+                ),
+                allocatedCalls,
+            )
+
+            val srgbTex = textures.getResidentMedia(mediaId, TextureColorSpace.SRGB)
+            assertNotNull(srgbTex)
+            assertEquals(601, srgbTex!!.glId)
+            assertTrue("ES 3.0 SRGB media texture must set isSrgb = true", srgbTex.isSrgb)
+            assertTrue("ES 3.0 SRGB media texture must be tracked in srgbGlIds", textures.isSrgbGlId(601))
+            assertTrue(srgbTex.isTopDown)
+
+            val linearTex = textures.getResidentMedia(mediaId, TextureColorSpace.LINEAR)
+            assertNotNull(linearTex)
+            assertEquals(602, linearTex!!.glId)
+            assertFalse("ES 3.0 LINEAR media texture must set isSrgb = false", linearTex.isSrgb)
+            assertFalse("ES 3.0 LINEAR media texture must not be tracked in srgbGlIds", textures.isSrgbGlId(602))
+            assertTrue(linearTex.isTopDown)
+
+            // World prim faces request SRGB and get the hardware sRGB texture; HUD faces request default LINEAR.
+            val worldTex = resolveGlesFaceBaseTexture(
+                textures = textures,
+                effectiveTexId = mediaId,
+                mediaId = mediaId,
+                isJelly = false,
+                isInvisibleTex = false,
+                priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                distanceSq = 4f,
+                targetMaxDimension = 512,
+                highPriority = false,
+                colorSpace = TextureColorSpace.SRGB,
+                onPendingTexture = {},
+            )
+            assertEquals(601, worldTex?.glId)
+            assertTrue(worldTex!!.isSrgb)
+            assertEquals(602, textures.getResidentMedia(mediaId)?.glId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun es2MediaTextureAllocatesSingleLinearRgbaTextureWithoutSrgb() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(CopyOnWriteArrayList()),
+                capability = { null },
+                scope = scope,
+            )
+            var nextHandle = 701
+            val allocatedCalls = ArrayList<Triple<Int, Int, Int>>() // (boundTexId, internalFormat, format)
+            var boundTexId = 0
+            val glOps = object : GlesTextureGlOps {
+                override fun glGenTexture(): Int = nextHandle++
+                override fun glDeleteTexture(glId: Int) = Unit
+                override fun glActiveTexture(texture: Int) = Unit
+                override fun glBindTexture(target: Int, texture: Int) {
+                    if (target == GLES20.GL_TEXTURE_2D) boundTexId = texture
+                }
+
+                override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
+                override fun glPixelStorei(pname: Int, param: Int) = Unit
+                override fun glTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    format: Int,
+                    type: Int,
+                    pixels: ByteBuffer,
+                ) {
+                    allocatedCalls += Triple(boundTexId, internalFormat, format)
+                }
+
+                override fun glCompressedTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    imageSize: Int,
+                    data: ByteBuffer,
+                ) = Unit
+
+                override fun glGenerateMipmap(target: Int) = Unit
+                override fun glGetError(): Int = GLES20.GL_NO_ERROR
+            }
+
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = false,
+                uploadMediaSubRectOverride = { _, _ -> },
+                glOps = glOps,
+            )
+            val mediaId = UUID.randomUUID()
+            assertTrue(textures.updateMediaFrame(mediaId, mediaFrame(64, 32), 0xFF000000.toInt(), clearFirst = true))
+
+            assertEquals(
+                listOf(Triple(701, GLES20.GL_RGBA, GLES20.GL_RGBA)),
+                allocatedCalls,
+            )
+
+            val srgbLookup = textures.getResidentMedia(mediaId, TextureColorSpace.SRGB)
+            val linearLookup = textures.getResidentMedia(mediaId, TextureColorSpace.LINEAR)
+            assertNotNull(srgbLookup)
+            assertNotNull(linearLookup)
+            assertEquals(701, srgbLookup!!.glId)
+            assertEquals(701, linearLookup!!.glId)
+            assertFalse("ES 2.0 media texture must set isSrgb = false", srgbLookup.isSrgb)
+            assertFalse("ES 2.0 media texture must not be tracked in srgbGlIds", textures.isSrgbGlId(701))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun es3MediaTextureUsesImmutableStorageAndPboDirtyRectWithNullMapAndEs2Fallbacks() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(CopyOnWriteArrayList()),
+                capability = { null },
+                scope = scope,
+            )
+            var nextTexHandle = 801
+            var nextBufHandle = 901
+            val storageCalls = ArrayList<Triple<Int, Int, Int>>() // (boundTex, levels, internalFormat)
+            val texImageCalls = ArrayList<Pair<Int, Int>>() // (boundTex, internalFormat)
+            val subImageCalls = ArrayList<Pair<Boolean, Int>>() // (viaPbo, boundPboAtCall)
+            val subImageRects = ArrayList<List<Int>>() // [x, y, w, h]
+            val generatedBuffers = ArrayList<Int>()
+            val deletedBuffers = ArrayList<Int>()
+            val pboBuffers = HashMap<Int, ByteBuffer>()
+            var boundTexId = 0
+            var boundPboId = 0
+            var mapReturnsNull = false
+
+            val glOps = object : GlesTextureGlOps {
+                override val supportsEs3StorageAndPbo: Boolean = true
+                override fun glGenTexture(): Int = nextTexHandle++
+                override fun glDeleteTexture(glId: Int) = Unit
+                override fun glActiveTexture(texture: Int) = Unit
+                override fun glBindTexture(target: Int, texture: Int) {
+                    if (target == GLES20.GL_TEXTURE_2D) boundTexId = texture
+                }
+
+                override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
+                override fun glPixelStorei(pname: Int, param: Int) = Unit
+                override fun glTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    format: Int,
+                    type: Int,
+                    pixels: ByteBuffer,
+                ) {
+                    val _ = texImageCalls.add(boundTexId to internalFormat)
+                }
+
+                override fun glTexStorage2D(
+                    target: Int,
+                    levels: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                ) {
+                    val _ = storageCalls.add(Triple(boundTexId, levels, internalFormat))
+                }
+
+                override fun glTexSubImage2D(
+                    target: Int,
+                    level: Int,
+                    xoffset: Int,
+                    yoffset: Int,
+                    width: Int,
+                    height: Int,
+                    format: Int,
+                    type: Int,
+                    pixels: ByteBuffer,
+                ) {
+                    val _ = subImageCalls.add(false to boundPboId)
+                    val _ = subImageRects.add(listOf(xoffset, yoffset, width, height))
+                }
+
+                override fun glTexSubImage2DOffset(
+                    target: Int,
+                    level: Int,
+                    xoffset: Int,
+                    yoffset: Int,
+                    width: Int,
+                    height: Int,
+                    format: Int,
+                    type: Int,
+                    offset: Int,
+                ) {
+                    val _ = subImageCalls.add(true to boundPboId)
+                    val _ = subImageRects.add(listOf(xoffset, yoffset, width, height))
+                }
+
+                override fun glCompressedTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    imageSize: Int,
+                    data: ByteBuffer,
+                ) = Unit
+
+                override fun glGenBuffer(): Int {
+                    val id = nextBufHandle++
+                    val _ = generatedBuffers.add(id)
+                    return id
+                }
+
+                override fun glDeleteBuffer(bufferId: Int) {
+                    val _ = deletedBuffers.add(bufferId)
+                    val _ = pboBuffers.remove(bufferId)
+                }
+
+                override fun glBindBuffer(target: Int, buffer: Int) {
+                    if (target == GLES30.GL_PIXEL_UNPACK_BUFFER) boundPboId = buffer
+                }
+
+                override fun glBufferData(target: Int, size: Int, data: ByteBuffer?, usage: Int) {
+                    if (target == GLES30.GL_PIXEL_UNPACK_BUFFER) {
+                        pboBuffers[boundPboId] = ByteBuffer.allocate(size)
+                    }
+                }
+
+                override fun glMapBufferRange(target: Int, offset: Int, length: Int, access: Int): ByteBuffer? {
+                    if (mapReturnsNull) return null
+                    return pboBuffers[boundPboId]?.also { val _ = it.clear() }
+                }
+
+                override fun glUnmapBuffer(target: Int): Boolean = true
+                override fun glGenerateMipmap(target: Int) = Unit
+                override fun glGetError(): Int = GLES20.GL_NO_ERROR
+            }
+
+            // 1. ES 3.0 media creation uses glTexStorage2D (GL_SRGB8_ALPHA8 + GL_RGBA8) and PBO sub-image uploads.
+            val es3Textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                glOps = glOps,
+            )
+            val mediaId = UUID.randomUUID()
+            val fullFrame = mediaFrame(textureWidth = 64, textureHeight = 32)
+            assertTrue(es3Textures.updateMediaFrame(mediaId, fullFrame, 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(
+                listOf(
+                    Triple(801, 1, GLES30.GL_SRGB8_ALPHA8),
+                    Triple(802, 1, GLES30.GL_RGBA8),
+                ),
+                storageCalls,
+            )
+            assertTrue("ES 3.0 media allocation must not call mutable glTexImage2D", texImageCalls.isEmpty())
+            assertEquals(4, subImageCalls.size) // 2 clear uploads + 2 dirty-rect uploads
+            assertTrue(subImageCalls.all { it.first && it.second != 0 })
+            assertEquals("PBO must be unbound after media upload", 0, boundPboId)
+
+            // 2. Dirty-rect update with null glMapBufferRange falls back cleanly to direct CPU glTexSubImage2D.
+            subImageCalls.clear()
+            subImageRects.clear()
+            mapReturnsNull = true
+            val dirtyFrame = mediaFrame(
+                textureWidth = 64,
+                textureHeight = 32,
+                dirtyX = 8,
+                dirtyY = 4,
+                dirtyWidth = 16,
+                dirtyHeight = 12,
+            )
+            assertTrue(es3Textures.updateMediaFrame(mediaId, dirtyFrame, 0xFF000000.toInt(), clearFirst = false))
+            assertEquals(2, subImageCalls.size)
+            assertTrue(subImageCalls.all { !it.first && it.second == 0 })
+            assertEquals(listOf(listOf(8, 4, 16, 12), listOf(8, 4, 16, 12)), subImageRects)
+            assertEquals(0, boundPboId)
+
+            es3Textures.destroy()
+            assertEquals(generatedBuffers.toSet(), deletedBuffers.toSet())
+
+            // 3. ES 2.0 media creation and dirty-rect update stay on mutable glTexImage2D + direct CPU glTexSubImage2D.
+            storageCalls.clear()
+            texImageCalls.clear()
+            subImageCalls.clear()
+            generatedBuffers.clear()
+            mapReturnsNull = false
+            val es2Textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = false,
+                glOps = glOps,
+            )
+            val es2MediaId = UUID.randomUUID()
+            assertTrue(es2Textures.updateMediaFrame(es2MediaId, fullFrame, 0xFF000000.toInt(), clearFirst = true))
+            assertTrue(storageCalls.isEmpty())
+            assertTrue(generatedBuffers.isEmpty())
+            assertEquals(listOf(803 to GLES20.GL_RGBA), texImageCalls)
+            assertEquals(listOf(false to 0), subImageCalls)
         } finally {
             scope.cancel()
         }

@@ -512,6 +512,15 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("theme_studio_save")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("theme_studio_more_actions")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
         val share = composeRule.onNodeWithTag("theme_studio_share").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val export = composeRule.onNodeWithTag("theme_studio_export").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val importBtn = composeRule.onNodeWithTag("theme_studio_import").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -522,12 +531,10 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val importBounds = importBtn.getUnclippedBoundsInRoot()
         val resetBounds = reset.getUnclippedBoundsInRoot()
 
-        // 2x2 grid: Share & Export on row 1, Import & Reset on row 2
-        assertEquals(shareBounds.top.value, exportBounds.top.value, 1.5f)
-        assertEquals(importBounds.top.value, resetBounds.top.value, 1.5f)
-        assertTrue("Expected row 2 below row 1", importBounds.top.value > shareBounds.bottom.value)
-        assertTrue("Expected Export to the right of Share", exportBounds.left.value > shareBounds.right.value)
-        assertTrue("Expected Reset to the right of Import", resetBounds.left.value > importBounds.right.value)
+        // Overflow menu stacks secondary actions vertically in order
+        assertTrue("Expected Export below Share", exportBounds.top.value > shareBounds.top.value)
+        assertTrue("Expected Import below Export", importBounds.top.value > exportBounds.top.value)
+        assertTrue("Expected Reset below Import", resetBounds.top.value > importBounds.top.value)
     }
 
     @Test
@@ -882,5 +889,77 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             "Editing one token on Material You in OS light mode must remain light",
             requireNotNull(observedExtra).isLight,
         )
+    }
+
+    @Test
+    fun oledVoidLayoutDisclosesOverridesAndUpdatesContrastWarningsWithoutLosingDraftEdits() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetCustomTheme()
+        app.host.setPalette("aero")
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val layoutPack by app.host.activeLayoutPack.collectAsState()
+            val customTheme by app.host.customTheme.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = layoutPack,
+                customTheme = customTheme,
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Non-void layout hides the void override banner and token override badges
+        composeRule.onNodeWithTag("theme_studio_void_override_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_token_bg_void_override", useUnmergedTree = true).assertDoesNotExist()
+
+        // Make an unsaved draft edit (rename theme)
+        composeRule.onNodeWithTag("theme_studio_name_input").performTextClearance()
+        composeRule.onNodeWithTag("theme_studio_name_input").performTextInput("Aero Void Draft")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
+
+        // Switch to LCARS (OLED Void layout)
+        val voidLayout = LayoutPacks.ALL.first { it.useVoidBackground }
+        app.host.setLayout(voidLayout.key)
+        composeRule.waitForIdle()
+
+        // Unsaved draft edit is preserved across layout switch
+        val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
+
+        // Void override banner and contrast warnings appear
+        val _ = composeRule.onNodeWithTag("theme_studio_void_override_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(voidLayout.name, substring = true)
+        val _ = composeRule.onNodeWithTag("theme_studio_contrast_warning")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Overridden light-palette tokens show void override indicator; accent tokens do not
+        for (overriddenKey in listOf("bg", "surf", "surf2", "ink", "ink2")) {
+            val _ = composeRule.onNodeWithTag("theme_token_$overriddenKey")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag(
+                "theme_token_${overriddenKey}_void_override",
+                useUnmergedTree = true,
+            ).assertExists()
+            val _ = composeRule.onNodeWithTag(
+                "theme_token_${overriddenKey}_void_swatch",
+                useUnmergedTree = true,
+            ).assertExists()
+        }
+        composeRule.onNodeWithTag("theme_token_pri_void_override", useUnmergedTree = true).assertDoesNotExist()
+
+        // Switching back to non-void layout hides void banner and badges while preserving draft
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("theme_studio_void_override_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_token_bg_void_override", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
     }
 }

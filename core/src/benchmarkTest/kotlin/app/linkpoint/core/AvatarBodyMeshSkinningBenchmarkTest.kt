@@ -5,15 +5,39 @@ import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.ClassicVertexMorphWeights
 import app.linkpoint.core.scene.MeshSkinner
+import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /**
- * Pure-JVM benchmark for [AvatarBodyMesh.skinFor] across deterministic posed avatar frames.
+ * Pure-JVM benchmark for [AvatarBodyMesh.skinFor] across deterministic posed avatar frames
+ * (both neutral and non-neutral [ClassicVertexMorphWeights]) and [VisualParams.decode].
  */
 class AvatarBodyMeshSkinningBenchmarkTest {
+
+    private fun buildNonNeutralVisualParams(): ByteArray {
+        val morphParamIds = intArrayOf(
+            VisualParams.PARAM_ID_EYELASH_LENGTH,
+            VisualParams.PARAM_ID_EYE_POP,
+            VisualParams.PARAM_ID_EAR_ANGLE,
+            VisualParams.PARAM_ID_ATTACHED_EARLOBES,
+            VisualParams.PARAM_ID_CHIN_CLEFT,
+            VisualParams.PARAM_ID_JOWLS,
+            VisualParams.PARAM_ID_UPPER_CHIN_CLEFT,
+        )
+        var params = VisualParams.defaultParams()
+        for (i in morphParamIds.indices) {
+            val spec = VisualParams.EDITABLE_SLIDERS.first { it.id == morphParamIds[i] }
+            val value = if (i % 2 == 0) 0.9f else 0.15f
+            params = VisualParams.writeSlider(params, spec, value)
+        }
+        return params
+    }
 
     @Test
     fun benchmarkAvatarBodyMeshSkinningAcrossPosedFrames() {
@@ -26,17 +50,33 @@ class AvatarBodyMeshSkinningBenchmarkTest {
         }
 
         val scratch = MeshSkinner.CpuSkinScratch()
+        val nonNeutralParams = buildNonNeutralVisualParams()
+        val decodedShape = VisualParams.decode(nonNeutralParams)
+        val vertexMorphs = decodedShape.vertexMorphs
+        assertFalse("Expected non-neutral classic vertex morph weights", vertexMorphs.isNeutral)
 
         // Verify bind faces and skinned output sanity before timing.
         val expectedFaceCount = AvatarBodyMesh.FACES.size
-        val sanityFaces = AvatarBodyMesh.skinFor(poses.first(), scratch)
-        assertEquals(expectedFaceCount, sanityFaces.size)
-        assertTrue(sanityFaces.all { it.vertexCount > 20 })
+        val sanityNeutralFaces = AvatarBodyMesh.skinFor(poses.first(), scratch)
+        val sanityMorphedFaces = AvatarBodyMesh.skinFor(poses.first(), scratch, vertexMorphs)
+        assertEquals(expectedFaceCount, sanityNeutralFaces.size)
+        assertEquals(expectedFaceCount, sanityMorphedFaces.size)
+        assertTrue(sanityNeutralFaces.all { it.vertexCount > 20 })
+        assertTrue(sanityMorphedFaces.all { it.vertexCount > 20 })
+
+        var maxHeadDelta = 0f
+        val neutralHeadPos = sanityNeutralFaces[AvatarBodyMesh.FACE_HEAD_LOWER].positions
+        val morphedHeadPos = sanityMorphedFaces[AvatarBodyMesh.FACE_HEAD_LOWER].positions
+        for (i in neutralHeadPos.indices) {
+            val delta = abs(morphedHeadPos[i] - neutralHeadPos[i])
+            if (delta > maxHeadDelta) maxHeadDelta = delta
+        }
+        assertTrue("Expected morphed skinning to deform head vertices (maxDelta=$maxHeadDelta)", maxHeadDelta > 1e-4f)
 
         val blackhole = BenchmarkBlackhole()
 
-        // Warmup JIT thoroughly on the exact timed skinFor(pose, scratch) path so HotSpot C2
-        // compilation finishes before timed measurement.
+        // Warmup JIT thoroughly on neutral skinning, non-neutral VisualParams.decode, and morphed
+        // skinFor paths so HotSpot C2 compilation finishes before timed measurement.
         repeat(300) {
             for (pose in poses) {
                 val skinned = AvatarBodyMesh.skinFor(pose, scratch)
@@ -44,21 +84,68 @@ class AvatarBodyMeshSkinningBenchmarkTest {
                 blackhole.consume(skinned[0].positions[0])
             }
         }
+        repeat(200) {
+            val morph = VisualParams.decode(nonNeutralParams)
+            blackhole.consume(morph.vertexMorphs.jowls)
+        }
+        repeat(150) {
+            for (pose in poses) {
+                val skinned = AvatarBodyMesh.skinFor(pose, scratch, vertexMorphs)
+                assertEquals(expectedFaceCount, skinned.size)
+                blackhole.consume(skinned[0].positions[0])
+            }
+        }
 
-        val samples = 100
-        val batchSamplesNs = LongArray(samples)
+        val samples = 60
+        // Amortize timer, GC, and OS scheduler jitter by running multiple 10-frame batches per
+        // timed sample in dedicated phase loops, then scaling back to ms per 10 frames.
+        val neutralBatchesPerSample = 25
+        val morphedBatchesPerSample = 15
+        val decodeOpsPerSample = 100
+
+        val neutralBatchSamplesNs = LongArray(samples)
+        val morphedBatchSamplesNs = LongArray(samples)
+        val decodeSamplesNs = LongArray(samples)
         var checksum = 0f
         val initialBlackholeState = blackhole.flush()
 
         for (s in 0 until samples) {
-            val t0 = System.nanoTime()
-            for (pose in poses) {
-                val skinned = AvatarBodyMesh.skinFor(pose, scratch)
-                val firstPos = skinned[0].positions[0]
-                checksum += firstPos
-                blackhole.consume(firstPos)
+            val tNeutral0 = System.nanoTime()
+            repeat(neutralBatchesPerSample) {
+                for (pose in poses) {
+                    val skinned = AvatarBodyMesh.skinFor(pose, scratch)
+                    val firstPos = skinned[0].positions[0]
+                    checksum += firstPos
+                    blackhole.consume(firstPos)
+                }
             }
-            batchSamplesNs[s] = System.nanoTime() - t0
+            neutralBatchSamplesNs[s] = System.nanoTime() - tNeutral0
+        }
+
+        for (s in 0 until samples) {
+            val tDecode0 = System.nanoTime()
+            repeat(decodeOpsPerSample) {
+                val decoded = VisualParams.decode(nonNeutralParams)
+                val morphSum = decoded.vertexMorphs.eyelashLength +
+                    decoded.vertexMorphs.eyePop +
+                    decoded.vertexMorphs.jowls
+                checksum += morphSum
+                blackhole.consume(morphSum)
+            }
+            decodeSamplesNs[s] = System.nanoTime() - tDecode0
+        }
+
+        for (s in 0 until samples) {
+            val tMorphed0 = System.nanoTime()
+            repeat(morphedBatchesPerSample) {
+                for (pose in poses) {
+                    val skinned = AvatarBodyMesh.skinFor(pose, scratch, vertexMorphs)
+                    val firstPos = skinned[0].positions[0]
+                    checksum += firstPos
+                    blackhole.consume(firstPos)
+                }
+            }
+            morphedBatchSamplesNs[s] = System.nanoTime() - tMorphed0
         }
 
         val flushedBlackhole = blackhole.flush()
@@ -69,8 +156,22 @@ class AvatarBodyMeshSkinningBenchmarkTest {
         BenchmarkReporter.recordNanos(
             suite = "AvatarBodyMeshSkinningBenchmarkTest",
             metric = "skin_system_avatar_10_frames",
-            samplesNanos = batchSamplesNs,
+            samplesNanos = neutralBatchSamplesNs,
             unit = "ms",
+            scaleDivisor = 1_000_000.0 * neutralBatchesPerSample,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "AvatarBodyMeshSkinningBenchmarkTest",
+            metric = "decode_non_neutral_visual_params_100ops",
+            samplesNanos = decodeSamplesNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "AvatarBodyMeshSkinningBenchmarkTest",
+            metric = "skin_system_avatar_morphed_10_frames",
+            samplesNanos = morphedBatchSamplesNs,
+            unit = "ms",
+            scaleDivisor = 1_000_000.0 * morphedBatchesPerSample,
         )
     }
 }

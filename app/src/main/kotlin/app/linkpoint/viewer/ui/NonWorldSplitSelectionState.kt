@@ -36,6 +36,20 @@ sealed interface ChatDetailSelection {
     ) : ChatDetailSelection
 }
 
+/** Stable per-thread storage key for scoping composer drafts to the active [ChatDetailSelection]. */
+internal fun ChatDetailSelection.draftStorageKey(): String = when (this) {
+    ChatDetailSelection.Local -> "local"
+    is ChatDetailSelection.Im -> "im:$peerId"
+    is ChatDetailSelection.Conference -> "conference:$sessionId"
+    is ChatDetailSelection.Group -> "group:$groupId"
+}
+
+/** One-shot request from [InventoryDetailInspector] asking [InventoryScreen] to open an item. */
+data class InventoryOpenItemRequest(
+    val itemId: UUID,
+    val nonce: Long,
+)
+
 /** Active mute or blocked-sound selection routed to the contextual Mute List detail inspector. */
 sealed interface MuteDetailSelection {
     data class Mute(
@@ -61,13 +75,27 @@ sealed interface MuteDetailSelection {
  */
 @Stable
 class NonWorldSplitSelectionState {
-    /** True when hosted inside a visible wide or foldable [NonWorldSplitHost]. */
+    /**
+     * True when [NonWorldSplitHost] is currently rendering any secondary pane (either a contextual
+     * detail inspector or [PersistentRadarMapPane]).
+     */
+    var isSplitSecondaryPaneVisible: Boolean by mutableStateOf(false)
+
+    /**
+     * True when hosted inside a visible wide or foldable [NonWorldSplitHost] whose active
+     * destination routes selections to a contextual detail inspector.
+     */
     var isSplitDetailPaneActive: Boolean by mutableStateOf(false)
 
     var selectedChatThread: ChatDetailSelection by mutableStateOf(ChatDetailSelection.Local)
         private set
 
     var selectedInventoryItemId: UUID? by mutableStateOf(null)
+        private set
+
+    private var inventoryOpenRequestNonce: Long = 0L
+
+    var pendingInventoryOpenRequest: InventoryOpenItemRequest? by mutableStateOf(null)
         private set
 
     var selectedOutfitFolderId: UUID? by mutableStateOf(null)
@@ -94,6 +122,10 @@ class NonWorldSplitSelectionState {
     var selectedRadarAvatarId: UUID? by mutableStateOf(null)
         private set
 
+    /** True while the currently selected split-pane detail target is hydrating metadata. */
+    var isDetailHydrating: Boolean by mutableStateOf(false)
+        private set
+
     fun selectChatThread(thread: ChatDetailSelection) {
         selectedChatThread = thread
     }
@@ -104,6 +136,20 @@ class NonWorldSplitSelectionState {
 
     fun selectInventoryItemId(itemId: UUID?) {
         selectedInventoryItemId = itemId
+    }
+
+    fun requestOpenInventoryItem(itemId: UUID) {
+        inventoryOpenRequestNonce += 1L
+        pendingInventoryOpenRequest = InventoryOpenItemRequest(
+            itemId = itemId,
+            nonce = inventoryOpenRequestNonce,
+        )
+    }
+
+    fun consumeInventoryOpenRequest(request: InventoryOpenItemRequest) {
+        if (pendingInventoryOpenRequest == request) {
+            pendingInventoryOpenRequest = null
+        }
     }
 
     fun selectOutfitFolder(folderId: UUID?) {
@@ -158,10 +204,15 @@ class NonWorldSplitSelectionState {
         selectedRadarAvatarId = avatarId
     }
 
+    fun updateDetailHydrating(hydrating: Boolean) {
+        isDetailHydrating = hydrating
+    }
+
     /** Clears all destination selections (used on account switch or disconnect). */
     fun clearAll() {
         selectedChatThread = ChatDetailSelection.Local
         selectedInventoryItemId = null
+        pendingInventoryOpenRequest = null
         selectedOutfitFolderId = null
         selectedObjectLocalId = null
         selectedObjectSnapshot = null
@@ -170,6 +221,7 @@ class NonWorldSplitSelectionState {
         selectedTransactionId = null
         selectedMuteEntry = null
         selectedRadarAvatarId = null
+        isDetailHydrating = false
     }
 
     /** Clears any selected inventory item or outfit folder that no longer exists in [inventory]. */
@@ -177,6 +229,11 @@ class NonWorldSplitSelectionState {
         selectedInventoryItemId?.let { id ->
             if (inventory.findItem(id) == null) {
                 selectedInventoryItemId = null
+            }
+        }
+        pendingInventoryOpenRequest?.let { req ->
+            if (inventory.findItem(req.itemId) == null) {
+                pendingInventoryOpenRequest = null
             }
         }
         selectedOutfitFolderId?.let { folderId ->

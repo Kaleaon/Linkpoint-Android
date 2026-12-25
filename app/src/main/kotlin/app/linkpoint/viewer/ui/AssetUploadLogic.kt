@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.audio.TranscodedAudioResult
@@ -21,6 +23,7 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.InboundShareParser
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.io.ByteArrayOutputStream
@@ -274,6 +277,8 @@ sealed class AssetInspection {
         val llMeshBytes: ByteArray,
         val lodPackage: MeshUploadEncoder.EncodedMeshPackage,
         val diagnostics: MeshAssetDiagnosticReport,
+        val meshUploadOptions: MeshUploadOptions = MeshUploadOptions(),
+        val embeddedTextures: List<ByteArray> = emptyList(),
     ) : AssetInspection()
 
     data class Image(
@@ -412,24 +417,38 @@ object AssetUploadLogic {
     const val UNKNOWN_PLACEHOLDER = "—"
 
     const val MAX_IMAGE_INGESTION_BYTES: Long = InboundShareParser.MAX_SHARED_IMAGE_BYTES
-    const val MAX_MESH_INGESTION_BYTES: Long = 50L * 1024L * 1024L
-    const val MAX_ANIMATION_INGESTION_BYTES: Long = 10L * 1024L * 1024L
-    const val MAX_SOUND_INGESTION_BYTES: Long = 20L * 1024L * 1024L
-    const val MAX_MATERIAL_INGESTION_BYTES: Long = 2L * 1024L * 1024L
-    const val MAX_TEXT_INGESTION_BYTES: Long = 2L * 1024L * 1024L
+    const val MAX_MESH_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_MESH_BYTES
+    const val MAX_ANIMATION_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_ANIMATION_BYTES
+    const val MAX_SOUND_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_SOUND_BYTES
+    const val MAX_MATERIAL_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_MATERIAL_BYTES
+    const val MAX_TEXT_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_TEXT_BYTES
     const val MAX_ANY_INGESTION_BYTES: Long = MAX_MESH_INGESTION_BYTES
 
     internal const val HEADER_SNIFF_MAX_BYTES: Int = 4096
     private const val STREAM_READ_BUFFER_SIZE: Int = 16 * 1024
 
-    /** Maximum permitted raw file byte size for on-device ingestion of [kind]. */
-    fun maxIngestionBytes(kind: UploadAssetKind): Long = when (kind) {
-        UploadAssetKind.MESH -> MAX_MESH_INGESTION_BYTES
-        UploadAssetKind.IMAGE -> MAX_IMAGE_INGESTION_BYTES
-        UploadAssetKind.ANIMATION -> MAX_ANIMATION_INGESTION_BYTES
-        UploadAssetKind.SOUND -> MAX_SOUND_INGESTION_BYTES
-        UploadAssetKind.MATERIAL -> MAX_MATERIAL_INGESTION_BYTES
-        UploadAssetKind.TEXT -> MAX_TEXT_INGESTION_BYTES
+    /** Maximum permitted raw file byte size for on-device ingestion of [kind] on [deviceTier]. */
+    fun maxIngestionBytes(
+        kind: UploadAssetKind,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Long = maxIngestionBytes(kind, DeviceTierDefaults.forTier(deviceTier))
+
+    /** Maximum permitted raw file byte size for on-device ingestion of [kind] using [tierDefaults]. */
+    fun maxIngestionBytes(
+        kind: UploadAssetKind,
+        tierDefaults: DeviceTierDefaults,
+    ): Long = when (kind) {
+        UploadAssetKind.MESH -> tierDefaults.uploadMaxMeshBytes
+        UploadAssetKind.IMAGE -> tierDefaults.uploadMaxImageBytes
+        UploadAssetKind.ANIMATION -> tierDefaults.uploadMaxAnimationBytes
+        UploadAssetKind.SOUND -> tierDefaults.uploadMaxSoundBytes
+        UploadAssetKind.MATERIAL -> tierDefaults.uploadMaxMaterialBytes
+        UploadAssetKind.TEXT -> tierDefaults.uploadMaxTextBytes
+    }
+
+    /** Highest single-asset ingestion byte limit across all asset kinds for [deviceTier]. */
+    fun maxAnyIngestionBytes(deviceTier: DeviceTier = DeviceTier.STANDARD): Long = UploadAssetKind.entries.maxOf { kind ->
+        maxIngestionBytes(kind, deviceTier)
     }
 
     /** Format a clear user-facing error message when a picked file exceeds [maxBytes]. */
@@ -650,14 +669,38 @@ object AssetUploadLogic {
     fun detectKind(fileName: String, bytes: ByteArray, fallback: UploadAssetKind): UploadAssetKind = detectKindOrNull(fileName, bytes) ?: fallback
 
     /**
+     * Validate byte-size and submesh vertex limits (`<= 65535` vertices/submesh) for a custom local
+     * LOD or physics mesh file (`.dae`, `.glb`, or `.gltf`) and return its [MeshUploadEncoder.ParsedModel].
+     */
+    fun parseAndValidateCustomMeshFile(
+        bytes: ByteArray,
+        fileName: String,
+        colladaOptions: ColladaToGltfOptions = ColladaToGltfOptions(),
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): MeshUploadEncoder.ParsedModel {
+        val maxBytes = maxIngestionBytes(UploadAssetKind.MESH, deviceTier)
+        require(bytes.isNotEmpty()) { "Selected mesh file is empty" }
+        require(bytes.size <= maxBytes) { formatTooLargeError(UploadAssetKind.MESH, maxBytes) }
+        val parsed = if (isColladaSource(fileName, bytes)) {
+            val converted = ColladaToGltfConverter.convert(bytes, fileName, colladaOptions)
+            MeshUploadEncoder.parseGlb(converted.glbBytes, "${converted.modelName}.glb")
+        } else {
+            MeshUploadEncoder.parseModel(bytes, fileName)
+        }
+        MeshUploadEncoder.validateModelGeometry(parsed, label = fileName)
+        return parsed
+    }
+
+    /**
      * Execute the full Collada (`.dae`) -> glTF 2.0 (`.glb`) -> multi-LOD `LLMesh` preparation pipeline.
-     * Generates `high_lod`, `medium_lod`, `low_lod`, `lowest_lod`, `physics_convex`, and `asset_resources`.
+     * Generates `high_lod`, `medium_lod`, `low_lod`, `lowest_lod`, physics, and optional `skin` blocks.
      */
     fun convertColladaToGltfAndPrepareMesh(
         daeBytes: ByteArray,
         fileName: String,
         options: ColladaToGltfOptions = ColladaToGltfOptions(),
         gltfCache: app.linkpoint.core.cache.DiskByteCache? = null,
+        meshUploadOptions: MeshUploadOptions = MeshUploadOptions(),
     ): AssetInspection.Mesh {
         val converted = ColladaToGltfConverter.convert(daeBytes, fileName, options)
         val cacheKey = if (gltfCache != null) {
@@ -674,7 +717,8 @@ object AssetUploadLogic {
             converted.glbBytes
         }
         val verifiedModel = MeshUploadEncoder.parseGlb(glbBytes, "${converted.modelName}.glb")
-        val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(verifiedModel)
+        val embeddedTextures = MeshUploadEncoder.extractEmbeddedTexturesFromGltf(glbBytes, "${converted.modelName}.glb")
+        val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(verifiedModel, meshUploadOptions)
         return AssetInspection.Mesh(
             isColladaSource = true,
             conversionResult = converted,
@@ -683,16 +727,20 @@ object AssetUploadLogic {
             llMeshBytes = lodPackage.llMeshBytes,
             lodPackage = lodPackage,
             diagnostics = converted.diagnostics,
+            meshUploadOptions = meshUploadOptions,
+            embeddedTextures = embeddedTextures,
         )
     }
 
-    /** Prepare a direct `.glb` or embedded `.gltf` 3D mesh with multi-LOD + convex physics packaging. */
+    /** Prepare a direct `.glb` or embedded `.gltf` 3D mesh with configurable multi-LOD and physics packaging. */
     fun prepareDirectGltfMesh(
         bytes: ByteArray,
         fileName: String,
+        meshUploadOptions: MeshUploadOptions = MeshUploadOptions(),
     ): AssetInspection.Mesh {
         val parsed = MeshUploadEncoder.parseModel(bytes, fileName)
-        val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(parsed)
+        val embeddedTextures = MeshUploadEncoder.extractEmbeddedTexturesFromGltf(bytes, fileName)
+        val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(parsed, meshUploadOptions)
         val diagFaces = parsed.submeshes.mapIndexed { idx, sm ->
             MeshFace(
                 faceIndex = idx,
@@ -720,6 +768,21 @@ object AssetUploadLogic {
             llMeshBytes = lodPackage.llMeshBytes,
             lodPackage = lodPackage,
             diagnostics = diagnostics,
+            meshUploadOptions = meshUploadOptions,
+            embeddedTextures = embeddedTextures,
+        )
+    }
+
+    /** Re-encode an already-prepared [AssetInspection.Mesh] using updated [meshUploadOptions]. */
+    fun reencodePreparedMesh(
+        current: AssetInspection.Mesh,
+        meshUploadOptions: MeshUploadOptions,
+    ): AssetInspection.Mesh {
+        val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(current.parsedModel, meshUploadOptions)
+        return current.copy(
+            llMeshBytes = lodPackage.llMeshBytes,
+            lodPackage = lodPackage,
+            meshUploadOptions = meshUploadOptions,
         )
     }
 
@@ -1414,13 +1477,17 @@ object AssetUploadLogic {
         targetFolderId: UUID?,
         permMask: Int,
         meshIncompleteMsg: String,
+        meshUploadOptions: MeshUploadOptions? = null,
     ): AssetUploadQuote = when (kind) {
         UploadAssetKind.MESH -> {
             val mesh = inspection as? AssetInspection.Mesh ?: error(meshIncompleteMsg)
+            val effectiveOptions = meshUploadOptions ?: mesh.meshUploadOptions
             val resources = MeshUploadEncoder.buildAssetResources(
                 model = mesh.parsedModel,
                 llMeshBytes = mesh.llMeshBytes,
                 boundsSize = mesh.lodPackage.boundsSize,
+                embeddedTextures = if (effectiveOptions.includeTextures) mesh.embeddedTextures else emptyList(),
+                options = effectiveOptions,
             )
             session.requestMeshUploadQuote(
                 name = cleanName,

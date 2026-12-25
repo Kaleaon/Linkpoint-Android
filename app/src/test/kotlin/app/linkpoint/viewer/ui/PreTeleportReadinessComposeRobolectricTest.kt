@@ -184,4 +184,27 @@ class PreTeleportReadinessComposeRobolectricTest {
         composeRule.onNodeWithTag("teleport_landmark_crowd_arena").assertIsDisplayed()
         composeRule.onNodeWithText("Crowded").assertIsDisplayed()
     }
+
+    @Test
+    fun readinessWarningUsesSingularAndPluralFormsForBusyAndCrowdedCounts() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PreTeleportReadinessSheetContent(
+                    prompt = samplePrompt(
+                        level = CrowdReadinessLevel.BUSY,
+                        agents = 1,
+                        origin = PreTeleportOrigin.TELEPORT_SCREEN,
+                    ),
+                    onSafeArrival = {},
+                    onTeleportNormally = {},
+                    onSkipAndRetryLater = {},
+                    onCancel = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "1 resident is active in this region and may slow initial loading on this device.",
+        ).assertIsDisplayed()
+    }
 }

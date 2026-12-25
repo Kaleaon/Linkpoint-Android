@@ -3,12 +3,17 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
@@ -321,8 +326,8 @@ class TeleportSessionLifecycleTest {
                 sim.received.none { it == Msg.AgentSetAppearance },
             )
 
-            // Verify syncAvatarAppearance encodes the bounding size computed from visualParams (overriding stale scene scale).
-            session.syncAvatarAppearance(serverParams)
+            // Verify syncAppearanceToGrid encodes the bounding size computed from visualParams (overriding stale scene scale).
+            session.syncAppearanceToGrid()
             val _ = sim.awaitPacket(Msg.AgentSetAppearance)
             val appearancePkt = sim.packets.lastOrNull { it.first == Msg.AgentSetAppearance }
             assertNotNull("Expected AgentSetAppearance packet", appearancePkt)
@@ -447,6 +452,12 @@ class TeleportSessionLifecycleTest {
     @Test
     fun nonSsaAgentSetAppearanceKeepsGridHoverIsolatedFromShapeHoverPreview() = runBlocking {
         val sim = FakeSim()
+        val rootId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
         val http = object : Http {
             override suspend fun post(
                 url: String,
@@ -456,11 +467,57 @@ class TeleportSessionLifecycleTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "ViewerAsset" to "https://sim.test/viewer-asset",
+                        ),
+                    ).toByteArray(),
+                )
+
+                "https://sim.test/fetch" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to bodyPartsId,
+                                    "version" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to shapeItemId,
+                                            "parent_id" to bodyPartsId,
+                                            "name" to "Hover Shape",
+                                            "type" to 13,
+                                            "inv_type" to 18,
+                                            "asset_id" to shapeAssetId,
+                                            "flags" to WearableType.SHAPE.code,
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                                "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
                 else -> HttpResponse(200, ByteArray(0))
             }
 
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=") -> HttpResponse(
+                    200,
+                    LLWearable.createDefault(WearableType.SHAPE, "Hover Shape").serializeBytes(),
+                )
+
+                else -> HttpResponse(200, ByteArray(0))
+            }
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -469,7 +526,7 @@ class TeleportSessionLifecycleTest {
             val login = LoginResult(
                 agentId = sim.agent.toString(),
                 sessionId = UUID.randomUUID().toString(),
-                secureSessionId = "",
+                secureSessionId = secureSessionId.toString(),
                 circuitCode = 44,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
@@ -480,13 +537,38 @@ class TeleportSessionLifecycleTest {
                 regionY = 256256,
                 message = "",
                 buddies = emptyList(),
-                inventoryRootId = null,
-                inventorySkeleton = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = listOf(
+                    InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                    InventoryFolder(bodyPartsId, rootId, "Body Parts", 13, 1),
+                    InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                ),
                 mfaHash = null,
                 raw = emptyMap(),
             )
             session.connect(login)
-            delay(80)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                it["FetchInventoryDescendents2"] != null
+            }
+            session.fetchInventoryFolder(bodyPartsId)
+            sim.inject(
+                Outgoing(
+                    Msg.AgentWearablesUpdate,
+                    WireWriter()
+                        .uuid(sim.agent)
+                        .uuid(UUID.randomUUID())
+                        .u32(1L)
+                        .u8(1)
+                        .uuid(shapeItemId)
+                        .uuid(shapeAssetId)
+                        .u8(WearableType.SHAPE.code)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            val _ = session.wornWearables.awaitState(what = "worn shape") {
+                it[WearableType.SHAPE]?.firstOrNull()?.assetId == shapeAssetId
+            }
 
             val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
             val baseParams = VisualParams.defaultParams()
@@ -520,7 +602,61 @@ class TeleportSessionLifecycleTest {
             )
 
             val beforeCount = sim.packets.count { it.first == Msg.AgentSetAppearance }
+            val uploadResponder = scope.launch {
+                val uploadReq = sim.awaitPacket(Msg.AssetUploadRequest, timeoutMs = 5_000L)
+                val ur = WireReader(uploadReq)
+                val txId = ur.uuid()
+                val assetType = ur.u8()
+                ur.bool() // tempfile
+                ur.bool() // storeLocal
+                val inlineData = ur.bin2()
+                val derivedAssetId = UdpAssetUploader.deriveAssetId(txId, secureSessionId)
+                if (inlineData.isEmpty()) {
+                    val reqXfer = WireWriter()
+                        .u64(0x61600001L)
+                        .str1("")
+                        .u8(0)
+                        .bool(false)
+                        .bool(false)
+                        .uuid(derivedAssetId)
+                        .s16(assetType)
+                        .toByteArray()
+                    sim.inject(Outgoing(Msg.RequestXfer, reqXfer, true))
+                    var seenChunks = 0
+                    while (true) {
+                        val xferPkt = sim.awaitState(timeoutMs = 5_000L, what = "SendXferPacket") { s ->
+                            s.packets.filter { it.first == Msg.SendXferPacket }.getOrNull(seenChunks)
+                        }
+                        seenChunks++
+                        val pr = WireReader(xferPkt.second)
+                        val xferId = pr.u64()
+                        val packetNum = pr.u32().toInt()
+                        pr.bin2()
+                        sim.inject(
+                            Outgoing(
+                                Msg.ConfirmXferPacket,
+                                WireWriter().u64(xferId).u32(packetNum.toLong() and 0xFFFFFFFFL).toByteArray(),
+                                true,
+                            ),
+                        )
+                        if ((packetNum and 0x80000000.toInt()) != 0) break
+                    }
+                }
+                sim.inject(
+                    Outgoing(
+                        Msg.AssetUploadComplete,
+                        WireWriter().uuid(derivedAssetId).u8(assetType).bool(true).toByteArray(),
+                        true,
+                    ),
+                )
+                val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem, timeoutMs = 5_000L)
+                sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derivedAssetId))
+            }
             session.syncAvatarAppearance(raisedParams)
+            uploadResponder.join()
+            val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000L, what = "Succeeded after shape sync") {
+                it is AppearanceSyncState.Succeeded
+            }
             sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance after Shape Hover preview") { s ->
                 s.packets.count { it.first == Msg.AgentSetAppearance } > beforeCount
             }

@@ -33,6 +33,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pure-Kotlin JVM unit tests for [RetainedGlesDrawCache] texture destruction lifecycle:
@@ -1057,6 +1060,89 @@ class RetainedGlesDrawCacheLifecycleTest {
         assertEquals(10, scratch.first { it.localId == 1L }.textureGlId)
         assertEquals(200, scratch.single { it.localId == 2L }.textureGlId)
         assertEquals(30, scratch.first { it.localId == 3L }.textureGlId)
+    }
+
+    @Test
+    fun concurrentOffThreadInvalidateDuringGetOrRebuildPreservesDirtyState() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val enteredBuild = CountDownLatch(1)
+        val invalidatedOffThread = CountDownLatch(1)
+
+        val worker =
+            Thread {
+                if (enteredBuild.await(5, TimeUnit.SECONDS)) {
+                    cache.invalidate()
+                    invalidatedOffThread.countDown()
+                }
+            }
+        worker.start()
+
+        val _ =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                enteredBuild.countDown()
+                assertTrue("Timed out waiting for off-thread invalidate()", invalidatedOffThread.await(5, TimeUnit.SECONDS))
+                listOf(drawItem(localId = 1L, mesh = "wall", textureGlId = 10))
+            }
+        worker.join(5_000L)
+        assertFalse("Background invalidation thread did not exit", worker.isAlive)
+        assertTrue("Off-thread invalidate() during builder() must keep cache dirty", cache.isDirty)
+
+        var rebuiltAfterInvalidate = false
+        val _ =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                rebuiltAfterInvalidate = true
+                listOf(drawItem(localId = 1L, mesh = "wall", textureGlId = 11))
+            }
+        assertTrue("Cache must rebuild on the frame following off-thread invalidate()", rebuiltAfterInvalidate)
+        assertEquals(2L, cache.rebuildCount)
+        assertFalse(cache.isDirty)
+    }
+
+    @Test
+    fun concurrentOffThreadInvalidationLoopNeverDropsLatestInvalidation() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val totalUpdates = 200
+        val publishedVersion = AtomicInteger(0)
+        val startGate = CountDownLatch(1)
+        val workerDone = CountDownLatch(1)
+        var lastObservedVersion = 0
+
+        val worker =
+            Thread {
+                if (startGate.await(5, TimeUnit.SECONDS)) {
+                    repeat(totalUpdates) {
+                        val _ = publishedVersion.incrementAndGet()
+                        cache.invalidate()
+                    }
+                    workerDone.countDown()
+                }
+            }
+        worker.start()
+        startGate.countDown()
+
+        while (workerDone.count > 0L) {
+            val _ =
+                cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                    lastObservedVersion = publishedVersion.get()
+                    listOf(drawItem(localId = 1L, mesh = "dynamic_spec", textureGlId = 20))
+                }
+        }
+        worker.join(5_000L)
+        assertFalse("Background invalidation loop thread did not exit", worker.isAlive)
+
+        if (lastObservedVersion < totalUpdates) {
+            assertTrue(
+                "Cache must remain dirty when observed version ($lastObservedVersion) lags published ($totalUpdates)",
+                cache.isDirty,
+            )
+            val _ =
+                cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                    lastObservedVersion = publishedVersion.get()
+                    listOf(drawItem(localId = 1L, mesh = "dynamic_spec", textureGlId = 21))
+                }
+        }
+        assertEquals(totalUpdates, lastObservedVersion)
+        assertFalse(cache.isDirty)
     }
 
     private data class FakeGlesTex(

@@ -2244,6 +2244,8 @@ class SharedHudCoordinatorTest {
             assertTrue(touches.isEmpty())
             assertNull(controls.activeHudGrab)
             assertTrue(session.mediaImplFor(primId, 0)?.focused == true)
+            assertEquals(ObjectMediaPlayback.MediaPlaybackState.LOADING, session.mediaImplFor(primId, 0)?.state)
+            assertEquals("https://example.com/hud-manual-0", session.mediaImplFor(primId, 0)?.currentUrl)
 
             // 2. Second tap on focused face opens SharedMediaSheet
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
@@ -2425,6 +2427,185 @@ class SharedHudCoordinatorTest {
             assertEquals(1, touches.size)
             assertEquals(542L, touches[0].localId)
             assertFalse(session.mediaImplFor(manualId, 1)?.focused == true)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `SharedHudControlCoordinator and SharedHudPassCoordinator gate taps on permsInteract and fall through to LSL touch`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL), scope = scope)
+        try {
+            val meshId = UUID.randomUUID()
+            val primId = UUID.randomUUID()
+            val displayOnlyEntry = MediaEntry(
+                homeUrl = "https://example.com/hud-display-only",
+                currentUrl = "https://example.com/hud-display-only",
+                firstClickInteract = true,
+                permsInteract = 0,
+            )
+            val ownerOnlyManualEntry = MediaEntry(
+                homeUrl = "https://example.com/hud-owner-only",
+                currentUrl = "https://example.com/hud-owner-only",
+                firstClickInteract = false,
+                permsInteract = ObjectMediaPlayback.PERM_OWNER,
+            )
+            val hudPrim = SimObject(
+                localId = 545L,
+                fullId = primId,
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.1f, 0.5f, 0.5f),
+                sculpt = SculptInfo(assetId = meshId, type = 5),
+                mediaEntries = listOf(displayOnlyEntry, ownerOnlyManualEntry),
+            )
+            session.scene.putForTest(hudPrim)
+
+            val mediaPicks = ArrayList<PickHit>()
+            val touches = ArrayList<RecordedTouch>()
+            val hudCenterPoint = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+            var pickedFace = 0
+            var actorRelation = true to false
+
+            val controls = SharedHudControlCoordinator(
+                multiHudState = MultiHudState(),
+                wornHudTracker = SharedWornHudTracker(session.scene) { null },
+                isDestroyed = { false },
+                isStereoPreviewEnabled = { false },
+                isDiagnosticPickMode = { false },
+                surfaceProvider = { null },
+                invalidateVirtualNodes = {},
+                performHaptic = { _, _ -> },
+                focusedHudNodeProvider = { null },
+                surfaceSizeProvider = { 1000 to 1000 },
+                pickAt = { _, _, _, _ ->
+                    HudPickHit(
+                        hudRootId = 545L,
+                        point = hudCenterPoint,
+                        pick = HudPick(545L, pickedFace, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 0.1f),
+                        position = Vec3.ZERO,
+                    )
+                },
+                pickHud = { _, _, _, _, _, _ -> null },
+                onTap = { _, _, _, _ -> HudTapOutcome.MISS },
+                activateVirtualPrim = { _, _, _, _, _ -> false },
+                beginTouchObject = { id, face, pos, uv, st, n, b ->
+                    touches += RecordedTouch("begin", id, face, pos, uv, st, n, b)
+                    true
+                },
+                updateTouchObject = { _, _, _, _, _, _, _ -> },
+                endTouchObject = { id, face, pos, uv, st, n, b ->
+                    touches += RecordedTouch("end", id, face, pos, uv, st, n, b)
+                },
+                sceneObjectProvider = session.scene::get,
+                mediaImplProvider = session::mediaImplFor,
+                onHudMediaPickProvider = { { pick -> mediaPicks += pick } },
+                mediaEnabledProvider = { true },
+                focusObjectMedia = session::focusObjectMedia,
+                clearObjectMediaFocus = session::clearObjectMediaFocus,
+                mediaActorRelationProvider = { actorRelation },
+            )
+            controls.setHudVisible(545L, true)
+
+            // 1. Display-only face (permsInteract = 0) falls through to LSL touch and establishes active HUD grab.
+            pickedFace = 0
+            assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            assertEquals(1, touches.size)
+            assertEquals(0, touches[0].faceIndex)
+            assertNotNull(controls.activeHudGrab)
+            assertNull(session.mediaImplFor(primId, 0))
+            controls.cancelActiveHudGrab()
+            touches.clear()
+
+            // 2. Owner-only face falls through to LSL touch when actor is not owner.
+            pickedFace = 1
+            actorRelation = false to false
+            assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            assertEquals(1, touches.size)
+            assertEquals(1, touches[0].faceIndex)
+            assertNotNull(controls.activeHudGrab)
+            assertNull(session.mediaImplFor(primId, 1))
+            controls.cancelActiveHudGrab()
+            touches.clear()
+
+            // 3. Owner-only face focuses and loads when actor is owner.
+            actorRelation = true to false
+            assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            assertTrue(touches.isEmpty())
+            assertNull(controls.activeHudGrab)
+            assertTrue(session.mediaImplFor(primId, 1)?.focused == true)
+            assertEquals(ObjectMediaPlayback.MediaPlaybackState.LOADING, session.mediaImplFor(primId, 1)?.state)
+            session.clearObjectMediaFocus()
+
+            // 4. SharedHudPassCoordinator onTap and fallback activateVirtualPrim also respect permsInteract.
+            var meshAvailable = true
+            var activeFaceIndex = 0
+            val passCoordinator = SharedHudPassCoordinator(
+                scene = session.scene,
+                knownName = { null },
+                touchObject = { id, face, pos, uv, st, n, b ->
+                    touches += RecordedTouch("touch", id, face, pos, uv, st, n, b)
+                },
+                requestMesh = {},
+                peekMesh = { id, lod ->
+                    if (meshAvailable && id == meshId) {
+                        LlMesh.Decoded(lod = lod, faces = listOf(quadMeshFace(faceIndex = activeFaceIndex)), hasSkin = false, skin = null)
+                    } else {
+                        null
+                    }
+                },
+                hasMeshFailure = { false },
+                requestSculpt = { false },
+                peekSculpt = { null },
+                hasSculptFailure = { false },
+                lodFactorProvider = { 2.0f },
+                geometrySignature = { it.params.hashCode() },
+                mediaImplProvider = session::mediaImplFor,
+                onHudMediaPickProvider = { { pick -> mediaPicks += pick } },
+                mediaEnabledProvider = { true },
+                focusObjectMedia = session::focusObjectMedia,
+                clearObjectMediaFocus = session::clearObjectMediaFocus,
+                mediaActorRelationProvider = { actorRelation },
+            )
+
+            // Display-only face onTap -> LSL touch fallthrough.
+            activeFaceIndex = 0
+            actorRelation = true to false
+            assertEquals(HudTapOutcome.HANDLED, passCoordinator.onTap(listOf(545L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+            assertTrue(mediaPicks.isEmpty())
+            assertEquals(1, touches.size)
+            assertEquals(0, touches[0].faceIndex)
+            touches.clear()
+
+            // Owner-only face onTap when non-owner -> LSL touch fallthrough.
+            activeFaceIndex = 1
+            actorRelation = false to false
+            assertEquals(HudTapOutcome.HANDLED, passCoordinator.onTap(listOf(545L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+            assertTrue(mediaPicks.isEmpty())
+            assertEquals(1, touches.size)
+            assertEquals(1, touches[0].faceIndex)
+            touches.clear()
+
+            // Fallback activateVirtualPrim while mesh is streaming: non-owner falls through to LSL touch.
+            meshAvailable = false
+            assertTrue(passCoordinator.activateVirtualPrim(listOf(545L), { HudLayoutTransform() }, 545L, 500f, 500f, 1000, 1000))
+            assertTrue(mediaPicks.isEmpty())
+            assertEquals(1, touches.size)
+            touches.clear()
+
+            // Fallback activateVirtualPrim as owner focuses the owner-only face (skipping display-only face 0).
+            actorRelation = true to false
+            assertTrue(passCoordinator.activateVirtualPrim(listOf(545L), { HudLayoutTransform() }, 545L, 500f, 500f, 1000, 1000))
+            assertTrue(mediaPicks.isEmpty())
+            assertTrue(touches.isEmpty())
+            assertTrue(session.mediaImplFor(primId, 1)?.focused == true)
         } finally {
             scope.cancel()
         }
@@ -3752,17 +3933,21 @@ class SharedHudCoordinatorTest {
 
         val durableRevBefore = multiHudState.durableStateRevision
 
-        // 1. Grab down on background HUD 910 promotes it to front and invalidates virtual nodes.
+        // 1. Grab down on background HUD 910 promotes it to front, updates active target, and invalidates virtual nodes.
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
         assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(910L, controls.displayedHudId)
+        assertEquals(910L, multiHudState.activeEditHudId)
         assertEquals(1, invalidations)
         assertEquals(durableRevBefore, multiHudState.durableStateRevision)
         assertEquals(0, durableMutations)
         controls.cancelActiveHudGrab()
 
-        // 2. Dispatch tap on background HUD 920 promotes it to front and invalidates virtual nodes.
+        // 2. Dispatch tap on background HUD 920 promotes it to front, updates active target, and invalidates virtual nodes.
         assertEquals(true, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(2, invalidations)
 
         // 3. RLVa @touchhud blocks touching 910 -> no promotion on grab or tap.
@@ -3770,6 +3955,8 @@ class SharedHudCoordinatorTest {
         assertFalse(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
         assertEquals(false, controls.dispatchHudTap(null, 200f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(2, invalidations)
         blockedTouchUuid = null
 
@@ -3777,26 +3964,60 @@ class SharedHudCoordinatorTest {
         controls.startEditingHud(910L)
         assertTrue(controls.hudEditLayoutMode)
         assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(910L, controls.displayedHudId)
+        assertEquals(910L, multiHudState.activeEditHudId)
         val invBeforeEditTap = invalidations
         assertFalse(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
         assertEquals(false, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(910L, controls.displayedHudId)
+        assertEquals(910L, multiHudState.activeEditHudId)
         assertEquals(invBeforeEditTap, invalidations)
         controls.hudEditLayoutMode = false
 
         // 5. Panel bringHudToFront promotes background HUD and is a no-op when already front or hidden by @showhud=n.
         assertTrue(controls.bringHudToFront(920L))
         assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(invBeforeEditTap + 1, invalidations)
         assertFalse(controls.bringHudToFront(920L))
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(invBeforeEditTap + 1, invalidations)
 
         canShow = false
         assertFalse(controls.bringHudToFront(910L))
         assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(invBeforeEditTap + 1, invalidations)
         assertEquals(durableRevBefore, multiHudState.durableStateRevision)
         assertEquals(0, durableMutations)
+
+        // 6. Subsequent pan, pinch, and reset layout mutations target the newly promoted HUD.
+        canShow = true
+        assertTrue(controls.bringHudToFront(910L))
+        assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(910L, controls.displayedHudId)
+        assertEquals(910L, multiHudState.activeEditHudId)
+
+        controls.onHudPan(panDx = -100f, panDy = 50f, viewHeight = 1000)
+        controls.onHudPinch(1.25f)
+        val promotedTransform = controls.hudTransformFor(910L)
+        val backgroundTransform = controls.hudTransformFor(920L)
+        assertEquals(1.25f, promotedTransform.scaleFactor, 1e-4f)
+        assertEquals(0.2f, promotedTransform.offsetX, 1e-4f)
+        assertEquals(-0.1f, promotedTransform.offsetY, 1e-4f)
+        assertEquals(1f, backgroundTransform.scaleFactor, 1e-4f)
+        assertEquals(0f, backgroundTransform.offsetX, 1e-4f)
+        assertEquals(0f, backgroundTransform.offsetY, 1e-4f)
+
+        controls.resetHudLayout()
+        val resetTransform = controls.hudTransformFor(910L)
+        assertEquals(1f, resetTransform.scaleFactor, 1e-4f)
+        assertEquals(0f, resetTransform.offsetX, 1e-4f)
+        assertEquals(0f, resetTransform.offsetY, 1e-4f)
     }
 
     @Test
@@ -4663,6 +4884,123 @@ class SharedHudCoordinatorTest {
         assertEquals(Vec3.ZERO, offCancelTouch.normal)
         assertEquals(Vec3.ZERO, offCancelTouch.binormal)
         assertEquals(expectedOffCancelPos, offCancelTouch.position)
+    }
+
+    @Test
+    fun `commitHudLoupeTap forwards non-null view to WorldHostBridge performHaptic with HUD_TAP and handles null view or disabled haptics safely`() {
+        val scene = SceneStore()
+        val hudId = 910L
+        val hudRoot = SimObject(
+            localId = hudId,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.4f, 0.4f),
+        )
+        scene.putForTest(hudRoot)
+
+        val passCoordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { it.params.hashCode() },
+        )
+
+        val multiHudState = MultiHudState()
+        multiHudState.setVisible(hudId, true)
+        val touches = ArrayList<RecordedTouch>()
+        var hapticsEnabled = true
+        val recordedHaptics = ArrayList<Triple<View?, WorldHapticCue, Boolean>>()
+        val stubView = object : View(null) {}
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { view, cue -> WorldHostBridge.performHaptic(view, cue, hapticsEnabled) },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { x, y, w, h -> passCoordinator.pickAt(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
+            pickHud = { id, x, y, w, h, targetLocalId ->
+                passCoordinator.pickHud(id, multiHudState.transformFor(id), x, y, w, h, targetLocalId)
+            },
+            onTap = { x, y, w, h -> passCoordinator.onTap(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("begin", id, face, pos, uv, st, n, b)
+                true
+            },
+            updateTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("update", id, face, pos, uv, st, n, b)
+            },
+            endTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("end", id, face, pos, uv, st, n, b)
+            },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+        )
+
+        WorldHostBridge.install(
+            performHaptic = { view, cue, enabled -> recordedHaptics += Triple(view, cue, enabled) },
+            localeFormatter = DefaultWorldLocaleFormatter,
+            renderBackendPrefsFactory = { null },
+            stringProvider = WorldStringResourceProvider { key -> 0x7F990000 + key.ordinal },
+        )
+        try {
+            // 1. Non-null view + haptics enabled -> delivers HUD_TAP with the exact attached view
+            val hit = controls.commitHudLoupeTap(stubView, 1000, 1000, 500f, 500f)
+            assertNotNull("Expected precision loupe tap at center to hit HUD", hit)
+            assertEquals(hudId, hit!!.pick.localId)
+            assertEquals(listOf("begin", "end"), touches.map { it.phase })
+            assertEquals(1, recordedHaptics.size)
+            assertSame(stubView, recordedHaptics[0].first)
+            assertEquals(WorldHapticCue.HUD_TAP, recordedHaptics[0].second)
+            assertTrue(recordedHaptics[0].third)
+
+            // 2. Null view (e.g. before attach / after detach) -> completes safely without throwing
+            touches.clear()
+            recordedHaptics.clear()
+            val nullViewHit = controls.commitHudLoupeTap(null, 1000, 1000, 500f, 500f)
+            assertNotNull("Expected loupe tap with null view to still resolve HUD hit", nullViewHit)
+            assertEquals(listOf("begin", "end"), touches.map { it.phase })
+            assertEquals(1, recordedHaptics.size)
+            assertNull(recordedHaptics[0].first)
+            assertEquals(WorldHapticCue.HUD_TAP, recordedHaptics[0].second)
+            assertTrue(recordedHaptics[0].third)
+
+            // 3. Haptics disabled -> completes safely and forwards enabled=false
+            hapticsEnabled = false
+            touches.clear()
+            recordedHaptics.clear()
+            val disabledHit = controls.commitHudLoupeTap(stubView, 1000, 1000, 500f, 500f)
+            assertNotNull("Expected loupe tap with haptics disabled to still resolve HUD hit", disabledHit)
+            assertEquals(listOf("begin", "end"), touches.map { it.phase })
+            assertEquals(1, recordedHaptics.size)
+            assertSame(stubView, recordedHaptics[0].first)
+            assertEquals(WorldHapticCue.HUD_TAP, recordedHaptics[0].second)
+            assertFalse(recordedHaptics[0].third)
+        } finally {
+            WorldHostBridge.install(
+                performHaptic = { _, _, _ -> },
+                localeFormatter = DefaultWorldLocaleFormatter,
+                renderBackendPrefsFactory = { null },
+                stringProvider = WorldStringResourceProvider { key -> 0x7F990000 + key.ordinal },
+            )
+        }
     }
 
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {

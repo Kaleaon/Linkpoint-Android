@@ -12,12 +12,14 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeferredTextureDestroyQueue
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -149,15 +151,22 @@ class MemoryTrimPipelineTest {
 
             val trimSignalBefore = host.mapTileCacheTrimSignal.value
             val poserTrimSeqBefore = host.poserCaptureTrimEvent.value.sequence
+            val snapshotPreviewTrimSeqBefore = host.snapshotPreviewTrimEvent.value.sequence
             host.trimMemory(MemoryTrimTier.MODERATE)
             assertEquals(poserTrimSeqBefore + 1L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.MODERATE, host.poserCaptureTrimEvent.value.tier)
+            assertEquals(snapshotPreviewTrimSeqBefore + 1L, host.snapshotPreviewTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.MODERATE, host.snapshotPreviewTrimEvent.value.tier)
             host.trimMemory(MemoryTrimTier.NORMAL)
             assertEquals(poserTrimSeqBefore + 2L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.NORMAL, host.poserCaptureTrimEvent.value.tier)
+            assertEquals(snapshotPreviewTrimSeqBefore + 2L, host.snapshotPreviewTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.NORMAL, host.snapshotPreviewTrimEvent.value.tier)
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
             assertEquals(poserTrimSeqBefore + 3L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.AGGRESSIVE, host.poserCaptureTrimEvent.value.tier)
+            assertEquals(snapshotPreviewTrimSeqBefore + 3L, host.snapshotPreviewTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.AGGRESSIVE, host.snapshotPreviewTrimEvent.value.tier)
 
             assertEquals(
                 "ViewerHost.trimMemory must signal map tile bitmap cache clears on each trim",
@@ -759,6 +768,67 @@ class MemoryTrimPipelineTest {
         assertEquals(2, stoppedReasons.size)
         assertEquals(1, disarmedReasons.size)
         assertEquals(1, faultCleanups)
+    }
+
+    @Test
+    fun viewerHostTrimMemoryDelegatesToCompanionSessionManagerAndEnforcesConstrainedCap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousTier = host._deviceTier.value
+        val altOne = SavedAccountProfile(
+            gridKey = Grid.LOCAL.key,
+            gridLabel = Grid.LOCAL.label,
+            residentName = "TrimAlt.One",
+            startLocation = "last",
+        )
+        val altTwo = SavedAccountProfile(
+            gridKey = Grid.LOCAL.key,
+            gridLabel = Grid.LOCAL.label,
+            residentName = "TrimAlt.Two",
+            startLocation = "last",
+        )
+        try {
+            host._deviceTier.value = DeviceTier.CONSTRAINED
+            assertEquals(1, host.companionSessionManager.maxCompanionSessions())
+
+            val started = host.companionSessionManager.startCompanion(
+                profile = altOne,
+                grid = Grid.LOCAL,
+                password = "",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue(started is CompanionStartResult.Started)
+            assertEquals(
+                CompanionStartResult.LimitReached,
+                host.companionSessionManager.startCompanion(
+                    profile = altTwo,
+                    grid = Grid.LOCAL,
+                    password = "",
+                    mfaHash = "",
+                    tosAccepted = true,
+                ),
+            )
+            assertEquals(1, host.companionAlts.value.size)
+
+            host.trimMemory(MemoryTrimTier.MODERATE)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, host.companionAlts.value.size)
+
+            host.trimMemory(MemoryTrimTier.NORMAL)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, host.companionAlts.value.size)
+
+            host.altMonitorSheetOpen.value = false
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(
+                "ViewerHost.trimMemory(AGGRESSIVE) must disconnect non-viewed companion on CONSTRAINED",
+                host.companionAlts.value.isEmpty(),
+            )
+        } finally {
+            host._deviceTier.value = previousTier
+        }
     }
 
     private fun readAppSource(relPath: String): String {

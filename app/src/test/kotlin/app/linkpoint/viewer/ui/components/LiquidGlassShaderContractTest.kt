@@ -390,6 +390,88 @@ class LiquidGlassShaderContractTest {
     }
 
     @Test
+    fun liquidGlassDrawCacheClampsAndCachesExplicitBorderColor() {
+        val cache = LiquidGlassDrawCache()
+        val opaqueSurface = Color(0.10f, 0.12f, 0.16f, 1f)
+        val tint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = opaqueSurface,
+            alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+            highlight = Color.White,
+            isLight = false,
+            refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+        )
+        val lowContrastExplicit = Color(0.14f, 0.16f, 0.20f, 1f)
+        val clamped = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = lowContrastExplicit,
+            outlineVariant = Color.White,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tint,
+            highlight = Color.White,
+            isLight = false,
+            refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+        )
+        val envelope = listOf(opaqueSurface, tint.copy(alpha = 1f)) +
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = tint,
+                highlight = Color.White,
+                isLight = false,
+                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+            )
+        assertTrue(
+            "Explicit low-contrast border must be clamped to >= 3.0:1 across frosted envelope",
+            envelope.all { bg -> ColorContrast.contrastRatio(clamped, bg) >= ColorContrast.WCAG_AA_CHROME },
+        )
+
+        var computeCalls = 0
+        val cachedCache = LiquidGlassDrawCache()
+        val first = cachedCache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = lowContrastExplicit,
+            outlineVariant = Color.White,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tint,
+            highlight = Color.White,
+            isLight = false,
+            refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+            computeContrast = {
+                computeCalls += 1
+                clamped
+            },
+        )
+        val second = cachedCache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = lowContrastExplicit,
+            outlineVariant = Color.White,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tint,
+            highlight = Color.White,
+            isLight = false,
+            refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+            computeContrast = {
+                computeCalls += 1
+                clamped
+            },
+        )
+        assertEquals(first, second)
+        assertEquals("Clamped explicit border must be cached across steady-state draws", 1, computeCalls)
+
+        val differentExplicit = Color(0.25f, 0.28f, 0.35f, 1f)
+        val afterExplicitChange = cachedCache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = differentExplicit,
+            outlineVariant = Color.White,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tint,
+            highlight = Color.White,
+            isLight = false,
+            refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+            computeContrast = {
+                computeCalls += 1
+                differentExplicit
+            },
+        )
+        assertEquals(differentExplicit, afterExplicitChange)
+        assertEquals("Changing explicitBorderColor must invalidate cached border contrast", 2, computeCalls)
+    }
+
+    @Test
     fun liquidGlassDrawCacheCachesResolvedTintAndInvalidatesOnAnyInputChange() {
         val cache = LiquidGlassDrawCache()
         val baseTintA = Color(0.20f, 0.25f, 0.35f, 1f)
@@ -569,5 +651,56 @@ class LiquidGlassShaderContractTest {
             refractionStrength = 1.0f,
         )
         assertEquals(expectedDirect, cachedDefault)
+    }
+
+    @Test
+    fun resolveFrutigerAeroGlossWeightsClampsSpecularEnforcesOpaqueFallbackAndRimContrast() {
+        val darkBase = Color(0.08f, 0.10f, 0.14f, 0.84f)
+        val lightBase = Color(0.92f, 0.95f, 0.98f, 0.84f)
+        val accent = Color(0.18f, 0.56f, 0.88f, 1f)
+
+        val darkGlass = resolveFrutigerAeroGlossWeights(
+            base = darkBase,
+            accent = accent,
+            glassEnabled = true,
+        )
+        assertEquals(darkBase.alpha, darkGlass.effectiveBase.alpha, 0.0001f)
+        assertEquals(
+            ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(darkGlass.effectiveBase)),
+            darkGlass.upperPeak,
+            0.0001f,
+        )
+        assertEquals(
+            darkGlass.upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO,
+            darkGlass.upperFloor,
+            0.0001f,
+        )
+        assertEquals(
+            ColorContrast.aeroGlossBottomPeak(ColorContrast.relativeLuminance(darkGlass.effectiveBase)),
+            darkGlass.bottomPeak,
+            0.0001f,
+        )
+        assertTrue(
+            "Dark Aero outer rim must meet WCAG AA chrome contrast >= 3.0:1",
+            ColorContrast.contrastRatio(darkGlass.outerRimColor, darkBase.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
+
+        val darkOpaque = resolveFrutigerAeroGlossWeights(
+            base = darkBase,
+            accent = accent,
+            glassEnabled = false,
+        )
+        assertEquals(1f, darkOpaque.effectiveBase.alpha, 0.0001f)
+
+        val lightOpaque = resolveFrutigerAeroGlossWeights(
+            base = lightBase,
+            accent = accent,
+            glassEnabled = false,
+        )
+        assertEquals(1f, lightOpaque.effectiveBase.alpha, 0.0001f)
+        assertTrue(
+            "Light Aero outer rim must meet WCAG AA chrome contrast >= 3.0:1",
+            ColorContrast.contrastRatio(lightOpaque.outerRimColor, lightBase.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
     }
 }

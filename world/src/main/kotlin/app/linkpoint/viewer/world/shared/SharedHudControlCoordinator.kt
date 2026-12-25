@@ -57,6 +57,7 @@ class SharedHudControlCoordinator(
     private val canShowHudProvider: () -> Boolean = { true },
     private val canTouchHudProvider: (UUID?) -> Boolean = { true },
     private val onHudStateMutated: (immediate: Boolean) -> Unit = {},
+    private val mediaActorRelationProvider: (SimObject) -> Pair<Boolean, Boolean> = { true to false },
 ) {
     constructor(
         session: ViewerSession,
@@ -126,6 +127,9 @@ class SharedHudControlCoordinator(
         },
         canTouchHudProvider = session.rlva::canTouchHud,
         onHudStateMutated = onHudStateMutated,
+        mediaActorRelationProvider = { obj ->
+            session.mediaActorRelationFor(obj, assumeWornHudOwner = true)
+        },
     )
 
     @Volatile
@@ -641,12 +645,15 @@ class SharedHudControlCoordinator(
                     if (onMediaPick != null) {
                         val mediaEnabled = mediaEnabledProvider()
                         val mediaImpl = liveObj.fullId?.let { mediaImplProvider(it, hit.pick.faceIndex) }
+                        val (isOwner, isGroupMember) = mediaActorRelationProvider(liveObj)
                         when (
                             val decision = WorldSharedMediaTapEvaluator.evaluateMediaTap(
                                 obj = liveObj,
                                 pickedFaceIndex = hit.pick.faceIndex,
                                 mediaImpl = mediaImpl,
                                 mediaEnabled = mediaEnabled,
+                                isOwner = isOwner,
+                                isGroupMember = isGroupMember,
                             )
                         ) {
                             is WorldSharedMediaTapEvaluator.TapDecision.OpenSheet -> {

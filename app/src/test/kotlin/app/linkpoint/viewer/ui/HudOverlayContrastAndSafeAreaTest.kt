@@ -14,8 +14,13 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
+import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
+import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -279,6 +284,7 @@ class HudOverlayContrastAndSafeAreaTest {
             "standard" to LayoutPacks.DEFAULT,
             "void" to LayoutPacks.LCARS,
             "brutalist" to LayoutPacks.BRUTALIST,
+            "m3_expressive" to LayoutPacks.M3_EXPRESSIVE,
         )
         val backdrops = listOf(
             "black" to Color.Black,
@@ -296,6 +302,14 @@ class HudOverlayContrastAndSafeAreaTest {
                 val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                 val tag = "${palette.key}+$modeName"
 
+                val expectedBaseSurface = if (layout == LayoutPacks.M3_EXPRESSIVE) {
+                    cs.surfaceContainerHigh
+                } else {
+                    cs.surfaceContainer
+                }
+                if (hudSurface.copy(alpha = 1f) != expectedBaseSurface.copy(alpha = 1f)) {
+                    failures += "$tag: hudOverlaySurface base RGB ${hudSurface.copy(alpha = 1f)} != expected ${expectedBaseSurface.copy(alpha = 1f)}"
+                }
                 if (layout == LayoutPacks.BRUTALIST) {
                     if (hudSurface.alpha < 1.0f - 0.0001f) {
                         failures += "$tag: Brutalist hudOverlaySurface alpha ${hudSurface.alpha} != 1.0f"
@@ -396,7 +410,35 @@ class HudOverlayContrastAndSafeAreaTest {
                     Triple("RootZenExitChromePreview.topTitle", "onSurface", cs.onSurface),
                     Triple("RootZenExitChromePreview.activeNavLabel", "primary", cs.primary),
                     Triple("RootZenExitChromePreview.inactiveNavLabel", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HudMacroStripOverlay.hint", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HopItineraryHudPill.title", "onSurface", cs.onSurface),
+                    Triple("HopItineraryHudPill.itineraryName", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HopItineraryHudPill.progress", "primary", cs.primary),
+                    Triple("PeopleScreens.radar_ring_legend", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("PeopleScreens.radar_nearest_readout", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VoiceActionCoordinator.voice_live_caption_overlay.header", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VoiceActionCoordinator.voice_live_caption_overlay.body", "onSurface", cs.onSurface),
                 )
+
+                val disabledHudSurfaces = listOf(
+                    "WorldRadialPieMenu.disabledSlice" to cs.hudDisabledOverlaySurface(look, cs.surfaceContainerLowest),
+                    "WorldMovementPadOverlay.world_always_run_toggle.disabled" to cs.hudDisabledOverlaySurface(look),
+                    "LookCompareOverlay.pressAndHoldCompare.disabled" to cs.hudDisabledOverlaySurface(look),
+                )
+                for ((controlName, disabledBg) in disabledHudSurfaces) {
+                    if (disabledBg.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag ($controlName): disabled backdrop alpha ${disabledBg.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                }
+                val pieSliceColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                )
+                if (pieSliceColors.disabledFill.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                    failures += "$tag (WorldRadialPieMenu.resolveRadialPieSliceColors): disabledFill alpha ${pieSliceColors.disabledFill.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                }
 
                 for ((backdropName, backdrop) in backdrops) {
                     val compositedHudBg = compositeOver(hudFill, backdrop)
@@ -426,6 +468,165 @@ class HudOverlayContrastAndSafeAreaTest {
 
         assertTrue(
             "Migrated floating HUD overlays failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun recessedHudOverlayTokensMeetWcagAaAcrossAll128PaletteModesAndBrutalistOpacity() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val backdrops = listOf(
+            "black" to Color.Black,
+            "white" to Color.White,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra)
+                val recessed = cs.hudRecessedOverlayColors(look)
+                val tag = "${palette.key}+$modeName"
+
+                if (recessed.surface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                    failures += "$tag: recessed surface alpha ${recessed.surface.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                }
+                if (cs.hudRecessedOverlaySurface(look) != recessed.surface) {
+                    failures += "$tag: hudRecessedOverlaySurface mismatch"
+                }
+
+                val recessedIconTokens = resolveHudIconButtonTokens(
+                    active = false,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    recessed = true,
+                )
+                val recessedChatSurface = resolveWorldChatBarSurfaceConfig(
+                    navChrome = layout.navChrome,
+                    look = look,
+                    inputFocused = false,
+                    glassEnabled = true,
+                    colorScheme = cs,
+                    recessed = true,
+                )
+                val recessedChatContent = resolveWorldChatBarContentColors(
+                    colorScheme = cs,
+                    look = look,
+                    extra = extra,
+                    glassEnabled = true,
+                    recessed = true,
+                )
+                val recessedJoystick = resolveJoystickContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    isPressed = false,
+                    isRunDetent = false,
+                    look = look,
+                    recessed = true,
+                )
+
+                for ((name, surface) in listOf(
+                    "recessedIconButton" to recessedIconTokens.containerColor,
+                    "recessedChatBar" to recessedChatSurface.containerColor,
+                    "recessedJoystick" to recessedJoystick.baseFill,
+                )) {
+                    if (surface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag ($name): recessed surface alpha ${surface.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                }
+
+                for ((backdropName, backdrop) in backdrops) {
+                    val compositedBg = compositeOver(recessed.surface, backdrop)
+                    val textChecks = listOf(
+                        "recessed.content" to recessed.content,
+                        "recessed.secondaryContent" to recessed.secondaryContent,
+                        "recessed.primaryContent" to cs.hudRecessedOverlayContentColor(look, cs.primary, recessed.surface),
+                        "recessedIconButton.content" to recessedIconTokens.contentColor,
+                        "recessedChat.inputText" to recessedChatContent.inputText,
+                        "recessedChat.placeholder" to recessedChatContent.placeholder,
+                        "recessedChat.activeIcon" to recessedChatContent.activeIcon,
+                        "onSurface" to cs.onSurface,
+                        "onSurfaceVariant" to cs.onSurfaceVariant,
+                    )
+                    for ((fgName, fgColor) in textChecks) {
+                        val ratio = ColorContrast.contrastRatio(fgColor, compositedBg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($fgName over $backdropName): ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+
+                    val borderChecks = listOf(
+                        "recessed.border" to recessed.border,
+                        "recessed.primaryBorder" to cs.hudRecessedOverlayBorderColor(look, cs.primary, recessed.surface),
+                        "recessedIconButton.border" to recessedIconTokens.borderColor,
+                        "recessedJoystick.outerBorder" to recessedJoystick.outerBorder,
+                    )
+                    for ((borderName, borderColor) in borderChecks) {
+                        val ratio = ColorContrast.compositedContrastRatio(borderColor, compositedBg)
+                        if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$tag ($borderName over $backdropName): ${"%.2f".format(ratio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+
+            // Brutalist mode must always resolve recessed HUD overlay surfaces and borders to 1.0f alpha.
+            val brutalistPack = LayoutPacks.BRUTALIST
+            val brutalistCs = buildLinkpointColorScheme(palette, brutalistPack)
+            val brutalistExtra = buildLinkpointExtraColors(palette, brutalistPack)
+            val brutalistLook = LookResolver.resolve(brutalistPack, brutalistCs, brutalistExtra)
+            val brutalistRecessed = brutalistCs.hudRecessedOverlayColors(brutalistLook)
+            if (brutalistRecessed.surface.alpha < 1.0f - 0.0001f) {
+                failures += "${palette.key}+brutalist: recessed surface alpha ${brutalistRecessed.surface.alpha} != 1.0f"
+            }
+            if (brutalistRecessed.border.alpha < 1.0f - 0.0001f) {
+                failures += "${palette.key}+brutalist: recessed border alpha ${brutalistRecessed.border.alpha} != 1.0f"
+            }
+            val brutalistIcon = resolveHudIconButtonTokens(
+                active = false,
+                accent = brutalistCs.primary,
+                look = brutalistLook,
+                colorScheme = brutalistCs,
+                glassEnabled = false,
+                recessed = true,
+            )
+            if (brutalistIcon.containerColor.alpha < 1.0f - 0.0001f) {
+                failures += "${palette.key}+brutalist: recessed icon button alpha ${brutalistIcon.containerColor.alpha} != 1.0f"
+            }
+            val brutalistChat = resolveWorldChatBarSurfaceConfig(
+                navChrome = brutalistPack.navChrome,
+                look = brutalistLook,
+                inputFocused = false,
+                glassEnabled = false,
+                colorScheme = brutalistCs,
+                recessed = true,
+            )
+            if (brutalistChat.containerColor.alpha < 1.0f - 0.0001f) {
+                failures += "${palette.key}+brutalist: recessed chat bar alpha ${brutalistChat.containerColor.alpha} != 1.0f"
+            }
+            val brutalistJoystick = resolveJoystickContrastColors(
+                colorScheme = brutalistCs,
+                extra = brutalistExtra,
+                isPressed = false,
+                isRunDetent = false,
+                look = brutalistLook,
+                recessed = true,
+            )
+            if (brutalistJoystick.baseFill.alpha < 1.0f - 0.0001f) {
+                failures += "${palette.key}+brutalist: recessed joystick alpha ${brutalistJoystick.baseFill.alpha} != 1.0f"
+            }
+        }
+
+        assertTrue(
+            "Recessed HUD overlay tokens failed WCAG AA contrast or Brutalist 1.0f opacity:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
@@ -521,6 +722,8 @@ class HudOverlayContrastAndSafeAreaTest {
             LayoutPacks.LCARS,
             LayoutPacks.WIN95,
             LayoutPacks.SKEUOMORPH,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.BRUTALIST,
         )
         val chatPacks = LayoutPacks.ALL.filter {
             it.navChrome != NavChrome.LIQUID_GLASS &&
@@ -685,6 +888,7 @@ class HudOverlayContrastAndSafeAreaTest {
 
     @Test
     fun joystickRingsAndTicksMaintainChromeContrastOverBlackAndWhiteBackdrops() {
+        assertEquals(64, Palettes.ALL.size)
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette)
             val extra = buildLinkpointExtraColors(palette)
@@ -708,6 +912,31 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.outerHalo,
                 )
                 assertDualLayerSceneContrast(
+                    "${palette.key} joystick frosted outer (pressed=$pressed, run=$runDetent)",
+                    style.frostedOuterBorder,
+                    style.frostedOuterHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "${palette.key} joystick frosted outer over tint (pressed=$pressed, run=$runDetent)",
+                    style.frostedOuterBorder,
+                    style.frostedOuterHalo,
+                    baseFill = style.frostedBaseTint,
+                )
+                val frostedEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = style.frostedBaseTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
+                )
+                for ((idx, envBg) in frostedEnvelope.withIndex()) {
+                    val borderRatio = ColorContrast.contrastRatio(style.frostedOuterBorder, envBg)
+                    assertTrue(
+                        "${palette.key} joystick frostedOuterBorder (pressed=$pressed, run=$runDetent, env=$idx): " +
+                            "contrast $borderRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                        borderRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+                assertDualLayerSceneContrast(
                     "${palette.key} joystick runGuide (pressed=$pressed, run=$runDetent)",
                     style.runGuideRing,
                     style.guideHalo,
@@ -719,6 +948,28 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.tickHalo,
                     baseFill = style.baseFill,
                 )
+                val knobBackgrounds = when {
+                    runDetent -> listOf(cs.tertiaryContainer)
+
+                    pressed -> listOf(cs.primaryContainer)
+
+                    else -> {
+                        val idleKnobFill = cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+                        frostedEnvelope.map { envBg -> compositeOver(idleKnobFill, envBg) } +
+                            listOf(Color.Black, Color.White).map { scene ->
+                                compositeOver(idleKnobFill, compositeOver(style.baseFill, scene))
+                            } +
+                            cs.surfaceContainerHigh.copy(alpha = 1f)
+                    }
+                }
+                for ((idx, knobBg) in knobBackgrounds.withIndex()) {
+                    val dotRatio = ColorContrast.contrastRatio(style.knobCenterDot, knobBg)
+                    assertTrue(
+                        "${palette.key} joystick knobCenterDot (pressed=$pressed, run=$runDetent, bg=$idx): " +
+                            "contrast $dotRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                        dotRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
         }
     }
@@ -1293,5 +1544,19 @@ class HudOverlayContrastAndSafeAreaTest {
             assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedLookAtFrameStyle(pack, look, cs, extra).cornerStyle)
             assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra).cornerStyle)
         }
+    }
+
+    @Test
+    fun hudOverlaySurfaceRequiresResolvedLookWithNoParameterlessOverload() {
+        val themeKt = Class.forName("app.linkpoint.viewer.theme.ThemeKt")
+        val methods = themeKt.declaredMethods.filter { it.name.startsWith("hudOverlaySurface") }
+        assertTrue(
+            "Expected ThemeKt to declare look-aware ColorScheme.hudOverlaySurface(ResolvedLook)",
+            methods.any { it.parameterCount == 2 },
+        )
+        assertTrue(
+            "Parameterless ColorScheme.hudOverlaySurface() must not exist; all overlays must pass ResolvedLook",
+            methods.none { it.parameterCount <= 1 },
+        )
     }
 }

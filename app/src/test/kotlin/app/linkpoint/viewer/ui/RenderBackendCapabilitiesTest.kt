@@ -168,7 +168,9 @@ class RenderBackendCapabilitiesTest {
                 graphicsSettings.contains("backendCap.dynamicSkyIblBadge"),
         )
 
-        val phototools = resolveAppSource("ui/PhototoolsDrawer.kt")
+        val phototools = resolveAppSource("ui/PhototoolsDrawer.kt") + "\n" +
+            resolveAppSource("ui/PhototoolsCaptureTab.kt") + "\n" +
+            resolveAppSource("ui/PhototoolsEnvironmentTab.kt")
         assertTrue("PhototoolsDrawer must observe host.renderBackendStatus", phototools.contains("host.renderBackendStatus"))
         assertTrue("PhototoolsDrawer must render phototools_gles_notice", phototools.contains("phototools_gles_notice"))
         assertTrue("PhototoolsDrawer must render capability chip", phototools.contains("phototools_backend_capability_chip"))

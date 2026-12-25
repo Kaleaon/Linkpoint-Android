@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">임시 항목 지우기</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="other">임시로 숨긴 %1$d개 항목을 복원할까요? 직후에 실행 취소할 수 있습니다.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">임시 숨김을 모두 지울까요?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="other">임시 숨김 %1$d개를 지웠습니다</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">%1$s의 UUID 복사</string>
     <string name="blacklist_empty">물체, 아바타, 또는 자산은 블랙리스트입니다.</string>
     <string name="blacklist_empty_filtered">blacklisted 항목이 현재 필터에 일치하지 않습니다.</string>
     <string name="blacklist_filter_all">의 모든 것</string>
@@ -8,6 +16,9 @@
     <string name="blacklist_filter_temporary">임시</string>
     <string name="blacklist_play_sound">소리 재생</string>
     <string name="blacklist_restore">관련 상품</string>
+    <string name="blacklist_restore_permanent_confirm_message">%1$s 항목을 영구 차단 목록에서 제거할까요? 즉시 다시 표시됩니다.</string>
+    <string name="blacklist_restore_permanent_confirm_title">영구 차단된 항목을 복원할까요?</string>
+    <string name="blacklist_restored_snackbar">%1$s 복원됨</string>
     <string name="blacklist_scope_permanent">영구</string>
     <string name="blacklist_scope_temporary">임시</string>
     <string name="blacklist_search_label">이름, UUID, 또는 지역으로 찾기</string>
@@ -20,6 +31,7 @@
         <item quantity="other">%1$d 임시</item>
     </plurals>
     <string name="blacklist_type_all">모든 유형</string>
+    <string name="blacklist_unnamed_entry">이름 없는 %1$s</string>
     <string name="calendar_duration_custom_label">사용자 지정 (분)</string>
     <string name="calendar_duration_label">기간</string>
     <string name="calendar_duration_minutes_chip">%1$d분</string>
@@ -126,6 +138,9 @@
     <string name="dest_offline_grid_cache_location">캐시 저장: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">저장 위치 및 캐시 설정</string>
     <string name="dest_offline_grid_cache_title">로컬 그리드 캐시</string>
+    <string name="dest_offline_grid_iar_body">.iar 폴더 구조를 오프라인으로 탐색하고 선택한 폴더를 로컬 서버로 가져옵니다. 원격 그리드 업로드는 수행하지 않습니다.</string>
+    <string name="dest_offline_grid_iar_subtitle">OpenSim 제작자 키트를 검사하고 로컬 샌드박스로 가져오기</string>
+    <string name="dest_offline_grid_iar_title">인벤토리 아카이브 (.iar)</string>
     <string name="dest_offline_grid_oar_body">로컬 샌드박스 리전의 OpenSim 아카이브(.oar) 스냅샷을 가져오거나 내보냅니다.</string>
     <string name="dest_offline_grid_oar_runtime_status">시뮬레이터 상태: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">단일 방향 샌드 박스 레이아웃을 묶음</string>
@@ -198,6 +213,32 @@
     <string name="event_planner_reminder_meta">%1$s · %2$d분 전 알림</string>
     <string name="event_planner_upcoming_empty">예약된 이벤트 알림이 없습니다. 그리드 검색이나 그룹 공지에서 알림을 저장해 보세요.</string>
     <string name="event_planner_upcoming_title">예정된 이벤트</string>
+    <string name="event_ready_kit_accordion_title">준비 키트 (선택)</string>
+    <string name="event_ready_kit_clear_none">없음</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="other">친구 %1$s명</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">사용 가능한 친구가 없습니다</string>
+    <string name="event_ready_kit_friends_label">초대할 친구</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s명 선택됨</string>
+    <string name="event_ready_kit_friends_picker_title">초대할 친구 선택</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="other">%1$s명 선택됨</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">이 이벤트에 함께 참여해요</string>
+    <string name="event_ready_kit_invite_message_with_title">%1$s에 함께 참여해요</string>
+    <string name="event_ready_kit_look_empty">저장된 룩 프리셋이 없습니다</string>
+    <string name="event_ready_kit_look_label">룩 프리셋</string>
+    <string name="event_ready_kit_look_picker_title">룩 프리셋 선택</string>
+    <string name="event_ready_kit_missing_look_notice">룩 프리셋 \"%1$s\"이(가) 더 이상 저장되어 있지 않습니다. 준비 키트를 계속 진행합니다.</string>
+    <string name="event_ready_kit_missing_outfit_notice">의상 \"%1$s\"을(를) 사용할 수 없습니다. 준비 키트를 계속 진행합니다.</string>
+    <string name="event_ready_kit_offline_slurl_toggle">오프라인 친구에게 SLURL IM 보내기</string>
+    <string name="event_ready_kit_outfit_empty">저장된 의상이 없습니다</string>
+    <string name="event_ready_kit_outfit_label">의상</string>
+    <string name="event_ready_kit_outfit_picker_title">의상 선택</string>
+    <string name="event_ready_kit_picker_done">완료</string>
+    <string name="event_reminder_action_edit_kit">키트 편집</string>
+    <string name="event_reminder_action_launch_ready_kit">준비 키트 실행</string>
     <string name="event_reminder_action_snooze_10_min">10분 다시 알림</string>
     <string name="event_reminder_action_teleport_now">지금 텔레포트</string>
     <string name="event_reminder_cancel_action">알림 취소</string>
@@ -222,6 +263,7 @@
     <string name="event_reminder_notification_body">%1$s 시작 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android 설정에서 알림이 비활성화되어 있습니다. 알림은 저장되었지만 권한을 허용해야 표시됩니다.</string>
     <string name="event_reminder_picker_title">텔레포트 알림 예약</string>
+    <string name="event_reminder_save_action">알림 저장</string>
     <string name="event_reminder_scheduled_approximate_feedback">텔레포트 알림이 대략적인 시간으로 저장되었습니다. 정확한 알림을 받으려면 Android 설정에서 알람 및 리마인더를 허용하세요.</string>
     <string name="event_reminder_scheduled_feedback">텔레포트 알림이 예약되었습니다.</string>
     <string name="event_reminder_starts_at">시작: %1$s</string>
@@ -263,10 +305,28 @@
     <string name="experiences_refresh_cd">익스피리언스 목록 새로고침</string>
     <string name="experiences_retry">다시 시도</string>
     <string name="experiences_search_label">이름, 소유자 또는 UUID로 검색</string>
-    <string name="experiences_unsupported_body">이 그리드는 AgentExperiences 또는 UpdateAgentExperiences를 제공하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다.</string>
+    <string name="experiences_unsupported_body">이 그리드는 GetExperiences 또는 ExperiencePreferences를 제공하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다.</string>
     <string name="experiences_unsupported_title">이 그리드에서는 익스피리언스를 지원하지 않습니다</string>
     <string name="experiences_view_allowed">허용됨 표시</string>
     <string name="experiences_view_blocked">차단됨 표시</string>
+    <string name="hypergrid_hop_copied_notice">가능한 항목을 내 여행가방으로 복사했습니다: %1$s</string>
+    <string name="hypergrid_hop_copy_eligible">가능한 항목 복사 (%1$s)</string>
+    <string name="hypergrid_hop_issue_both">내 여행가방 밖 · 내보내기 권한 없음</string>
+    <string name="hypergrid_hop_issue_no_export">내보내기 권한 없음</string>
+    <string name="hypergrid_hop_issue_outside_suitcase">내 여행가방 밖</string>
+    <string name="hypergrid_hop_issue_unresolved_link">확인되지 않은 의상 링크(대상이 로드되지 않음)</string>
+    <string name="hypergrid_hop_more_items">추가 표시 항목: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">내 여행가방으로 이동할 수 없는 항목: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s개를 내 여행가방으로 이동했습니다(%2$s개 실패 또는 잠김)</string>
+    <string name="hypergrid_hop_teleport_anyway">그대로 텔레포트</string>
+    <string name="hypergrid_hop_warning_body">착용 중인 일부 항목이 내 여행가방 밖에 있거나 내보내기 권한이 없어 %1$s 그리드로 이동하지 못할 수 있습니다.</string>
+    <string name="hypergrid_hop_warning_title">Hypergrid 의상 확인</string>
+    <string name="inventory_copied_to_suitcase_notice">%1$s 항목을 내 여행가방으로 복사했습니다</string>
+    <string name="inventory_copy_to_suitcase">내 여행가방으로 복사</string>
+    <string name="inventory_move_to_suitcase">내 여행가방으로 이동</string>
+    <string name="inventory_moved_to_suitcase_notice">%1$s 항목을 내 여행가방으로 이동했습니다</string>
+    <string name="inventory_suitcase_badge">여행가방</string>
+    <string name="inventory_suitcase_badge_cd">Hypergrid 여행가방 폴더</string>
     <string name="local_grid_error_no_lan_address">사설 Wi-Fi/LAN 주소를 찾을 수 없습니다. Wi-Fi에 연결하거나 기기 전용 모드를 선택하세요.</string>
     <string name="local_grid_error_no_network_interface">사용 가능한 네트워크 인터페이스가 없습니다</string>
     <string name="local_grid_error_start_failed">로컬 리전을 시작할 수 없습니다</string>
@@ -369,6 +429,8 @@
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
     <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
+    <string name="more_performance_deck_label">퍼포먼스 데크</string>
+    <string name="more_performance_deck_subtitle">DJ 아나운서, 팁 통, 호스트 큐 및 공연장 스트림</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
     <string name="more_section_social_and_grid">소셜 및 그리드</string>
@@ -411,11 +473,14 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">프림 %1$d개를 LOD + 물리 .zip으로 내보냈습니다 · 파일: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA 내보내는 중…</string>
     <string name="offline_build_collada_face_limit_error">%1$s 항목이 %3$d면 제한을 초과했습니다(면 수: %2$d). 내보내려면 메시 분할 또는 초과 면 재매핑을 선택하세요.</string>
     <string name="offline_build_collada_face_policy_title">8면 제한 정책</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 물리 .zip</string>
     <string name="offline_build_collada_format_single_dae">단일 .dae</string>
     <string name="offline_build_collada_format_title">형식</string>
+    <string name="offline_build_collada_inspecting_faces">프림 면 수 제한 확인 중…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA를 내보낼 저장 공간이 부족합니다(최소 %1$s 필요, 현재 %2$s 사용 가능). 기기 저장 공간을 확보하거나 앱 캐시를 정리한 후 다시 시도하세요.</string>
     <string name="offline_build_collada_policy_fail">실패 (8면 초과)</string>
     <string name="offline_build_collada_policy_remap">초과 면 재매핑</string>
     <string name="offline_build_collada_policy_split">메시 분할</string>
@@ -446,24 +511,31 @@
     <string name="offline_build_li_download">다운로드: %1$s</string>
     <string name="offline_build_li_physics">물리: %1$s</string>
     <string name="offline_build_li_server">서버: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">원격 덮어쓰기</string>
+    <string name="offline_build_outbox_conflict_pause">충돌 시 일시중지</string>
+    <string name="offline_build_outbox_conflict_policy_label">동기화 시 충돌 해결</string>
+    <string name="offline_build_outbox_conflict_skip">충돌 건너뛰기</string>
+    <string name="offline_build_outbox_dialog_subtitle">다음 그리드 로그인을 위해 활성 장면을 .pfs 아카이브로 패키징합니다</string>
+    <string name="offline_build_outbox_dialog_title">오프라인 보낼 편지함에 빌드 대기열 추가</string>
+    <string name="offline_build_outbox_error_empty_scene">오프라인 보낼 편지함에 추가하기 전에 프림을 하나 이상 추가하세요.</string>
+    <string name="offline_build_outbox_error_project_name_required">대기열에 추가하기 전에 프로젝트 이름을 입력하세요.</string>
+    <string name="offline_build_outbox_no_account_notice">빌드를 보낼 편지함에 추가하기 전에 오프라인 허브에서 저장된 계정을 선택하세요.</string>
+    <string name="offline_build_outbox_preflight_note">토지 자격, 권한 및 업로드 수수료는 재연결 후 레즈 전에 확인됩니다.</string>
+    <string name="offline_build_outbox_project_name_label">프로젝트 이름</string>
+    <string name="offline_build_outbox_target_region_label">대상 지역(선택 사항)</string>
     <string name="offline_build_shape_box">상자</string>
     <string name="offline_build_shape_cylinder">원기둥</string>
     <string name="offline_build_shape_prism">프리즘</string>
     <string name="offline_build_shape_sphere">구</string>
     <string name="offline_build_shape_torus">토러스</string>
-    <string name="offline_build_studio_alpha">알파</string>
-    <string name="offline_build_studio_blank_texture">빈 텍스처</string>
-    <string name="offline_build_studio_clear_texture">지우기</string>
     <string name="offline_build_studio_create_prim">프림 생성</string>
     <string name="offline_build_studio_delete">삭제</string>
     <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
-    <string name="offline_build_studio_position_section">위치 (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="other">%1$d개 프림 · %2$d개 선택됨</item>
     </plurals>
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
-    <string name="offline_build_studio_texture_label">텍스처: %1$s</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
     <string name="offline_build_studio_viewport_cd">오프라인 빌드 스튜디오 3D 뷰포트</string>
     <string name="offline_build_studio_viewport_fallback_body">이 기기에서 3D 미리보기가 일시 중지되었거나 사용할 수 없습니다. 오브젝트, 텍스처 및 정렬 수치 제어는 계속 완전히 활성화됩니다.</string>
@@ -504,10 +576,36 @@
     <string name="offline_dressing_room_queue_next_login">다음 로그인 시 착용 예약</string>
     <string name="offline_dressing_room_reset_camera_cd">카메라 시점 초기화</string>
     <string name="offline_dressing_room_save_portrait">인물 사진 저장</string>
+    <string name="offline_grid_iar_creator">제작자: %1$s</string>
+    <string name="offline_grid_iar_empty">이 .iar 아카이브에서 폴더나 항목을 찾지 못했습니다.</string>
+    <string name="offline_grid_iar_import_btn">선택 항목 가져오기</string>
+    <string name="offline_grid_iar_import_failed">IAR 가져오기 실패: %1$s</string>
+    <string name="offline_grid_iar_imported">로컬 그리드로 가져옴 · 폴더: %1$s · 항목: %2$s · 에셋: %3$s</string>
+    <string name="offline_grid_iar_inspect_btn">.iar 검사</string>
+    <string name="offline_grid_iar_limit_entries">아카이브 항목 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_entry_size">아카이브 개별 크기 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_folders">아카이브 폴더 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">로컬 에셋 저장소 용량 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">로컬 에셋 수 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
+    <string name="offline_grid_iar_limit_items">아카이브 아이템 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
+    <string name="offline_grid_iar_open_failed">선택한 .iar 아카이브를 열 수 없습니다.</string>
+    <string name="offline_grid_iar_select_folders">가져올 폴더 선택</string>
+    <string name="offline_grid_iar_server_required">.iar 아카이브를 가져오기 전에 로컬 그리드 서버를 시작하세요.</string>
+    <string name="offline_grid_iar_summary">버전 %1$s · 폴더: %2$s · 항목: %3$s · 에셋: %4$s</string>
+    <string name="offline_grid_iar_working">.iar 아카이브 읽는 중…</string>
     <string name="offline_grid_pfs_open_btn">.pfs 열기</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">열고 바꾸기</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">복구하고 바꾸기</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs 프로젝트를 열면 현재 장면이 바뀌고 실행 취소 기록이 지워지며 자동 저장을 덮어씁니다.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">현재 장면을 바꿀까요?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">자동 저장에서 복구하면 현재 장면이 바뀌고 실행 취소 기록이 지워지며 커밋되지 않은 편집 내용을 덮어씁니다.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">저장된 프로젝트를 복구할까요?</string>
     <string name="offline_grid_pfs_recover_btn">자동 저장 복구</string>
     <string name="offline_grid_pfs_recovery_available">커밋되지 않은 자동 저장 또는 실행 취소 저널이 감지되었습니다.</string>
     <string name="offline_grid_pfs_save_btn">.pfs 저장</string>
+    <string name="offline_grid_pfs_working_status">.pfs 프로젝트 처리 중…</string>
     <string name="offline_hub_accounts_label">계정</string>
     <string name="offline_hub_chat_all_channel">전체 (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">모든 채널</string>
@@ -876,6 +974,9 @@
     <string name="service_live_update_rally_content_short">집결 · %1$d/%2$d 도착</string>
     <string name="service_region_restart_content">리전 재시작 중</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="other">부계정 %1$d개 온라인</item>
+    </plurals>
     <string name="service_status_connected">연결됨</string>
     <string name="service_status_connecting_grid">그리드에 연결 중…</string>
     <string name="service_status_connecting_region">%1$s에 연결 중…</string>
@@ -1175,6 +1276,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · 온라인</string>
     <string name="shell_crystal_loader_content_description">로딩 중</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 크리스털 로고</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d 프레임</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">오프라인</string>
+    <string name="shell_cyberpunk_telemetry_status_online">온라인</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">재연결 중</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">시뮬레이터 지연</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">시뮬레이터 정상</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">시뮬레이터 경고</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">연결 중</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">프레임 속도: %1$s, 상태: %2$s, 지역: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">사용 불가</string>
     <string name="shell_design_pack_chevron">셰브론 %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 잠금</string>
     <string name="shell_design_pack_link">링크</string>
@@ -1460,6 +1571,11 @@
     <string name="shell_login_biometric_failed_lockout">시도가 너무 많습니다. 잠시 기다리거나 비밀번호를 직접 입력하세요.</string>
     <string name="shell_login_biometric_failed_timeout">프롬프트 시간이 초과되었습니다. 다시 시도하거나 비밀번호를 직접 입력하세요.</string>
     <string name="shell_login_biometric_not_found">이 계정에 저장된 비밀번호를 찾을 수 없습니다. 비밀번호를 직접 입력하세요.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">생체 인증 잠금 해제 미등록</string>
+    <string name="shell_login_biometric_readiness_off">생체 인증 잠금 해제 꺼짐</string>
+    <string name="shell_login_biometric_readiness_ready">생체 인증 잠금 해제 준비됨</string>
+    <string name="shell_login_biometric_readiness_security_update">생체 인증 보안 업데이트 필요</string>
+    <string name="shell_login_biometric_readiness_unavailable">생체 인증 잠금 해제 사용 불가</string>
     <string name="shell_login_biometric_subtitle">%1$s의 저장된 비밀번호를 입력하려면 본인 확인을 완료하세요</string>
     <string name="shell_login_biometric_title">저장된 계정 잠금 해제</string>
     <string name="shell_login_biometric_unavailable">생체 인식 잠금 해제를 사용할 수 없습니다. 비밀번호를 직접 입력하세요.</string>
@@ -1503,6 +1619,7 @@
     <string name="shell_login_handoff_banner_tab">핸드오프를 계속합니다(%1$s 탭).</string>
     <string name="shell_login_hide_password_cd">비밀번호 숨기기</string>
     <string name="shell_login_home">홈</string>
+    <string name="shell_login_idle_status_last_session">최근: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">올바른 http:// 또는 https:// 로그인 URI를 입력하세요</string>
     <string name="shell_login_language_cd">언어: %1$s</string>
     <string name="shell_login_last_location">호텔 위치</string>
@@ -1551,6 +1668,9 @@
     <string name="shell_login_remove_profile">제거</string>
     <string name="shell_login_reset_password">비밀번호 재설정</string>
     <string name="shell_login_save_password_encrypted">비밀번호 저장(암호화됨)</string>
+    <string name="shell_login_save_profile">프로필 저장</string>
+    <string name="shell_login_save_profile_name_required">프로필을 저장하기 전에 레지던트 이름을 입력하세요.</string>
+    <string name="shell_login_save_profile_saved">%2$s의 %1$s 프로필이 저장되었습니다.</string>
     <string name="shell_login_saved_accounts">계정 저장</string>
     <string name="shell_login_send_bug_report_cd">GitHub에 버그 신고 보내기 또는 저장된 충돌 보고서 보기</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1658,6 +1778,9 @@
     <string name="shell_more_username_id_or_address">사용자 이름, ID 또는 주소</string>
     <string name="shell_more_visual_game_controller_key_mapping">시각적 게임 컨트롤러 및 키 매핑 (SL 기본값)</string>
     <string name="shell_more_where_region_slurl">(반사/SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">주변 %1$s명</item>
+    </plurals>
     <string name="shell_notification_badge_new">신규</string>
     <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
     <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
@@ -1845,6 +1968,7 @@
     <string name="shell_subview_people_offline_short">오프</string>
     <string name="shell_subview_people_online_short">접속</string>
     <string name="shell_subview_search_classifieds_short">광고</string>
+    <string name="shell_subview_search_destinations_short">추천</string>
     <string name="shell_subview_search_events_short">행사</string>
     <string name="shell_subview_search_people_short">사람</string>
     <string name="shell_subview_search_places_short">장소</string>

@@ -5,9 +5,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.platform.AccessibilityManager
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -156,8 +157,9 @@ class UndoSnackbarTimeoutTest {
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun showUndoSnackbarExposesDismissActionOnlyWhenExtendedAndHonorsUndo() = runBlocking {
+    fun showUndoSnackbarExposesDismissActionOnlyWhenExtendedAndHonorsUndo() = runTest {
         val hostState = SnackbarHostState()
         val extendedA11y = FakeComposeAccessibilityManager(recommendedMs = 10_000L)
         var undoCalled = false
@@ -175,13 +177,8 @@ class UndoSnackbarTimeoutTest {
                 }
             }
 
+        runCurrent()
         var current = hostState.currentSnackbarData
-        var attempts = 0
-        while (current == null && attempts < 50) {
-            delay(10L)
-            current = hostState.currentSnackbarData
-            attempts++
-        }
         assertNotNull("Snackbar must be shown", current)
         assertTrue(
             "Extended snackbar must expose explicit Dismiss action",
@@ -204,13 +201,8 @@ class UndoSnackbarTimeoutTest {
                     accessibilityManager = defaultA11y,
                 ) {}
             }
+        runCurrent()
         current = hostState.currentSnackbarData
-        attempts = 0
-        while (current == null && attempts < 50) {
-            delay(10L)
-            current = hostState.currentSnackbarData
-            attempts++
-        }
         assertNotNull(current)
         assertFalse(
             "Default 5s snackbar must not enable redundant Dismiss action",
@@ -220,8 +212,9 @@ class UndoSnackbarTimeoutTest {
         assertFalse(defaultJob.await())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun showUndoSnackbarDefaultsToHostRegisteredLocalizedLabel() = runBlocking {
+    fun showUndoSnackbarDefaultsToHostRegisteredLocalizedLabel() = runTest {
         val hostState = SnackbarHostState()
         UndoSnackbarLabelRegistry.register(hostState, "Deshacer")
         try {
@@ -232,13 +225,8 @@ class UndoSnackbarTimeoutTest {
                         message = "Contacto eliminado",
                     ) {}
                 }
+            runCurrent()
             var current = hostState.currentSnackbarData
-            var attempts = 0
-            while (current == null && attempts < 50) {
-                delay(10L)
-                current = hostState.currentSnackbarData
-                attempts++
-            }
             assertNotNull(current)
             assertEquals("Deshacer", current!!.visuals.actionLabel)
             current.dismiss()
@@ -253,13 +241,8 @@ class UndoSnackbarTimeoutTest {
                         undoLabel = "Revertir",
                     ) {}
                 }
+            runCurrent()
             current = hostState.currentSnackbarData
-            attempts = 0
-            while (current == null && attempts < 50) {
-                delay(10L)
-                current = hostState.currentSnackbarData
-                attempts++
-            }
             assertNotNull(current)
             assertEquals("Revertir", current!!.visuals.actionLabel)
             current.dismiss()
@@ -270,8 +253,9 @@ class UndoSnackbarTimeoutTest {
         assertEquals(null, UndoSnackbarLabelRegistry.resolve(hostState))
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun showUndoSnackbarUsesRegistryResolverForSharedCallSites() = runBlocking {
+    fun showUndoSnackbarUsesRegistryResolverForSharedCallSites() = runTest {
         val hostState = SnackbarHostState()
         val resolver: (Long) -> Long = { 15_000L }
         UndoSnackbarTimeoutRegistry.register(hostState, resolver)
@@ -284,13 +268,8 @@ class UndoSnackbarTimeoutTest {
                         undoLabel = "Undo",
                     ) {}
                 }
-            var current = hostState.currentSnackbarData
-            var attempts = 0
-            while (current == null && attempts < 50) {
-                delay(10L)
-                current = hostState.currentSnackbarData
-                attempts++
-            }
+            runCurrent()
+            val current = hostState.currentSnackbarData
             assertNotNull(current)
             assertTrue(
                 "Registry-scaled snackbar must expose Dismiss action without per-screen timeout params",

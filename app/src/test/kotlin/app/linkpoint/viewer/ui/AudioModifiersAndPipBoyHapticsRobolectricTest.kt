@@ -5,8 +5,10 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -36,7 +39,9 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -49,6 +54,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -754,5 +760,445 @@ class AudioModifiersAndPipBoyHapticsRobolectricTest {
         assertEquals(2, actionOpens)
         assertEquals(listOf(chipTap), recordingView.performedConstants)
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP), sounds)
+    }
+
+    @Test
+    fun audioToggleable_defaultsSilentAndDispatchesOptInHapticsAcrossBothOverloadsHonoringDisabledAndLocalHapticsEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val recordingView = RecordingHapticView(app)
+        val sounds = mutableListOf<UiInteractionSound>()
+        var hapticsEnabled by mutableStateOf(true)
+        var defaultChecked by mutableStateOf(false)
+        var optInChecked by mutableStateOf(false)
+        var overloadDefaultChecked by mutableStateOf(false)
+        var overloadOptInChecked by mutableStateOf(false)
+        var disabledChanges = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalView provides recordingView,
+                LocalHapticsEnabled provides hapticsEnabled,
+                LocalUiAudioFeedback provides { sounds += it },
+            ) {
+                val defaultInteractionSource = remember { MutableInteractionSource() }
+                val optInInteractionSource = remember { MutableInteractionSource() }
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .audioToggleable(
+                                value = defaultChecked,
+                                role = Role.Switch,
+                                onValueChange = { defaultChecked = it },
+                            )
+                            .testTag("toggle_default"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .audioToggleable(
+                                value = optInChecked,
+                                role = Role.Switch,
+                                hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
+                                onValueChange = { optInChecked = it },
+                            )
+                            .testTag("toggle_optin"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .audioToggleable(
+                                value = overloadDefaultChecked,
+                                interactionSource = defaultInteractionSource,
+                                indication = null,
+                                role = Role.Checkbox,
+                                onValueChange = { overloadDefaultChecked = it },
+                            )
+                            .testTag("toggle_overload_default"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .audioToggleable(
+                                value = overloadOptInChecked,
+                                interactionSource = optInInteractionSource,
+                                indication = null,
+                                role = Role.Checkbox,
+                                hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
+                                onValueChange = { overloadOptInChecked = it },
+                            )
+                            .testTag("toggle_overload_optin"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .audioToggleable(
+                                value = false,
+                                enabled = false,
+                                role = Role.Checkbox,
+                                hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
+                                onValueChange = { disabledChanges++ },
+                            )
+                            .testTag("toggle_disabled"),
+                    )
+                }
+            }
+        }
+
+        val toggleOn = LinkpointHaptics.resolveConstant(HapticEffect.TOGGLE_ON)
+        val toggleOff = LinkpointHaptics.resolveConstant(HapticEffect.TOGGLE_OFF)
+
+        // Default overload emits audio only, zero haptics.
+        val _ = composeRule.onNodeWithTag("toggle_default").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, defaultChecked)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+        assertEquals(emptyList<Int>(), recordingView.performedConstants)
+
+        // Default interactionSource/indication overload emits audio only, zero haptics.
+        val _ = composeRule.onNodeWithTag("toggle_overload_default").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, overloadDefaultChecked)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_ON), sounds)
+        assertEquals(emptyList<Int>(), recordingView.performedConstants)
+
+        // Opt-in primary overload emits TOGGLE_ON then TOGGLE_OFF.
+        val _ = composeRule.onNodeWithTag("toggle_optin").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("toggle_optin").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, optInChecked)
+        assertEquals(listOf(toggleOn, toggleOff), recordingView.performedConstants)
+
+        // Opt-in interactionSource/indication overload emits TOGGLE_ON then TOGGLE_OFF.
+        recordingView.performedConstants.clear()
+        val _ = composeRule.onNodeWithTag("toggle_overload_optin").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("toggle_overload_optin").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, overloadOptInChecked)
+        assertEquals(listOf(toggleOn, toggleOff), recordingView.performedConstants)
+
+        // Disabled toggle emits neither audio nor haptic and does not invoke callback.
+        recordingView.performedConstants.clear()
+        val soundsBeforeDisabled = sounds.size
+        val _ = composeRule.onNodeWithTag("toggle_disabled").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, disabledChanges)
+        assertEquals(soundsBeforeDisabled, sounds.size)
+        assertEquals(emptyList<Int>(), recordingView.performedConstants)
+
+        // Disabling LocalHapticsEnabled suppresses haptics while keeping callbacks and audio.
+        composeRule.runOnUiThread { hapticsEnabled = false }
+        composeRule.waitForIdle()
+        val soundsBeforeOff = sounds.size
+        val _ = composeRule.onNodeWithTag("toggle_optin").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("toggle_overload_optin").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, optInChecked)
+        assertEquals(true, overloadOptInChecked)
+        assertEquals(soundsBeforeOff + 2, sounds.size)
+        assertEquals(emptyList<Int>(), recordingView.performedConstants)
+    }
+
+    @Test
+    fun pipBoyWorldTelemetryToggleButton_emitsToggleOnAndToggleOffHapticsAndHonorsLocalHapticsEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val recordingView = RecordingHapticView(app)
+        val sounds = mutableListOf<UiInteractionSound>()
+        var hapticsEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalView provides recordingView,
+                LocalHapticsEnabled provides hapticsEnabled,
+                LocalUiAudioFeedback provides { sounds += it },
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Welcome Island · 128,128",
+                                balance = "L$1,250",
+                                isWide = false,
+                                isCompactHeight = false,
+                                snack = remember { SnackbarHostState() },
+                                host = host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                Text("World viewport")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val toggleOn = LinkpointHaptics.resolveConstant(HapticEffect.TOGGLE_ON)
+        val toggleOff = LinkpointHaptics.resolveConstant(HapticEffect.TOGGLE_OFF)
+
+        // Expanding compact telemetry strip emits TOGGLE_ON haptic and audio.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+        assertEquals(listOf(toggleOn), recordingView.performedConstants)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+        // Collapsing compact telemetry strip emits TOGGLE_OFF haptic and audio.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        assertEquals(listOf(toggleOn, toggleOff), recordingView.performedConstants)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+        // LocalHapticsEnabled = false suppresses haptic while preserving toggle expansion and audio.
+        composeRule.runOnUiThread { hapticsEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+        assertEquals(listOf(toggleOn, toggleOff), recordingView.performedConstants)
+        assertEquals(
+            listOf(
+                UiInteractionSound.TOGGLE_ON,
+                UiInteractionSound.TOGGLE_OFF,
+                UiInteractionSound.TOGGLE_ON,
+            ),
+            sounds,
+        )
+    }
+
+    @Test
+    fun inventoryMultiSelectRows_emitToggleHapticsOnlyInPipBoyAndHonorDisabledAndLocalHapticsEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val recordingView = RecordingHapticView(app)
+        val sounds = mutableListOf<UiInteractionSound>()
+        var hapticsEnabled by mutableStateOf(true)
+        var activeLayout by mutableStateOf(LayoutPacks.PIP_BOY)
+        var folderSelected by mutableStateOf(false)
+        var itemSelected by mutableStateOf(false)
+        var busy by mutableStateOf(false)
+
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000301")
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000310")
+        val folder = InventoryFolder(folderId, rootId, "Gear Locker", -1, 1)
+        val item = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000301"),
+            parentId = folderId,
+            name = "PipBoy Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "Vault coat",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to folder,
+            ),
+            items = linkedMapOf(folderId to listOf(item)),
+            loaded = setOf(rootId, folderId),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalView provides recordingView,
+                LocalHapticsEnabled provides hapticsEnabled,
+                LocalUiAudioFeedback provides { sounds += it },
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activeLayout,
+                ) {
+                    Column {
+                        FolderRow(
+                            folder = folder,
+                            inv = inv,
+                            showLocation = false,
+                            isMultiSelectMode = true,
+                            isSelected = folderSelected,
+                            busy = busy,
+                            onOpen = {},
+                            onOpenActions = {},
+                            onToggleSelect = { folderSelected = !folderSelected },
+                        )
+                        ItemRow(
+                            item = item,
+                            inv = inv,
+                            showLocation = false,
+                            isMultiSelectMode = true,
+                            isSelected = itemSelected,
+                            busy = busy,
+                            onPrimaryTap = {},
+                            onOpenActions = {},
+                            onToggleSelect = { itemSelected = !itemSelected },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val toggleOn = LinkpointHaptics.resolveConstant(HapticEffect.TOGGLE_ON)
+        val toggleOff = LinkpointHaptics.resolveConstant(HapticEffect.TOGGLE_OFF)
+
+        // Pip-Boy multi-select FolderRow and ItemRow emit TOGGLE_ON then TOGGLE_OFF.
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("PipBoy Jacket").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("PipBoy Jacket").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, folderSelected)
+        assertEquals(false, itemSelected)
+        assertEquals(listOf(toggleOn, toggleOff, toggleOn, toggleOff), recordingView.performedConstants)
+        assertEquals(
+            listOf(
+                UiInteractionSound.TOGGLE_ON,
+                UiInteractionSound.TOGGLE_OFF,
+                UiInteractionSound.TOGGLE_ON,
+                UiInteractionSound.TOGGLE_OFF,
+            ),
+            sounds,
+        )
+
+        // Disabled (busy = true) suppresses both audio and haptics.
+        composeRule.runOnUiThread { busy = true }
+        composeRule.waitForIdle()
+        recordingView.performedConstants.clear()
+        val soundsBeforeBusy = sounds.size
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        val _ = composeRule.onNodeWithText("PipBoy Jacket").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, folderSelected)
+        assertEquals(false, itemSelected)
+        assertEquals(soundsBeforeBusy, sounds.size)
+        assertEquals(emptyList<Int>(), recordingView.performedConstants)
+
+        // LocalHapticsEnabled = false suppresses haptics while keeping selection and audio.
+        composeRule.runOnUiThread {
+            busy = false
+            hapticsEnabled = false
+        }
+        composeRule.waitForIdle()
+        val soundsBeforeHapticsOff = sounds.size
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        val _ = composeRule.onNodeWithText("PipBoy Jacket").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, folderSelected)
+        assertEquals(true, itemSelected)
+        assertEquals(soundsBeforeHapticsOff + 2, sounds.size)
+        assertEquals(emptyList<Int>(), recordingView.performedConstants)
+
+        // Default (non-Pip-Boy) layout emits zero haptics while preserving selection and audio.
+        composeRule.runOnUiThread {
+            hapticsEnabled = true
+            activeLayout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        val soundsBeforeDefault = sounds.size
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        val _ = composeRule.onNodeWithText("PipBoy Jacket").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, folderSelected)
+        assertEquals(false, itemSelected)
+        assertEquals(soundsBeforeDefault + 2, sounds.size)
+        assertEquals(emptyList<Int>(), recordingView.performedConstants)
+    }
+
+    @Test
+    fun peopleSubScreenFilterStrip_emitsSelectionTickInPipBoySuppressesRetapAndStaysSilentInDefaultLayout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.subViews.reset()
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, "all")
+        val recordingView = RecordingHapticView(app)
+        val sounds = mutableListOf<UiInteractionSound>()
+        var hapticsEnabled by mutableStateOf(true)
+        var activeLayout by mutableStateOf(LayoutPacks.PIP_BOY)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalView provides recordingView,
+                LocalHapticsEnabled provides hapticsEnabled,
+                LocalUiAudioFeedback provides { sounds += it },
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activeLayout,
+                ) {
+                    PeopleSubScreenFilterStrip(
+                        host = host,
+                        screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val selectionTick = LinkpointHaptics.resolveConstant(HapticEffect.SELECTION_TICK)
+
+        // Switching to inactive tab in Pip-Boy emits SELECTION_TICK and TAB_SWITCH.
+        val _ = composeRule.onNodeWithTag("people_tab_online").performClick()
+        composeRule.waitForIdle()
+        assertEquals("online", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_PEOPLE))
+        assertEquals(listOf(selectionTick), recordingView.performedConstants)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), sounds)
+
+        // Re-tapping active tab suppresses both audio and haptic.
+        val _ = composeRule.onNodeWithTag("people_tab_online").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(selectionTick), recordingView.performedConstants)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), sounds)
+
+        // LocalHapticsEnabled = false suppresses haptic while keeping tab switch and audio.
+        composeRule.runOnUiThread { hapticsEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("people_tab_all").performClick()
+        composeRule.waitForIdle()
+        assertEquals("all", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_PEOPLE))
+        assertEquals(listOf(selectionTick), recordingView.performedConstants)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH, UiInteractionSound.TAB_SWITCH), sounds)
+
+        // Default (non-Pip-Boy) layout stays silent on haptics while keeping tab switch and audio.
+        composeRule.runOnUiThread {
+            hapticsEnabled = true
+            activeLayout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        recordingView.performedConstants.clear()
+        val _ = composeRule.onNodeWithTag("people_tab_online").performClick()
+        composeRule.waitForIdle()
+        assertEquals("online", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_PEOPLE))
+        assertEquals(emptyList<Int>(), recordingView.performedConstants)
+        assertEquals(
+            listOf(
+                UiInteractionSound.TAB_SWITCH,
+                UiInteractionSound.TAB_SWITCH,
+                UiInteractionSound.TAB_SWITCH,
+            ),
+            sounds,
+        )
     }
 }

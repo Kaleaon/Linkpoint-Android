@@ -73,6 +73,7 @@ internal fun settingsCategoryPillTag(category: SettingsPanelCategory?): String =
     SettingsPanelCategory.APPEARANCE -> "settings_category_pill_appearance"
     SettingsPanelCategory.ACCOUNT_SAFETY -> "settings_category_pill_account_safety"
     SettingsPanelCategory.CHAT_ALERTS -> "settings_category_pill_chat_alerts"
+    SettingsPanelCategory.AUDIO_AND_VOICE -> "settings_category_pill_audio_voice"
     SettingsPanelCategory.GRAPHICS_CONTROLS -> "settings_category_pill_graphics_controls"
     SettingsPanelCategory.CONNECTIONS_INTEGRATIONS -> "settings_category_pill_connections_integrations"
     SettingsPanelCategory.SYSTEM_DATA -> "settings_category_pill_system_data"

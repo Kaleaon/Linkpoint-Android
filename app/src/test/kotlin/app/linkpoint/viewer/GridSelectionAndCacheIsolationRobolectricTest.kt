@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
@@ -14,9 +15,13 @@ import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStep
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.StudioBuildSyncManifest
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
@@ -43,6 +48,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -105,6 +111,50 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         val field = ViewerHost::class.java.getDeclaredField("retainedGrid")
         field.isAccessible = true
         field.set(host, grid)
+    }
+
+    private fun setActiveSessionGridKey(host: ViewerHost, gridKey: String) {
+        val field = ViewerHost::class.java.getDeclaredField("activeSessionGridKey")
+        field.isAccessible = true
+        field.set(host, gridKey)
+    }
+
+    private fun setActiveSessionResidentName(host: ViewerHost, residentName: String) {
+        val field = ViewerHost::class.java.getDeclaredField("activeSessionResidentName")
+        field.isAccessible = true
+        field.set(host, residentName)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(host: ViewerHost, fieldName: String, value: T) {
+        val field = host.session.javaClass.getDeclaredField(fieldName)
+        field.isAccessible = true
+        val flow = field.get(host.session) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    private fun awaitPersistedTeleportRegion(
+        host: ViewerHost,
+        gridKey: String,
+        regionName: String,
+        action: () -> Unit,
+    ) {
+        val persisted = CompletableDeferred<Unit>()
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            if (host.prefs.loadRecentTeleportLocations(gridKey).any { it.regionName == regionName }) {
+                val _ = persisted.complete(Unit)
+            }
+        }
+        host.prefs.sp.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            action()
+            if (host.prefs.loadRecentTeleportLocations(gridKey).any { it.regionName == regionName }) {
+                val _ = persisted.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { persisted.await() } }
+        } finally {
+            host.prefs.sp.unregisterOnSharedPreferenceChangeListener(listener)
+        }
     }
 
     private fun seedPerGridPreferences(
@@ -1447,6 +1497,336 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         } finally {
             host.prefs.clearCachedFavoriteLandmarks(Grid.AGNI.key, residentName)
             host.prefs.clearCachedFavoriteLandmarks(Grid.ADITI.key, residentName)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun studioBuildSyncManifestContributorReportingAndLifecycleCleanupWorkEndToEnd() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Sync Manifest Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val added = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/login", "Sync Manifest Grid", allowCleartextCaps = true)
+                }
+            }
+            val customGridKey = GridCacheKey.fromGrid(added)
+            host.selectActiveGrid(added.key)
+            awaitActiveGridCacheKey(host, customGridKey)
+
+            val customAliceProfile = SavedAccountProfile(gridKey = added.key, gridLabel = added.label, residentName = "Alice Builder")
+            val customBobProfile = SavedAccountProfile(gridKey = added.key, gridLabel = added.label, residentName = "Bob Builder")
+            val _ = host.prefs.upsertSavedAccount(customAliceProfile)
+            val _ = host.prefs.upsertSavedAccount(customBobProfile)
+
+            val customAliceScope = host.prefs.canonicalAccountScope(added.key, "Alice Builder")
+            val customBobScope = host.prefs.canonicalAccountScope(added.key, "Bob Builder")
+            val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Agni Builder")
+
+            val aliceManifest = StudioBuildSyncManifest(
+                accountScope = customAliceScope,
+                projectId = "proj-alice",
+                projectName = "Alice Tower",
+                regionId = "region-custom",
+            )
+            val bobManifest = StudioBuildSyncManifest(
+                accountScope = customBobScope,
+                projectId = "proj-bob",
+                projectName = "Bob Bridge",
+                regionId = "region-custom",
+            )
+            val agniManifest = StudioBuildSyncManifest(
+                accountScope = agniScope,
+                projectId = "proj-agni",
+                projectName = "Agni Villa",
+                regionId = "region-agni",
+            )
+
+            host.studioBuildSyncManifestStore.save(aliceManifest)
+            host.studioBuildSyncManifestStore.save(bobManifest)
+            host.studioBuildSyncManifestStore.save(agniManifest)
+
+            val overviewBefore = host.caches.overview()
+            val expectedPerGrid = host.studioBuildSyncManifestStore.perGridBytesOnDisk()
+            val customBytes = expectedPerGrid[customGridKey] ?: 0L
+            val agniBytes = expectedPerGrid[GridCacheKey.fromGrid(Grid.AGNI)] ?: 0L
+            assertTrue("Custom grid sync manifest bytes should be positive", customBytes > 0L)
+            assertTrue("Agni sync manifest bytes should be positive", agniBytes > 0L)
+            assertEquals(
+                customBytes + agniBytes,
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC],
+            )
+            assertTrue(
+                "Active custom grid total must include sync manifest bytes",
+                overviewBefore.activeGridBytesUsed >= customBytes,
+            )
+
+            // Manual cache clear must preserve sync manifests (PRESERVED_ON_MANUAL_CLEAR).
+            host.clearGridCache(customGridKey)
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(aliceManifest, host.studioBuildSyncManifestStore.load(customAliceScope, "proj-alice", "region-custom"))
+            assertEquals(bobManifest, host.studioBuildSyncManifestStore.load(customBobScope, "proj-bob", "region-custom"))
+            assertEquals(agniManifest, host.studioBuildSyncManifestStore.load(agniScope, "proj-agni", "region-agni"))
+
+            // Removing one saved account clears only that account's sync manifests.
+            host.removeSavedAccount(customAliceProfile, alsoClearPassword = false)
+            runBlocking { host.lastAccountCleanupJob?.join() }
+            assertEquals(null, host.studioBuildSyncManifestStore.load(customAliceScope, "proj-alice", "region-custom"))
+            assertEquals(bobManifest, host.studioBuildSyncManifestStore.load(customBobScope, "proj-bob", "region-custom"))
+            assertEquals(agniManifest, host.studioBuildSyncManifestStore.load(agniScope, "proj-agni", "region-agni"))
+
+            // Deleting the custom grid clears remaining manifests for that grid while preserving Agni.
+            host.deleteCustomGrid(added.key)
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(null, host.studioBuildSyncManifestStore.load(customBobScope, "proj-bob", "region-custom"))
+            assertEquals(agniManifest, host.studioBuildSyncManifestStore.load(agniScope, "proj-agni", "region-agni"))
+            assertFalse(host.studioBuildSyncManifestStore.perGridBytesOnDisk().containsKey(customGridKey))
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC],
+            )
+        } finally {
+            host.studioBuildSyncManifestStore.clearAllGrids()
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun teleportHistoryEmissionDuringSelectActiveGridPersistsUnderActiveSessionGridOnly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val agniExisting = TeleportHistoryEntry(
+            regionName = "Ahern",
+            regionHandle = 101L,
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            timestampMs = 1_700_000_001_000L,
+        )
+        val agniIncoming = TeleportHistoryEntry(
+            regionName = "Morris",
+            regionHandle = 102L,
+            x = 64f,
+            y = 96f,
+            z = 30f,
+            timestampMs = 1_700_000_002_000L,
+        )
+        val osgridExisting = TeleportHistoryEntry(
+            regionName = "Wright Plaza",
+            regionHandle = 201L,
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            timestampMs = 1_700_000_000_500L,
+        )
+
+        try {
+            host.prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(agniExisting))
+            host.prefs.saveRecentTeleportLocations(Grid.OSGRID.key, listOf(osgridExisting))
+
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitGridCacheIdleBlocking(host)
+
+            // Simulate an active Linden session pinned to Agni.
+            setRetainedGrid(host, Grid.AGNI)
+            setActiveSessionGridKey(host, Grid.AGNI.key)
+            setActiveSessionResidentName(host, "Agni Traveler")
+            host.loginUi.value = LoginUi.Working
+
+            // User changes prefs.gridKey to OSGrid via selectActiveGrid while Agni session is active.
+            host.selectActiveGrid(Grid.OSGRID.key)
+            assertEquals(Grid.OSGRID.key, host.prefs.gridKey)
+            assertEquals(Grid.AGNI, host.activeGrid.value)
+
+            // Emit a new teleport on the outgoing/active Agni session.
+            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Morris") {
+                setSessionFlow(
+                    host,
+                    "_teleportHistory",
+                    TeleportHistoryState(recentLocations = listOf(agniIncoming)),
+                )
+            }
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.recentTeleportLocations.first { list ->
+                        list.any { it.regionName == "Morris" }
+                    }
+                }
+            }
+
+            assertEquals(
+                listOf("Morris", "Ahern"),
+                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+            )
+            assertEquals(
+                listOf("Wright Plaza"),
+                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).map { it.regionName },
+            )
+            assertEquals(
+                listOf("Morris", "Ahern"),
+                host.recentTeleportLocations.value.map { it.regionName },
+            )
+        } finally {
+            setSessionFlow(host, "_teleportHistory", TeleportHistoryState())
+            setRetainedGrid(host, null)
+            setActiveSessionGridKey(host, Grid.AGNI.key)
+            setActiveSessionResidentName(host, "")
+            host.loginUi.value = LoginUi.Idle
+            host.prefs.clearRecentTeleportLocations(Grid.AGNI.key)
+            host.prefs.clearRecentTeleportLocations(Grid.OSGRID.key)
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitGridCacheIdleBlocking(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun teleportHistoryEmissionDuringSwitchToSavedAccountDoesNotLeakIntoTargetGridOrUiState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val agniExisting = TeleportHistoryEntry(
+            regionName = "Ahern",
+            regionHandle = 301L,
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            timestampMs = 1_700_000_010_000L,
+        )
+        val agniDuringDisconnect = TeleportHistoryEntry(
+            regionName = "Bonifacio",
+            regionHandle = 302L,
+            x = 40f,
+            y = 80f,
+            z = 22f,
+            timestampMs = 1_700_000_020_000L,
+        )
+        val agniAfterDisconnect = TeleportHistoryEntry(
+            regionName = "Dore",
+            regionHandle = 303L,
+            x = 90f,
+            y = 110f,
+            z = 28f,
+            timestampMs = 1_700_000_030_000L,
+        )
+        val osgridExisting = TeleportHistoryEntry(
+            regionName = "OSGrid Plaza",
+            regionHandle = 401L,
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            timestampMs = 1_700_000_005_000L,
+        )
+
+        try {
+            host.prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(agniExisting))
+            host.prefs.saveRecentTeleportLocations(Grid.OSGRID.key, listOf(osgridExisting))
+
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitGridCacheIdleBlocking(host)
+
+            // Establish an active Agni session.
+            setRetainedGrid(host, Grid.AGNI)
+            setActiveSessionGridKey(host, Grid.AGNI.key)
+            setActiveSessionResidentName(host, "Outgoing Resident")
+            setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+
+            // Initiate switchToSavedAccount targeting OSGrid (no saved password -> lands disconnected on OSGrid).
+            // switchToSavedAccount immediately mutates prefs.gridKey = OSGRID and clears retainedGrid,
+            // moving resolveActiveGrid() to OSGrid while activeSessionGridKey is still Agni.
+            host.switchToSavedAccount(
+                SavedAccountProfile(
+                    gridKey = Grid.OSGRID.key,
+                    gridLabel = Grid.OSGRID.label,
+                    residentName = "Target Resident",
+                    startLocation = "home",
+                ),
+            )
+            assertEquals(Grid.OSGRID.key, host.prefs.gridKey)
+            assertEquals(Grid.OSGRID, host.activeGrid.value)
+
+            // 1) Emit a teleport history update while the outgoing Agni session is disconnecting.
+            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Bonifacio") {
+                setSessionFlow(
+                    host,
+                    "_teleportHistory",
+                    TeleportHistoryState(recentLocations = listOf(agniDuringDisconnect)),
+                )
+            }
+
+            assertEquals(
+                listOf("Bonifacio", "Ahern"),
+                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+            )
+            assertEquals(
+                listOf("OSGrid Plaza"),
+                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).map { it.regionName },
+            )
+            assertFalse(
+                "recentTeleportLocations must not be overwritten by outgoing Agni emission",
+                host.recentTeleportLocations.value.any { it.regionName == "Bonifacio" },
+            )
+
+            // 2) Once disconnect completes and disconnected UI reloads OSGrid teleports, a buffered
+            //    emission from the outgoing Agni session still persists under Agni without
+            //    polluting OSGrid prefs or overwriting disconnected UI state.
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.OSGRID))
+            assertEquals(
+                listOf("OSGrid Plaza"),
+                host.recentTeleportLocations.value.map { it.regionName },
+            )
+
+            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Dore") {
+                setSessionFlow(
+                    host,
+                    "_teleportHistory",
+                    TeleportHistoryState(recentLocations = listOf(agniAfterDisconnect)),
+                )
+            }
+
+            assertEquals(
+                listOf("Dore", "Bonifacio", "Ahern"),
+                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+            )
+            assertEquals(
+                listOf("OSGrid Plaza"),
+                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).map { it.regionName },
+            )
+            assertEquals(
+                listOf("OSGrid Plaza"),
+                host.recentTeleportLocations.value.map { it.regionName },
+            )
+        } finally {
+            setSessionFlow(host, "_teleportHistory", TeleportHistoryState())
+            setSessionFlow(host, "_state", ConnectionState.DISCONNECTED)
+            setRetainedGrid(host, null)
+            setActiveSessionGridKey(host, Grid.AGNI.key)
+            setActiveSessionResidentName(host, "")
+            host.loginUi.value = LoginUi.Idle
+            host.prefs.clearRecentTeleportLocations(Grid.AGNI.key)
+            host.prefs.clearRecentTeleportLocations(Grid.OSGRID.key)
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitGridCacheIdleBlocking(host)
             host.webViewStorage.backend = originalBackend
         }
     }

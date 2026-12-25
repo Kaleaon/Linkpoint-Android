@@ -8,11 +8,12 @@ import java.io.File
 import java.time.Instant
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.round
 
 @Serializable
 data class OperationMetric(
     val name: String,
-    val elapsedMs: Long,
+    val elapsedMs: Double,
     val p50Ms: Long? = null,
     val p95Ms: Long? = null,
     val budgetMs: Long? = null,
@@ -200,6 +201,7 @@ class LiveLatencyRecorder(
     private val outputDir: File = resolveDefaultReportDir(),
     private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val clockUtc: () -> String = { Instant.now().toString() },
+    private val monotonicNs: () -> Long = { System.nanoTime() },
 ) {
     private val startedAtMs: Long = monotonicMs()
     private val operations = ArrayList<OperationMetric>()
@@ -209,6 +211,9 @@ class LiveLatencyRecorder(
     private var assets: AssetCompletionMetric? = null
     private val assetsByType = LinkedHashMap<String, AssetCompletionMetric>()
     private var reportWritten: Boolean = false
+
+    @PublishedApi
+    internal fun nowNanos(): Long = monotonicNs()
 
     fun recordOperation(
         name: String,
@@ -220,10 +225,54 @@ class LiveLatencyRecorder(
         p50BudgetMs: Long? = null,
         p95BudgetMs: Long? = null,
     ) {
-        val clampedElapsed = elapsedMs.coerceAtLeast(0L)
+        recordOperation(
+            name = name,
+            elapsedMs = elapsedMs.coerceAtLeast(0L).toDouble(),
+            budgetMs = budgetMs,
+            samplesMs = samplesMs,
+            status = status,
+            note = note,
+            p50BudgetMs = p50BudgetMs,
+            p95BudgetMs = p95BudgetMs,
+        )
+    }
+
+    fun recordOperationNanos(
+        name: String,
+        elapsedNanos: Long,
+        budgetMs: Long? = null,
+        samplesMs: List<Long> = emptyList(),
+        status: String? = null,
+        note: String? = null,
+        p50BudgetMs: Long? = null,
+        p95BudgetMs: Long? = null,
+    ) {
+        recordOperation(
+            name = name,
+            elapsedMs = nanosToElapsedMs(elapsedNanos),
+            budgetMs = budgetMs,
+            samplesMs = samplesMs,
+            status = status,
+            note = note,
+            p50BudgetMs = p50BudgetMs,
+            p95BudgetMs = p95BudgetMs,
+        )
+    }
+
+    fun recordOperation(
+        name: String,
+        elapsedMs: Double,
+        budgetMs: Long? = null,
+        samplesMs: List<Long> = emptyList(),
+        status: String? = null,
+        note: String? = null,
+        p50BudgetMs: Long? = null,
+        p95BudgetMs: Long? = null,
+    ) {
+        val clampedElapsed = if (elapsedMs.isFinite() && elapsedMs >= 0.0) elapsedMs else 0.0
         val p50 = if (samplesMs.isNotEmpty()) computeP50(samplesMs) else null
         val p95 = if (samplesMs.isNotEmpty()) computeP95(samplesMs) else null
-        val elapsedWithin = budgetMs == null || clampedElapsed <= budgetMs
+        val elapsedWithin = budgetMs == null || clampedElapsed <= budgetMs.toDouble()
         val p50Within = p50 == null || p50BudgetMs == null || p50 <= p50BudgetMs
         val p95Within = p95 == null || p95BudgetMs == null || p95 <= p95BudgetMs
         val within = elapsedWithin && p50Within && p95Within
@@ -240,11 +289,12 @@ class LiveLatencyRecorder(
             note = note,
         )
         if (budgetMs != null && !elapsedWithin) {
+            val formattedMeasured = formatDurationMs(clampedElapsed)
             violations += BudgetViolation(
                 metric = "operation:$name",
-                measured = "${clampedElapsed}ms",
+                measured = formattedMeasured,
                 threshold = "<=${budgetMs}ms",
-                message = "Operation '$name' took ${clampedElapsed}ms (budget <= ${budgetMs}ms)",
+                message = "Operation '$name' took $formattedMeasured (budget <= ${budgetMs}ms)",
             )
         }
         if (p50 != null && p50BudgetMs != null && !p50Within) {
@@ -284,6 +334,35 @@ class LiveLatencyRecorder(
         recordOperation(
             name = opName,
             elapsedMs = elapsedMs,
+            budgetMs = budgetMs,
+            samplesMs = effectiveSamples,
+            status = status,
+            note = note,
+            p50BudgetMs = p50BudgetMs,
+            p95BudgetMs = p95BudgetMs,
+        )
+    }
+
+    /**
+     * Records per-capability latency from a monotonic nanosecond duration while preserving P50/P95
+     * percentiles and calibrated capability budgets.
+     */
+    fun recordCapabilityLatencyNanos(
+        capability: String,
+        elapsedNanos: Long,
+        samplesMs: List<Long> = emptyList(),
+        budgetMs: Long? = defaultBudgetForCapability(capability),
+        p50BudgetMs: Long? = defaultP50BudgetForCapability(capability),
+        p95BudgetMs: Long? = defaultP95BudgetForCapability(capability),
+        status: String? = null,
+        note: String? = null,
+    ) {
+        val opName = canonicalCapabilityOperationName(capability)
+        val elapsedMs = nanosToElapsedMs(elapsedNanos)
+        val effectiveSamples = if (samplesMs.isNotEmpty()) samplesMs else listOf(round(elapsedMs).toLong().coerceAtLeast(0L))
+        recordOperationNanos(
+            name = opName,
+            elapsedNanos = elapsedNanos,
             budgetMs = budgetMs,
             samplesMs = effectiveSamples,
             status = status,
@@ -333,7 +412,7 @@ class LiveLatencyRecorder(
     ) {
         operations += OperationMetric(
             name = name,
-            elapsedMs = 0L,
+            elapsedMs = 0.0,
             p95Ms = null,
             budgetMs = null,
             withinBudget = true,
@@ -347,10 +426,10 @@ class LiveLatencyRecorder(
         budgetMs: Long? = null,
         block: () -> T,
     ): T {
-        val start = System.nanoTime()
+        val startNs = nowNanos()
         val value = block()
-        val elapsedMs = (System.nanoTime() - start) / 1_000_000L
-        recordOperation(name = name, elapsedMs = elapsedMs, budgetMs = budgetMs)
+        val elapsedNs = (nowNanos() - startNs).coerceAtLeast(0L)
+        recordOperationNanos(name = name, elapsedNanos = elapsedNs, budgetMs = budgetMs)
         return value
     }
 
@@ -530,6 +609,18 @@ class LiveLatencyRecorder(
         fun computeP50(samplesMs: List<Long>): Long = computePercentile(samplesMs, 0.50)
 
         fun computeP95(samplesMs: List<Long>): Long = computePercentile(samplesMs, 0.95)
+
+        fun nanosToElapsedMs(elapsedNanos: Long): Double {
+            if (elapsedNanos <= 0L) return 0.0
+            val roundedMicrosMs = round(elapsedNanos / 1_000.0) / 1_000.0
+            return if (roundedMicrosMs > 0.0) roundedMicrosMs else 0.001
+        }
+
+        private fun formatDurationMs(elapsedMs: Double): String = if (elapsedMs == elapsedMs.toLong().toDouble()) {
+            "${elapsedMs.toLong()}ms"
+        } else {
+            String.format(Locale.ROOT, "%.3fms", elapsedMs)
+        }
 
         private fun computePercentile(samplesMs: List<Long>, percentile: Double): Long {
             require(samplesMs.isNotEmpty()) { "samplesMs must not be empty" }

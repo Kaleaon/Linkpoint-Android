@@ -63,6 +63,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.ui.components.TrackSegment
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
@@ -265,12 +267,12 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant,
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -300,12 +302,12 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -334,12 +336,12 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.error.copy(alpha = 0.6f),
+                borderColor = cs.error,
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -667,6 +669,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES ->
         stringResource(R.string.settings_cache_shared_studio_local_textures_label)
 
+    AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC ->
+        stringResource(R.string.settings_cache_shared_studio_build_sync_label)
+
     AssetCacheManager.CONTRIBUTOR_UPDATE_APKS ->
         stringResource(R.string.settings_cache_shared_update_apks_label)
 
@@ -675,6 +680,18 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_UI_SOUNDS ->
         stringResource(R.string.settings_cache_shared_ui_sounds_label)
+
+    AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES ->
+        stringResource(R.string.settings_cache_shared_inbound_shares_label)
+
+    AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL ->
+        stringResource(R.string.settings_cache_shared_bulk_upload_spool_label)
+
+    AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP ->
+        stringResource(R.string.settings_cache_shared_video_clip_temp_label)
+
+    AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE ->
+        stringResource(R.string.settings_cache_shared_collada_export_stage_label)
 
     else ->
         contributorId
@@ -1402,12 +1419,16 @@ private fun CacheSavedPasswordsCard(
             .testTag("settings_saved_passwords_panel"),
     ) {
         val look = LocalLinkpointLook.current
+        val stateTokens = rememberThemedControlStateTokens()
         ThemedButton(
             enabled = savedPwdCount > 0,
             onClick = onRequestClearPasswords,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = cs.error,
+                disabledContentColor = stateTokens.destructiveDisabledContentColor,
+            ),
             border = look.borderStroke(
-                color = if (savedPwdCount > 0) cs.error else cs.error.copy(alpha = 0.38f),
+                color = if (savedPwdCount > 0) cs.error else stateTokens.destructiveDisabledBorderColor,
                 width = 1.dp,
             ),
             modifier =

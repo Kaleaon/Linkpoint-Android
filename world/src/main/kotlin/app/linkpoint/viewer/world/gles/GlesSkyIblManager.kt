@@ -322,46 +322,6 @@ internal object GlesCubemapPacker {
 }
 
 /**
- * Pure-JVM mirror of the GLSL ES 3.0 `evalShIrradiance(vec3 n)` L2 spherical harmonics polynomial,
- * used by unit tests to validate diffuse irradiance directionality and ambiance scaling.
- */
-internal object GlesShEvaluator {
-    fun evalIrradiance(
-        sh: FloatArray,
-        nx: Float,
-        ny: Float,
-        nz: Float,
-        intensity: Float = 1f,
-        ambiance: Float = 1f,
-        outRgb: FloatArray = FloatArray(3),
-    ): FloatArray {
-        require(sh.size >= DynamicSH.SH_COEFFS) { "Expected ${DynamicSH.SH_COEFFS} SH coeffs, got ${sh.size}" }
-        val scale = max(intensity, 0f) * max(ambiance, 0f)
-        val p1 = ny
-        val p2 = nz
-        val p3 = nx
-        val p4 = nx * ny
-        val p5 = ny * nz
-        val p6 = 3f * nz * nz - 1f
-        val p7 = nx * nz
-        val p8 = nx * nx - ny * ny
-        for (c in 0..2) {
-            val v = sh[c] +
-                sh[3 + c] * p1 +
-                sh[6 + c] * p2 +
-                sh[9 + c] * p3 +
-                sh[12 + c] * p4 +
-                sh[15 + c] * p5 +
-                sh[18 + c] * p6 +
-                sh[21 + c] * p7 +
-                sh[24 + c] * p8
-            outRgb[c] = max(v, 0f) * scale
-        }
-        return outRgb
-    }
-}
-
-/**
  * Pure-Kotlin gate for whether OpenGL ES 3.0 dynamic sky IBL may dispatch background rebuilds
  * or upload new cubemaps on the current frame, matching Filament `ReflectionsManager.update()`.
  */
@@ -1855,6 +1815,15 @@ internal object GlesSkyIblShaderSnippets {
             vec3 envSpec = (uIblParams.x > 0.5)
                 ? (prefiltered * (F0 * brdf.x + brdf.y) * iblScale * ao)
                 : vec3(0.0);
+            """,
+        indent,
+    )
+
+    fun iblDiffuseAmbientSnippet(indent: String): String = indentBlock(
+        """
+            vec3 legacyAmb = (uIblParams.x > 0.5)
+                ? (evalShIrradiance(n) * (uIblParams.z * uIblAmbiance))
+                : (uAmbientColor * mix(0.74, 1.14, hemi));
             """,
         indent,
     )

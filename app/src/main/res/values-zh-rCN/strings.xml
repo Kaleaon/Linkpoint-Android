@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">已折叠</string>
     <string name="a11y_state_expanded">已展开</string>
     <string name="action_cancel">取消</string>
+    <string name="action_close">关闭</string>
     <string name="action_retry">重试</string>
+    <string name="action_undo">撤销</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -13,6 +15,43 @@
     <string name="appearance_grid_hover_title">网格悬停偏移</string>
     <string name="appearance_wearable_shape_hover_label">穿戴体型悬停</string>
     <string name="appearance_wearable_shape_hover_summary">网格悬停偏移生效时单独保留</string>
+    <string name="ar_inspector_action_bounds">边界框</string>
+    <string name="ar_inspector_action_bounds_cd">切换公制边界框叠加层</string>
+    <string name="ar_inspector_action_live_light">实时光照匹配</string>
+    <string name="ar_inspector_action_live_light_cd">切换环境 HDR 实时光照匹配</string>
+    <string name="ar_inspector_action_reanchor">重新锚定</string>
+    <string name="ar_inspector_action_reanchor_cd">重置平面锚点并重新放置对象</string>
+    <string name="ar_inspector_action_reset_view">重置视图</string>
+    <string name="ar_inspector_action_reset_view_cd">重置 3D 轨道相机视图</string>
+    <string name="ar_inspector_close_cd">关闭空间检查器</string>
+    <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s 米</string>
+    <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s 米 · 土地影响 %4$d</string>
+    <string name="ar_inspector_fallback_badge_camera_denied">3D 工作室视图 · 相机权限已拒绝</string>
+    <string name="ar_inspector_fallback_badge_needs_install">3D 工作室视图 · 需要更新 ARCore</string>
+    <string name="ar_inspector_fallback_badge_session_error">3D 工作室视图 · ARCore 会话不可用</string>
+    <string name="ar_inspector_fallback_badge_unsupported">3D 工作室视图 · 不支持 ARCore</string>
+    <string name="ar_inspector_launch_build_studio">在 AR 中检查</string>
+    <string name="ar_inspector_launch_build_studio_cd">以桌面或真实比例在 AR 中检查建筑链接组</string>
+    <string name="ar_inspector_launch_mesh_upload">在 AR 中预览</string>
+    <string name="ar_inspector_launch_mesh_upload_cd">在所有 LOD 级别下于 AR 中预览上传的网格</string>
+    <string name="ar_inspector_launch_object_inspector">在 AR 中查看</string>
+    <string name="ar_inspector_launch_object_inspector_cd">在 AR 中查看世界内对象链接组</string>
+    <string name="ar_inspector_lod_high">高</string>
+    <string name="ar_inspector_lod_label">LOD</string>
+    <string name="ar_inspector_lod_low">低</string>
+    <string name="ar_inspector_lod_lowest">最低</string>
+    <string name="ar_inspector_lod_medium">中</string>
+    <string name="ar_inspector_lod_option_cd">细节级别 %1$s</string>
+    <string name="ar_inspector_metric_callout_format">%1$s 米</string>
+    <string name="ar_inspector_scale_tabletop_cd">桌面自动适配比例 %1$s</string>
+    <string name="ar_inspector_scale_tabletop_format">桌面 (%1$s)</string>
+    <string name="ar_inspector_scale_true">1:1 真实比例</string>
+    <string name="ar_inspector_scale_true_cd">1 比 1 真实公制比例</string>
+    <string name="ar_inspector_status_anchored">已锚定 · 拖动旋转，双指缩放</string>
+    <string name="ar_inspector_status_ready">平面就绪 · 点击桌面或地面进行锚定</string>
+    <string name="ar_inspector_status_scanning">缓慢移动手机以检测平面…</string>
+    <string name="ar_inspector_status_tracking_lost">追踪已暂停 · 请对准光线充足的平面</string>
+    <string name="ar_inspector_viewport_cd">%1$s 的 AR 空间检查器视口</string>
     <string name="async_state_empty_default">暂无可显示内容。</string>
     <string name="async_state_error_default">发生错误，请重试。</string>
     <string name="async_state_timeout_default">此请求已超时，请重试。</string>
@@ -27,8 +66,9 @@
     <string name="auto_media_commute_briefing_reading_im">正在朗读未读私聊摘要</string>
     <string name="auto_media_commute_briefing_reading_local">正在朗读未读本地聊天摘要</string>
     <string name="auto_media_commute_briefing_reading_redacted">隐私护盾已开启 · 已隐藏敏感内容</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d 条未读摘要就绪</string>
-    <string name="auto_media_commute_briefing_ready_one">1 条未读摘要就绪</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="other">%1$d 条未读摘要就绪</item>
+    </plurals>
     <string name="auto_media_current_parcel">当前地块</string>
     <string name="auto_media_custom_stream">自定义音频流</string>
     <string name="auto_media_custom_stream_empty">未设置自定义音频流</string>
@@ -184,6 +224,7 @@
     <string name="core_notice_ancestor_contains_worn_item">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法移至回收站。请先脱下或卸下。</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法删除。请先脱下或卸下。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法清空。请先脱下或卸下。</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">文件夹 %1$s 包含正在穿戴的不可复制物品 %2$s，无法分享。请先脱下或卸下。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">已跳过服装中 %1$d 个损坏的链接。</item>
     </plurals>
@@ -369,6 +410,7 @@
     <string name="core_notice_save_shape_failed">无法保存体型。</string>
     <string name="core_notice_some_stale_outfit_links_failed">部分旧的服装链接无法移除。</string>
     <string name="core_notice_stand_up_before_flying">请先站起来再飞行</string>
+    <string name="core_notice_stand_up_before_moving">请先站起来再移动</string>
     <string name="core_notice_system_folder_cannot_empty">无法清空系统文件夹 %1$s。</string>
     <string name="core_notice_system_folder_protected">系统文件夹 %1$s 无法修改。</string>
     <string name="core_notice_teleport_failed">传送失败</string>
@@ -390,6 +432,8 @@
     <string name="core_notice_wearables_syncing">穿戴物品仍在与服务器同步，请稍后重试。</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s 正在穿戴，无法删除。请先脱下或卸下。</string>
     <string name="core_notice_worn_item_cannot_delete_generic">正在穿戴的项目无法删除。请先脱下或卸下。</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s 正在穿戴中且无复制权限，无法分享。请先脱下或卸下。</string>
+    <string name="core_notice_worn_item_cannot_share_generic">正在穿戴的不可复制物品无法分享。请先脱下或卸下穿戴的物品。</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s 正在穿戴，无法移至回收站。请先脱下或卸下。</string>
     <string name="core_notice_worn_item_cannot_trash_generic">正在穿戴的项目无法移至回收站。请先脱下或卸下。</string>
     <string name="core_recovery_attempts_progress">第 %1$d 次尝试（共 %2$d 次）</string>
@@ -414,6 +458,7 @@
     <string name="diagnostics_copy_system_info">复制系统信息</string>
     <string name="diagnostics_copy_telemetry">复制遥测快照</string>
     <string name="diagnostics_frame_time_label">帧耗时</string>
+    <string name="diagnostics_http_asset_inbound_label">传入的 HTTP 资产</string>
     <string name="diagnostics_live_telemetry_title">实时模拟器遥测</string>
     <string name="diagnostics_network_panel_subtitle">UDP 带宽与模拟器主机</string>
     <string name="diagnostics_network_panel_title">网络与协议栈</string>
@@ -453,6 +498,85 @@
     <string name="diagnostics_time_dilation_target">目标：%1$s</string>
     <string name="diagnostics_udp_inbound_label">UDP 下行</string>
     <string name="diagnostics_udp_outbound_label">UDP 上行</string>
+    <string name="enum_attachment_point_alt_left_ear">备用左耳</string>
+    <string name="enum_attachment_point_alt_left_eye">备用左眼</string>
+    <string name="enum_attachment_point_alt_right_ear">备用右耳</string>
+    <string name="enum_attachment_point_alt_right_eye">备用右眼</string>
+    <string name="enum_attachment_point_avatar_center">化身中心</string>
+    <string name="enum_attachment_point_chest">胸部</string>
+    <string name="enum_attachment_point_chin">下巴</string>
+    <string name="enum_attachment_point_generic">附着物</string>
+    <string name="enum_attachment_point_groin">腹股沟</string>
+    <string name="enum_attachment_point_hud_bottom">HUD 底部</string>
+    <string name="enum_attachment_point_hud_bottom_left">HUD 左下</string>
+    <string name="enum_attachment_point_hud_bottom_right">HUD 右下</string>
+    <string name="enum_attachment_point_hud_center">HUD 中心</string>
+    <string name="enum_attachment_point_hud_center_2">HUD 中心 2</string>
+    <string name="enum_attachment_point_hud_top">HUD 顶部</string>
+    <string name="enum_attachment_point_hud_top_left">HUD 左上</string>
+    <string name="enum_attachment_point_hud_top_right">HUD 右上</string>
+    <string name="enum_attachment_point_jaw">下颌</string>
+    <string name="enum_attachment_point_left_ear">左耳</string>
+    <string name="enum_attachment_point_left_eyeball">左眼球</string>
+    <string name="enum_attachment_point_left_foot">左脚</string>
+    <string name="enum_attachment_point_left_forearm">左前臂</string>
+    <string name="enum_attachment_point_left_hand">左手</string>
+    <string name="enum_attachment_point_left_hind_foot">左后足</string>
+    <string name="enum_attachment_point_left_hip">左髋</string>
+    <string name="enum_attachment_point_left_lower_leg">左小腿</string>
+    <string name="enum_attachment_point_left_pec">左胸肌</string>
+    <string name="enum_attachment_point_left_ring_finger">左无名指</string>
+    <string name="enum_attachment_point_left_shoulder">左肩</string>
+    <string name="enum_attachment_point_left_upper_arm">左上臂</string>
+    <string name="enum_attachment_point_left_upper_leg">左大腿</string>
+    <string name="enum_attachment_point_left_wing">左翼</string>
+    <string name="enum_attachment_point_mouth">嘴部</string>
+    <string name="enum_attachment_point_neck">颈部</string>
+    <string name="enum_attachment_point_nose">鼻子</string>
+    <string name="enum_attachment_point_numbered">附着点 #%1$d</string>
+    <string name="enum_attachment_point_pelvis">骨盆</string>
+    <string name="enum_attachment_point_right_ear">右耳</string>
+    <string name="enum_attachment_point_right_eyeball">右眼球</string>
+    <string name="enum_attachment_point_right_foot">右脚</string>
+    <string name="enum_attachment_point_right_forearm">右前臂</string>
+    <string name="enum_attachment_point_right_hand">右手</string>
+    <string name="enum_attachment_point_right_hind_foot">右后足</string>
+    <string name="enum_attachment_point_right_hip">右髋</string>
+    <string name="enum_attachment_point_right_lower_leg">右小腿</string>
+    <string name="enum_attachment_point_right_pec">右胸肌</string>
+    <string name="enum_attachment_point_right_ring_finger">右无名指</string>
+    <string name="enum_attachment_point_right_shoulder">右肩</string>
+    <string name="enum_attachment_point_right_upper_arm">右上臂</string>
+    <string name="enum_attachment_point_right_upper_leg">右大腿</string>
+    <string name="enum_attachment_point_right_wing">右翼</string>
+    <string name="enum_attachment_point_skull">头骨</string>
+    <string name="enum_attachment_point_spine">脊柱</string>
+    <string name="enum_attachment_point_stomach">腹部</string>
+    <string name="enum_attachment_point_tail_base">尾根</string>
+    <string name="enum_attachment_point_tail_tip">尾尖</string>
+    <string name="enum_attachment_point_tongue">舌头</string>
+    <string name="enum_bom_channel_aux1">辅助 1</string>
+    <string name="enum_bom_channel_aux2">辅助 2</string>
+    <string name="enum_bom_channel_aux3">辅助 3</string>
+    <string name="enum_bom_channel_eyes">眼睛</string>
+    <string name="enum_bom_channel_hair">头发</string>
+    <string name="enum_bom_channel_head">头部</string>
+    <string name="enum_bom_channel_left_arm">左臂</string>
+    <string name="enum_bom_channel_left_leg">左腿</string>
+    <string name="enum_bom_channel_lower_body">下半身</string>
+    <string name="enum_bom_channel_short_aux1">辅助1</string>
+    <string name="enum_bom_channel_short_aux2">辅助2</string>
+    <string name="enum_bom_channel_short_aux3">辅助3</string>
+    <string name="enum_bom_channel_short_eyes">眼睛</string>
+    <string name="enum_bom_channel_short_hair">头发</string>
+    <string name="enum_bom_channel_short_head">头部</string>
+    <string name="enum_bom_channel_short_left_arm">左臂</string>
+    <string name="enum_bom_channel_short_left_leg">左腿</string>
+    <string name="enum_bom_channel_short_lower_body">下身</string>
+    <string name="enum_bom_channel_short_skirt">裙子</string>
+    <string name="enum_bom_channel_short_upper_body">上身</string>
+    <string name="enum_bom_channel_skirt">裙子</string>
+    <string name="enum_bom_channel_upper_body">上半身</string>
     <string name="error_recovery_reconnecting">网络已断开。 正在自动重接…</string>
     <string name="error_recovery_reconnecting_attempt">重接(尝试%2$d的%1$d). .</string>
     <string name="error_recovery_retrying">正在重试失败的请求…</string>
@@ -736,13 +860,19 @@
     <string name="group_preferences_subtitle">该组的控制通知和概况列表</string>
     <string name="group_preferences_title">首选项</string>
     <string name="group_role_abilities_clear">清除</string>
-    <string name="group_role_abilities_count">已启用 %1$d/%2$d</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">已启用 %1$d/%2$d</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">仅已启用</string>
     <string name="group_role_abilities_heading">权限</string>
     <string name="group_role_abilities_no_matches">没有符合筛选条件的权限。</string>
-    <string name="group_role_abilities_overflow_chip">另外 +%1$d 项</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">另外 +%1$d 项</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">清除权限搜索</string>
-    <string name="group_role_abilities_search_placeholder">搜索 %1$d 项权限…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">搜索 %1$d 项权限…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">全选</string>
     <string name="group_role_action_delete">删除</string>
     <string name="group_role_action_edit">编辑</string>
@@ -909,10 +1039,13 @@
     <string name="inventory_action_copy_to_folder_subtitle">立即选择目标文件夹</string>
     <string name="inventory_action_copy_to_my_inventory">复制到我的物品栏…</string>
     <string name="inventory_action_copy_to_my_inventory_subtitle">立即在“我的物品栏”中选择文件夹</string>
+    <string name="inventory_action_copy_to_pane">复制到 %1$s</string>
     <string name="inventory_action_find_all_links">查找所有链接</string>
     <string name="inventory_action_find_all_links_subtitle">列出链接到此物品的每个装扮和文件夹</string>
     <string name="inventory_action_find_original">查找原件</string>
     <string name="inventory_action_find_original_subtitle">跳转到库存中的原始物品或文件夹</string>
+    <string name="inventory_action_link_to_pane">链接到 %1$s</string>
+    <string name="inventory_action_move_to_pane">移动到 %1$s</string>
     <string name="inventory_action_paste">粘贴</string>
     <string name="inventory_action_paste_as_link">粘贴为链接</string>
     <string name="inventory_action_properties">属性</string>
@@ -1050,6 +1183,8 @@
         <item quantity="other">已将%1$d件物品粘贴到%2$s。</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">此文件夹无法接收粘贴</string>
+    <string name="inventory_dual_pane_disable_cd">关闭双栏物品栏</string>
+    <string name="inventory_dual_pane_enable_cd">打开双栏物品栏</string>
     <string name="inventory_empty_filtered">没有匹配当前搜索或过滤器的项目 。</string>
     <string name="inventory_empty_inbox">尚未收到任何物品。</string>
     <string name="inventory_empty_library">此网格未提供库。</string>
@@ -1132,6 +1267,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">要从 Second Life Marketplace 下架 \"%1$s\" (ID #%2$d) 吗？重新上架前该商品将不会显示为可售。</string>
     <string name="inventory_marketplace_unlist_confirm_title">从 Marketplace 下架？</string>
     <string name="inventory_marketplace_unlisted_notice">已从 Marketplace 下架 \"%1$s\"。</string>
+    <string name="inventory_menu_close_all_windows">关闭所有物品栏窗口</string>
+    <string name="inventory_menu_new_window">新建物品栏窗口</string>
     <string name="inventory_multi_select_clear">清除</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="other">选定 %1$d</item>
@@ -1195,8 +1332,18 @@
     <string name="inventory_quick_recents_collapse_cd">折叠最近项目</string>
     <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_redo_applied">已重做%1$s</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="other">已对%2$d个项目重做%1$s（%3$d个失败）。</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="other">已对%2$d个项目重做%1$s（%3$d个失败，%4$d个不存在）。</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="other">已对%2$d个项目重做%1$s（%3$d个不存在）。</item>
+    </plurals>
     <string name="inventory_redo_target_missing">无法重做：项目或文件夹已不存在。</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
+    <string name="inventory_secondary_pane_label">另一栏</string>
     <string name="inventory_section_library">库</string>
     <string name="inventory_section_marketplace">Marketplace 商品</string>
     <string name="inventory_section_received_items">收到项目</string>
@@ -1217,6 +1364,7 @@
     <string name="inventory_share_blocked_current_outfit_item">无法直接共享当前装扮中的物品。</string>
     <string name="inventory_share_blocked_folder_contains_links">包含物品栏链接的文件夹无法直接共享。</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">包含不可转让物品的文件夹无法共享。</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">包含正在穿戴的不可复制物品的文件夹无法分享。请先脱下或卸下穿戴的物品。</string>
     <string name="inventory_share_blocked_folder_generic">无法共享此文件夹。</string>
     <string name="inventory_share_blocked_item_generic">无法共享此物品。</string>
     <string name="inventory_share_blocked_library_folder">无法直接共享资料库文件夹。</string>
@@ -1228,6 +1376,7 @@
     <string name="inventory_share_blocked_trash_folder">共享前请先将此文件夹移出回收站。</string>
     <string name="inventory_share_blocked_trash_item">共享前请先将此物品移出回收站。</string>
     <string name="inventory_share_blocked_user_protected_folder">无法共享受保护文件夹。请先取消文件夹保护。</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">此不可复制物品正在穿戴中。请先脱下或卸下后再分享。</string>
     <string name="inventory_share_clear_search_cd">清除搜索</string>
     <string name="inventory_share_dialog_title">共享\"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">按名称或 UUID 搜索目录…</string>
@@ -1274,15 +1423,27 @@
     <string name="inventory_tab_recent">近期</string>
     <string name="inventory_tab_worn">烦恼</string>
     <string name="inventory_takeoff_failed">无法卸下 %1$s，请重试。</string>
+    <string name="inventory_target_folder_banner">目标文件夹：%1$s</string>
     <string name="inventory_undo_action_move">移动</string>
     <string name="inventory_undo_action_rename">重命名</string>
     <string name="inventory_undo_action_trash">移至回收站</string>
+    <string name="inventory_undo_action_triage">整理</string>
     <string name="inventory_undo_applied">已撤销%1$s</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="other">已对%2$d个项目撤销%1$s（%3$d个失败）。</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="other">已对%2$d个项目撤销%1$s（%3$d个失败，%4$d个不存在）。</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="other">已对%2$d个项目撤销%1$s（%3$d个不存在）。</item>
+    </plurals>
     <string name="inventory_undo_moved">已移动%1$s</string>
     <string name="inventory_undo_renamed">已重命名为%1$s</string>
     <string name="inventory_undo_target_missing">无法撤销：项目或文件夹已不存在。</string>
     <string name="inventory_undo_trashed">已将%1$s移至回收站</string>
     <string name="inventory_unprotect_folder">取消保护文件夹</string>
+    <string name="inventory_window_numbered_title">物品栏 #%1$d</string>
     <string name="link_manager_action_clean_up">清理</string>
     <string name="link_manager_affected_folders">受影响的装扮和文件夹 (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">循环链接</string>
@@ -1409,6 +1570,39 @@
     </plurals>
     <string name="login_reconnect_generic">重新连接</string>
     <string name="login_reconnect_region">重新连接到 %1$s</string>
+    <string name="lsl_bridge_channel_label">桥接频道：%1$s</string>
+    <string name="lsl_bridge_copy_script">复制 LSL 桥接脚本</string>
+    <string name="lsl_bridge_copy_script_copied">LSL 桥接脚本已复制到剪贴板</string>
+    <string name="lsl_bridge_enable_summary_off">已禁用 — Firestorm/Linkpoint 桥接附件不会自动连接</string>
+    <string name="lsl_bridge_enable_summary_on">登录时自动连接已穿戴的 Firestorm 或 Linkpoint LSL 桥接附件</string>
+    <string name="lsl_bridge_enable_title">启用 LSL 客户端桥接</string>
+    <string name="lsl_bridge_flight_assist_active_summary">200 米以上助推已启用（最高 4096 米）</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">飞行受到 RLVa 限制（@fly=n）</string>
+    <string name="lsl_bridge_flight_assist_summary">在超过 200 米模拟器高度上限后维持飞行，最高可达 4096 米</string>
+    <string name="lsl_bridge_flight_assist_title">飞行辅助（最高 4096 米）</string>
+    <string name="lsl_bridge_hide_setup_guide">隐藏设置指南</string>
+    <string name="lsl_bridge_movelock_active_summary">化身已锚定以防止物理推撞</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">移动时临时解锁，停止后重新锁定</string>
+    <string name="lsl_bridge_movelock_autorelease_title">移动时自动释放</string>
+    <string name="lsl_bridge_movelock_paused_summary">移动期间已临时释放</string>
+    <string name="lsl_bridge_movelock_summary">锚定你的化身以抵御恶意物理推撞</string>
+    <string name="lsl_bridge_movelock_title">移动锁定</string>
+    <string name="lsl_bridge_no_bridge_hint">未收到 LSL 桥接附件的响应。请穿戴现有的 Firestorm LSL 桥接器或按下方设置指南操作。</string>
+    <string name="lsl_bridge_no_script_parcel_warning">此地块已禁用脚本。飞行辅助和移动锁定已暂停；标准飞行仍可正常使用。</string>
+    <string name="lsl_bridge_object_version_label">附件：%1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">重新连接桥接</string>
+    <string name="lsl_bridge_section_title">LSL 客户端桥接（兼容 Firestorm）</string>
+    <string name="lsl_bridge_setup_guide_body">1. 如果你已穿戴 Firestorm LSL 桥接器，Linkpoint 会在登录时自动连接。\n2. 否则，请创建一个小图元，新建脚本并粘贴下方的 Linkpoint LSL 桥接脚本，将图元命名为“#Linkpoint LSL Bridge v1.0”，然后将其穿戴到任意 HUD 或身体附着点。\n3. 点击“重新连接桥接”以验证握手。</string>
+    <string name="lsl_bridge_setup_guide_title">设置指南与配置脚本</string>
+    <string name="lsl_bridge_sheet_title">LSL 客户端桥接</string>
+    <string name="lsl_bridge_show_setup_guide">设置指南与 LSL 脚本</string>
+    <string name="lsl_bridge_status_connected">已连接</string>
+    <string name="lsl_bridge_status_connecting">正在连接…</string>
+    <string name="lsl_bridge_status_disconnected">已断开</string>
+    <string name="lsl_bridge_status_unavailable">不可用</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">不可用 — 未检测到桥接</string>
+    <string name="lsl_bridge_status_unavailable_no_script">不可用 — 无脚本地块</string>
+    <string name="lsl_bridge_status_unavailable_timeout">不可用 — 握手超时</string>
     <string name="media_action_pause">暂停</string>
     <string name="media_action_play">播放</string>
     <string name="media_action_stop">停止</string>
@@ -1488,7 +1682,7 @@
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>
     <string name="offline_grid_active_resident_label">当前居民：%1$s</string>
     <string name="offline_grid_asset_add_btn">添加</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">通过 NewFileAgentInventory 将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">通过库存上传服务将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
     <string name="offline_grid_asset_fee_confirm_body_free">在此网格上将 %1$s（%2$s）上传到 Second Life 免费（L$0）。</string>
     <string name="offline_grid_asset_fee_confirm_title">确认上传到 Second Life</string>
     <string name="offline_grid_asset_quoting">正在请求 Second Life 上传费用报价…</string>
@@ -1503,7 +1697,7 @@
     <string name="offline_grid_asset_type_sound">音频</string>
     <string name="offline_grid_asset_type_texture">贴图</string>
     <string name="offline_grid_asset_upload_btn">上传到 SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供 NewFileAgentInventory 上传能力。</string>
+    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供库存上传能力。</string>
     <string name="offline_grid_asset_upload_center_subtitle">暂存本地资源并上传至已连接的 Second Life 会话</string>
     <string name="offline_grid_asset_upload_center_title">本地资源与 SL 上传中心</string>
     <string name="offline_grid_asset_upload_failed">资源上传失败：%1$s</string>
@@ -1633,6 +1827,22 @@
     <string name="outfits_arc_unlimited">无限制</string>
     <string name="outfits_arc_within_limit">在上限 %1$s 以内</string>
     <string name="outfits_collapse_contents_cd">隐藏服装内容</string>
+    <string name="outfits_color_dominant_dots_cd">服装主色</string>
+    <string name="outfits_color_filter_empty">没有已保存的服装与此色样匹配。</string>
+    <string name="outfits_color_manual_picker_subtitle">选择色样，按感知色彩相似度筛选服装。</string>
+    <string name="outfits_color_manual_picker_title">选择色样</string>
+    <string name="outfits_color_manual_swatch_fallback">手动选择色样</string>
+    <string name="outfits_color_match_button">颜色匹配</string>
+    <string name="outfits_color_match_button_cd">用相机采集现实颜色以匹配服装</string>
+    <string name="outfits_color_match_percent">匹配度 %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">炭灰色</string>
+    <string name="outfits_color_swatch_clear_cd">清除颜色筛选</string>
+    <string name="outfits_color_swatch_cobalt">钴蓝色</string>
+    <string name="outfits_color_swatch_crimson">深红色</string>
+    <string name="outfits_color_swatch_emerald">深翠绿色</string>
+    <string name="outfits_color_swatch_gold">金色</string>
+    <string name="outfits_color_swatch_ivory">象牙色</string>
+    <string name="outfits_color_swatch_sampled">采样色：%1$s</string>
     <string name="outfits_detach_all">全部卸下</string>
     <string name="outfits_detach_all_confirm_body">一步卸下所有已穿戴的身体附件。HUD 和 RLVa 锁定的附件将保持穿戴。</string>
     <string name="outfits_detach_all_confirm_body_with_huds">一步卸下所有已穿戴的身体附件和 HUD。RLVa 锁定的附件将保持穿戴。</string>
@@ -1645,6 +1855,60 @@
     <string name="outfits_diagnostics_section_title">外观诊断</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <string name="outfits_hygiene_broken_links_row">失效链接（%1$d）</string>
+    <string name="outfits_hygiene_button">整理</string>
+    <string name="outfits_hygiene_button_cd">打开衣橱整理检查</string>
+    <string name="outfits_hygiene_cancel">取消</string>
+    <string name="outfits_hygiene_clean_badge">一切正常</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">已移除 %1$d 个损坏的链接。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">已移除 %1$d 个损坏的链接</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s，并%2$s。</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">已删除 %1$d 个空的服装文件夹。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">删除了 %1$d 个空的服装文件夹</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">正在整理衣橱…</string>
+    <string name="outfits_hygiene_cleanup_failed">部分衣橱整理操作未能完成。</string>
+    <string name="outfits_hygiene_close_cd">关闭衣橱整理检查</string>
+    <string name="outfits_hygiene_confirm_action">立即整理</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">要从“我的服装”中移除 %1$d 个损坏的链接吗？当前穿着的服装和资料库链接永远不会被修改。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">移除 %1$d 个损坏的链接</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">要%1$s，并%2$s吗？</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">要将 %1$d 个空的服装文件夹移到回收站吗？</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">将 %1$d 个空的服装文件夹移到回收站</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">确认整理衣橱</string>
+    <string name="outfits_hygiene_crawl_incomplete">物品栏仍在同步。为避免误报，失效链接检查会等待所有文件夹加载完成。</string>
+    <string name="outfits_hygiene_delete_empty_folders">删除空文件夹</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">%1$d 个匹配项</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">重复项（%1$d）</string>
+    <string name="outfits_hygiene_empty_category">此类别未发现问题。</string>
+    <string name="outfits_hygiene_empty_folders_row">空文件夹（%1$d）</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="other">%1$d 个问题</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">请连接网格后再清理失效链接或空文件夹。</string>
+    <string name="outfits_hygiene_remove_broken_links">移除失效链接</string>
+    <string name="outfits_hygiene_review_clean">检查并清理</string>
+    <string name="outfits_hygiene_title">衣橱整理</string>
+    <string name="outfits_hygiene_unworn_days">上次穿戴：%1$d 天前</string>
+    <string name="outfits_hygiene_unworn_never">从未穿戴</string>
+    <string name="outfits_hygiene_unworn_row">90 天以上未穿戴（%1$d）</string>
     <string name="outfits_item_added">已添加 %1$s</string>
     <string name="outfits_item_badge_in_trash">在回收站中</string>
     <string name="outfits_item_detached">已取下 %1$s</string>
@@ -1788,6 +2052,49 @@
     <string name="pip_action_unmute">解密的声音</string>
     <string name="pip_announcement_entered">已进入画中画模式</string>
     <string name="pip_announcement_exited">已退出画中画模式</string>
+    <string name="pocket_mode_distance_m">%1$d 米</string>
+    <string name="pocket_mode_hold_to_talk">按住说话</string>
+    <string name="pocket_mode_menu_disable">恢复 3D 世界</string>
+    <string name="pocket_mode_menu_enable">口袋模式（关闭 3D）</string>
+    <string name="pocket_mode_mic_muted">麦克风已静音</string>
+    <string name="pocket_mode_mute_mic">静音麦克风</string>
+    <string name="pocket_mode_nearby_empty">%1$s 附近暂无居民</string>
+    <plurals name="pocket_mode_nearby_subtitle">
+        <item quantity="other">%2$s 附近有 %1$d 人</item>
+    </plurals>
+    <string name="pocket_mode_nearby_title">附近居民</string>
+    <string name="pocket_mode_parcel_audio_idle">无活动音频流</string>
+    <string name="pocket_mode_parcel_audio_mute_cd">静音地块音频</string>
+    <string name="pocket_mode_parcel_audio_pause_cd">暂停地块音频</string>
+    <string name="pocket_mode_parcel_audio_play_cd">播放地块音频</string>
+    <string name="pocket_mode_parcel_audio_playing">音频流播放中</string>
+    <string name="pocket_mode_parcel_audio_state_muted">已静音</string>
+    <string name="pocket_mode_parcel_audio_state_paused">已暂停</string>
+    <string name="pocket_mode_parcel_audio_state_playing">正在播放</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">已取消静音</string>
+    <string name="pocket_mode_parcel_audio_title">地块音频</string>
+    <string name="pocket_mode_parcel_audio_unmute_cd">取消静音地块音频</string>
+    <string name="pocket_mode_ptt_transmitting">正在发送…</string>
+    <string name="pocket_mode_quick_prefs_summary">卸载 3D 视图并暂停场景下载，同时保持聊天、语音和地块音频在线</string>
+    <string name="pocket_mode_quick_prefs_title">口袋模式（关闭 3D）</string>
+    <string name="pocket_mode_resume_3d_world">恢复 3D 世界</string>
+    <string name="pocket_mode_resume_action">恢复 3D 渲染</string>
+    <string name="pocket_mode_spatial_voice_title">空间语音</string>
+    <string name="pocket_mode_status_summary">3D 渲染和场景下载已暂停。聊天、语音和音频保持在线。</string>
+    <string name="pocket_mode_topbar_pill_cd">口袋 3D 关闭模式已启用</string>
+    <string name="pocket_mode_topbar_pill_label">3D 已关</string>
+    <string name="pocket_mode_topbar_state_active">3D 渲染已暂停</string>
+    <string name="pocket_mode_view_radar">查看雷达</string>
+    <string name="pocket_mode_voice_mic_state_muted">麦克风已静音</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">麦克风已开启</string>
+    <string name="pocket_mode_voice_ready">语音就绪</string>
+    <string name="pocket_mode_voice_route_bluetooth">蓝牙</string>
+    <string name="pocket_mode_voice_route_earpiece">听筒</string>
+    <string name="pocket_mode_voice_route_headset">耳机</string>
+    <string name="pocket_mode_voice_route_hearing_aid">助听器</string>
+    <string name="pocket_mode_voice_route_speaker">扬声器</string>
+    <string name="pocket_mode_voice_standby">语音待机</string>
+    <string name="pocket_mode_zero_mb_badge">0 MB 3D</string>
     <string name="presence_status_away">离开</string>
     <string name="presence_status_busy">忙碌</string>
     <string name="presence_status_offline">离线</string>
@@ -1812,6 +2119,9 @@
     <string name="qs_tile_away_label">Linkpoint 远去</string>
     <string name="qs_tile_busy_label">Linkpoint 忙碌</string>
     <string name="qs_tile_content_description">%1$s，%2$s</string>
+    <string name="qs_tile_pocket_mode_label">口袋 3D 关闭</string>
+    <string name="qs_tile_pocket_mode_off">3D 运行中</string>
+    <string name="qs_tile_pocket_mode_on">3D 已关闭</string>
     <string name="qs_tile_privacy_shield_label">隐私护盾</string>
     <string name="qs_tile_privacy_shield_off">已关闭</string>
     <string name="qs_tile_privacy_shield_on">已保护</string>
@@ -1944,6 +2254,7 @@
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
     <string name="shell_more_back_cd">返回</string>
+    <string name="shortcut_fallback_favorite_landmark">收藏地标</string>
     <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>
@@ -2174,10 +2485,12 @@
     <string name="transactions_session_outflow">本次会话支出</string>
     <string name="try_on_action_copy_and_try_on">复制并试穿</string>
     <string name="try_on_action_keep">保留</string>
+    <string name="try_on_action_keep_and_file">保留并归档</string>
     <string name="try_on_action_remove_item_cd">移除 %1$s</string>
     <string name="try_on_action_restore_item_cd">恢复 %1$s</string>
     <string name="try_on_action_revert">还原</string>
     <string name="try_on_action_reverting">正在还原…</string>
+    <string name="try_on_action_trash_demo_folders">将试穿文件夹移至回收站</string>
     <string name="try_on_action_try_on_folder">试穿（可还原）</string>
     <string name="try_on_action_try_on_folder_desc">在沙盒中试穿，支持实时差异与一键还原</string>
     <string name="try_on_action_unpack_and_try_on">拆包并试穿</string>
@@ -2204,9 +2517,63 @@
     <string name="try_on_diff_wearable_reordered">%1$s 从第 %2$d 层移至第 %3$d 层</string>
     <string name="try_on_diff_wearable_replaced">%1$s 替换了 %2$s</string>
     <string name="try_on_diff_wearables_section_title">服装与透明层</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="other">已将 %1$d 个文件夹归档至 %2$s。</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="other">已将 %1$d 个试用文件夹移至回收站。</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">归档试穿文件夹</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s。%2$s</string>
+    <string name="try_on_notice_revert_cof_sync_failed">还原试穿更改时更新当前装扮文件夹失败。</string>
+    <string name="try_on_notice_revert_not_connected">未连接到 Second Life。请先连接再还原试穿更改。</string>
+    <string name="try_on_notice_rlva_blocked_revert">RLVa 阻止了以下部位的还原：%1$s</string>
+    <string name="try_on_notice_slot_list_pair">%1$s、%2$s</string>
+    <string name="try_on_notice_unresolved_revert">无法还原缺失的原始项目：%1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="other">要将 %1$d 个未保留的试用文件夹移至回收站吗？</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">已还原 %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="other">已变更 %1$d 个槽位</item>
     </plurals>
+    <string name="unpack_triage_action_button">整理并归档</string>
+    <string name="unpack_triage_category_attachments">穿戴附件</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">试用版与其他尺码</string>
+    <string name="unpack_triage_category_huds">HUD 面板</string>
+    <string name="unpack_triage_category_landmarks">地标</string>
+    <string name="unpack_triage_category_notecards">记事卡</string>
+    <string name="unpack_triage_category_other">其他物品</string>
+    <string name="unpack_triage_category_scripts">脚本</string>
+    <string name="unpack_triage_category_wearables">服饰</string>
+    <string name="unpack_triage_choose_folder">选择文件夹…</string>
+    <string name="unpack_triage_confirm_default">应用</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="other">归档并清理 %1$d 项</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">归档文件夹</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="other">将 %1$d 项移至回收站</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">衣橱目标文件夹</string>
+    <string name="unpack_triage_done_filed">已将文件夹归档至衣橱。</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="other">已归档文件夹并将 %1$d 项移至回收站。</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="other">已将 %1$d 项移至回收站。</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">选择要移至回收站的杂项</string>
+    <string name="unpack_triage_keep_current_folder">保留在当前文件夹</string>
+    <string name="unpack_triage_no_copy_badge">不可复制</string>
+    <string name="unpack_triage_no_items">此文件夹中没有物品。</string>
+    <string name="unpack_triage_picker_title">选择衣橱文件夹</string>
+    <string name="unpack_triage_selected_destination">将文件夹移至 %1$s</string>
+    <string name="unpack_triage_sheet_title">整理并归档</string>
+    <string name="unpack_triage_spent_box_section">已拆封的盒子</string>
+    <string name="unpack_triage_trash_spent_box_hint">将已拆封的盒子移至回收站</string>
+    <string name="unpack_triage_undone">已撤销整理更改。</string>
     <string name="upload_encoding_on_device">正在设备上编码 %1$s…</string>
     <string name="upload_failed_detail">资源上传失败：%1$s</string>
     <string name="upload_failed_generic">资源上传失败</string>
@@ -2449,5 +2816,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">大声朗读收到的聊天、私聊和提示</string>
     <string name="world_release_keys_cd">发布脚本抓取控制</string>
     <string name="world_release_keys_chip">释放密钥</string>
+    <string name="world_tools_lsl_bridge">LSL 桥接</string>
+    <string name="world_tools_lsl_bridge_active">桥接已开</string>
     <string name="world_traveller_fallback_name">旅人</string>
 </resources>

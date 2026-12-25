@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +13,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRailDirection
+import app.linkpoint.core.scene.CameraRailPreset
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -192,7 +198,7 @@ class PhototoolsVideoUiComposeTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         var videoState by mutableStateOf(VideoRecordingSnapshot())
-        var replayWindowSeconds by mutableStateOf(15)
+        var replayWindowSeconds by mutableIntStateOf(15)
         var armClicks = 0
         var disarmClicks = 0
         var saveReplayClicks = 0
@@ -250,5 +256,174 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_video_replay_toggle").performClick()
         composeRule.waitForIdle()
         assertEquals(1, disarmClicks)
+    }
+
+    @Test
+    fun proceduralPresetsCacheAnchorAcrossPreviewRecordAndSaveWithoutDrift() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        for (existing in host.cameraRails.value) {
+            host.removeCameraRail(existing.id)
+        }
+
+        val presetsToVerify = listOf(
+            CameraRailPreset.ARC_180 to "phototools_rail_preset_arc_180",
+            CameraRailPreset.PEDESTAL_RISE to "phototools_rail_preset_pedestal_rise",
+            CameraRailPreset.DOLLY_PUSH_IN to "phototools_rail_preset_dolly_push_in",
+        )
+        val rig = CameraRig().apply {
+            yaw = 0.7f
+            pitch = 0.28f
+            distance = 4.2f
+            fovDegrees = 56f
+            rollDegrees = -4f
+        }
+        var previewedRail: CameraRail? = null
+        var recordedRail: CameraRail? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = rig,
+                    videoRecordingSupported = true,
+                    onPreviewCameraRail = { previewedRail = it },
+                    onRecordCameraRail = { recordedRail = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+
+        for ((preset, presetTag) in presetsToVerify) {
+            for (existing in host.cameraRails.value) {
+                host.removeCameraRail(existing.id)
+            }
+            previewedRail = null
+            recordedRail = null
+
+            composeRule.onNodeWithTag(presetTag).performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            // Preview and advance the rail so the live camera rig moves away from the anchor
+            composeRule.onNodeWithTag("phototools_rail_preview").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val preview = requireNotNull(previewedRail) { "Preview rail must be built for ${preset.name}" }
+            assertTrue(rig.stepCameraRail(2.5f))
+
+            // Simulate additional live camera drift even if stop/restore didn't run yet
+            composeRule.onNodeWithTag("phototools_rail_stop").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            rig.yaw = -1.4f
+            rig.pitch = 0.9f
+            rig.distance = 9.5f
+
+            // Record and Save must reuse the cached draft anchor rather than the drifted live pose
+            composeRule.onNodeWithTag("phototools_rail_record").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val recorded = requireNotNull(recordedRail) { "Recorded rail must be built for ${preset.name}" }
+
+            composeRule.onNodeWithTag("phototools_rail_save").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val saved = host.cameraRails.value.single()
+
+            val previewStart = preview.keyframes.first()
+            val recordStart = recorded.keyframes.first()
+            val saveStart = saved.keyframes.first()
+            assertEquals("${preset.name} record start yaw must match preview", previewStart.yaw, recordStart.yaw, 1e-4f)
+            assertEquals("${preset.name} record start pitch must match preview", previewStart.pitch, recordStart.pitch, 1e-4f)
+            assertEquals("${preset.name} record start distance must match preview", previewStart.distance, recordStart.distance, 1e-4f)
+            assertEquals("${preset.name} save start yaw must match preview", previewStart.yaw, saveStart.yaw, 1e-4f)
+            assertEquals("${preset.name} save start pitch must match preview", previewStart.pitch, saveStart.pitch, 1e-4f)
+            assertEquals("${preset.name} save start distance must match preview", previewStart.distance, saveStart.distance, 1e-4f)
+
+            // Clear selection before next preset
+            composeRule.onNodeWithTag("phototools_rail_clear").performScrollTo().performClick()
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun savingCwCcwAndDuplicatePresetRailsRetainsAllWithUniqueNames() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        for (existing in host.cameraRails.value) {
+            host.removeCameraRail(existing.id)
+        }
+        val rig = CameraRig()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = rig,
+                    videoRecordingSupported = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+
+        // Select 360° Orbit (default CW) and save once
+        composeRule.onNodeWithTag("phototools_rail_preset_orbit_360").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_rail_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Switch to CCW with same duration and save
+        composeRule.onNodeWithTag("phototools_rail_direction_ccw").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_rail_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Save CCW again to trigger numeric suffix disambiguation
+        composeRule.onNodeWithTag("phototools_rail_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val saved = host.cameraRails.value
+        assertEquals(3, saved.size)
+        val names = saved.map { it.name }
+        assertEquals(3, names.toSet().size)
+        assertTrue("First rail should include CW: ${names[0]}", names[0].contains("CW"))
+        assertTrue("Second rail should include CCW: ${names[1]}", names[1].contains("CCW"))
+        assertTrue("Third rail should include #2 suffix: ${names[2]}", names[2].endsWith("#2"))
+    }
+
+    @Test
+    fun viewerHostAddCameraRailDeduplicatesByIdOnlyAndEnforcesMaxCap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        for (existing in host.cameraRails.value) {
+            host.removeCameraRail(existing.id)
+        }
+
+        val kfs = listOf(
+            CameraBookmark(id = "k1", name = "A", yaw = 0f, pitch = 0.2f, distance = 4f),
+            CameraBookmark(id = "k2", name = "B", yaw = 1f, pitch = 0.2f, distance = 4f),
+        )
+        val railA = CameraRail(id = "id-a", name = "360° Orbit CW (8s)", keyframes = kfs)
+        val railB = CameraRail(id = "id-b", name = "360° Orbit CW (8s)", keyframes = kfs)
+        host.addCameraRail(railA)
+        host.addCameraRail(railB)
+        assertEquals(2, host.cameraRails.value.size)
+
+        // Updating an existing ID replaces that entry in place without dropping the other rail
+        host.addCameraRail(railA.copy(durationSeconds = 12f))
+        assertEquals(2, host.cameraRails.value.size)
+        assertEquals(12f, host.cameraRails.value.first { it.id == "id-a" }.durationSeconds, 1e-4f)
+
+        // Adding beyond MAX_SAVED_RAILS enforces the cap
+        for (i in 1..(CameraRail.MAX_SAVED_RAILS + 4)) {
+            host.addCameraRail(
+                CameraRail(
+                    id = "cap-$i",
+                    name = CameraRailPreset.ORBIT_360.defaultRailName(8f, CameraRailDirection.CLOCKWISE),
+                    keyframes = kfs,
+                ),
+            )
+        }
+        assertEquals(CameraRail.MAX_SAVED_RAILS, host.cameraRails.value.size)
     }
 }

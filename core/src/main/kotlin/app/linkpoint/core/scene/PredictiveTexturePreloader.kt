@@ -779,8 +779,21 @@ class PredictiveTexturePreloader(
     }
 
     private fun usageHintForSlot(slot: TextureSlot): PredictiveTextureUsageHint = when (slot) {
-        TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE, TextureSlot.SPECULAR -> PredictiveTextureUsageHint.SRGB_COLOR
-        TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> PredictiveTextureUsageHint.LINEAR_DATA
+        TextureSlot.BASE_COLOR,
+        TextureSlot.EMISSIVE,
+        TextureSlot.SPECULAR,
+        TextureSlot.SHEEN_COLOR,
+        -> PredictiveTextureUsageHint.SRGB_COLOR
+
+        TextureSlot.NORMAL,
+        TextureSlot.METALLIC_ROUGHNESS,
+        TextureSlot.OCCLUSION,
+        TextureSlot.CLEARCOAT,
+        TextureSlot.CLEARCOAT_ROUGHNESS,
+        TextureSlot.CLEARCOAT_NORMAL,
+        TextureSlot.SHEEN_ROUGHNESS,
+        TextureSlot.ANISOTROPY,
+        -> PredictiveTextureUsageHint.LINEAR_DATA
     }
 
     private fun resolveAndEmit(
@@ -865,8 +878,21 @@ class PredictiveTexturePreloader(
         }
 
         internal fun usageForSlot(slot: TextureSlot): PredictiveTextureUsage = when (slot) {
-            TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE, TextureSlot.SPECULAR -> PredictiveTextureUsage.SRGB_COLOR
-            TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> PredictiveTextureUsage.LINEAR_DATA
+            TextureSlot.BASE_COLOR,
+            TextureSlot.EMISSIVE,
+            TextureSlot.SPECULAR,
+            TextureSlot.SHEEN_COLOR,
+            -> PredictiveTextureUsage.SRGB_COLOR
+
+            TextureSlot.NORMAL,
+            TextureSlot.METALLIC_ROUGHNESS,
+            TextureSlot.OCCLUSION,
+            TextureSlot.CLEARCOAT,
+            TextureSlot.CLEARCOAT_ROUGHNESS,
+            TextureSlot.CLEARCOAT_NORMAL,
+            TextureSlot.SHEEN_ROUGHNESS,
+            TextureSlot.ANISOTROPY,
+            -> PredictiveTextureUsage.LINEAR_DATA
         }
 
         private fun boundingRadius(o: SimObject): Float {

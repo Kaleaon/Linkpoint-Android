@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -18,12 +20,15 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -36,10 +41,17 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.LoginCardShell
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
+import app.linkpoint.viewer.ui.previewCardInnerBorder
+import app.linkpoint.viewer.ui.previewCardInnerContainerColor
+import app.linkpoint.viewer.ui.previewCardTitleStyle
+import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
+import app.linkpoint.viewer.ui.previewCardUsesHairlineInnerFrame
 import app.linkpoint.viewer.ui.resolveChatTranscriptRowSurfaceStyle
 import app.linkpoint.viewer.ui.resolveEffectiveTranscriptBodyColor
 import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -774,5 +786,785 @@ class CardStyleRuleHairlineComposeRobolectricTest {
                 ColorContrast.contrastRatio(activeSearchRule.ruleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
             )
         }
+    }
+
+    @Test
+    fun themedClickableSurfaceAndClickableThemedSurfaceApplyRuleHairlinesAndRespectOptOut() {
+        val rulePacks = listOf(LayoutPacks.SWISS, LayoutPacks.byKey("art_deco"))
+        for (pack in rulePacks) {
+            val palette = Palettes.byKey("ink")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val explicitBorder = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
+            val expectedExplicitBorder = BorderStroke(
+                explicitBorder.width,
+                look.resolveInteractiveBorderColor(
+                    color = cs.outlineVariant.copy(alpha = 0.7f),
+                    containerColor = cs.surfaceContainer,
+                    clampOpaque = true,
+                ),
+            )
+
+            val (cardStyle, cardPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainer,
+                border = explicitBorder,
+                useDefaultBorder = true,
+                allowRuleBorderRouting = true,
+            )
+            val cardRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = explicitBorder,
+                borderColor = null,
+                containerColor = cardStyle.containerColor,
+                colorScheme = cs,
+                allowRuleBorderRouting = true,
+            )
+            assertNull("${pack.key}: clickable CARD must suppress 4-sided border", cardPolicy.surfaceBorder)
+            assertEquals("${pack.key}: clickable CARD must draw 1dp top hairline", 1.dp, cardRule.topRuleWidth)
+            assertEquals("${pack.key}: clickable CARD must not draw bottom hairline", 0.dp, cardRule.bottomRuleWidth)
+            assertTrue(
+                "${pack.key}: clickable CARD top hairline must meet WCAG AA non-text contrast",
+                ColorContrast.contrastRatio(cardRule.ruleColor, cs.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val (_, optOutPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainer,
+                border = explicitBorder,
+                useDefaultBorder = true,
+                allowRuleBorderRouting = false,
+            )
+            val optOutRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = explicitBorder,
+                borderColor = null,
+                containerColor = cs.surfaceContainer,
+                colorScheme = cs,
+                allowRuleBorderRouting = false,
+            )
+            assertEquals(expectedExplicitBorder, optOutPolicy.surfaceBorder)
+            assertEquals(0.dp, optOutRule.topRuleWidth)
+
+            val (_, noDefaultBorderPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainer,
+                border = explicitBorder,
+                useDefaultBorder = false,
+                allowRuleBorderRouting = true,
+            )
+            val noDefaultBorderRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = false,
+                border = explicitBorder,
+                borderColor = null,
+                containerColor = cs.surfaceContainer,
+                colorScheme = cs,
+                allowRuleBorderRouting = true,
+            )
+            assertEquals(expectedExplicitBorder, noDefaultBorderPolicy.surfaceBorder)
+            assertEquals(0.dp, noDefaultBorderRule.topRuleWidth)
+
+            for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
+                val (_, nonCardPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = nonCardRole,
+                    containerColor = cs.surfaceContainer,
+                    border = explicitBorder,
+                    useDefaultBorder = true,
+                    allowRuleBorderRouting = true,
+                )
+                val nonCardRule = resolveThemedSurfaceRuleStyle(
+                    look = look,
+                    role = nonCardRole,
+                    useDefaultBorder = true,
+                    border = explicitBorder,
+                    borderColor = null,
+                    containerColor = cs.surfaceContainer,
+                    colorScheme = cs,
+                    allowRuleBorderRouting = true,
+                )
+                assertEquals(expectedExplicitBorder, nonCardPolicy.surfaceBorder)
+                assertEquals(0.dp, nonCardRule.topRuleWidth)
+            }
+        }
+
+        var clickableSurfaceClicks = 0
+        var themedSurfaceClicks = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
+                val cs = MaterialTheme.colorScheme
+                val solidBorder = BorderStroke(1.dp, cs.primary)
+                Column {
+                    ThemedClickableSurface(
+                        onClick = { clickableSurfaceClicks++ },
+                        role = ThemedSurfaceRole.CARD,
+                        color = cs.surfaceContainer,
+                        border = solidBorder,
+                        modifier = Modifier
+                            .width(220.dp)
+                            .testTag("swiss_clickable_card_routed"),
+                    ) {
+                        Text("Routed clickable card")
+                    }
+                    ThemedClickableSurface(
+                        onClick = {},
+                        role = ThemedSurfaceRole.CARD,
+                        color = cs.surfaceContainer,
+                        border = solidBorder,
+                        allowRuleBorderRouting = false,
+                        modifier = Modifier
+                            .width(220.dp)
+                            .testTag("swiss_clickable_card_opt_out"),
+                    ) {
+                        Text("Opt-out clickable card")
+                    }
+                    ThemedSurface(
+                        onClick = { themedSurfaceClicks++ },
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainer,
+                        border = solidBorder,
+                        allowRuleBorderRouting = true,
+                        modifier = Modifier
+                            .width(220.dp)
+                            .testTag("swiss_clickable_themed_surface_card"),
+                    ) {
+                        Text("Clickable ThemedSurface card")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("swiss_clickable_card_routed")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("swiss_clickable_card_opt_out").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("swiss_clickable_themed_surface_card")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(1, clickableSurfaceClicks)
+        assertEquals(1, themedSurfaceClicks)
+    }
+
+    @Test
+    fun filledThemedCardInSwissGridRetainsDensityHorizontalPaddingWhileTransparentUses2dp() {
+        val rulePacks = listOf(LayoutPacks.SWISS, LayoutPacks.byKey("art_deco"))
+        for (pack in rulePacks) {
+            val palette = Palettes.byKey("ink")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val densityPadding = look.densityTokens.cardContentPadding
+
+            val transparentPadding = resolveThemedCardContentPadding(
+                look = look,
+                contentPadding = null,
+                containerColor = Color.Transparent,
+            )
+            assertEquals(2.dp, transparentPadding.calculateStartPadding(LayoutDirection.Ltr))
+            assertEquals(2.dp, transparentPadding.calculateEndPadding(LayoutDirection.Ltr))
+
+            val zeroAlphaPadding = resolveThemedCardContentPadding(
+                look = look,
+                contentPadding = null,
+                containerColor = cs.primary.copy(alpha = 0f),
+            )
+            assertEquals(2.dp, zeroAlphaPadding.calculateStartPadding(LayoutDirection.Ltr))
+            assertEquals(2.dp, zeroAlphaPadding.calculateEndPadding(LayoutDirection.Ltr))
+
+            val opaqueBannerPadding = resolveThemedCardContentPadding(
+                look = look,
+                contentPadding = null,
+                containerColor = cs.errorContainer,
+            )
+            assertEquals(densityPadding, opaqueBannerPadding)
+
+            val tintedBannerPadding = resolveThemedCardContentPadding(
+                look = look,
+                contentPadding = null,
+                containerColor = cs.primaryContainer.copy(alpha = 0.35f),
+            )
+            assertEquals(densityPadding, tintedBannerPadding)
+
+            val explicitPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+            assertEquals(
+                explicitPadding,
+                resolveThemedCardContentPadding(
+                    look = look,
+                    contentPadding = explicitPadding,
+                    containerColor = cs.errorContainer,
+                ),
+            )
+        }
+
+        var expectedStartDp = 0f
+        var expectedEndDp = 0f
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                expectedStartDp = look.densityTokens.cardContentPadding.calculateStartPadding(LayoutDirection.Ltr).value
+                expectedEndDp = look.densityTokens.cardContentPadding.calculateEndPadding(LayoutDirection.Ltr).value
+                Column {
+                    ThemedCard(
+                        containerColor = cs.errorContainer,
+                        contentColor = cs.onErrorContainer,
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("swiss_filled_banner_card"),
+                    ) {
+                        Text(
+                            text = "Filled banner body",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("swiss_filled_banner_text"),
+                        )
+                    }
+                    ThemedCard(
+                        containerColor = Color.Transparent,
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("swiss_transparent_card"),
+                    ) {
+                        Text(
+                            text = "Transparent body",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("swiss_transparent_card_text"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val filledBounds = composeRule.onNodeWithTag("swiss_filled_banner_card").getUnclippedBoundsInRoot()
+        val filledTextBounds = composeRule.onNodeWithTag("swiss_filled_banner_text").getUnclippedBoundsInRoot()
+        assertEquals(expectedStartDp, (filledTextBounds.left - filledBounds.left).value, 1f)
+        assertEquals(expectedEndDp, (filledBounds.right - filledTextBounds.right).value, 1f)
+        assertTrue("Filled banner horizontal inset must exceed 2dp", (filledTextBounds.left - filledBounds.left).value > 4f)
+
+        val transparentBounds = composeRule.onNodeWithTag("swiss_transparent_card").getUnclippedBoundsInRoot()
+        val transparentTextBounds = composeRule.onNodeWithTag("swiss_transparent_card_text").getUnclippedBoundsInRoot()
+        assertEquals(2f, (transparentTextBounds.left - transparentBounds.left).value, 1f)
+        assertEquals(2f, (transparentBounds.right - transparentTextBounds.right).value, 1f)
+    }
+
+    @Test
+    fun asyncStatusBannersInSwissGridKeepFullPaddingAndSemanticTopHairlineRule() {
+        val palette = Palettes.byKey("ink")
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissLook = LookResolver.resolve(LayoutPacks.SWISS, swissCs, swissExtra)
+
+        val errorBannerRule = resolveThemedCardRuleStyle(
+            look = swissLook,
+            accentBarColor = swissCs.error,
+            containerColor = swissCs.errorContainer,
+            colorScheme = swissCs,
+            useDefaultBorder = swissLook.look.card == CardStyle.RULE,
+            border = null,
+        )
+        assertEquals(1.dp, errorBannerRule.topRuleWidth)
+        assertEquals(0.dp, errorBannerRule.bottomRuleWidth)
+        assertTrue(
+            "Error banner top hairline must meet WCAG AA non-text contrast against errorContainer",
+            ColorContrast.contrastRatio(errorBannerRule.ruleColor, swissCs.errorContainer) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val successBannerRule = resolveThemedCardRuleStyle(
+            look = swissLook,
+            accentBarColor = swissCs.primary,
+            containerColor = swissCs.primaryContainer,
+            colorScheme = swissCs,
+            useDefaultBorder = swissLook.look.card == CardStyle.RULE,
+            border = null,
+        )
+        assertEquals(1.dp, successBannerRule.topRuleWidth)
+        assertEquals(0.dp, successBannerRule.bottomRuleWidth)
+        assertTrue(
+            "Success banner top hairline must meet WCAG AA non-text contrast against primaryContainer",
+            ColorContrast.contrastRatio(successBannerRule.ruleColor, swissCs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val terminalCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL)
+        val terminalExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL)
+        val terminalLook = LookResolver.resolve(LayoutPacks.TERMINAL, terminalCs, terminalExtra)
+        val terminalCustomBorder = terminalLook.borderStroke(color = terminalCs.error.copy(alpha = 0.45f))
+        val expectedTerminalBorder = terminalLook.borderStroke(
+            color = terminalCs.error.copy(alpha = 0.45f),
+            containerColor = terminalCs.errorContainer,
+        )
+        val terminalPolicy = resolveThemedCardSurfacePolicy(
+            look = terminalLook,
+            colorScheme = terminalCs,
+            glassEnabled = false,
+            containerColor = terminalCs.errorContainer,
+            border = terminalCustomBorder,
+            useDefaultBorder = terminalLook.look.card == CardStyle.RULE,
+        )
+        assertEquals(expectedTerminalBorder, terminalPolicy.surfaceBorder)
+
+        var expectedHorizontalInsetDp = 0f
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SWISS) {
+                val look = LocalLinkpointLook.current
+                expectedHorizontalInsetDp = look.densityTokens.cardContentPadding.calculateStartPadding(LayoutDirection.Ltr).value
+                Column(modifier = Modifier.width(320.dp)) {
+                    LinkpointAsyncStateContainer<Unit>(
+                        state = AsyncLoadState.Error("Grid connection lost"),
+                        testTagPrefix = "swiss_async",
+                    ) {}
+                    LinkpointInlineStatusBanner(
+                        feedback = AsyncActionFeedback.Error("Teleport failed"),
+                        testTag = "swiss_inline_error_banner",
+                    )
+                    LinkpointInlineStatusBanner(
+                        feedback = AsyncActionFeedback.Success("Parcel saved"),
+                        testTag = "swiss_inline_success_banner",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val asyncErrorCard = composeRule.onNodeWithTag("swiss_async_error")
+        val _ = asyncErrorCard.assertIsDisplayed()
+        val asyncErrorBounds = asyncErrorCard.getUnclippedBoundsInRoot()
+        val asyncErrorTextBounds = composeRule.onNodeWithText("Grid connection lost").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Async failure banner content must keep full density horizontal inset",
+            (asyncErrorTextBounds.left - asyncErrorBounds.left).value >= expectedHorizontalInsetDp,
+        )
+
+        val inlineErrorCard = composeRule.onNodeWithTag("swiss_inline_error_banner")
+        val _ = inlineErrorCard.assertIsDisplayed()
+        val inlineErrorBounds = inlineErrorCard.getUnclippedBoundsInRoot()
+        val inlineErrorTextBounds = composeRule.onNodeWithText("Teleport failed").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Inline error banner content must keep full density horizontal inset",
+            (inlineErrorTextBounds.left - inlineErrorBounds.left).value >= expectedHorizontalInsetDp,
+        )
+
+        val inlineSuccessCard = composeRule.onNodeWithTag("swiss_inline_success_banner")
+        val _ = inlineSuccessCard.assertIsDisplayed()
+    }
+
+    @Test
+    fun appearancePickerSwissPreviewUsesTransparentBorderlessInnerFrameWithoutEditorialMasthead() {
+        val palette = Palettes.byKey("ink")
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissLook = LookResolver.resolve(LayoutPacks.SWISS, swissCs, swissExtra)
+        val swissTypography = LayoutPacks.typographyFor(LayoutPacks.SWISS)
+
+        val pressCs = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val pressLook = LookResolver.resolve(LayoutPacks.PRESS, pressCs, pressExtra)
+
+        val terminalCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL)
+        val terminalExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL)
+        val terminalLook = LookResolver.resolve(LayoutPacks.TERMINAL, terminalCs, terminalExtra)
+
+        assertTrue(previewCardUsesHairlineInnerFrame(swissLook.previewCardChrome, LayoutPacks.SWISS.navChrome))
+        assertTrue(previewCardUsesHairlineInnerFrame(pressLook.previewCardChrome, LayoutPacks.PRESS.navChrome))
+        assertFalse(previewCardUsesHairlineInnerFrame(terminalLook.previewCardChrome, LayoutPacks.TERMINAL.navChrome))
+
+        assertFalse(previewCardUsesEditorialInkRules(swissLook.previewCardChrome, LayoutPacks.SWISS.navChrome))
+        assertTrue(previewCardUsesEditorialInkRules(pressLook.previewCardChrome, LayoutPacks.PRESS.navChrome))
+
+        val swissUsesHairlineFrame = previewCardUsesHairlineInnerFrame(
+            swissLook.previewCardChrome,
+            LayoutPacks.SWISS.navChrome,
+        )
+        assertEquals(Color.Transparent, previewCardInnerContainerColor(swissUsesHairlineFrame, swissCs))
+        assertNull(previewCardInnerBorder(swissUsesHairlineFrame, swissLook, swissCs))
+
+        val swissTitleStyle = previewCardTitleStyle(
+            useEditorialInkRules = previewCardUsesEditorialInkRules(
+                swissLook.previewCardChrome,
+                LayoutPacks.SWISS.navChrome,
+            ),
+            activeLayout = LayoutPacks.SWISS,
+            typography = swissTypography,
+        )
+        assertEquals(swissTypography.labelLarge, swissTitleStyle)
+        assertNotEquals(LayoutPacks.editorialMastheadTitleStyle(LayoutPacks.SWISS, swissTypography), swissTitleStyle)
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetCustomTheme()
+        app.host.setLayout(LayoutPacks.SWISS.key)
+        app.host.setPalette(palette.key)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SWISS) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_top_rule").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_swiss_frame").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_live_preview_editorial_frame").assertDoesNotExist()
+    }
+
+    @Test
+    fun explicitSolidBorderInPressRoutesToBottomHairlineRuleAndRespectsOptOutAndNonSolidBrushes() {
+        val palette = Palettes.byKey("ink")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val look = LookResolver.resolve(LayoutPacks.PRESS, cs, extra)
+        val solidBorder = BorderStroke(1.5.dp, cs.primary)
+        val gradientBorder = BorderStroke(1.5.dp, Brush.horizontalGradient(listOf(cs.primary, cs.secondary)))
+
+        assertTrue(
+            shouldRouteExplicitCardBorderToRule(
+                look = look,
+                useDefaultBorder = true,
+                border = solidBorder,
+                allowRuleBorderRouting = true,
+            ),
+        )
+        assertFalse(
+            shouldRouteExplicitCardBorderToRule(
+                look = look,
+                useDefaultBorder = true,
+                border = solidBorder,
+                allowRuleBorderRouting = false,
+            ),
+        )
+        assertFalse(
+            shouldRouteExplicitCardBorderToRule(
+                look = look,
+                useDefaultBorder = true,
+                border = gradientBorder,
+                allowRuleBorderRouting = true,
+            ),
+        )
+
+        val routedCardPolicy = resolveThemedCardSurfacePolicy(
+            look = look,
+            colorScheme = cs,
+            glassEnabled = false,
+            border = solidBorder,
+            useDefaultBorder = true,
+        )
+        assertNull("Press ThemedCard must suppress 4-sided solid border", routedCardPolicy.surfaceBorder)
+
+        val routedCardRule = resolveThemedCardRuleStyle(
+            look = look,
+            accentBarColor = null,
+            containerColor = look.cardSurface,
+            colorScheme = cs,
+            useDefaultBorder = true,
+            border = solidBorder,
+        )
+        assertEquals(0.dp, routedCardRule.topRuleWidth)
+        assertEquals(1.dp, routedCardRule.bottomRuleWidth)
+        assertTrue(
+            "Press ThemedCard routed bottom hairline must meet WCAG AA non-text contrast",
+            ColorContrast.contrastRatio(routedCardRule.ruleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val (_, routedSurfacePolicy) = resolveThemedSurfacePolicy(
+            look = look,
+            colorScheme = cs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.CARD,
+            border = solidBorder,
+            useDefaultBorder = true,
+        )
+        assertNull("Press ThemedSurface(CARD) must suppress 4-sided solid border", routedSurfacePolicy.surfaceBorder)
+
+        val routedSurfaceRule = resolveThemedSurfaceRuleStyle(
+            look = look,
+            role = ThemedSurfaceRole.CARD,
+            useDefaultBorder = true,
+            border = solidBorder,
+            borderColor = null,
+            containerColor = look.cardSurface,
+            colorScheme = cs,
+        )
+        assertEquals(0.dp, routedSurfaceRule.topRuleWidth)
+        assertEquals(1.dp, routedSurfaceRule.bottomRuleWidth)
+        assertTrue(
+            "Press ThemedSurface(CARD) routed bottom hairline must meet WCAG AA non-text contrast",
+            ColorContrast.contrastRatio(routedSurfaceRule.ruleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val optOutCardPolicy = resolveThemedCardSurfacePolicy(
+            look = look,
+            colorScheme = cs,
+            glassEnabled = false,
+            border = solidBorder,
+            useDefaultBorder = true,
+            allowRuleBorderRouting = false,
+        )
+        assertEquals(solidBorder, optOutCardPolicy.surfaceBorder)
+        val optOutCardRule = resolveThemedCardRuleStyle(
+            look = look,
+            accentBarColor = null,
+            containerColor = look.cardSurface,
+            colorScheme = cs,
+            useDefaultBorder = true,
+            border = solidBorder,
+            allowRuleBorderRouting = false,
+        )
+        assertEquals(0.dp, optOutCardRule.topRuleWidth)
+        assertEquals(0.dp, optOutCardRule.bottomRuleWidth)
+
+        val gradientCardPolicy = resolveThemedCardSurfacePolicy(
+            look = look,
+            colorScheme = cs,
+            glassEnabled = false,
+            border = gradientBorder,
+            useDefaultBorder = true,
+        )
+        assertEquals(gradientBorder, gradientCardPolicy.surfaceBorder)
+        val gradientCardRule = resolveThemedCardRuleStyle(
+            look = look,
+            accentBarColor = null,
+            containerColor = look.cardSurface,
+            colorScheme = cs,
+            useDefaultBorder = true,
+            border = gradientBorder,
+        )
+        assertEquals(0.dp, gradientCardRule.topRuleWidth)
+        assertEquals(0.dp, gradientCardRule.bottomRuleWidth)
+
+        for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
+            val (_, nonCardPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = nonCardRole,
+                border = solidBorder,
+                useDefaultBorder = true,
+            )
+            assertEquals("$nonCardRole in Press must preserve explicit solid border", solidBorder, nonCardPolicy.surfaceBorder)
+            val nonCardRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = nonCardRole,
+                useDefaultBorder = true,
+                border = solidBorder,
+                borderColor = null,
+                colorScheme = cs,
+            )
+            assertEquals(0.dp, nonCardRule.topRuleWidth)
+            assertEquals(0.dp, nonCardRule.bottomRuleWidth)
+        }
+    }
+
+    @Test
+    fun filledThemedCardInPressRetainsDensityHorizontalPaddingWhileTransparentStaysFlush() {
+        val palette = Palettes.byKey("ink")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val look = LookResolver.resolve(LayoutPacks.PRESS, cs, extra)
+        val densityPadding = look.densityTokens.cardContentPadding
+
+        val transparentPadding = resolveThemedCardContentPadding(
+            look = look,
+            contentPadding = null,
+            containerColor = Color.Transparent,
+        )
+        assertEquals(0.dp, transparentPadding.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, transparentPadding.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(4.dp, transparentPadding.calculateTopPadding())
+        assertEquals(densityPadding.calculateBottomPadding(), transparentPadding.calculateBottomPadding())
+
+        val zeroAlphaPadding = resolveThemedCardContentPadding(
+            look = look,
+            contentPadding = null,
+            containerColor = cs.primary.copy(alpha = 0f),
+        )
+        assertEquals(0.dp, zeroAlphaPadding.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, zeroAlphaPadding.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(4.dp, zeroAlphaPadding.calculateTopPadding())
+
+        assertEquals(
+            densityPadding,
+            resolveThemedCardContentPadding(
+                look = look,
+                contentPadding = null,
+                containerColor = cs.errorContainer,
+            ),
+        )
+        assertEquals(
+            densityPadding,
+            resolveThemedCardContentPadding(
+                look = look,
+                contentPadding = null,
+                containerColor = cs.primaryContainer.copy(alpha = 0.35f),
+            ),
+        )
+
+        var expectedStartDp = 0f
+        var expectedEndDp = 0f
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.PRESS) {
+                val themeCs = MaterialTheme.colorScheme
+                val themeLook = LocalLinkpointLook.current
+                expectedStartDp = themeLook.densityTokens.cardContentPadding.calculateStartPadding(LayoutDirection.Ltr).value
+                expectedEndDp = themeLook.densityTokens.cardContentPadding.calculateEndPadding(LayoutDirection.Ltr).value
+                Column {
+                    ThemedCard(
+                        containerColor = themeCs.errorContainer,
+                        contentColor = themeCs.onErrorContainer,
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("press_filled_banner_card"),
+                    ) {
+                        Text(
+                            text = "Press filled banner",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("press_filled_banner_text"),
+                        )
+                    }
+                    ThemedCard(
+                        containerColor = Color.Transparent,
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("press_transparent_card"),
+                    ) {
+                        Text(
+                            text = "Press transparent body",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("press_transparent_card_text"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val filledBounds = composeRule.onNodeWithTag("press_filled_banner_card").getUnclippedBoundsInRoot()
+        val filledTextBounds = composeRule.onNodeWithTag("press_filled_banner_text").getUnclippedBoundsInRoot()
+        assertEquals(expectedStartDp, (filledTextBounds.left - filledBounds.left).value, 1f)
+        assertEquals(expectedEndDp, (filledBounds.right - filledTextBounds.right).value, 1f)
+        assertTrue("Press filled banner horizontal inset must exceed 4dp", (filledTextBounds.left - filledBounds.left).value > 4f)
+
+        val transparentBounds = composeRule.onNodeWithTag("press_transparent_card").getUnclippedBoundsInRoot()
+        val transparentTextBounds = composeRule.onNodeWithTag("press_transparent_card_text").getUnclippedBoundsInRoot()
+        assertEquals(0f, (transparentTextBounds.left - transparentBounds.left).value, 0.5f)
+        assertEquals(0f, (transparentBounds.right - transparentTextBounds.right).value, 0.5f)
+        assertEquals(4f, (transparentTextBounds.top - transparentBounds.top).value, 0.5f)
+    }
+
+    @Test
+    fun asyncStatusBannersInPressKeepFullPaddingAndSemanticBottomHairlineRule() {
+        val palette = Palettes.byKey("ink")
+        val pressCs = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val pressLook = LookResolver.resolve(LayoutPacks.PRESS, pressCs, pressExtra)
+        val useRuleBorder = pressLook.look.card == CardStyle.RULE || pressLook.look.card == CardStyle.QUIET
+        assertTrue(useRuleBorder)
+
+        val errorBannerRule = resolveThemedCardRuleStyle(
+            look = pressLook,
+            accentBarColor = pressCs.error,
+            containerColor = pressCs.errorContainer,
+            colorScheme = pressCs,
+            useDefaultBorder = useRuleBorder,
+            border = null,
+        )
+        assertEquals(0.dp, errorBannerRule.topRuleWidth)
+        assertEquals(1.dp, errorBannerRule.bottomRuleWidth)
+        assertTrue(
+            "Press error banner bottom hairline must meet WCAG AA non-text contrast against errorContainer",
+            ColorContrast.contrastRatio(errorBannerRule.ruleColor, pressCs.errorContainer) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val successBannerRule = resolveThemedCardRuleStyle(
+            look = pressLook,
+            accentBarColor = pressCs.primary,
+            containerColor = pressCs.primaryContainer,
+            colorScheme = pressCs,
+            useDefaultBorder = useRuleBorder,
+            border = null,
+        )
+        assertEquals(0.dp, successBannerRule.topRuleWidth)
+        assertEquals(1.dp, successBannerRule.bottomRuleWidth)
+        assertTrue(
+            "Press success banner bottom hairline must meet WCAG AA non-text contrast against primaryContainer",
+            ColorContrast.contrastRatio(successBannerRule.ruleColor, pressCs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        var expectedHorizontalInsetDp = 0f
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.PRESS) {
+                val look = LocalLinkpointLook.current
+                expectedHorizontalInsetDp = look.densityTokens.cardContentPadding.calculateStartPadding(LayoutDirection.Ltr).value
+                Column(modifier = Modifier.width(320.dp)) {
+                    LinkpointAsyncStateContainer<Unit>(
+                        state = AsyncLoadState.Error("Press grid connection lost"),
+                        testTagPrefix = "press_async",
+                    ) {}
+                    LinkpointInlineStatusBanner(
+                        feedback = AsyncActionFeedback.Error("Press teleport failed"),
+                        testTag = "press_inline_error_banner",
+                    )
+                    LinkpointInlineStatusBanner(
+                        feedback = AsyncActionFeedback.Success("Press parcel saved"),
+                        testTag = "press_inline_success_banner",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val asyncErrorCard = composeRule.onNodeWithTag("press_async_error")
+        val _ = asyncErrorCard.assertIsDisplayed()
+        val asyncErrorBounds = asyncErrorCard.getUnclippedBoundsInRoot()
+        val asyncErrorTextBounds = composeRule.onNodeWithText("Press grid connection lost").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Press async failure banner content must keep full density horizontal inset",
+            (asyncErrorTextBounds.left - asyncErrorBounds.left).value >= expectedHorizontalInsetDp,
+        )
+
+        val inlineErrorCard = composeRule.onNodeWithTag("press_inline_error_banner")
+        val _ = inlineErrorCard.assertIsDisplayed()
+        val inlineErrorBounds = inlineErrorCard.getUnclippedBoundsInRoot()
+        val inlineErrorTextBounds = composeRule.onNodeWithText("Press teleport failed").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Press inline error banner content must keep full density horizontal inset",
+            (inlineErrorTextBounds.left - inlineErrorBounds.left).value >= expectedHorizontalInsetDp,
+        )
+
+        val inlineSuccessCard = composeRule.onNodeWithTag("press_inline_success_banner")
+        val _ = inlineSuccessCard.assertIsDisplayed()
+        val inlineSuccessBounds = inlineSuccessCard.getUnclippedBoundsInRoot()
+        val inlineSuccessTextBounds = composeRule.onNodeWithText("Press parcel saved").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Press inline success banner content must keep full density horizontal inset",
+            (inlineSuccessTextBounds.left - inlineSuccessBounds.left).value >= expectedHorizontalInsetDp,
+        )
     }
 }

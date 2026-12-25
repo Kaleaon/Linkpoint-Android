@@ -6,11 +6,13 @@ import android.media.AudioManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -40,6 +43,8 @@ import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -217,12 +222,91 @@ class SoundExplorerAndBlacklistUiTest {
 
         val _ = composeRule.onNodeWithTag("blacklist_type_sound").performClick()
         val _ = composeRule.onNodeWithTag("blacklist_play_sound_$soundId").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("blacklist_copy_uuid_$soundId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("blacklist_restore_$soundId").performScrollTo().assertIsDisplayed()
 
-        // Restoring removes the sound from the blacklist immediately.
+        // Raw 36-character UUID must not be rendered as a row subtitle by default.
+        composeRule.onNodeWithText(soundId.toString(), substring = true).assertDoesNotExist()
+
+        // Tapping restore on a permanent entry opens ConfirmDestructiveDialog without removing yet.
         val _ = composeRule.onNodeWithTag("blacklist_restore_$soundId").performClick()
         composeRule.waitForIdle()
+        assertTrue(soundId in host.assetBlacklist.value.soundIds)
+        val _ = composeRule.onNodeWithTag("blacklist_restore_permanent_confirm").assertIsDisplayed()
+
+        // Canceling keeps the entry permanently blacklisted.
+        val _ = composeRule.onNodeWithTag("blacklist_restore_permanent_dismiss").performClick()
+        composeRule.waitForIdle()
+        assertTrue(soundId in host.assetBlacklist.value.soundIds)
+
+        // Confirming removes the sound from the blacklist.
+        val _ = composeRule.onNodeWithTag("blacklist_restore_$soundId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("blacklist_restore_permanent_confirm").performClick()
+        composeRule.waitForIdle()
         assertFalse(soundId in host.assetBlacklist.value.soundIds)
+    }
+
+    @Test
+    fun assetBlacklistScreenGuardsBulkClearAndRestoresWithUndoAndHidesRawUuids() {
+        val host = createHost("asset_blacklist_guards_and_undo_ui_test")
+        val tempId = UUID.fromString("11111111-2222-4333-8444-aaaaaaaaaaaa")
+        val permId = UUID.fromString("22222222-3333-4444-8555-bbbbbbbbbbbb")
+        assertTrue(host.derenderTemporary(id = tempId, name = "", type = AssetBlacklistType.OBJECT))
+        assertTrue(host.derenderPermanent(id = permId, name = "Persistent Prim", type = AssetBlacklistType.OBJECT))
+        val originalTempEntry = host.assetBlacklist.value.temporaryEntries.single { it.id == tempId }
+        val originalPermEntry = host.assetBlacklist.value.permanentEntries.single { it.id == permId }
+
+        lateinit var snackbarHostState: SnackbarHostState
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            snackbarHostState = snack
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+                    Column {
+                        AssetBlacklistScreen(host = host, modifier = Modifier.weight(1f))
+                        LinkpointSnackbarHost(snack)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Unnamed fallback shows localized type label instead of bare dash, and raw UUIDs stay hidden.
+        val _ = composeRule.onNodeWithText("Unnamed Object").assertIsDisplayed()
+        composeRule.onNodeWithText(tempId.toString(), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(permId.toString(), substring = true).assertDoesNotExist()
+
+        // Bulk Clear temporary opens confirmation dialog; dismissing preserves temporary entries.
+        val _ = composeRule.onNodeWithTag("blacklist_clear_temp_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("blacklist_clear_temp_dismiss").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.assetBlacklist.value.isTemporary(tempId))
+
+        // Confirming Clear temporary clears entries and offers Undo snackbar that restores exact entry.
+        val _ = composeRule.onNodeWithTag("blacklist_clear_temp_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("blacklist_clear_temp_confirm").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.assetBlacklist.value.isTemporary(tempId))
+        composeRule.waitUntil(timeoutMillis = 5_000L) { snackbarHostState.currentSnackbarData != null }
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.assetBlacklist.value.isTemporary(tempId))
+        assertEquals(originalTempEntry, host.assetBlacklist.value.temporaryEntries.single { it.id == tempId })
+
+        // Confirming permanent restore offers Undo snackbar that re-adds the permanent entry.
+        val _ = composeRule.onNodeWithTag("blacklist_restore_$permId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("blacklist_restore_permanent_confirm").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.assetBlacklist.value.isPermanent(permId))
+        composeRule.waitUntil(timeoutMillis = 5_000L) { snackbarHostState.currentSnackbarData != null }
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.assetBlacklist.value.isPermanent(permId))
+        assertEquals(originalPermEntry, host.assetBlacklist.value.permanentEntries.single { it.id == permId })
     }
 
     @Test
@@ -282,7 +366,7 @@ class SoundExplorerAndBlacklistUiTest {
         bridge: FakePreviewBridge,
     ): File {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val audioManager = app.getSystemService(AudioManager::class.java)!!
         audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
         host.systemAudioPolicyGate.invalidateCachedState()
         host.systemAudioPolicyGate.warmUpAsync()
@@ -761,10 +845,13 @@ class SoundExplorerAndBlacklistUiTest {
             assertNull(host.inventorySoundPreview.playingSoundId.value)
             assertEquals(emptyList<UiInteractionSound>(), capturedCues)
 
-            // Restore button still emits BUTTON_TAP normally.
+            // Restore button emits BUTTON_TAP and opens ConfirmDestructiveDialog (DRAWER_OPEN) for permanent entries.
             val _ = composeRule.onNodeWithTag("blacklist_restore_$soundId").performClick()
             composeRule.waitForIdle()
-            assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedCues)
+            assertEquals(
+                listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.DRAWER_OPEN),
+                capturedCues,
+            )
         } finally {
             host.inventorySoundPreview.setBridgeForTest(null)
             host.onActivityStopped()

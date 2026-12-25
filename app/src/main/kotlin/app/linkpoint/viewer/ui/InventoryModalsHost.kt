@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -12,6 +14,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
@@ -24,6 +27,8 @@ import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -80,6 +85,10 @@ internal fun InventoryScreenModalsHost(
     },
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    onMoveTargetToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     with(uiState) {
         InventoryCreateMenuHost(
@@ -103,6 +112,10 @@ internal fun InventoryScreenModalsHost(
                     editingScript = created
                 }
             },
+            onNewGesture = { folderId ->
+                createMenuStateHolder.value = null
+                creatingGestureFolderId = folderId
+            },
             onCreateWearable = { folderId, wearableType ->
                 createMenuStateHolder.value = null
                 runMutation("create ${wearableType.label}") {
@@ -111,6 +124,26 @@ internal fun InventoryScreenModalsHost(
                         folderId = folderId,
                     )
                     outfitNotice = ctx.getString(R.string.inventory_create_wearable_notice, LocaleFormatters.isolateBidi(created.name))
+                }
+            },
+            onCreateSettings = { folderId, kind ->
+                createMenuStateHolder.value = null
+                runMutation(kind.mutationLabel) {
+                    val nowSeconds = System.currentTimeMillis() / 1000.0
+                    val sample = host.session.environment.value.sample(nowSeconds)
+                    val assetName = ctx.getString(kind.labelRes)
+                    val settingsMap = when (kind) {
+                        InventorySettingsKind.SKY -> EnvironmentSerializer.skyToLlsd(sample.sky, assetName)
+                        InventorySettingsKind.WATER -> EnvironmentSerializer.waterToLlsd(sample.water, assetName)
+                        InventorySettingsKind.DAY_CYCLE -> EnvironmentSerializer.singleFrameDayCycle(sample.sky, sample.water, assetName)
+                    }
+                    val xml = EnvironmentSerializer.toSettingsAssetXml(settingsMap)
+                    val _ = host.session.saveSettingsAsset(
+                        name = assetName,
+                        settingsXml = xml,
+                        targetFolderId = folderId,
+                    )
+                    outfitNotice = ctx.getString(R.string.inventory_create_settings_notice, LocaleFormatters.isolateBidi(assetName))
                 }
             },
             onUploadLocalAsset = { folderId ->
@@ -174,6 +207,10 @@ internal fun InventoryScreenModalsHost(
             onPasteClipboardAsLink = onPasteClipboardAsLink,
             folders = folders,
             items = items,
+            otherPaneTarget = otherPaneTarget,
+            onMoveTargetToOtherPane = onMoveTargetToOtherPane,
+            onCopyItemToOtherPane = onCopyItemToOtherPane,
+            onPasteLinkItemToOtherPane = onPasteLinkItemToOtherPane,
         )
         linkManagerRequest?.let { req ->
             InventoryLinkManagerSheet(
@@ -331,6 +368,14 @@ private fun InventoryOrganizeDialogsHost(
         sharingTarget?.let { target ->
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
@@ -338,8 +383,13 @@ private fun InventoryOrganizeDialogsHost(
                 { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
             }
             val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
-            val shareCaps = remember(inv, target, rlvaAllowsShare) {
-                InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = rlvaAllowsShare)
+            val shareCaps = remember(inv, target, rlvaAllowsShare, activeWornItemIds) {
+                InventoryActionLogic.capabilitiesFor(
+                    state = inv,
+                    target = target,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
             }
             val shareFailedMsg = stringResource(R.string.inventory_share_failed)
             val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
@@ -367,7 +417,12 @@ private fun InventoryOrganizeDialogsHost(
             val shareBlockedMessage = when {
                 subtreeLoadError != null -> subtreeLoadError
 
-                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target, rlvaAllowsShare = rlvaAllowsShare)
+                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(
+                    state = inv,
+                    target = target,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
                     ?.let { ctx.getString(it.messageResId) }
                     ?: shareFailedMsg
 
@@ -590,7 +645,14 @@ private fun InventoryOrganizeDialogsHost(
                         }
                     }
                     val prevParent = currentParentId
-                    if (prevParent != null && prevParent != dest.id) {
+                    if (prevParent != null &&
+                        prevParent != dest.id &&
+                        inv.isValidDestinationFolder(
+                            destinationFolderId = prevParent,
+                            movingFolderId = movingFolderId,
+                            allowTrash = false,
+                        )
+                    ) {
                         val targetId = when (target) {
                             is InventoryTarget.Folder -> target.folder.id
                             is InventoryTarget.Item -> target.item.id
@@ -634,7 +696,7 @@ private fun InventoryOrganizeDialogsHost(
                 filterTestTag = "inventory_copy_folder_filter",
                 onSelectFolder = { dest ->
                     copyingTarget = null
-                    val destLabel = dest.name.ifBlank { "My Inventory" }
+                    val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
                     runMutation("copy") {
                         host.session.copyInventoryItemAsync(item.id, dest.id)
                         outfitNotice = ctx.getString(R.string.social_info_notice_copied_item, item.name, destLabel)
@@ -658,7 +720,7 @@ private fun InventoryOrganizeDialogsHost(
                 filterTestTag = "inventory_link_folder_filter",
                 onSelectFolder = { dest ->
                     linkingTarget = null
-                    val destLabel = dest.name.ifBlank { "My Inventory" }
+                    val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
                     runMutation("create link") {
                         host.session.createInventoryLinkAsync(item.id, dest.id)
                         outfitNotice = ctx.getString(R.string.social_info_notice_created_link, item.name, destLabel)
@@ -1038,6 +1100,15 @@ private fun InventoryPreviewAndEditorModalsHost(
         }
 
         // Inventory Gesture Editor Modal (uploads via UpdateGestureAgentInventory)
+        creatingGestureFolderId?.let { folderId ->
+            GestureEditorDialog(
+                host = host,
+                mode = GestureEditMode.Create(folderId = folderId),
+                onSaved = { creatingGestureFolderId = null },
+                onDismiss = { creatingGestureFolderId = null },
+            )
+        }
+
         editingGestureItem?.let { gestureItem ->
             GestureEditorLoaderDialog(
                 host = host,
@@ -1090,7 +1161,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                             LinkpointLoadingState(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 24.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                                 layout = LinkpointLoadingLayout.Block,
                                 label = stringResource(R.string.commerce_notecard_loading_label),
                             )
@@ -1195,11 +1266,155 @@ private fun InventoryBulkActionDialogsHost(
     val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
     val bulkVerbPurging = stringResource(R.string.inventory_bulk_verb_purging)
     val bulkVerbSharing = stringResource(R.string.inventory_bulk_verb_sharing)
+    val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkPastMoved = stringResource(R.string.inventory_bulk_past_moved)
     val bulkPastTrashed = stringResource(R.string.inventory_bulk_past_trashed)
     val bulkPastDeleted = stringResource(R.string.inventory_bulk_past_deleted)
     val bulkPastShared = stringResource(R.string.inventory_bulk_past_shared)
+    val bulkPastRestored = stringResource(R.string.inventory_bulk_past_restored)
     with(uiState) {
+        // Second Life No-Copy Restore to Last Position Safety Guard Dialog
+        pendingNoCopyRestoreItems?.takeIf { it.isNotEmpty() }?.let { requestedItems ->
+            val partition = remember(inv, requestedItems) {
+                InventoryActionLogic.partitionRestoreToWorldItems(
+                    state = inv,
+                    items = requestedItems,
+                    isSecondLifeGrid = true,
+                    allowNoCopyRestoreToWorld = false,
+                )
+            }
+            val noCopyItems = partition.guardedNoCopyItems.ifEmpty { requestedItems }
+            val copyableItems = partition.copyableItems
+            val isBulkSelection = requestedItems.size > 1
+            val noCopySummary = remember(noCopyItems) {
+                val preview = noCopyItems.take(3).joinToString(", ") { LocaleFormatters.isolateBidi(it.name) }
+                if (noCopyItems.size > 3) "$preview…" else preview
+            }
+            ThemedDialog(
+                title = stringResource(R.string.world_inventory_restore_no_copy_dialog_title),
+                onDismissRequest = { pendingNoCopyRestoreItems = null },
+                modifier = Modifier.testTag("inventory_no_copy_restore_dialog"),
+                confirmButton = {
+                    ThemedButton(
+                        onClick = {
+                            pendingNoCopyRestoreItems = null
+                            if (requestedItems.size == 1) {
+                                val single = requestedItems.first()
+                                val res = host.session.rezInventoryItemResult(single)
+                                outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
+                                    ok.detail?.takeIf { it.isNotBlank() }
+                                        ?: ctx.getString(R.string.world_drop_rezzed_in_world, single.name)
+                                }
+                            } else {
+                                var rezzedCount = 0
+                                var lastError: String? = null
+                                for (item in requestedItems) {
+                                    when (val res = host.session.rezInventoryItemResult(item)) {
+                                        is app.linkpoint.core.model.OutfitActionResult.Success -> rezzedCount++
+
+                                        else -> {
+                                            if (lastError == null) {
+                                                lastError = InventoryActionLogic.formatOutfitActionResult(ctx, res) { "" }
+                                            }
+                                        }
+                                    }
+                                }
+                                outfitNotice = if (rezzedCount > 0) {
+                                    ctx.getString(
+                                        R.string.world_drop_rezzed_in_world,
+                                        if (rezzedCount == 1) requestedItems.first().name else "$rezzedCount",
+                                    )
+                                } else {
+                                    lastError
+                                }
+                            }
+                        },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_no_copy_restore_rez_instead"),
+                    ) {
+                        Text(stringResource(R.string.world_inventory_restore_no_copy_rez_instead))
+                    }
+                },
+                dismissButton = {
+                    ThemedButton(
+                        onClick = { pendingNoCopyRestoreItems = null },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_no_copy_restore_cancel"),
+                    ) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                },
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Status.SecurityAlert,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(32.dp),
+                    )
+                    Text(
+                        text = if (isBulkSelection) {
+                            pluralStringResource(
+                                R.plurals.world_inventory_restore_no_copy_dialog_body_bulk,
+                                noCopyItems.size,
+                                noCopyItems.size,
+                                noCopySummary,
+                            )
+                        } else {
+                            stringResource(
+                                R.string.world_inventory_restore_no_copy_dialog_body_single,
+                                LocaleFormatters.isolateBidi(noCopyItems.first().name),
+                            )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("inventory_no_copy_restore_dialog_body"),
+                    )
+                    if (copyableItems.isNotEmpty()) {
+                        ThemedButton(
+                            onClick = {
+                                pendingNoCopyRestoreItems = null
+                                runBulkOperation(
+                                    bulkVerbRestoring,
+                                    bulkPastRestored,
+                                    copyableItems.size,
+                                    false,
+                                ) { onProgress ->
+                                    host.session.restoreInventoryItemsToWorldResult(
+                                        items = copyableItems,
+                                        onProgress = onProgress,
+                                    )
+                                }
+                            },
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_no_copy_restore_copyable_only"),
+                        ) {
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.world_inventory_restore_no_copy_restore_copyable,
+                                    copyableItems.size,
+                                    copyableItems.size,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Bulk Move Demos to Trash Confirmation Dialog (never permanently deletes)
         pendingDemoTrashPlan?.takeIf { !it.isEmpty }?.let { plan ->
             val count = plan.totalTrashableCount
@@ -1475,7 +1690,14 @@ private fun InventoryBulkActionDialogsHost(
                         when (target) {
                             is InventoryTarget.Folder ->
                                 target.folder.parentId
-                                    ?.takeIf { it != dest.id }
+                                    ?.takeIf { parentId ->
+                                        parentId != dest.id &&
+                                            inv.isValidDestinationFolder(
+                                                destinationFolderId = parentId,
+                                                movingFolderId = target.folder.id,
+                                                allowTrash = false,
+                                            )
+                                    }
                                     ?.let { parentId ->
                                         InventoryUndoCommand.MovedEntry(
                                             id = target.folder.id,
@@ -1487,7 +1709,13 @@ private fun InventoryBulkActionDialogsHost(
 
                             is InventoryTarget.Item ->
                                 target.item.parentId
-                                    .takeIf { it != dest.id }
+                                    .takeIf { parentId ->
+                                        parentId != dest.id &&
+                                            inv.isValidDestinationFolder(
+                                                destinationFolderId = parentId,
+                                                allowTrash = false,
+                                            )
+                                    }
                                     ?.let { parentId ->
                                         InventoryUndoCommand.MovedEntry(
                                             id = target.item.id,
@@ -1532,6 +1760,14 @@ private fun InventoryBulkActionDialogsHost(
         if (showBulkSharePicker && selectedTargets.isNotEmpty()) {
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
@@ -1568,7 +1804,12 @@ private fun InventoryBulkActionDialogsHost(
             val bulkShareBlockedMessage = when {
                 bulkSubtreeLoadError != null -> bulkSubtreeLoadError
 
-                !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets, rlvaAllowsShare = rlvaAllowsShare)
+                !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(
+                    state = inv,
+                    targets = selectedTargets,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
                     ?.let { ctx.getString(it.messageResId) }
                     ?: shareFailedMsg
 
@@ -1810,6 +2051,25 @@ internal enum class InventoryCreateMenuPage {
     ROOT,
     CLOTHES,
     BODY_PARTS,
+    SETTINGS,
+}
+
+internal enum class InventorySettingsKind(
+    @param:StringRes val labelRes: Int,
+    val mutationLabel: String,
+) {
+    SKY(
+        labelRes = R.string.inventory_create_new_sky,
+        mutationLabel = "create sky settings",
+    ),
+    WATER(
+        labelRes = R.string.inventory_create_new_water,
+        mutationLabel = "create water settings",
+    ),
+    DAY_CYCLE(
+        labelRes = R.string.inventory_create_new_day_cycle,
+        mutationLabel = "create day cycle settings",
+    ),
 }
 
 internal data class InventoryCreateMenuState(
@@ -1825,7 +2085,9 @@ private fun InventoryCreateMenuHost(
     onNewFolder: (UUID) -> Unit,
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit,
+    onNewGesture: (UUID) -> Unit,
     onCreateWearable: (UUID, WearableType) -> Unit,
+    onCreateSettings: (UUID, InventorySettingsKind) -> Unit,
     onUploadLocalAsset: (UUID) -> Unit,
     onBulkUploadAssets: (UUID) -> Unit = {},
 ) {
@@ -1843,5 +2105,7 @@ private fun InventoryCreateMenuHost(
         onCreateWearable = onCreateWearable,
         onUploadLocalAsset = onUploadLocalAsset,
         onBulkUploadAssets = onBulkUploadAssets,
+        onNewGesture = onNewGesture,
+        onCreateSettings = onCreateSettings,
     )
 }

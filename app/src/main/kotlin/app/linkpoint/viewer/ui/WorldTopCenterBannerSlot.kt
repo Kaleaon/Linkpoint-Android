@@ -2,9 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -29,8 +33,11 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.land.LandQuotaAlert
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -43,7 +50,9 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     zenMode: Boolean,
     hudTopClearance: Dp,
     topBannerMaxWidth: Dp,
+    topBannerStartPadding: Dp = 12.dp,
     topBannerEndPadding: Dp = 12.dp,
+    topBannerMaxHeight: Dp = Dp.Unspecified,
     onHeightChanged: (Int) -> Unit,
     host: ViewerHost,
     renderer: WorldRenderEngine,
@@ -55,6 +64,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     hasCustom2dHudPositions: Boolean,
     onReset2dHudLayout: () -> Unit,
     onExitHud2dEditLayoutMode: () -> Unit,
+    active2dOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.DEFAULT,
     onCancelDiagnosticPick: () -> Unit,
     mcpStatus: McpRuntimeStatus,
     mcpKillSwitchEngaged: Boolean,
@@ -79,199 +89,256 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     thumbDockBottomPadding: Dp = 0.dp,
 ) {
     val performHaptic = rememberHapticPerformer()
-    val outerModifier = if (anchorAboveThumbDock) {
-        Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .padding(
-                bottom = thumbDockBottomPadding,
-                start = 12.dp,
-                end = 12.dp,
-            )
-    } else {
-        Modifier
-            .align(Alignment.TopCenter)
-            .fillMaxWidth()
-            .padding(
-                top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
-                start = 12.dp,
-                end = topBannerEndPadding,
-            )
-    }
     val slotAlignment = if (anchorAboveThumbDock) Alignment.BottomCenter else Alignment.TopCenter
-    Box(
-        modifier = outerModifier,
-        contentAlignment = slotAlignment,
-    ) {
+    val verticalAnchor = if (anchorAboveThumbDock) {
+        HingeSafeOverlayVerticalAnchor.BOTTOM
+    } else {
+        HingeSafeOverlayVerticalAnchor.TOP
+    }
+    HingeSafeOverlayFrame(
+        verticalAnchor = verticalAnchor,
+        paneContentAlignment = slotAlignment,
+        paneTestTag = "world_top_center_banner_hinge_pane",
+        modifier = Modifier.fillMaxSize(),
+    ) { overlayMetrics ->
+        val effectiveStartPadding = if (
+            !anchorAboveThumbDock &&
+            overlayMetrics.isConstrained &&
+            overlayMetrics.postureKind == DevicePostureKind.BOOK &&
+            (overlayMetrics.paneWidthDp - topBannerStartPadding - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+        ) {
+            12.dp
+        } else {
+            topBannerStartPadding
+        }
+        val effectiveEndPadding = if (
+            !anchorAboveThumbDock &&
+            overlayMetrics.isConstrained &&
+            overlayMetrics.postureKind == DevicePostureKind.BOOK &&
+            (overlayMetrics.paneWidthDp - effectiveStartPadding - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+        ) {
+            12.dp
+        } else {
+            topBannerEndPadding
+        }
+        val effectiveMaxWidth = if (overlayMetrics.isConstrained) {
+            val horizontalMargins = if (anchorAboveThumbDock) 24.dp else (effectiveStartPadding + effectiveEndPadding)
+            minOf(topBannerMaxWidth, (overlayMetrics.paneWidthDp - horizontalMargins).coerceAtLeast(0.dp))
+        } else {
+            topBannerMaxWidth
+        }
+        val outerModifier = if (anchorAboveThumbDock) {
+            val topPadding = if (
+                overlayMetrics.isConstrained &&
+                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+            ) {
+                0.dp
+            } else {
+                hudTopClearance
+            }
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(
+                    top = topPadding,
+                    bottom = thumbDockBottomPadding,
+                    start = LocalLinkpointDensity.current.screenPadding,
+                    end = LocalLinkpointDensity.current.screenPadding,
+                )
+        } else {
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(
+                    top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
+                    start = effectiveStartPadding,
+                    end = effectiveEndPadding,
+                )
+        }
         Box(
-            modifier = Modifier
-                .widthIn(max = topBannerMaxWidth)
-                .onSizeChanged { onHeightChanged(it.height) }
-                .testTag("world_top_center_banner_slot"),
+            modifier = outerModifier,
             contentAlignment = slotAlignment,
         ) {
-            when (activeTopBanner) {
-                TopCenterBannerKind.HUD_ADJUST -> {
-                    val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
-                    HudAdjustModeBanner(
-                        activeHudLabel = activeHudLabel,
-                        hudScalePercent = hudScalePercent,
-                        onReset = {
-                            renderer.resetHudLayout()
-                            onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
-                        },
-                        onDone = {
-                            performHaptic(HapticEffect.CONFIRM)
-                            onExitHudEditLayoutMode()
+            Box(
+                modifier = Modifier
+                    .widthIn(max = effectiveMaxWidth)
+                    .then(
+                        if (topBannerMaxHeight != Dp.Unspecified) {
+                            Modifier
+                                .heightIn(max = topBannerMaxHeight)
+                                .verticalScroll(rememberScrollState())
+                        } else {
+                            Modifier
                         },
                     )
-                }
-
-                TopCenterBannerKind.HUD_2D_LAYOUT_EDIT -> {
-                    Hud2dLayoutEditBanner(
-                        hasCustomPositions = hasCustom2dHudPositions,
-                        onResetLayout = onReset2dHudLayout,
-                        onDone = onExitHud2dEditLayoutMode,
-                    )
-                }
-
-                TopCenterBannerKind.DIAGNOSTIC_PICK -> {
-                    DiagnosticPickModeBanner(
-                        onInspectReticle = { renderer.pickDiagnosticCenter() },
-                        onCancel = onCancelDiagnosticPick,
-                    )
-                }
-
-                TopCenterBannerKind.MCP_APPROVAL -> {
-                    val mcpChipVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
-                    mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
-                        McpApprovalOverlayCard(
-                            pending = pendingApproval,
-                            queueCount = mcpPendingApprovals.size,
-                            onDecision = host::resolveMcpApproval,
-                            onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
-                            onExtend = host::extendMcpApproval,
-                            restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
+                    .onSizeChanged { onHeightChanged(it.height) }
+                    .testTag("world_top_center_banner_slot"),
+                contentAlignment = slotAlignment,
+            ) {
+                when (activeTopBanner) {
+                    TopCenterBannerKind.HUD_ADJUST -> {
+                        val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
+                        HudAdjustModeBanner(
+                            activeHudLabel = activeHudLabel,
+                            hudScalePercent = hudScalePercent,
+                            onReset = {
+                                renderer.resetHudLayout()
+                                onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
+                            },
+                            onDone = {
+                                performHaptic(HapticEffect.CONFIRM)
+                                onExitHudEditLayoutMode()
+                            },
                         )
                     }
-                }
 
-                TopCenterBannerKind.LOVENSE_CONSENT -> {
-                    LovenseConsentBanner(host = host)
-                }
-
-                TopCenterBannerKind.GRIEF_GUARD -> {
-                    GriefGuardHudBanner(
-                        panicShield = griefPanicShield,
-                        griefGuardState = griefGuardState,
-                        onOpenQuarantineTray = onOpenGriefGuardTray,
-                        onTurnOffPanicShield = { host.setGriefPanicShieldActive(false) },
-                        onUndoIncident = { targetId ->
-                            val _ = host.restoreGriefGuardIncident(targetId)
-                        },
-                        onDismissBanner = host::dismissGriefGuardBanner,
-                    )
-                }
-
-                TopCenterBannerKind.SAFE_ARRIVAL -> {
-                    SafeArrivalHudBanner(
-                        safeArrivalState = safeArrivalOverride,
-                        onRestoreNormalVisuals = host::restoreNormalVisualsFromSafeArrival,
-                    )
-                }
-
-                TopCenterBannerKind.RENDER_FALLBACK -> {
-                    RenderFallbackModeBanner(
-                        fallbackMessage = renderBackendStatus.fallbackReason?.formatLocalized()
-                            ?: stringResource(
-                                R.string.render_fallback_running_gles,
-                                renderBackendStatus.detectedGlesLabel,
-                            ),
-                        onOpenSettings = {
-                            host.dismissRenderFallbackNotice()
-                            onOpenGraphicsSettings()
-                        },
-                        onDismiss = { host.dismissRenderFallbackNotice() },
-                    )
-                }
-
-                TopCenterBannerKind.LAND_WATCHDOG -> {
-                    LandWatchdogTopBanner(host = host, alert = activeQuotaAlert)
-                }
-
-                TopCenterBannerKind.AUTOPILOT -> {
-                    WorldAutopilotTopBanner(
-                        host = host,
-                        waypoint = miniMapState.activeWaypoint,
-                        autoPilotState = autoPilotState,
-                    )
-                }
-
-                TopCenterBannerKind.CAPTURE_STATUS -> {
-                    if (!captureStatus.isNullOrBlank()) {
-                        WorldCaptureStatusBanner(
-                            status = captureStatus,
-                            captureInProgress = captureInProgress,
-                            onDismiss = onDismissCaptureStatus,
+                    TopCenterBannerKind.HUD_2D_LAYOUT_EDIT -> {
+                        Hud2dLayoutEditBanner(
+                            hasCustomPositions = hasCustom2dHudPositions,
+                            onResetLayout = onReset2dHudLayout,
+                            onDone = onExitHud2dEditLayoutMode,
+                            orientation = active2dOrientation,
                         )
                     }
-                }
 
-                TopCenterBannerKind.WORLD_FROZEN -> {
-                    WorldFrozenBanner(
-                        onResume = onResumeFreezeFrame,
-                    )
-                }
-
-                TopCenterBannerKind.TRY_ON_SANDBOX -> {
-                    TryOnSandboxBannerHost(
-                        host = host,
-                        maxWidth = topBannerMaxWidth,
-                    )
-                }
-
-                TopCenterBannerKind.HOP_ITINERARY -> {
-                    val hopState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-                    hopState.activeItinerary?.let { activeTour ->
-                        HopItineraryHudPill(
-                            itinerary = activeTour,
-                            paused = hopState.activePaused,
-                            collapsed = hopState.hudCollapsed,
-                            onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
-                            onNextStop = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                val _ = host.hopItineraryController.teleportToNextStop()
-                            },
-                            onSkipStop = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                val _ = host.hopItineraryController.skipCurrentStop()
-                            },
-                            onTogglePause = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                if (hopState.activePaused) {
-                                    host.hopItineraryController.resumeActiveItinerary()
-                                } else {
-                                    host.hopItineraryController.pauseActiveItinerary()
-                                }
-                            },
-                            onExit = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                host.hopItineraryController.exitActiveItinerary()
-                            },
-                            maxWidth = topBannerMaxWidth,
+                    TopCenterBannerKind.DIAGNOSTIC_PICK -> {
+                        DiagnosticPickModeBanner(
+                            onInspectReticle = { renderer.pickDiagnosticCenter() },
+                            onCancel = onCancelDiagnosticPick,
                         )
                     }
-                }
 
-                TopCenterBannerKind.CAMERA_RESET -> {
-                    DecoupledCameraResetPill(
-                        camMode = camMode,
-                        focusTarget = camFocusTarget,
-                        onReset = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
-                        },
-                    )
+                    TopCenterBannerKind.MCP_APPROVAL -> {
+                        val mcpChipVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
+                        mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
+                            McpApprovalOverlayCard(
+                                pending = pendingApproval,
+                                queueCount = mcpPendingApprovals.size,
+                                onDecision = host::resolveMcpApproval,
+                                onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                                onExtend = host::extendMcpApproval,
+                                restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
+                            )
+                        }
+                    }
+
+                    TopCenterBannerKind.LOVENSE_CONSENT -> {
+                        LovenseConsentBanner(host = host)
+                    }
+
+                    TopCenterBannerKind.GRIEF_GUARD -> {
+                        GriefGuardHudBanner(
+                            panicShield = griefPanicShield,
+                            griefGuardState = griefGuardState,
+                            onOpenQuarantineTray = onOpenGriefGuardTray,
+                            onTurnOffPanicShield = { host.setGriefPanicShieldActive(false) },
+                            onUndoIncident = { targetId ->
+                                val _ = host.restoreGriefGuardIncident(targetId)
+                            },
+                            onDismissBanner = host::dismissGriefGuardBanner,
+                        )
+                    }
+
+                    TopCenterBannerKind.SAFE_ARRIVAL -> {
+                        SafeArrivalHudBanner(
+                            safeArrivalState = safeArrivalOverride,
+                            onRestoreNormalVisuals = host::restoreNormalVisualsFromSafeArrival,
+                        )
+                    }
+
+                    TopCenterBannerKind.RENDER_FALLBACK -> {
+                        RenderFallbackModeBanner(
+                            fallbackMessage = renderBackendStatus.fallbackReason?.formatLocalized()
+                                ?: stringResource(
+                                    R.string.render_fallback_running_gles,
+                                    renderBackendStatus.detectedGlesLabel,
+                                ),
+                            onOpenSettings = {
+                                host.dismissRenderFallbackNotice()
+                                onOpenGraphicsSettings()
+                            },
+                            onDismiss = { host.dismissRenderFallbackNotice() },
+                        )
+                    }
+
+                    TopCenterBannerKind.LAND_WATCHDOG -> {
+                        LandWatchdogTopBanner(host = host, alert = activeQuotaAlert)
+                    }
+
+                    TopCenterBannerKind.AUTOPILOT -> {
+                        WorldAutopilotTopBanner(
+                            host = host,
+                            waypoint = miniMapState.activeWaypoint,
+                            autoPilotState = autoPilotState,
+                        )
+                    }
+
+                    TopCenterBannerKind.CAPTURE_STATUS -> {
+                        if (!captureStatus.isNullOrBlank()) {
+                            WorldCaptureStatusBanner(
+                                status = captureStatus,
+                                captureInProgress = captureInProgress,
+                                onDismiss = onDismissCaptureStatus,
+                            )
+                        }
+                    }
+
+                    TopCenterBannerKind.WORLD_FROZEN -> {
+                        WorldFrozenBanner(
+                            onResume = onResumeFreezeFrame,
+                        )
+                    }
+
+                    TopCenterBannerKind.TRY_ON_SANDBOX -> {
+                        TryOnSandboxBannerHost(
+                            host = host,
+                            maxWidth = effectiveMaxWidth,
+                        )
+                    }
+
+                    TopCenterBannerKind.HOP_ITINERARY -> {
+                        val hopState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+                        hopState.activeItinerary?.let { activeTour ->
+                            HopItineraryHudPill(
+                                itinerary = activeTour,
+                                paused = hopState.activePaused,
+                                collapsed = hopState.hudCollapsed,
+                                onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
+                                onNextStop = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    val _ = host.hopItineraryController.teleportToNextStop()
+                                },
+                                onSkipStop = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    val _ = host.hopItineraryController.skipCurrentStop()
+                                },
+                                onTogglePause = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    if (hopState.activePaused) {
+                                        host.hopItineraryController.resumeActiveItinerary()
+                                    } else {
+                                        host.hopItineraryController.pauseActiveItinerary()
+                                    }
+                                },
+                                onExit = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.hopItineraryController.exitActiveItinerary()
+                                },
+                                maxWidth = effectiveMaxWidth,
+                            )
+                        }
+                    }
+
+                    TopCenterBannerKind.CAMERA_RESET -> {
+                        DecoupledCameraResetPill(
+                            camMode = camMode,
+                            focusTarget = camFocusTarget,
+                            onReset = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                            },
+                        )
+                    }
                 }
             }
         }

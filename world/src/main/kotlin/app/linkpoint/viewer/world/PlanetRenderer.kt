@@ -1190,6 +1190,7 @@ class PlanetRenderer(
                     materials.destroy()
                     this.materials = null
                 }
+                true
             },
             abandonResourcesCpuOnly = {
                 abandonPlanetResourcesCpuOnly()
@@ -1607,6 +1608,13 @@ internal class PlanetMaterials(
                 pbr.sheenColorFactor.getOrElse(2) { 0f },
             )
             setFloat("uSheenRoughness", pbr.sheenRoughnessFactor)
+            setFloat("uAnisotropy", pbr.anisotropyStrength)
+            setFloat3(
+                "uAnisotropyDirection",
+                kotlin.math.cos(pbr.anisotropyRotation),
+                kotlin.math.sin(pbr.anisotropyRotation),
+                0f,
+            )
             setFloat("uUseProjector", 0f)
             setFloat("uUseProjector1", 0f)
             ProjectorShadowBindingLogic.applyShadowParams(

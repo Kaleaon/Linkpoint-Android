@@ -24,7 +24,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
@@ -33,7 +32,6 @@ import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class WearLocalizationParityTest {
     @Before
     fun setUp() {
@@ -65,6 +63,9 @@ class WearLocalizationParityTest {
     private val baseAsciiLetterRegex = Regex("""[A-Za-z]""")
     private val passthroughWhitespaceRegex = Regex("""[\s\u00A0]+""")
     private val passthroughPunctuationRegex = Regex("""[^\p{L}\p{N}\s%$]""")
+    private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?""")
+    private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]""")
+    private val arabicSignedDigitTokenRegex = Regex("""(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?""")
     private val targetScriptRegexByLocale: Map<String, Regex> = mapOf(
         "values-ar" to Regex("""[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]"""),
         "values-ja" to Regex("""[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]"""),
@@ -309,6 +310,165 @@ class WearLocalizationParityTest {
         } finally {
             tempResDir.deleteRecursively()
         }
+    }
+
+    private fun isRangeEnclosedInLriPdi(text: String, range: IntRange): Boolean {
+        var depth = 0
+        var openAtStart = false
+        for (i in text.indices) {
+            when (text[i]) {
+                '\u2066' -> depth++
+                '\u2069' -> if (depth > 0) depth--
+            }
+            if (i == range.first) {
+                openAtStart = depth > 0
+            }
+            if (i in range && depth <= 0) {
+                return false
+            }
+        }
+        return openAtStart && depth == 0
+    }
+
+    internal fun findArabicRtlBidiViolations(
+        fileName: String,
+        localizedStrings: Map<String, String>,
+        localizedPlurals: Map<String, Map<String, String>>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+
+        fun inspect(resourceLabel: String, text: String) {
+            if ("->" in text || "→" in text) {
+                violations += "values-ar/$fileName:$resourceLabel [unflipped_rtl_arrow] (\"$text\")"
+            }
+            for (match in generateSequence(arabicCurrencyTokenRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_currency:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicSignedPlaceholderRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
+                }
+            }
+        }
+
+        for ((name, text) in localizedStrings) {
+            inspect("string:$name", text)
+        }
+        for ((name, items) in localizedPlurals) {
+            for ((quantity, text) in items) {
+                inspect("plurals:$name[$quantity]", text)
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun arabicRtlCatalogFlipsArrowsAndIsolatesEmbeddedLtrTokens() {
+        val resDir = resolveWearFile("src/main/res")
+        val arFile = File(resDir, "values-ar/strings.xml")
+        assertTrue("Expected Arabic Wear catalog at ${arFile.path}", arFile.isFile)
+
+        val factory = DocumentBuilderFactory.newInstance()
+        val doc = factory.newDocumentBuilder().parse(arFile)
+        val strings = linkedMapOf<String, String>()
+        val plurals = linkedMapOf<String, Map<String, String>>()
+        val children = doc.documentElement.childNodes
+        for (i in 0 until children.length) {
+            val node = children.item(i) as? Element ?: continue
+            val name = node.getAttribute("name")
+            when (node.tagName) {
+                "string" -> strings[name] = node.textContent ?: ""
+
+                "plurals" -> {
+                    val items = node.getElementsByTagName("item")
+                    val quantities = linkedMapOf<String, String>()
+                    for (j in 0 until items.length) {
+                        val item = items.item(j) as Element
+                        quantities[item.getAttribute("quantity")] = item.textContent ?: ""
+                    }
+                    plurals[name] = quantities
+                }
+            }
+        }
+
+        val violations = findArabicRtlBidiViolations("strings.xml", strings, plurals)
+        assertTrue(
+            "Found ${violations.size} Arabic RTL arrow or BiDi isolate violation(s) in wear/src/main/res/values-ar:\n" +
+                violations.take(25).joinToString("\n"),
+            violations.isEmpty(),
+        )
+
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val arContext = WearLocaleHelper.wrapContextInternal(baseContext, sdkInt = 31, languageTag = "ar")
+        val arLocale = arContext.resources.configuration.locales[0]
+        val formatted250 = String.format(arLocale, "%d", 250)
+        val formatted500 = String.format(arLocale, "%d", 500)
+        val feeText = arContext.getString(R.string.wear_offers_fee_linden, 250)
+        assertTrue(
+            "Expected wear_offers_fee_linden to isolate L$ amount with LRI/PDI at runtime, got: $feeText",
+            feeText.contains("\u2066L\$$formatted250\u2069"),
+        )
+        val confirmBodyText = arContext.getString(R.string.wear_offer_confirm_group_fee_body, "Builders", 500)
+        assertTrue(
+            "Expected wear_offer_confirm_group_fee_body to isolate L$ amount with LRI/PDI at runtime, got: $confirmBodyText",
+            confirmBodyText.contains("\u2066L\$$formatted500\u2069"),
+        )
+    }
+
+    @Test
+    fun arabicRtlBidiDetectorCatchesUnisolatedTokensAndAcceptsIsolatedStrings() {
+        val syntheticBad = findArabicRtlBidiViolations(
+            fileName = "strings_synthetic.xml",
+            localizedStrings = mapOf(
+                "ascii_arrow" to "ترجمة تلقائية: %1\$s -> %2\$s",
+                "unicode_arrow" to "ترجمة تلقائية → %1\$s",
+                "unisolated_linden" to "الرسوم: L\$%1\$d",
+                "unisolated_bare_linden" to "دفع L\$",
+                "unisolated_signed_linden" to "تم بلوغ الحد اليومي (+L\$ %1\$d إضافي)",
+                "unbalanced_linden" to "الرسوم: \u2066L\$%1\$d",
+                "unisolated_signed_placeholder" to "أعلى (+%1\$dم)",
+                "unisolated_signed_digit" to "تمديد +45 ثانية",
+                "unisolated_latin_signed_digit" to "+2.00 m",
+            ),
+            localizedPlurals = mapOf(
+                "unisolated_plural" to mapOf("other" to "المطلوب L\$%1\$d"),
+            ),
+        )
+        assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "ascii_arrow" in it })
+        assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "unicode_arrow" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$]" in it && "unisolated_bare_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:+L\$ %1\$d]" in it && "unisolated_signed_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unbalanced_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+%1\$d]" in it && "unisolated_signed_placeholder" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+45]" in it && "unisolated_signed_digit" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+2.00]" in it && "unisolated_latin_signed_digit" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_plural[other]" in it })
+
+        val syntheticGood = findArabicRtlBidiViolations(
+            fileName = "strings_synthetic.xml",
+            localizedStrings = mapOf(
+                "flipped_arrow" to "ترجمة تلقائية: %1\$s ← %2\$s",
+                "isolated_linden" to "الرسوم: \u2066L\$%1\$d\u2069",
+                "isolated_group_fee" to "هل تريد الانضمام إلى %1\$s مقابل \u2066L\$%2\$d\u2069؟",
+                "isolated_bare_linden" to "دفع \u2066L\$\u2069",
+                "isolated_signed_linden" to "تم بلوغ الحد اليومي (\u2066+L\$ %1\$d\u2069 إضافي)",
+                "isolated_signed_placeholder" to "أعلى (\u2066+%1\$d\u2069م)",
+                "isolated_signed_digit" to "تمديد \u2066+45\u2069 ثانية",
+                "isolated_latin_signed_digit" to "\u2066+2.00 m\u2069",
+            ),
+            localizedPlurals = mapOf(
+                "isolated_plural" to mapOf("other" to "المطلوب \u2066L\$%1\$d\u2069"),
+            ),
+        )
+        assertEquals(emptyList<String>(), syntheticGood)
     }
 
     private data class BaseStringEntry(

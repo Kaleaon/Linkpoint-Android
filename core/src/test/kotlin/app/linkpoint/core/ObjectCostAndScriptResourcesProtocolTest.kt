@@ -365,9 +365,10 @@ class ObjectCostAndScriptResourcesProtocolTest {
                 }
 
                 // 1. GetObjectCost caches on SceneObject.costData
-                val cost = session.requestObjectCost(objId)
-                assertNotNull(cost)
-                assertEquals(4, cost!!.landImpact)
+                val costResult = session.requestObjectCostResult(objId)
+                assertTrue(costResult is CapabilityResourceResult.Available)
+                val cost = (costResult as CapabilityResourceResult.Available).data
+                assertEquals(4, cost.landImpact)
                 assertEquals(4.2, cost.downloadWeight, 1e-4)
                 assertEquals(1.5, cost.physicsWeight, 1e-4)
                 assertEquals(0.5, cost.serverWeight, 1e-4)
@@ -408,7 +409,6 @@ class ObjectCostAndScriptResourcesProtocolTest {
             try {
                 session.connect(loginResult(sim, seedCap = ""))
                 assertTrue(session.requestObjectCostResult(UUID.randomUUID()) is CapabilityResourceResult.CapabilityUnavailable)
-                assertNull(session.requestObjectCost(UUID.randomUUID()))
                 assertTrue(session.requestAttachmentResources() is CapabilityResourceResult.CapabilityUnavailable)
                 assertTrue(session.requestLandResources(UUID.randomUUID()) is CapabilityResourceResult.CapabilityUnavailable)
             } finally {

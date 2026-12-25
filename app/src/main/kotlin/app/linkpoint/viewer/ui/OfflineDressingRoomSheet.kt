@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.view.SurfaceView
 import androidx.compose.foundation.Image
@@ -26,8 +27,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -101,9 +102,13 @@ import app.linkpoint.viewer.world.DressingRoomAssetAudit
 import app.linkpoint.viewer.world.DressingRoomCameraState
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 import app.linkpoint.viewer.world.DressingRoomPosePreset
+import app.linkpoint.viewer.world.DressingRoomPreFlightDecision
 import app.linkpoint.viewer.world.DressingRoomRenderSettings
+import app.linkpoint.viewer.world.DressingRoomViewportRenderer
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.OfflineDressingRoomAssetLoader
 import app.linkpoint.viewer.world.OfflineDressingRoomRenderer
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.evaluateDressingRoomPreFlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -152,6 +157,15 @@ internal fun OfflineDressingRoomSheet(
     onQueueForNextLogin: () -> Unit,
     onThumbnailSaved: () -> Unit,
     onDismiss: () -> Unit,
+    preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision)? = null,
+    rendererFactory: (
+        (
+            Context,
+            OutfitAppearanceSnapshot,
+            DressingRoomPreFlightDecision,
+            (DressingRoomAssetAudit) -> Unit,
+        ) -> DressingRoomViewportRenderer
+    )? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -227,12 +241,16 @@ internal fun OfflineDressingRoomSheet(
             vsyncMode = vsyncMode,
         )
     }
-    val preFlight = remember(context, requestedBackend, filamentApiPreference) {
-        evaluateDressingRoomPreFlight(
-            context = context,
-            requestedBackend = requestedBackend,
-            filamentApiPreference = filamentApiPreference,
-        )
+    val preFlight = remember(context, requestedBackend, filamentApiPreference, preFlightEvaluator) {
+        if (preFlightEvaluator != null) {
+            preFlightEvaluator(context, requestedBackend, filamentApiPreference)
+        } else {
+            evaluateDressingRoomPreFlight(
+                context = context,
+                requestedBackend = requestedBackend,
+                filamentApiPreference = filamentApiPreference,
+            )
+        }
     }
     val activeSnapshot = loadState.snapshot
     val rendererHolder = remember(
@@ -242,28 +260,33 @@ internal fun OfflineDressingRoomSheet(
         preFlight,
         filamentApiPreference,
         force2DFallback,
+        rendererFactory,
     ) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {
             null to false
         } else {
             try {
-                val created = OfflineDressingRoomRenderer(
-                    context = context,
-                    snapshot = activeSnapshot,
-                    gridKey = account.gridCacheKey,
-                    assetCacheManager = host.caches,
-                    deviceTier = host.deviceTier,
-                    memoryBudgetProfile = host.memoryBudgetProfile,
-                    requestedFilamentApi = preFlight.activeFilamentApi,
-                    filamentApiPreference = filamentApiPreference,
-                    settings = DressingRoomRenderSettings(
-                        batterySaverEnabled = host.batterySaverEnabled.value,
-                        frameRateCap = host.frameRateCap.value,
-                        vsyncMode = host.vsyncMode.value,
-                    ),
-                    gridCacheKeyResolver = gridCacheKeyResolver,
-                    onAssetsLoaded = { audit -> liveAudit = audit },
-                )
+                val created = if (rendererFactory != null) {
+                    rendererFactory(context, activeSnapshot, preFlight) { audit -> liveAudit = audit }
+                } else {
+                    OfflineDressingRoomRenderer(
+                        context = context,
+                        snapshot = activeSnapshot,
+                        gridKey = account.gridCacheKey,
+                        assetCacheManager = host.caches,
+                        deviceTier = host.deviceTier,
+                        memoryBudgetProfile = host.memoryBudgetProfile,
+                        requestedFilamentApi = preFlight.activeFilamentApi,
+                        filamentApiPreference = filamentApiPreference,
+                        settings = DressingRoomRenderSettings(
+                            batterySaverEnabled = host.batterySaverEnabled.value,
+                            frameRateCap = host.frameRateCap.value,
+                            vsyncMode = host.vsyncMode.value,
+                        ),
+                        gridCacheKeyResolver = gridCacheKeyResolver,
+                        onAssetsLoaded = { audit -> liveAudit = audit },
+                    )
+                }
                 created to false
             } catch (_: Throwable) {
                 null to true
@@ -281,8 +304,10 @@ internal fun OfflineDressingRoomSheet(
         activeRenderer?.updateSettings(renderSettings)
     }
 
-    DisposableEffect(activeRenderer) {
+    DisposableEffect(host, activeRenderer) {
+        activeRenderer?.let(host::registerActiveRenderEngine)
         onDispose {
+            activeRenderer?.let(host::unregisterActiveRenderEngine)
             activeRenderer?.destroy()
         }
     }
@@ -315,6 +340,7 @@ internal fun OfflineDressingRoomSheet(
         onDismissRequest = onDismiss,
         paneTitle = displayTitle,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        hingeSafe = false,
     ) { dismiss ->
         HingeSafeModalFrame(
             paneContentAlignment = Alignment.Center,
@@ -338,7 +364,7 @@ internal fun OfflineDressingRoomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .safeAreaChromePadding()
-                    .padding(horizontal = if (bounds.isBoundedTabletModal) 24.dp else 12.dp, vertical = 16.dp),
+                    .padding(horizontal = if (bounds.isBoundedTabletModal) LocalLinkpointDensity.current.controlHorizontalPadding else LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.sectionSpacing),
                 contentAlignment = Alignment.Center,
             ) {
                 ThemedCard(
@@ -595,7 +621,7 @@ private fun DressingRoomStatusBanners(
 private fun DressingRoomViewport(
     loadState: DressingRoomLoadState,
     displayTitle: String,
-    renderer: OfflineDressingRoomRenderer?,
+    renderer: DressingRoomViewportRenderer?,
     cameraState: DressingRoomCameraState,
     onCameraChange: (DressingRoomCameraState) -> Unit,
     onResetCamera: () -> Unit,
@@ -680,11 +706,13 @@ private fun DressingRoomViewport(
                         }
                         .testTag("offline_dressing_room_3d_surface"),
                 ) {
-                    AndroidView(
-                        factory = { ctx -> SurfaceView(ctx) },
-                        update = { view -> renderer.attach(view) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    key(renderer) {
+                        AndroidView(
+                            factory = { ctx -> SurfaceView(ctx) },
+                            update = { view -> renderer.attach(view) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
 
@@ -715,7 +743,7 @@ private fun DressingRoomViewport(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp),
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (renderer != null) {
@@ -726,7 +754,7 @@ private fun DressingRoomViewport(
                             .testTag("offline_dressing_room_reset_camera"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.offline_dressing_room_reset_camera_cd),
                         )
                     }
@@ -846,7 +874,7 @@ private fun DressingRoomActionBar(
             onClick = onSavePortrait,
             enabled = canSavePortrait,
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -867,7 +895,7 @@ private fun DressingRoomActionBar(
         ThemedButton(
             onClick = onQueueForNextLogin,
             variant = if (isQueuedForNextLogin) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -875,7 +903,7 @@ private fun DressingRoomActionBar(
                 .testTag("offline_dressing_room_queue_action"),
         ) {
             Icon(
-                imageVector = if (isQueuedForNextLogin) Icons.Filled.Check else Icons.Filled.ViewInAr,
+                imageVector = if (isQueuedForNextLogin) LinkpointIcons.Status.Confirm else Icons.Filled.ViewInAr,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )

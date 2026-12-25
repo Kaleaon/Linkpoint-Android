@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">선형 배열</string>
-    <string name="offline_array_hint">월드 축을 기준으로 연결된 그룹 전체를 일정 간격으로 복제합니다.</string>
-    <string name="offline_array_count">추가 복사본 수 (1~64)</string>
-    <string name="offline_array_step">%1$s 간격 (m)</string>
     <string name="offline_array_add">추가 (%1$d개)</string>
+    <string name="offline_array_count">추가 복사본 수 (1~64)</string>
+    <string name="offline_array_hint">월드 축을 기준으로 연결된 그룹 전체를 일정 간격으로 복제합니다.</string>
     <string name="offline_array_invalid">수량, 지역 경계와 간격(최소 1mm)을 확인하세요. 프로젝트 여유 공간 내에서 최대 512개 부품입니다.</string>
+    <string name="offline_array_step">%1$s 간격 (m)</string>
+    <string name="offline_array_title">선형 배열</string>
 </resources>

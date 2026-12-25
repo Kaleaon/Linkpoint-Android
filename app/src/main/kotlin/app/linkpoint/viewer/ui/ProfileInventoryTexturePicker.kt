@@ -32,6 +32,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
@@ -43,6 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -322,12 +324,13 @@ internal fun InventoryTexturePickerDialog(
         )
 
         if (inventory.libraryRootId != null) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("profile_texture_picker_scope_switcher"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedChip(
                     selected = !effectiveUseLibrary,
@@ -362,7 +365,7 @@ internal fun InventoryTexturePickerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
@@ -433,7 +436,7 @@ internal fun InventoryTexturePickerDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -474,10 +477,10 @@ internal fun InventoryTexturePickerDialog(
         }
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 onClick = { onSelectTexture(null) },
@@ -584,9 +587,9 @@ internal fun EditDisplayNameDialog(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         ) {
             ThemedButton(
                 onClick = onDismiss,

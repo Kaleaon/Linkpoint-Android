@@ -785,6 +785,71 @@ class GlesScaledSceneFboTest {
                 plan = sdrScaledPlan,
             ),
         )
+
+        // Disabling depth effects while offscreen HDR post-processing stays active triggers reallocation
+        // to release sceneDepthTex and fall back to a non-sampleable depth renderbuffer.
+        val dofDepthPlan =
+            GlesPostBloomPass.resolveAllocationPlan(
+                isEs3 = true,
+                fboBroken = false,
+                sceneWidth = 864,
+                sceneHeight = 1920,
+                wantOffscreenScene = true,
+                wantBloom = false,
+                wantDofDepth = true,
+                preferHdrColorTarget = true,
+            )
+        assertTrue(dofDepthPlan.allocateDepthTexture)
+        assertFalse(gradingHdrPlan.allocateDepthTexture)
+        assertTrue(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = true,
+                plan = gradingHdrPlan,
+            ),
+        )
+
+        // Steady-state after depth downgrade (allocateDepthTexture == false, depthTexAllocated == false)
+        // does not reallocate.
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = false,
+                plan = gradingHdrPlan,
+            ),
+        )
+
+        // Fallback frames when depthTexUnsupported == true keep allocateDepthTexture == false
+        // and do not thrash reallocation when depthTexAllocated == false.
+        val depthUnsupportedPlan =
+            GlesPostBloomPass.resolveAllocationPlan(
+                isEs3 = true,
+                fboBroken = false,
+                sceneWidth = 864,
+                sceneHeight = 1920,
+                wantOffscreenScene = true,
+                wantBloom = false,
+                wantDofDepth = true,
+                depthTexUnsupported = true,
+                preferHdrColorTarget = true,
+            )
+        assertFalse(depthUnsupportedPlan.allocateDepthTexture)
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = false,
+                plan = depthUnsupportedPlan,
+            ),
+        )
     }
 
     @Test

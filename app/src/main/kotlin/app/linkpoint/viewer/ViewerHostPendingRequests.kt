@@ -99,12 +99,28 @@ internal fun buildAutomationContextSnapshot(
     val onlineFriendNames = onlineFriends.mapNotNullTo(HashSet()) { friend ->
         friend.name?.trim()?.takeIf { it.isNotEmpty() }
     }
-    val nearbyContactSetIds = contactSetState.sets
-        .filter { set -> set.memberIds.any { it.lowercase(Locale.ROOT) in nearbyIds } }
-        .mapTo(HashSet()) { it.id }
-    val onlineContactSetIds = contactSetState.sets
-        .filter { set -> set.memberIds.any { it.lowercase(Locale.ROOT) in onlineFriendIds } }
-        .mapTo(HashSet()) { it.id }
+    val nearbyContactSetMemberIds = buildMap<String, Set<String>> {
+        for (set in contactSetState.sets) {
+            val matched = set.memberIds
+                .map { it.lowercase(Locale.ROOT) }
+                .filterTo(HashSet()) { it in nearbyIds }
+            if (matched.isNotEmpty()) {
+                put(set.id, matched)
+            }
+        }
+    }
+    val onlineContactSetMemberIds = buildMap<String, Set<String>> {
+        for (set in contactSetState.sets) {
+            val matched = set.memberIds
+                .map { it.lowercase(Locale.ROOT) }
+                .filterTo(HashSet()) { it in onlineFriendIds }
+            if (matched.isNotEmpty()) {
+                put(set.id, matched)
+            }
+        }
+    }
+    val nearbyContactSetIds = nearbyContactSetMemberIds.keys.toHashSet()
+    val onlineContactSetIds = onlineContactSetMemberIds.keys.toHashSet()
 
     return AutomationContextSnapshot(
         regionName = regionName,
@@ -124,6 +140,8 @@ internal fun buildAutomationContextSnapshot(
         onlineFriendNames = onlineFriendNames,
         nearbyContactSetIds = nearbyContactSetIds,
         onlineContactSetIds = onlineContactSetIds,
+        nearbyContactSetMemberIds = nearbyContactSetMemberIds,
+        onlineContactSetMemberIds = onlineContactSetMemberIds,
         localMinuteOfDay = localMinuteOfDay,
         localDayOfWeek = localDayOfWeek,
     )

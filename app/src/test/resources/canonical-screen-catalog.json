@@ -6,9 +6,9 @@
     { "id": "chat", "name": "Chat", "tier": "core" },
     { "id": "friends", "name": "Friends", "tier": "core" },
     { "id": "radar", "name": "Radar", "tier": "core" },
-    { "id": "map", "name": "Map", "tier": "core" },
-    { "id": "world", "name": "3D View", "tier": "core" },
-    { "id": "inventory", "name": "Inventory", "tier": "core" },
+    { "id": "map", "name": "World Map", "tier": "core" },
+    { "id": "world", "name": "3D World", "tier": "core" },
+    { "id": "inventory", "name": "Inventory", "tier": "secondary" },
     { "id": "profile", "name": "Profile", "tier": "secondary" },
     { "id": "groups", "name": "Groups", "tier": "secondary" },
     { "id": "notices", "name": "Notices", "tier": "secondary" },
@@ -18,13 +18,252 @@
     { "id": "parcel", "name": "Parcel", "tier": "secondary" },
     { "id": "transactions", "name": "Transactions", "tier": "secondary" },
     { "id": "mute_list", "name": "Mute List", "tier": "secondary" },
-    { "id": "settings", "name": "Settings", "tier": "tooling" },
-    { "id": "cache", "name": "Cache", "tier": "tooling" },
+    { "id": "settings", "name": "Settings", "tier": "secondary" },
+    { "id": "cache", "name": "Cache", "tier": "secondary" },
     { "id": "diagnostics", "name": "Diagnostics", "tier": "tooling" },
     { "id": "offline_grid", "name": "Offline Grid", "tier": "tooling" },
     { "id": "grid_console", "name": "Grid Console", "tier": "tooling" },
-    { "id": "login", "name": "Login", "tier": "core" },
-    { "id": "search", "name": "Search", "tier": "core" },
+    { "id": "login", "name": "Login", "tier": "secondary" },
+    { "id": "search", "name": "Search", "tier": "secondary" },
     { "id": "more", "name": "More", "tier": "core" }
+  ],
+  "androidUnmodeledScreens": [
+    {
+      "id": "gestures",
+      "name": "Gestures",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "GESTURES",
+      "sourceFile": "GesturesScreen.kt",
+      "composable": "GesturesScreen"
+    },
+    {
+      "id": "asset_upload",
+      "name": "Asset Upload",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "ASSET_UPLOAD",
+      "sourceFile": "MeshUploadDialog.kt",
+      "composable": "AssetUploadScreen"
+    },
+    {
+      "id": "controls",
+      "name": "Controls",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "CONTROLS",
+      "sourceFile": "ControlsSettingsScreen.kt",
+      "composable": "ControlsSettingsScreen"
+    },
+    {
+      "id": "destinations",
+      "name": "Destinations",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "DESTINATIONS",
+      "sourceFile": "DestinationScreens.kt",
+      "composable": "PlacesDrawer"
+    },
+    {
+      "id": "sound",
+      "name": "Sound",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "SOUND",
+      "sourceFile": "SoundScreen.kt",
+      "composable": "SoundScreen"
+    },
+    {
+      "id": "performance_deck",
+      "name": "Performance Deck",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "PERFORMANCE_DECK",
+      "sourceFile": "PerformanceDeckScreen.kt",
+      "composable": "PerformanceDeckScreen"
+    },
+    {
+      "id": "asset_blacklist",
+      "name": "Asset Blacklist",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "ASSET_BLACKLIST",
+      "sourceFile": "AssetBlacklistScreen.kt",
+      "composable": "AssetBlacklistScreen"
+    },
+    {
+      "id": "calendar",
+      "name": "Calendar",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "CALENDAR",
+      "sourceFile": "CalendarScreen.kt",
+      "composable": "CalendarScreen"
+    },
+    {
+      "id": "report_abuse",
+      "name": "Report Abuse",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "REPORT_ABUSE",
+      "sourceFile": "MoreScreens.kt",
+      "composable": "ReportAbuseMoreRoute"
+    },
+    {
+      "id": "mcp_agent",
+      "name": "MCP Agent",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "MCP_AGENT",
+      "sourceFile": "McpControlCenterScreen.kt",
+      "composable": "McpControlCenterScreen"
+    },
+    {
+      "id": "help_grid_status",
+      "name": "Help & Grid Status",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "HELP_GRID_STATUS",
+      "sourceFile": "HelpAndGridStatusScreen.kt",
+      "composable": "HelpAndGridStatusScreen"
+    },
+    {
+      "id": "developer_settings",
+      "name": "Developer Settings",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "DEVELOPER_SETTINGS",
+      "sourceFile": "DeveloperSettingsScreen.kt",
+      "composable": "DeveloperSettingsScreen"
+    },
+    {
+      "id": "my_land",
+      "name": "My Land",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "MY_LAND",
+      "sourceFile": "MyLandScreen.kt",
+      "composable": "MyLandScreen"
+    },
+    {
+      "id": "avatar_render_settings",
+      "name": "Avatar Render Settings",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "AVATAR_RENDER_SETTINGS",
+      "sourceFile": "AvatarRenderSettingsScreen.kt",
+      "composable": "AvatarRenderSettingsScreen"
+    },
+    {
+      "id": "experiences",
+      "name": "Experiences",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "EXPERIENCES",
+      "sourceFile": "ExperiencesScreen.kt",
+      "composable": "ExperiencesScreen"
+    },
+    {
+      "id": "planet",
+      "name": "My World",
+      "tier": "android_only",
+      "routeType": "standalone",
+      "sourceFile": "PlanetScreen.kt",
+      "composable": "PlanetScreen"
+    },
+    {
+      "id": "contacts",
+      "name": "Contacts",
+      "tier": "android_only",
+      "routeType": "standalone",
+      "sourceFile": "ContactsScreen.kt",
+      "composable": "ContactsScreen"
+    },
+    {
+      "id": "routines_and_rules",
+      "name": "Routines & Rules",
+      "tier": "android_only",
+      "routeType": "standalone",
+      "sourceFile": "RoutinesAndRulesScreen.kt",
+      "composable": "RoutinesAndRulesContent"
+    },
+    {
+      "id": "auto_replace_settings",
+      "name": "Auto-Replace Settings",
+      "tier": "android_only",
+      "routeType": "standalone",
+      "sourceFile": "AutoReplaceSettingsScreen.kt",
+      "composable": "AutoReplaceSettingsScreen"
+    },
+    {
+      "id": "offline_build_studio",
+      "name": "Offline Build Studio",
+      "tier": "android_only",
+      "routeType": "standalone",
+      "sourceFile": "OfflineBuildStudioScreen.kt",
+      "composable": "OfflineBuildStudioScreen"
+    },
+    {
+      "id": "offline_companion_hub",
+      "name": "Offline Companion Hub",
+      "tier": "android_only",
+      "routeType": "standalone",
+      "sourceFile": "OfflineCompanionHubScreen.kt",
+      "composable": "OfflineCompanionHubScreen"
+    },
+    {
+      "id": "recent_people",
+      "name": "Recent People",
+      "tier": "android_only",
+      "routeType": "standalone",
+      "sourceFile": "RecentPeopleScreen.kt",
+      "composable": "RecentPeopleScreen"
+    }
+  ],
+  "overlayArchetypes": [
+    {
+      "id": "default",
+      "name": "Default Bottom Sheet",
+      "presentation": "bottom_sheet"
+    },
+    {
+      "id": "world-hud-drawer",
+      "name": "World HUD Drawer",
+      "presentation": "trailing_side_sheet"
+    },
+    {
+      "id": "content-reader-sheet",
+      "name": "Content Reader Sheet",
+      "presentation": "centered_modal"
+    },
+    {
+      "id": "creative-studio-sheet",
+      "name": "Creative Studio Sheet",
+      "presentation": "two_column_modal"
+    }
+  ],
+  "androidOverlays": [
+    { "id": "phototools_drawer", "name": "Phototools Drawer", "archetype": "world-hud-drawer", "sourceFile": "PhototoolsDrawer.kt" },
+    { "id": "poser_drawer", "name": "Poser Drawer", "archetype": "world-hud-drawer", "sourceFile": "PoserDrawer.kt" },
+    { "id": "quick_prefs_drawer", "name": "Quick Prefs Drawer", "archetype": "world-hud-drawer", "sourceFile": "QuickPrefsDrawer.kt" },
+    { "id": "world_tools_menu_sheet", "name": "World Tools Menu", "archetype": "world-hud-drawer", "sourceFile": "WorldToolsMenuSheet.kt" },
+    { "id": "world_camera_controls_sheet", "name": "World Camera Controls", "archetype": "world-hud-drawer", "sourceFile": "WorldCameraControlsSheet.kt" },
+    { "id": "world_ao_drawer", "name": "Animation Overrider Drawer", "archetype": "world-hud-drawer", "sourceFile": "WorldAoDrawer.kt" },
+    { "id": "world_gestures_sheet", "name": "World Gestures Sheet", "archetype": "world-hud-drawer", "sourceFile": "WorldGesturesSheet.kt" },
+    { "id": "world_worn_hud_sheets", "name": "Worn HUD Sheets", "archetype": "world-hud-drawer", "sourceFile": "WorldWornHudSheets.kt" },
+    { "id": "build_studio_sheet", "name": "Build Studio Sheet", "archetype": "creative-studio-sheet", "sourceFile": "BuildStudioSheet.kt" },
+    { "id": "notecard_reader_sheet", "name": "Notecard Reader", "archetype": "content-reader-sheet", "sourceFile": "NotecardReaderSheet.kt" },
+    { "id": "lsl_script_editor_dialog", "name": "LSL Script Editor", "archetype": "creative-studio-sheet", "sourceFile": "LslScriptEditorDialog.kt" },
+    { "id": "eep_editor_dialog", "name": "EEP Editor", "archetype": "creative-studio-sheet", "sourceFile": "EepEditorDialog.kt" },
+    { "id": "command_palette_sheet", "name": "Command Palette", "archetype": "content-reader-sheet", "sourceFile": "CommandPaletteSheet.kt" },
+    { "id": "snapshot_preview_sheet", "name": "Snapshot Preview", "archetype": "content-reader-sheet", "sourceFile": "SnapshotPreviewSheet.kt" },
+    { "id": "places_drawer", "name": "Places Drawer", "archetype": "world-hud-drawer", "sourceFile": "PlacesDrawer.kt" },
+    { "id": "friend_detail_sheet", "name": "Friend Detail Sheet", "archetype": "default", "sourceFile": "FriendDetailSheet.kt" },
+    { "id": "object_buy_sheet", "name": "Object Buy Sheet", "archetype": "default", "sourceFile": "ObjectBuySheet.kt" },
+    { "id": "linden_payment_modal", "name": "Linden Payment Modal", "archetype": "default", "sourceFile": "LindenPaymentModal.kt" },
+    { "id": "buy_land_modal", "name": "Buy Land Modal", "archetype": "default", "sourceFile": "BuyLandModal.kt" },
+    { "id": "sell_land_modal", "name": "Sell Land Modal", "archetype": "default", "sourceFile": "SellLandModal.kt" },
+    { "id": "shared_media_sheet", "name": "Shared Media Sheet", "archetype": "content-reader-sheet", "sourceFile": "SharedMediaSheet.kt" },
+    { "id": "script_debug_console_sheet", "name": "Script Debug Console", "archetype": "content-reader-sheet", "sourceFile": "ScriptDebugConsoleSheet.kt" }
   ]
 }

@@ -31,9 +31,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -45,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import java.util.UUID
 
 /**
  * Audit panel showing active Firestorm-compatible RLVa restrictions grouped by issuing object,
@@ -258,7 +262,7 @@ fun RlvaLockedScreenPlaceholder(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
         RlvaLockedModalPlaceholder(
@@ -296,7 +300,7 @@ fun LovenseConsentBanner(
         accentColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("lovense_consent_banner"),
     ) {
         Text(
@@ -379,6 +383,34 @@ fun LovenseControlSheet(
 ) {
     val config by host.lovenseConfig.collectAsStateWithLifecycle()
     val status by host.lovenseStatus.collectAsStateWithLifecycle()
+    LovenseControlSheetContent(
+        config = config,
+        status = status,
+        onPanicStop = { host.panicStopLovense() },
+        onResume = { host.resumeLovense() },
+        onRevokeObject = host::revokeLovenseObject,
+        onDisable = {
+            host.setLovenseEnabled(false)
+            onClose()
+        },
+        onClose = onClose,
+        modifier = modifier,
+        embeddedInSheet = embeddedInSheet,
+    )
+}
+
+@Composable
+internal fun LovenseControlSheetContent(
+    config: LovenseConfig,
+    status: LovenseStatusSnapshot,
+    onPanicStop: () -> Unit,
+    onResume: () -> Unit,
+    onRevokeObject: (UUID) -> Unit,
+    onDisable: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    embeddedInSheet: Boolean = false,
+) {
     val cs = MaterialTheme.colorScheme
 
     val subtitleText = when {
@@ -408,8 +440,24 @@ fun LovenseControlSheet(
         subtitle = subtitleText,
         accentColor = if (status.panicStopped || status.isActiveOutput) cs.error else cs.primary,
         onClose = onClose,
+        scrollableBody = embeddedInSheet,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("lovense_control_sheet"),
+        footer = if (config.enabled) {
+            {
+                ThemedHudChip(
+                    label = stringResource(R.string.settings_lovense_disable_action),
+                    icon = Icons.Filled.Vibration,
+                    onClick = onDisable,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("lovense_disable_button"),
+                )
+            }
+        } else {
+            null
+        },
     ) {
         if (!config.enabled) {
             Text(
@@ -431,7 +479,7 @@ fun LovenseControlSheet(
             icon = Icons.Filled.StopCircle,
             active = true,
             accent = cs.error,
-            onClick = { host.panicStopLovense() },
+            onClick = onPanicStop,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -445,7 +493,7 @@ fun LovenseControlSheet(
                 icon = LinkpointIcons.Media.Play,
                 active = true,
                 accent = cs.primary,
-                onClick = { host.resumeLovense() },
+                onClick = onResume,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -453,9 +501,9 @@ fun LovenseControlSheet(
             )
         }
 
-        status.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+        status.lastErrorReason?.let { err ->
             Text(
-                text = stringResource(R.string.settings_lovense_last_status, err),
+                text = stringResource(R.string.settings_lovense_last_status, err.formatLocalized()),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
             )
@@ -487,13 +535,11 @@ fun LovenseControlSheet(
         if (status.activeSessions.isNotEmpty()) {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.settings_lovense_active_objects_header, status.activeSessions.size))
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 180.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
-                items(status.activeSessions, key = { it.objectId }) { active ->
+                for (active in status.activeSessions) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -512,7 +558,7 @@ fun LovenseControlSheet(
                             )
                         }
                         ThemedButton(
-                            onClick = { host.revokeLovenseObject(active.objectId) },
+                            onClick = { onRevokeObject(active.objectId) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
@@ -522,18 +568,5 @@ fun LovenseControlSheet(
                 }
             }
         }
-
-        ThemedHudChip(
-            label = stringResource(R.string.settings_lovense_disable_action),
-            icon = Icons.Filled.Vibration,
-            onClick = {
-                host.setLovenseEnabled(false)
-                onClose()
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("lovense_disable_button"),
-        )
     }
 }

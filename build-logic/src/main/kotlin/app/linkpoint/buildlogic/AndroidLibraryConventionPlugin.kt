@@ -4,7 +4,6 @@ import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
 import org.gradle.api.Project
-import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -15,54 +14,22 @@ import java.time.Duration
  * Shared Android library convention plugin for Linkpoint lightweight non-Compose Android library
  * modules.
  *
- * Applies `linkpoint.build-logic`, `linkpoint.lint-limiter`, and `com.android.library` (relying on
- * AGP 9 built-in Kotlin; intentionally omitting `linkpoint.kotlin-compile-limiter`,
- * `org.jetbrains.kotlin.android`, and `org.jetbrains.kotlin.plugin.compose` so lightweight library
- * modules compile concurrently with `:world` and `:app` without Compose IR overhead), and
- * configures common SDK, Java/Kotlin compiler, strict Android Lint, `import-build` gating,
- * Robolectric offline staging, and unit-test defaults.
+ * Applies `linkpoint.build-logic`, `linkpoint.lint-limiter`, `linkpoint.robolectric-test-limiter`,
+ * and `com.android.library` (relying on AGP 9 built-in Kotlin; intentionally omitting
+ * `linkpoint.kotlin-compile-limiter`, `org.jetbrains.kotlin.android`, and
+ * `org.jetbrains.kotlin.plugin.compose` so lightweight library modules compile concurrently with
+ * `:world` and `:app` without Compose IR overhead), and configures common SDK, Java/Kotlin
+ * compiler, strict Android Lint, `import-build` gating, shared Robolectric offline staging, and
+ * unit-test defaults.
  */
 class AndroidLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         target.pluginManager.apply("linkpoint.build-logic")
         target.pluginManager.apply("linkpoint.lint-limiter")
+        target.pluginManager.apply("linkpoint.robolectric-test-limiter")
         target.pluginManager.apply("com.android.library")
 
-        val hasLocalTestSuites =
-            target.rootProject.layout.projectDirectory
-                .dir("app/src/test")
-                .asFile
-                .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("viewer-contracts/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("world/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("viewer-data/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("media-audio/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("core/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("mockgrid")
-                    .asFile
-                    .isDirectory
-        val isImportBuild =
-            target.providers
-                .gradleProperty("linkpoint.importBuild")
-                .orNull
-                ?.toBoolean() == true ||
-                !hasLocalTestSuites
+        val isImportBuild = isImportBuild(target)
         val hasModuleTestSources =
             !isImportBuild &&
                 target.layout.projectDirectory
@@ -71,27 +38,12 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                     .isDirectory
 
         val camelModuleName = toCamelCase(target.name)
-        val pascalModuleName = camelModuleName.replaceFirstChar { it.uppercaseChar() }
 
-        val robolectricSdkConfig =
+        val prepareSharedRobolectricDependencies =
             if (hasModuleTestSources) {
-                target.configurations.create("${camelModuleName}RobolectricSdk") { config ->
-                    config.isCanBeConsumed = false
-                    config.isCanBeResolved = true
-                }
+                findSharedRobolectricDependenciesTask(target)
             } else {
                 null
-            }
-
-        val prepareRobolectricDependencies =
-            robolectricSdkConfig?.let { sdkConfig ->
-                target.tasks.register(
-                    "prepare${pascalModuleName}RobolectricDependencies",
-                    Sync::class.java,
-                ) { sync ->
-                    sync.from(sdkConfig)
-                    sync.into(target.layout.buildDirectory.dir("robolectric-deps"))
-                }
             }
 
         val defaultMaxForksCap = 2
@@ -100,6 +52,12 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 providers = target.providers,
                 moduleProp = "linkpoint.${camelModuleName}TestMaxParallelForks",
                 globalProp = "linkpoint.maxTestForks",
+            )
+        val configuredTestForkEvery =
+            resolveConfiguredTestForkEvery(
+                providers = target.providers,
+                moduleProp = "linkpoint.${camelModuleName}TestForkEvery",
+                defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
             )
         val unitTestTimeoutMinutes =
             resolveConfiguredUnitTestTimeoutMinutes(
@@ -142,19 +100,18 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 unitTests.all { test ->
                     test.enabled = hasModuleTestSources
                     test.maxHeapSize = testMaxHeapSize
-                    test.forkEvery = 300
                     test.timeout.set(Duration.ofMinutes(unitTestTimeoutMinutes))
                     configureAdaptiveMaxParallelForks(
                         test,
                         configuredMaxParallelForks,
                         defaultMaxForksCap,
                     )
-                    test.jvmArgs(
-                        "-XX:MaxMetaspaceSize=1024m",
-                        "-XX:+UseG1GC",
-                        "-XX:SoftRefLRUPolicyMSPerMB=50",
+                    configureTestWorkerIsolation(
+                        test = test,
+                        forkEvery = configuredTestForkEvery,
+                        maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
                     )
-                    prepareRobolectricDependencies?.let { robolectricTask ->
+                    prepareSharedRobolectricDependencies?.let { robolectricTask ->
                         test.dependsOn(robolectricTask)
                         test.jvmArgumentProviders.add(
                             RobolectricOfflineArgProvider(

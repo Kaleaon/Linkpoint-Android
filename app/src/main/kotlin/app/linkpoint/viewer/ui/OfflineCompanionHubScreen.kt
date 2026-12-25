@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,10 +26,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.SwitchAccount
@@ -80,6 +82,7 @@ import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -217,127 +220,132 @@ internal fun OfflineCompanionHubScreen(
         respectLookMeasure = widthMode.respectLookMeasure,
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.CloudOffline,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = if (pendingOutboxCount > 0) {
-                        pluralStringResource(
-                            R.plurals.offline_hub_status_offline_queued,
-                            pendingOutboxCount,
-                            pendingOutboxCount,
-                        )
-                    } else {
-                        stringResource(R.string.offline_hub_status_offline_empty)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("offline_hub_status_badge"),
-                )
-            }
-
-            if (accountOptions.isNotEmpty() && selectedAccount != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                    Text(
-                        text = stringResource(R.string.offline_hub_accounts_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .selectableGroup()
-                            .testTag("offline_hub_account_selector"),
-                        horizontalSpacing = 8.dp,
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useCompactUnifiedHubScroll = maxHeight < 480.dp && selectedTab != OfflineHubTab.BUILD_STUDIO
+            val hubHeader: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        for (account in accountOptions) {
-                            ThemedHudChip(
-                                label = account.displayLabel,
-                                icon = Icons.Filled.SwitchAccount,
-                                selected = account.canonicalScope == selectedAccount.canonicalScope,
-                                role = Role.Tab,
-                                onClick = { selectedScope = account.canonicalScope },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
+                        Icon(
+                            imageVector = LinkpointIcons.Status.CloudOffline,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (pendingOutboxCount > 0) {
+                                pluralStringResource(
+                                    R.plurals.offline_hub_status_offline_queued,
+                                    pendingOutboxCount,
+                                    pendingOutboxCount,
+                                )
+                            } else {
+                                stringResource(R.string.offline_hub_status_offline_empty)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("offline_hub_status_badge"),
+                        )
+                    }
+
+                    if (accountOptions.isNotEmpty() && selectedAccount != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                            Text(
+                                text = stringResource(R.string.offline_hub_accounts_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
                             )
+                            ThemedFlowActionRow(
+                                modifier = Modifier
+                                    .selectableGroup()
+                                    .testTag("offline_hub_account_selector"),
+                                horizontalSpacing = 8.dp,
+                            ) {
+                                for (account in accountOptions) {
+                                    ThemedHudChip(
+                                        label = account.displayLabel,
+                                        icon = Icons.Filled.SwitchAccount,
+                                        selected = account.canonicalScope == selectedAccount.canonicalScope,
+                                        role = Role.Tab,
+                                        onClick = { selectedScope = account.canonicalScope },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
+                                    )
+                                }
+                            }
                         }
                     }
+
+                    val chatLogsTabLabel = stringResource(R.string.offline_hub_tab_chat_logs)
+                    val landmarksTabLabel = stringResource(R.string.offline_hub_tab_landmarks)
+                    val outfitsTabLabel = stringResource(R.string.offline_hub_tab_outfits)
+                    val inventoryTabLabel = stringResource(R.string.offline_hub_tab_inventory)
+                    val journalTabLabel = stringResource(R.string.offline_hub_tab_journal)
+                    val outboxTabLabel = if (pendingOutboxCount > 0) {
+                        stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
+                    } else {
+                        stringResource(R.string.offline_hub_tab_outbox)
+                    }
+                    val buildStudioTabLabel = stringResource(R.string.offline_hub_tab_build_studio)
+                    val hubTabEntries = remember(
+                        chatLogsTabLabel,
+                        landmarksTabLabel,
+                        outfitsTabLabel,
+                        inventoryTabLabel,
+                        journalTabLabel,
+                        outboxTabLabel,
+                        buildStudioTabLabel,
+                    ) {
+                        listOf(
+                            SubViewEntry(id = "chat_logs", label = chatLogsTabLabel),
+                            SubViewEntry(id = "landmarks", label = landmarksTabLabel),
+                            SubViewEntry(id = "outfits", label = outfitsTabLabel),
+                            SubViewEntry(id = "inventory", label = inventoryTabLabel),
+                            SubViewEntry(id = "journal", label = journalTabLabel),
+                            SubViewEntry(id = "outbox", label = outboxTabLabel),
+                            SubViewEntry(id = "build_studio", label = buildStudioTabLabel),
+                        )
+                    }
+                    ThemedSegmentedSubViewBar(
+                        entries = hubTabEntries,
+                        selectedId = selectedTab.name.lowercase(),
+                        onSelect = { id ->
+                            OfflineHubTab.entries.firstOrNull { it.name.lowercase() == id }?.let { selectedTab = it }
+                        },
+                        hideOnLcars = false,
+                        rowTestTag = "offline_hub_tabs",
+                        testTagProvider = { entry -> "offline_hub_tab_${entry.id}" },
+                    )
+
+                    ThemedHorizontalDivider()
                 }
             }
 
-            val chatLogsTabLabel = stringResource(R.string.offline_hub_tab_chat_logs)
-            val landmarksTabLabel = stringResource(R.string.offline_hub_tab_landmarks)
-            val outfitsTabLabel = stringResource(R.string.offline_hub_tab_outfits)
-            val inventoryTabLabel = stringResource(R.string.offline_hub_tab_inventory)
-            val journalTabLabel = stringResource(R.string.offline_hub_tab_journal)
-            val outboxTabLabel = if (pendingOutboxCount > 0) {
-                stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
-            } else {
-                stringResource(R.string.offline_hub_tab_outbox)
-            }
-            val buildStudioTabLabel = stringResource(R.string.offline_hub_tab_build_studio)
-            val hubTabEntries = remember(
-                chatLogsTabLabel,
-                landmarksTabLabel,
-                outfitsTabLabel,
-                inventoryTabLabel,
-                journalTabLabel,
-                outboxTabLabel,
-                buildStudioTabLabel,
-            ) {
-                listOf(
-                    SubViewEntry(id = "chat_logs", label = chatLogsTabLabel),
-                    SubViewEntry(id = "landmarks", label = landmarksTabLabel),
-                    SubViewEntry(id = "outfits", label = outfitsTabLabel),
-                    SubViewEntry(id = "inventory", label = inventoryTabLabel),
-                    SubViewEntry(id = "journal", label = journalTabLabel),
-                    SubViewEntry(id = "outbox", label = outboxTabLabel),
-                    SubViewEntry(id = "build_studio", label = buildStudioTabLabel),
+            if (useCompactUnifiedHubScroll && selectedTab == OfflineHubTab.CHAT_LOGS && accountOptions.isNotEmpty() && selectedAccount != null) {
+                OfflineChatLogsTab(
+                    host = host,
+                    account = selectedAccount,
+                    hubHeaderContent = hubHeader,
                 )
-            }
-            ThemedSegmentedSubViewBar(
-                entries = hubTabEntries,
-                selectedId = selectedTab.name.lowercase(),
-                onSelect = { id ->
-                    OfflineHubTab.entries.firstOrNull { it.name.lowercase() == id }?.let { selectedTab = it }
-                },
-                hideOnLcars = false,
-                rowTestTag = "offline_hub_tabs",
-                testTagProvider = { entry -> "offline_hub_tab_${entry.id}" },
-            )
-
-            ThemedHorizontalDivider()
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {
-                if (selectedTab == OfflineHubTab.BUILD_STUDIO) {
-                    val buildStudioGridKey = selectedAccount?.gridCacheKey
-                        ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
-                    OfflineBuildStudioScreen(
-                        controller = host.offlineBuildStudio,
-                        textureStore = host.studioLocalAssetStore,
-                        host = host,
-                        gridKey = buildStudioGridKey,
-                    )
-                } else if (accountOptions.isEmpty() || selectedAccount == null) {
+            } else if (useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    hubHeader()
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp)
                             .testTag("offline_hub_no_accounts"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -347,48 +355,86 @@ internal fun OfflineCompanionHubScreen(
                             color = cs.onSurfaceVariant,
                         )
                     }
-                } else {
-                    when (selectedTab) {
-                        OfflineHubTab.CHAT_LOGS -> OfflineChatLogsTab(
-                            host = host,
-                            account = selectedAccount,
-                        )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    hubHeader()
 
-                        OfflineHubTab.LANDMARKS -> OfflineLandmarksTab(
-                            host = host,
-                            account = selectedAccount,
-                            onConnectAndTeleport = { item ->
-                                onConnectAndTeleport(selectedAccount, item)
-                            },
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        if (selectedTab == OfflineHubTab.BUILD_STUDIO) {
+                            val buildStudioGridKey = selectedAccount?.gridCacheKey
+                                ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
+                            OfflineBuildStudioScreen(
+                                controller = host.offlineBuildStudio,
+                                textureStore = host.studioLocalAssetStore,
+                                host = host,
+                                gridKey = buildStudioGridKey,
+                                accountScope = selectedAccount?.canonicalScope,
+                            )
+                        } else if (accountOptions.isEmpty() || selectedAccount == null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("offline_hub_no_accounts"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.offline_hub_no_account_selected),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            when (selectedTab) {
+                                OfflineHubTab.CHAT_LOGS -> OfflineChatLogsTab(
+                                    host = host,
+                                    account = selectedAccount,
+                                )
 
-                        OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
-                            host = host,
-                            account = selectedAccount,
-                        )
+                                OfflineHubTab.LANDMARKS -> OfflineLandmarksTab(
+                                    host = host,
+                                    account = selectedAccount,
+                                    onConnectAndTeleport = { item ->
+                                        onConnectAndTeleport(selectedAccount, item)
+                                    },
+                                )
 
-                        OfflineHubTab.INVENTORY -> OfflineInventoryTab(
-                            host = host,
-                            account = selectedAccount,
-                            onConnectAndTeleport = { item ->
-                                onConnectAndTeleport(selectedAccount, item)
-                            },
-                        )
+                                OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
+                                    host = host,
+                                    account = selectedAccount,
+                                )
 
-                        OfflineHubTab.JOURNAL -> OfflineTravelJournalTab(
-                            host = host,
-                            account = selectedAccount,
-                            onConnectAndTeleport = { item ->
-                                onConnectAndTeleport(selectedAccount, item)
-                            },
-                        )
+                                OfflineHubTab.INVENTORY -> OfflineInventoryTab(
+                                    host = host,
+                                    account = selectedAccount,
+                                    onConnectAndTeleport = { item ->
+                                        onConnectAndTeleport(selectedAccount, item)
+                                    },
+                                )
 
-                        OfflineHubTab.OUTBOX -> OfflineOutboxTab(
-                            host = host,
-                            account = selectedAccount,
-                        )
+                                OfflineHubTab.JOURNAL -> OfflineTravelJournalTab(
+                                    host = host,
+                                    account = selectedAccount,
+                                    onConnectAndTeleport = { item ->
+                                        onConnectAndTeleport(selectedAccount, item)
+                                    },
+                                )
 
-                        OfflineHubTab.BUILD_STUDIO -> Unit
+                                OfflineHubTab.OUTBOX -> OfflineOutboxTab(
+                                    host = host,
+                                    account = selectedAccount,
+                                )
+
+                                OfflineHubTab.BUILD_STUDIO -> Unit
+                            }
+                        }
                     }
                 }
             }
@@ -400,6 +446,7 @@ internal fun OfflineCompanionHubScreen(
 private fun OfflineChatLogsTab(
     host: ViewerHost,
     account: OfflineHubAccountOption,
+    hubHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -539,263 +586,277 @@ private fun OfflineChatLogsTab(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_chat_tab"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_chat_list"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
         ) {
-            Text(
-                text = pluralStringResource(
-                    R.plurals.offline_hub_chat_stored_summary,
-                    window.totalStoredCount,
-                    window.totalStoredCount,
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("offline_hub_chat_count"),
-            )
-            ThemedIconButton(
-                onClick = {
-                    val safeName = account.residentName
-                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                        .ifBlank { "linkpoint" }
-                    val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
-                        status = OfflineChatStatus(
-                            message = context.getString(R.string.picker_file_unavailable),
-                            isError = true,
-                        )
-                    }
-                },
-                enabled = window.totalMatchingCount > 0,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("offline_hub_chat_export_save"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Download,
-                    contentDescription = stringResource(R.string.offline_hub_chat_export_save_cd),
-                )
+            if (hubHeaderContent != null) {
+                item(key = "offline_hub_header") {
+                    hubHeaderContent()
+                }
             }
-            ThemedIconButton(
-                onClick = {
-                    scope.launch {
-                        val safeName = account.residentName
-                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                            .ifBlank { "linkpoint" }
-                        val shareResult = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val sharedDir = prepareSharedChatExportDir(context.cacheDir)
-                                val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
-                                val exportedCount = FileOutputStream(shareFile).use { out ->
-                                    host.chatLogStore.exportPlainText(
-                                        accountKey = account.canonicalScope,
-                                        output = out,
-                                        accountLabel = account.displayLabel,
-                                        query = debouncedQuery,
-                                        channelKey = selectedChannel,
-                                        channelLabel = selectedChannelLabel,
-                                        legacyAccountKey = account.legacyAccountKey,
-                                    )
-                                }
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.files",
-                                    shareFile,
-                                )
-                                uri to exportedCount
-                            }
-                        }
-                        shareResult.fold(
-                            onSuccess = { (uri, _) ->
-                                val chooser = buildChatLogShareIntent(
-                                    context = context,
-                                    uri = uri,
-                                    subject = context.getString(
-                                        R.string.offline_hub_chat_share_subject,
-                                        account.displayLabel,
-                                    ),
-                                )
-                                val _ = runCatching {
-                                    context.startActivity(chooser)
-                                }.onFailure { error ->
-                                    if (error is CancellationException) throw error
+            item(key = "offline_hub_chat_controls") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.offline_hub_chat_stored_summary,
+                                window.totalStoredCount,
+                                window.totalStoredCount,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("offline_hub_chat_count"),
+                        )
+                        ThemedIconButton(
+                            onClick = {
+                                val safeName = account.residentName
+                                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                    .ifBlank { "linkpoint" }
+                                val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
                                     status = OfflineChatStatus(
-                                        message = context.getString(R.string.offline_hub_chat_share_unavailable),
+                                        message = context.getString(R.string.picker_file_unavailable),
                                         isError = true,
                                     )
                                 }
                             },
-                            onFailure = { error ->
-                                if (error is CancellationException) throw error
-                                status = OfflineChatStatus(
-                                    message = context.getString(
-                                        R.string.offline_hub_chat_share_failed,
-                                        error.message?.takeIf { it.isNotBlank() } ?: "—",
-                                    ),
-                                    isError = true,
-                                )
-                            },
-                        )
-                    }
-                },
-                enabled = window.totalMatchingCount > 0,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("offline_hub_chat_export_share"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Share,
-                    contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd),
-                )
-            }
-        }
-
-        ThemedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(stringResource(R.string.offline_hub_chat_search_label)) },
-            placeholder = { Text(stringResource(R.string.offline_hub_chat_search_placeholder)) },
-            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { searchQuery = "" },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("offline_hub_chat_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Clear,
-                            contentDescription = stringResource(R.string.offline_hub_chat_clear_search_cd),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_chat_search_input"),
-        )
-
-        if (window.channels.size > 1) {
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .selectableGroup()
-                    .testTag("offline_hub_chat_channels"),
-                horizontalSpacing = 6.dp,
-            ) {
-                for ((key, label) in window.channels) {
-                    val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
-                        stringResource(R.string.offline_hub_chat_all_channel, window.totalStoredCount)
-                    } else {
-                        label
-                    }
-                    ThemedHudChip(
-                        label = chipLabel,
-                        selected = selectedChannel == key,
-                        role = Role.Tab,
-                        onClick = {
-                            selectedChannel = key
-                            displayLimit = pageSize
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_hub_chat_channel_$key"),
-                    )
-                }
-            }
-        }
-
-        status?.let { currentStatus ->
-            if (currentStatus.isError) {
-                ThemedInlineStatusBanner(
-                    message = currentStatus.message,
-                    tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
-                    textStyle = MaterialTheme.typography.labelMedium,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    trailingAction = {
-                        ThemedIconButton(
-                            onClick = { status = null },
+                            enabled = window.totalMatchingCount > 0,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("offline_hub_chat_status_dismiss"),
+                                .testTag("offline_hub_chat_export_save"),
                         ) {
                             Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(R.string.offline_hub_chat_dismiss_status_cd),
-                                tint = cs.error,
+                                imageVector = LinkpointIcons.Action.Download,
+                                contentDescription = stringResource(R.string.offline_hub_chat_export_save_cd),
                             )
                         }
-                    },
-                    modifier = Modifier.testTag("offline_hub_chat_status"),
-                )
-            } else {
-                Text(
-                    text = currentStatus.message,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus(currentStatus.message)
-                        .testTag("offline_hub_chat_status"),
-                )
-            }
-        }
+                        ThemedIconButton(
+                            onClick = {
+                                scope.launch {
+                                    val safeName = account.residentName
+                                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                        .ifBlank { "linkpoint" }
+                                    val shareResult = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            val sharedDir = prepareSharedChatExportDir(context.cacheDir)
+                                            val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
+                                            val exportedCount = FileOutputStream(shareFile).use { out ->
+                                                host.chatLogStore.exportPlainText(
+                                                    accountKey = account.canonicalScope,
+                                                    output = out,
+                                                    accountLabel = account.displayLabel,
+                                                    query = debouncedQuery,
+                                                    channelKey = selectedChannel,
+                                                    channelLabel = selectedChannelLabel,
+                                                    legacyAccountKey = account.legacyAccountKey,
+                                                )
+                                            }
+                                            val uri = FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.files",
+                                                shareFile,
+                                            )
+                                            uri to exportedCount
+                                        }
+                                    }
+                                    shareResult.fold(
+                                        onSuccess = { (uri, _) ->
+                                            val chooser = buildChatLogShareIntent(
+                                                context = context,
+                                                uri = uri,
+                                                subject = context.getString(
+                                                    R.string.offline_hub_chat_share_subject,
+                                                    account.displayLabel,
+                                                ),
+                                            )
+                                            val _ = runCatching {
+                                                context.startActivity(chooser)
+                                            }.onFailure { error ->
+                                                if (error is CancellationException) throw error
+                                                status = OfflineChatStatus(
+                                                    message = context.getString(R.string.offline_hub_chat_share_unavailable),
+                                                    isError = true,
+                                                )
+                                            }
+                                        },
+                                        onFailure = { error ->
+                                            if (error is CancellationException) throw error
+                                            status = OfflineChatStatus(
+                                                message = context.getString(
+                                                    R.string.offline_hub_chat_share_failed,
+                                                    error.message?.takeIf { it.isNotBlank() } ?: "—",
+                                                ),
+                                                isError = true,
+                                            )
+                                        },
+                                    )
+                                }
+                            },
+                            enabled = window.totalMatchingCount > 0,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("offline_hub_chat_export_share"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Share,
+                                contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd),
+                            )
+                        }
+                    }
 
-        if (initialLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
-            }
-        } else if (window.records.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .testTag("offline_hub_chat_empty"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (window.totalStoredCount == 0) {
-                            R.string.offline_hub_chat_empty
+                    ThemedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text(stringResource(R.string.offline_hub_chat_search_label)) },
+                        placeholder = { Text(stringResource(R.string.offline_hub_chat_search_placeholder)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                ThemedIconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("offline_hub_chat_search_clear"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Clear,
+                                        contentDescription = stringResource(R.string.offline_hub_chat_clear_search_cd),
+                                    )
+                                }
+                            }
                         } else {
-                            R.string.offline_hub_chat_empty_search
+                            null
                         },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_hub_chat_search_input"),
+                    )
+
+                    if (window.channels.size > 1) {
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .selectableGroup()
+                                .testTag("offline_hub_chat_channels"),
+                            horizontalSpacing = 6.dp,
+                        ) {
+                            for ((key, label) in window.channels) {
+                                val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
+                                    stringResource(R.string.offline_hub_chat_all_channel, window.totalStoredCount)
+                                } else {
+                                    label
+                                }
+                                ThemedHudChip(
+                                    label = chipLabel,
+                                    selected = selectedChannel == key,
+                                    role = Role.Tab,
+                                    onClick = {
+                                        selectedChannel = key
+                                        displayLimit = pageSize
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_hub_chat_channel_$key"),
+                                )
+                            }
+                        }
+                    }
+
+                    status?.let { currentStatus ->
+                        if (currentStatus.isError) {
+                            ThemedInlineStatusBanner(
+                                message = currentStatus.message,
+                                tone = StatusBadgeTone.ERROR,
+                                icon = Icons.Filled.ErrorOutline,
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                                trailingAction = {
+                                    ThemedIconButton(
+                                        onClick = { status = null },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("offline_hub_chat_status_dismiss"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Close,
+                                            contentDescription = stringResource(R.string.offline_hub_chat_dismiss_status_cd),
+                                            tint = cs.error,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("offline_hub_chat_status"),
+                            )
+                        } else {
+                            Text(
+                                text = currentStatus.message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.primary,
+                                modifier = Modifier
+                                    .linkpointPoliteStatus(currentStatus.message)
+                                    .testTag("offline_hub_chat_status"),
+                            )
+                        }
+                    }
+                }
             }
-        } else {
-            val youLabel = stringResource(R.string.offline_hub_chat_you)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .testTag("offline_hub_chat_list"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 12.dp),
-            ) {
+
+            if (initialLoading) {
+                item(key = "offline_hub_chat_loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                    }
+                }
+            } else if (window.records.isEmpty()) {
+                item(key = "offline_hub_chat_empty") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp)
+                            .testTag("offline_hub_chat_empty"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (window.totalStoredCount == 0) {
+                                    R.string.offline_hub_chat_empty
+                                } else {
+                                    R.string.offline_hub_chat_empty_search
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
                 items(
                     items = window.records,
                     key = { rec -> "${rec.timestampMs}_${rec.channelKey}_${rec.senderName}_${rec.message.hashCode()}" },
                 ) { rec ->
+                    val youLabel = stringResource(R.string.offline_hub_chat_you)
                     val locale = Locale.getDefault()
                     val tsLabel = remember(rec.timestampMs, locale) {
                         LocaleFormatters.formatLocalizedDateTime(rec.timestampMs, locale = locale)
@@ -821,7 +882,7 @@ private fun OfflineChatLogsTab(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(
                                     text = tsLabel,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1058,7 +1119,7 @@ private fun OfflineLandmarksTab(
                     .weight(1f)
                     .testTag("offline_hub_landmarks_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 12.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             ) {
                 if (favorites.isNotEmpty()) {
                     item(key = "favorites_header") {
@@ -1100,7 +1161,7 @@ private fun OfflineLandmarksTab(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.secondary,
                             modifier = Modifier
-                                .padding(top = 8.dp)
+                                .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .linkpointHeading()
                                 .testTag("offline_hub_recents_header"),
                         )
@@ -1181,7 +1242,7 @@ private fun OfflineLandmarkCard(
                 ThemedButton(
                     onClick = onCopySlurl,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1202,7 +1263,7 @@ private fun OfflineLandmarkCard(
                 ThemedButton(
                     onClick = onConnectAndTeleport,
                     variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1274,6 +1335,7 @@ private fun OfflineOutfitsTab(
 
     val allOutfits = outfits.orEmpty()
     var selectedTag by remember(account.canonicalScope) { mutableStateOf<OutfitTag?>(null) }
+    var selectedColorArgb by remember(account.canonicalScope) { mutableStateOf<Int?>(null) }
     val availableTags = remember(allOutfits) {
         collectDistinctOutfitTags(allOutfits.map { it.tags })
     }
@@ -1281,13 +1343,14 @@ private fun OfflineOutfitsTab(
         selectedTag?.takeIf { sel -> availableTags.any { it.matchesTag(sel) } }
     }
     val pinnedCount = remember(allOutfits) { allOutfits.count { it.isPinned } }
-    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle, effectiveSelectedTag) {
+    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle, effectiveSelectedTag, selectedColorArgb) {
         OfflineCompanionHubLogic.filterOutfits(
             entries = allOutfits,
             query = searchQuery,
             pinnedOnly = pinnedOnly,
             fallbackTitle = fallbackTitle,
             selectedTag = effectiveSelectedTag,
+            targetColorArgb = selectedColorArgb,
         )
     }
 
@@ -1352,6 +1415,13 @@ private fun OfflineOutfitsTab(
             )
         }
 
+        OutfitColorSwatchFilterBar(
+            selectedColorArgb = selectedColorArgb,
+            onSelectColorArgb = { selectedColorArgb = it },
+            testTagPrefix = "offline_hub_outfits",
+            onMatchColorClick = null,
+        )
+
         OutfitTagFilterChipsRow(
             availableTags = availableTags,
             selectedTag = effectiveSelectedTag,
@@ -1395,6 +1465,7 @@ private fun OfflineOutfitsTab(
             filteredOutfits.isEmpty() -> {
                 val emptyTextRes = when {
                     allOutfits.isEmpty() -> R.string.offline_hub_outfits_empty
+                    selectedColorArgb != null -> R.string.outfits_color_filter_empty
                     searchQuery.isNotBlank() -> R.string.offline_hub_outfits_empty_search
                     pinnedOnly -> R.string.offline_hub_outfits_empty_pinned
                     else -> R.string.offline_hub_outfits_empty
@@ -1423,7 +1494,7 @@ private fun OfflineOutfitsTab(
                         .testTag("offline_hub_outfits_grid"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    contentPadding = PaddingValues(bottom = 12.dp),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                 ) {
                     items(filteredOutfits, key = { it.folderId }) { entry ->
                         val outfitTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
@@ -1433,6 +1504,7 @@ private fun OfflineOutfitsTab(
                             entry = entry,
                             fallbackTitle = fallbackTitle,
                             thumbnailRevision = lookbookRefreshRevision,
+                            targetColorArgb = selectedColorArgb,
                             isQueuedForNextLogin = entry.folderId in queuedOutfitFolderIds,
                             onOpenDressingRoom = { selectedDressingRoomOutfit = entry },
                             onWearOnNextLogin = {
@@ -1515,6 +1587,7 @@ private fun OfflineOutfitCard(
     entry: OfflineOutfitEntry,
     fallbackTitle: String,
     thumbnailRevision: Int,
+    targetColorArgb: Int?,
     isQueuedForNextLogin: Boolean,
     onOpenDressingRoom: () -> Unit,
     onWearOnNextLogin: () -> Unit,
@@ -1592,11 +1665,11 @@ private fun OfflineOutfitCard(
                         containerColor = cs.primaryContainer,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("offline_hub_outfit_pinned_${entry.folderId}"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
@@ -1618,7 +1691,7 @@ private fun OfflineOutfitCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
@@ -1641,6 +1714,11 @@ private fun OfflineOutfitCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                OutfitDominantPaletteRow(
+                    dominantColors = entry.dominantColors,
+                    targetColorArgb = targetColorArgb,
+                    modifier = Modifier.testTag("offline_hub_outfit_palette_${entry.folderId}"),
+                )
                 OutfitTagBadgesRow(
                     tags = entry.tags,
                     modifier = Modifier.testTag("offline_hub_outfit_tags_${entry.folderId}"),
@@ -1664,7 +1742,7 @@ private fun OfflineOutfitCard(
                 ) {
                     if (isQueuedForNextLogin) {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

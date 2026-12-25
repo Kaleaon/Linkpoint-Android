@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshTangentFrames
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Sculpt
@@ -371,36 +372,82 @@ class GeometryOrientationTest {
             }
         }
 
-        // 3. Direct packTangentFrameToShort4 with tangent parallel to N or zero tangent
+        // 3. packDynamicVerticesInto with computed tangent parallel to N or zero tangent
         val fallbackBuf = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
-        val parallelBuf = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
-        val zeroBuf = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
         Geometry.packNormalToTangentQuatShort4(0f, 0f, 1f, fallbackBuf)
-        Geometry.packTangentFrameToShort4(0f, 0f, 1f, 0f, 0f, 2f, 1f, parallelBuf)
-        Geometry.packTangentFrameToShort4(0f, 0f, 1f, 0f, 0f, 0f, -1f, zeroBuf)
         fallbackBuf.flip()
-        parallelBuf.flip()
-        zeroBuf.flip()
-        for (b in 0 until 8) {
-            assertEquals("Parallel T fallback byte $b", fallbackBuf.get(b), parallelBuf.get(b))
-            assertEquals("Zero T fallback byte $b", fallbackBuf.get(b), zeroBuf.get(b))
+
+        val zNormals = floatArrayOf(
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+        )
+        val parallelPositions = floatArrayOf(
+            0f, 0f, 0f,
+            0f, 0f, 2f,
+            0f, 1f, 0f,
+        )
+        val zeroTangentPositions = floatArrayOf(
+            0f, 0f, 0f,
+            0f, 0f, 0f,
+            0f, 1f, 0f,
+        )
+        val parallelBuf = ByteBuffer.allocateDirect(3 * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+        val zeroBuf = ByteBuffer.allocateDirect(3 * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+        val _ = Geometry.packDynamicVerticesInto(
+            MeshFace(0, parallelPositions, zNormals, validUvs, indices),
+            parallelBuf,
+        )
+        val _ = Geometry.packDynamicVerticesInto(
+            MeshFace(0, zeroTangentPositions, zNormals, validUvs, indices),
+            zeroBuf,
+        )
+        for (v in 0 until 3) {
+            for (b in 0 until 8) {
+                assertEquals(
+                    "Parallel T fallback byte $b at v=$v",
+                    fallbackBuf.get(b),
+                    parallelBuf.get(v * Geometry.STRIDE + 12 + b),
+                )
+                assertEquals(
+                    "Zero T fallback byte $b at v=$v",
+                    fallbackBuf.get(b),
+                    zeroBuf.get(v * Geometry.STRIDE + 12 + b),
+                )
+            }
         }
     }
 
     @Test
-    fun `packTangentFrameToShort4 orthonormalizes non-orthogonal tangent against normal`() {
-        val out = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
-        // N = (0, 0, 1), T_in = (1, 0, 5) (heavily tilted toward N)
-        Geometry.packTangentFrameToShort4(0f, 0f, 1f, 1f, 0f, 5f, 1f, out)
-        out.flip()
-        val f = decodeQuatShort4(out, 0)
-        assertEquals(1f, f.tx, 1e-3f)
-        assertEquals(0f, f.ty, 1e-3f)
-        assertEquals(0f, f.tz, 1e-3f)
-        assertEquals(0f, f.nx, 1e-3f)
-        assertEquals(0f, f.ny, 1e-3f)
-        assertEquals(1f, f.nz, 1e-3f)
-        assertEquals(0f, f.tx * f.nx + f.ty * f.ny + f.tz * f.nz, 1e-3f)
+    fun `packDynamicVerticesInto orthonormalizes non-orthogonal tangent against normal`() {
+        // N = (0, 0, 1), triangle edges along +U = (1, 0, 5) (heavily tilted toward N) and +V = (0, 1, 0)
+        val positions = floatArrayOf(
+            0f, 0f, 0f,
+            1f, 0f, 5f,
+            0f, 1f, 0f,
+        )
+        val normals = floatArrayOf(
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+        )
+        val uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f)
+        val indices = intArrayOf(0, 1, 2)
+        val out = ByteBuffer.allocateDirect(3 * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+        val _ = Geometry.packDynamicVerticesInto(
+            MeshFace(0, positions, normals, uvs, indices),
+            out,
+        )
+        for (v in 0 until 3) {
+            val f = decodeQuatShort4(out, v * Geometry.STRIDE + 12)
+            assertEquals(1f, f.tx, 1e-3f)
+            assertEquals(0f, f.ty, 1e-3f)
+            assertEquals(0f, f.tz, 1e-3f)
+            assertEquals(0f, f.nx, 1e-3f)
+            assertEquals(0f, f.ny, 1e-3f)
+            assertEquals(1f, f.nz, 1e-3f)
+            assertEquals(0f, f.tx * f.nx + f.ty * f.ny + f.tz * f.nz, 1e-3f)
+        }
     }
 
     @Test
@@ -552,6 +599,116 @@ class GeometryOrientationTest {
             assertEquals(1f, f.by, 1e-3f)
             assertEquals(1f, f.nz, 1e-3f)
             assertTrue(f.qwShort >= 1)
+        }
+    }
+
+    @Test
+    fun `packDynamicVerticesInto matches MeshTangentFrames packFaceTangentsShort4Into bit-for-bit across UV cases and reused scratch buffers`() {
+        val quadPositions = floatArrayOf(
+            0f, 0f, 0f,
+            1f, 0f, 0f,
+            0f, 1f, 0f,
+            1f, 1f, 0f,
+        )
+        val quadNormals = floatArrayOf(
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+        )
+        val quadIndices = intArrayOf(0, 1, 3, 0, 3, 2)
+
+        val cases = listOf(
+            "standard UVs" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f),
+                indices = quadIndices,
+            ),
+            "rotated UVs" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                uvs = floatArrayOf(0f, 0f, 0f, -1f, 1f, 0f, 1f, -1f),
+                indices = quadIndices,
+            ),
+            "mirrored U" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                uvs = floatArrayOf(1f, 0f, 0f, 0f, 1f, 1f, 0f, 1f),
+                indices = quadIndices,
+            ),
+            "mirrored V" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                uvs = floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f),
+                indices = quadIndices,
+            ),
+            "all degenerate UVs" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = floatArrayOf(
+                    0f, 0f, 1f,
+                    0.3f, 0.4f, 0.866f,
+                    0f, 1f, 0f,
+                    Float.NaN, 0f, 0f,
+                ),
+                uvs = floatArrayOf(0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f),
+                indices = quadIndices,
+            ),
+            "partial degenerate UV neighbor fill" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                // Triangle (0, 1, 3) has valid UVs; triangle (0, 3, 2) collapses v2 onto v0 so v2 must inherit neighbor tangent.
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 0f, 1f, 1f),
+                indices = quadIndices,
+            ),
+            "empty indices fallback" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = floatArrayOf(
+                    0f, 0f, 1f,
+                    0.3f, 0.4f, 0.866f,
+                    0f, 1f, 0f,
+                    0f, 0f, 0f,
+                ),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f),
+                indices = IntArray(0),
+            ),
+        )
+
+        // Intentionally oversized scratch buffers pre-filled with stale non-zero floats to verify
+        // accumulateUvTangentsInto clears [0, vertexCount * 3) on every call.
+        val tScratch = FloatArray(64) { 123.45f }
+        val bScratch = FloatArray(64) { -678.9f }
+
+        for ((label, face) in cases) {
+            tScratch.fill(123.45f)
+            bScratch.fill(-678.9f)
+            val expectedShorts = ShortArray(face.vertexCount * 4)
+            MeshTangentFrames.packFaceTangentsShort4Into(face, expectedShorts)
+
+            val packedBuf = ByteBuffer.allocateDirect(face.vertexCount * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+            val _ = Geometry.packDynamicVerticesInto(
+                f = face,
+                out = packedBuf,
+                tangentScratch = tScratch,
+                bitangentScratch = bScratch,
+            )
+
+            val actualShorts = ShortArray(face.vertexCount * 4)
+            for (v in 0 until face.vertexCount) {
+                val baseByte = v * Geometry.STRIDE + 12
+                actualShorts[v * 4] = packedBuf.getShort(baseByte)
+                actualShorts[v * 4 + 1] = packedBuf.getShort(baseByte + 2)
+                actualShorts[v * 4 + 2] = packedBuf.getShort(baseByte + 4)
+                actualShorts[v * 4 + 3] = packedBuf.getShort(baseByte + 6)
+            }
+            assertArrayEquals("SHORT4 parity mismatch for $label", expectedShorts, actualShorts)
         }
     }
 }

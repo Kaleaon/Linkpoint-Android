@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +42,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GridSearchCategories
 import app.linkpoint.core.model.GridSearchDirectory
+import app.linkpoint.core.model.GridSearchEventDateMode
 import app.linkpoint.core.model.GridSearchFilter
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -72,9 +75,11 @@ import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -86,14 +91,40 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+
+internal val SECOND_LIFE_TIME_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
+
+internal fun stepEventDayOffset(currentOffset: Int, deltaDays: Int): Int = (currentOffset + deltaDays).coerceIn(
+    GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+    GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+)
+
+internal fun formatEventSearchDateSlt(
+    dayOffset: Int,
+    clock: Clock = Clock.system(SECOND_LIFE_TIME_ZONE),
+    locale: Locale = Locale.getDefault(),
+): String {
+    val safeOffset = dayOffset.coerceIn(
+        GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+        GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+    )
+    val sltDate = LocalDate.now(clock.withZone(SECOND_LIFE_TIME_ZONE)).plusDays(safeOffset.toLong())
+    return DateTimeFormatter.ofPattern("EEE, MMM d", locale).format(sltDate)
+}
 
 @StringRes
 private fun GridSearchTab.localizedLabelRes(): Int = when (this) {
@@ -119,6 +150,8 @@ private class GridSearchScreenState(
     includeAdultState: MutableState<Boolean>,
     placeCategoryState: MutableIntState,
     eventCategoryState: MutableIntState,
+    eventDateModeState: MutableState<GridSearchEventDateMode>,
+    eventDayOffsetState: MutableIntState,
     classifiedCategoryState: MutableIntState,
     landTypeState: MutableState<GridSearchLandType>,
     maxPriceTextState: MutableState<String>,
@@ -143,6 +176,8 @@ private class GridSearchScreenState(
     var includeAdult by includeAdultState
     var placeCategory by placeCategoryState
     var eventCategory by eventCategoryState
+    var eventDateMode by eventDateModeState
+    var eventDayOffset by eventDayOffsetState
     var classifiedCategory by classifiedCategoryState
     var landType by landTypeState
     var maxPriceText by maxPriceTextState
@@ -192,6 +227,8 @@ private class GridSearchScreenState(
         adult: Boolean = includeAdult,
         placesCat: Int = placeCategory,
         eventsCat: Int = eventCategory,
+        targetEventDateMode: GridSearchEventDateMode = eventDateMode,
+        targetEventDayOffset: Int = eventDayOffset,
         classifiedsCat: Int = classifiedCategory,
         targetLandType: GridSearchLandType = landType,
         targetMaxPrice: Int? = maxPriceText.toIntOrNull(),
@@ -207,6 +244,8 @@ private class GridSearchScreenState(
             includeAdult = adult && adultAllowed,
             placeCategory = placesCat,
             eventCategory = eventsCat,
+            eventDateMode = targetEventDateMode,
+            eventDayOffset = targetEventDayOffset,
             classifiedCategory = classifiedsCat,
             landType = targetLandType,
             maxPrice = targetMaxPrice,
@@ -267,14 +306,20 @@ fun GridSearchScreen(host: ViewerHost) {
     val myGroups by host.session.groups.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SEARCH] ?: "places"
-    val tab = when (activeSubView) {
+    val isDestinationsSubView = activeSubView == "destinations"
+    val resolvedDirectoryTab = when (activeSubView) {
+        "places" -> GridSearchTab.PLACES
         "land_sales" -> GridSearchTab.LAND_SALES
         "events" -> GridSearchTab.EVENTS
         "groups" -> GridSearchTab.GROUPS
         "people" -> GridSearchTab.PEOPLE
         "classifieds" -> GridSearchTab.CLASSIFIEDS
-        else -> GridSearchTab.PLACES
+        else -> null
     }
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val destinationsUrl = remember(activeGrid) { PlacesUiLogic.destinationsUrlForGrid(activeGrid) }
+    val destinationsWebController = rememberSlurlWebViewController()
+    val tab = resolvedDirectoryTab ?: GridSearchTab.PLACES
     val queryState = rememberSaveable { mutableStateOf(searchState.query) }
     val filtersExpandedState = rememberSaveable { mutableStateOf(false) }
     val includeGeneralState = rememberSaveable { mutableStateOf(searchState.filter.includeGeneral) }
@@ -282,6 +327,8 @@ fun GridSearchScreen(host: ViewerHost) {
     val includeAdultState = rememberSaveable { mutableStateOf(searchState.filter.includeAdult) }
     val placeCategoryState = rememberSaveable { mutableIntStateOf(searchState.filter.placeCategory) }
     val eventCategoryState = rememberSaveable { mutableIntStateOf(searchState.filter.eventCategory) }
+    val eventDateModeState = rememberSaveable { mutableStateOf(searchState.filter.eventDateMode) }
+    val eventDayOffsetState = rememberSaveable { mutableIntStateOf(searchState.filter.eventDayOffset) }
     val classifiedCategoryState = rememberSaveable { mutableIntStateOf(searchState.filter.classifiedCategory) }
     val landTypeState = rememberSaveable { mutableStateOf(searchState.filter.landType) }
     val maxPriceTextState = rememberSaveable { mutableStateOf(searchState.filter.maxPrice?.toString().orEmpty()) }
@@ -322,6 +369,8 @@ fun GridSearchScreen(host: ViewerHost) {
             includeAdultState = includeAdultState,
             placeCategoryState = placeCategoryState,
             eventCategoryState = eventCategoryState,
+            eventDateModeState = eventDateModeState,
+            eventDayOffsetState = eventDayOffsetState,
             classifiedCategoryState = classifiedCategoryState,
             landTypeState = landTypeState,
             maxPriceTextState = maxPriceTextState,
@@ -332,7 +381,9 @@ fun GridSearchScreen(host: ViewerHost) {
             initialTab = tab,
         )
     }
-    state.tab = tab
+    if (resolvedDirectoryTab != null) {
+        state.tab = resolvedDirectoryTab
+    }
     state.moderateAllowed = moderateAllowed
     state.adultAllowed = adultAllowed
     state.disconnectedMsg = disconnectedMsg
@@ -347,6 +398,8 @@ fun GridSearchScreen(host: ViewerHost) {
             adultAllowed,
             placeCategory,
             eventCategory,
+            eventDateMode,
+            eventDayOffset,
             classifiedCategory,
             landType,
             maxPriceText,
@@ -359,6 +412,8 @@ fun GridSearchScreen(host: ViewerHost) {
                 includeAdult = includeAdult && adultAllowed,
                 placeCategory = placeCategory,
                 eventCategory = eventCategory,
+                eventDateMode = eventDateMode,
+                eventDayOffset = eventDayOffset,
                 classifiedCategory = classifiedCategory,
                 landType = landType,
                 maxPrice = maxPriceText.toIntOrNull(),
@@ -398,8 +453,8 @@ fun GridSearchScreen(host: ViewerHost) {
             }
         }
 
-        LaunchedEffect(tab) {
-            if (tab != lastRequestedTab) {
+        LaunchedEffect(isDestinationsSubView, tab) {
+            if (!isDestinationsSubView && tab != lastRequestedTab) {
                 lastRequestedTab = tab
                 categoryMenuOpen = false
                 filtersExpanded = false
@@ -418,7 +473,8 @@ fun GridSearchScreen(host: ViewerHost) {
             GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
         }
         val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
-        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val shellOverlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
+        val hasShellOverlayBottom = shellOverlayBottomPadding > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
@@ -434,28 +490,100 @@ fun GridSearchScreen(host: ViewerHost) {
                 subtitle = stringResource(R.string.commerce_grid_search_subtitle),
                 modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
             ) {
-                ResultsAndPaginationSection(
-                    columnScope = this,
-                    isConnected = isConnected,
-                    searchState = searchState,
-                    myGroups = myGroups,
-                    showPaginationBar = showPaginationBar,
-                    localizedTabLabel = localizedTabLabel,
-                    supportsAdvancedFilters = supportsAdvancedFilters,
-                    activeAdvancedFilterCount = activeAdvancedFilterCount,
-                    timedOutMsg = timedOutMsg,
-                    searchingTabLabel = searchingTabLabel,
-                    teleportLabel = teleportLabel,
-                    inspectLabel = inspectLabel,
-                    profileLabel = profileLabel,
-                    detailsLabel = detailsLabel,
-                    forSaleLabel = forSaleLabel,
-                    auctionLabel = auctionLabel,
-                    mainlandLabel = mainlandLabel,
-                    estateLabel = estateLabel,
-                    parcelFallbackLabel = parcelFallbackLabel,
-                    memberBadgeLabel = memberBadgeLabel,
-                )
+                if (isDestinationsSubView) {
+                    if (destinationsUrl.isBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(
+                                    top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                    bottom = LocalLinkpointDensity.current.menuItemVerticalPadding +
+                                        shellOverlayBottomPadding,
+                                )
+                                .testTag("grid_search_destinations_empty_state"),
+                            verticalArrangement = Arrangement.spacedBy(
+                                LocalLinkpointLook.current.densityTokens.listSpacing,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.dest_guide_empty_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.linkpointHeading(),
+                            )
+                            Text(
+                                text = stringResource(R.string.dest_guide_empty_body, activeGrid.label),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ThemedButton(
+                                onClick = {
+                                    host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("grid_search_destinations_switch_places"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                                Text(
+                                    text = stringResource(
+                                        R.string.commerce_grid_search_search,
+                                        stringResource(R.string.commerce_grid_search_section_places),
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        DestinationsGuidePane(
+                            host = host,
+                            activeGrid = activeGrid,
+                            destinationsUrl = destinationsUrl,
+                            reloadKey = "grid-search-destinations-${activeGrid.key}",
+                            controller = destinationsWebController,
+                            onSlurlSelected = { dest ->
+                                host.pendingTeleportPrompt.value = dest
+                            },
+                            paneTestTag = "grid_search_destinations_pane",
+                            backButtonTestTag = "grid_search_destinations_back",
+                            reloadButtonTestTag = "grid_search_destinations_reload",
+                            webViewTestTag = "grid_search_destinations_webview",
+                            modifier = Modifier.padding(bottom = shellOverlayBottomPadding),
+                        )
+                    }
+                } else {
+                    ResultsAndPaginationSection(
+                        columnScope = this,
+                        isConnected = isConnected,
+                        searchState = searchState,
+                        myGroups = myGroups,
+                        showPaginationBar = showPaginationBar,
+                        localizedTabLabel = localizedTabLabel,
+                        supportsAdvancedFilters = supportsAdvancedFilters,
+                        activeAdvancedFilterCount = activeAdvancedFilterCount,
+                        timedOutMsg = timedOutMsg,
+                        searchingTabLabel = searchingTabLabel,
+                        teleportLabel = teleportLabel,
+                        inspectLabel = inspectLabel,
+                        profileLabel = profileLabel,
+                        detailsLabel = detailsLabel,
+                        forSaleLabel = forSaleLabel,
+                        auctionLabel = auctionLabel,
+                        mainlandLabel = mainlandLabel,
+                        estateLabel = estateLabel,
+                        parcelFallbackLabel = parcelFallbackLabel,
+                        memberBadgeLabel = memberBadgeLabel,
+                    )
+                }
             }
         }
 
@@ -759,9 +887,9 @@ private fun GridSearchScreenState.FilterControlsSection(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                    verticalSpacing = density.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1009,6 +1137,144 @@ private fun GridSearchScreenState.FilterControlsSection(
                 )
             }
         }
+
+        if (tab == GridSearchTab.EVENTS) {
+            val eventDateSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("grid_search_event_date_controls"),
+                verticalArrangement = Arrangement.spacedBy(eventDateSpacing),
+            ) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(eventDateSpacing),
+                    verticalArrangement = Arrangement.spacedBy(eventDateSpacing, Alignment.CenterVertically),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.commerce_grid_search_event_date_mode_upcoming),
+                        selected = eventDateMode == GridSearchEventDateMode.UPCOMING,
+                        role = Role.RadioButton,
+                        enabled = !searchState.searching,
+                        onClick = {
+                            val changed = eventDateMode != GridSearchEventDateMode.UPCOMING
+                            eventDateMode = GridSearchEventDateMode.UPCOMING
+                            if (changed && isConnected) {
+                                submitSearch(
+                                    targetQueryStart = 0,
+                                    targetEventDateMode = GridSearchEventDateMode.UPCOMING,
+                                    targetEventDayOffset = eventDayOffset,
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_event_date_mode_upcoming"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.commerce_grid_search_event_date_mode_by_date),
+                        selected = eventDateMode == GridSearchEventDateMode.BY_DATE,
+                        role = Role.RadioButton,
+                        enabled = !searchState.searching,
+                        onClick = {
+                            val changed = eventDateMode != GridSearchEventDateMode.BY_DATE
+                            eventDateMode = GridSearchEventDateMode.BY_DATE
+                            if (changed && isConnected) {
+                                submitSearch(
+                                    targetQueryStart = 0,
+                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                                    targetEventDayOffset = eventDayOffset,
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_event_date_mode_by_date"),
+                    )
+                    if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
+                        val sltDateText = remember(eventDayOffset) {
+                            formatEventSearchDateSlt(eventDayOffset)
+                        }
+                        Text(
+                            text = stringResource(
+                                R.string.commerce_grid_search_event_date_slt,
+                                LocaleFormatters.isolateBidi(sltDateText),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .testTag("grid_search_event_date_readout"),
+                        )
+                    }
+                }
+
+                if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
+                    val canStepDays = isConnected && !searchState.searching
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("grid_search_event_day_row"),
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.commerce_grid_search_event_day_previous),
+                            selected = false,
+                            enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+                            onClick = {
+                                val nextOffset = stepEventDayOffset(eventDayOffset, -1)
+                                eventDayOffset = nextOffset
+                                submitSearch(
+                                    targetQueryStart = 0,
+                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                                    targetEventDayOffset = nextOffset,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_event_day_previous"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.commerce_grid_search_event_day_today),
+                            selected = eventDayOffset == 0,
+                            enabled = canStepDays,
+                            onClick = {
+                                eventDayOffset = 0
+                                submitSearch(
+                                    targetQueryStart = 0,
+                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                                    targetEventDayOffset = 0,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_event_day_today"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.commerce_grid_search_event_day_next),
+                            selected = false,
+                            enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+                            onClick = {
+                                val nextOffset = stepEventDayOffset(eventDayOffset, 1)
+                                eventDayOffset = nextOffset
+                                submitSearch(
+                                    targetQueryStart = 0,
+                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                                    targetEventDayOffset = nextOffset,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_event_day_next"),
+                        )
+                    }
+                }
+            }
+        }
     }
 
     statusMessage?.let { msg ->
@@ -1084,7 +1350,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+        val look = LocalLinkpointLook.current
+        val screenPadding = look.densityTokens.screenPadding
+        val listSpacing = look.densityTokens.listSpacing
+        val headerExtraBottomSpace = (listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -1095,17 +1364,25 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
             } else {
                 PaddingValues()
             },
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             if (!isConnected) {
                 item(key = "grid_search_reconnecting_banner") {
-                    SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = headerExtraBottomSpace),
+                    ) {
+                        SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
+                    }
                 }
             }
             item(key = "grid_search_filter_controls") {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
                     FilterControlsSection(
                         isConnected = isConnected,
@@ -1114,6 +1391,57 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         supportsAdvancedFilters = supportsAdvancedFilters,
                         activeAdvancedFilterCount = activeAdvancedFilterCount,
                     )
+                }
+            }
+
+            if (showPaginationBar) {
+                item(key = "grid_search_pagination_bar") {
+                    val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("grid_search_pagination_bar"),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
+                                submitSearch(targetQueryStart = prevStart)
+                            },
+                            enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_prev_page"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_previous_page))
+                        }
+                        Text(
+                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("grid_search_page_label"),
+                        )
+                        ThemedButton(
+                            onClick = {
+                                val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
+                                submitSearch(targetQueryStart = nextStart)
+                            },
+                            enabled = isConnected && !searchState.searching && searchState.hasMore,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_next_page"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_next_page))
+                        }
+                    }
                 }
             }
 
@@ -1182,9 +1510,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_places_state") {
                             LinkpointAsyncStateContainer(
                                 state = placesState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_places)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_places),
                                 emptyAction = emptyClearAction,
@@ -1270,9 +1599,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_land_sales_state") {
                             LinkpointAsyncStateContainer(
                                 state = landSalesState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = {
                                     EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_land_sales))
                                 },
@@ -1345,9 +1675,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_people_state") {
                             LinkpointAsyncStateContainer(
                                 state = peopleState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_people)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_people),
                                 emptyAction = emptyClearAction,
@@ -1415,9 +1746,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_events_state") {
                             LinkpointAsyncStateContainer(
                                 state = eventsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_events)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_events),
                                 emptyAction = emptyClearAction,
@@ -1489,9 +1821,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_groups_state") {
                             LinkpointAsyncStateContainer(
                                 state = groupsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_groups)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_groups),
                                 emptyAction = emptyClearAction,
@@ -1558,9 +1891,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_classifieds_state") {
                             LinkpointAsyncStateContainer(
                                 state = classifiedsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_classifieds)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_classifieds),
                                 emptyAction = emptyClearAction,
@@ -1568,57 +1902,6 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                 onRetry = { submitSearch(targetTab = GridSearchTab.CLASSIFIEDS, targetQueryStart = searchState.queryStart) },
                                 testTagPrefix = "grid_search_classifieds",
                             ) {}
-                        }
-                    }
-                }
-            }
-
-            if (showPaginationBar) {
-                item(key = "grid_search_pagination_bar") {
-                    val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .testTag("grid_search_pagination_bar"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedButton(
-                            onClick = {
-                                val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
-                                submitSearch(targetQueryStart = prevStart)
-                            },
-                            enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_prev_page"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_previous_page))
-                        }
-                        Text(
-                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("grid_search_page_label"),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
-                                submitSearch(targetQueryStart = nextStart)
-                            },
-                            enabled = isConnected && !searchState.searching && searchState.hasMore,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_next_page"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_next_page))
                         }
                     }
                 }
@@ -1663,9 +1946,9 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("grid_search_region_input"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
                 ThemedButton(
                     onClick = {
@@ -2104,6 +2387,7 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
 
     eventReminderDraft?.let { draft ->
         val existing = savedReminders.firstOrNull { it.id == draft.id }
+        val readyKitSources = rememberReadyKitPickerSources(host)
         val scheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
         val approximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
         val canceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
@@ -2112,7 +2396,22 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
             draft = draft,
             existingReminder = existing,
             onSelectLeadTime = { lead ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = existing?.readyKit)
+                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                val feedback = resolveReminderScheduleFeedback(
+                    usedExactAlarm = usedExact,
+                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                    exactScheduledMessage = scheduledMsg,
+                    approximateScheduledMessage = approximateMsg,
+                    permissionDeniedMessage = permDeniedMsg,
+                )
+                statusIsError = feedback.isError
+                statusMessage = feedback.message
+                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
+                eventReminderDraft = null
+            },
+            onSaveReminder = { lead, kit ->
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
                 val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                 val feedback = resolveReminderScheduleFeedback(
                     usedExactAlarm = usedExact,
@@ -2134,6 +2433,8 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
                 eventReminderDraft = null
             },
             onDismiss = { eventReminderDraft = null },
+            readyKitSources = readyKitSources,
+            initialReadyKitExpanded = existing?.hasReadyKit == true,
         )
     }
 }
@@ -2434,11 +2735,11 @@ internal fun SearchResultCard(
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
 ) {
-    ThemedSurface(
-        shape = MaterialTheme.shapes.small,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        useDefaultBorder = false,
-        modifier = Modifier.fillMaxWidth(),
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("grid_search_result_card"),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: AdaptiveContentActionRow applies density card/row padding
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         AdaptiveContentActionRow(
@@ -2560,7 +2861,7 @@ private fun EmptySearchHint(text: String) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
-            .padding(vertical = 12.dp)
+            .padding(vertical = LocalLinkpointDensity.current.cardPadding)
             .linkpointPoliteStatus(),
     )
 }

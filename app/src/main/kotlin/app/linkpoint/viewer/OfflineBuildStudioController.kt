@@ -7,8 +7,7 @@ import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
-import app.linkpoint.core.scene.toLocalScenePrim
-import app.linkpoint.core.scene.toSimObject
+import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsExportResult
@@ -16,6 +15,7 @@ import app.linkpoint.core.sim.PfsImportResult
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.sim.StudioJournalEntry
 import app.linkpoint.core.sim.StudioProjectRecoveryResult
 import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.sim.StudioProjectStore
@@ -39,7 +39,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 internal data class OfflineBuildStudioPersistenceState(
     val isInitialized: Boolean = false,
@@ -55,6 +57,7 @@ internal data class OfflineBuildStudioPersistenceState(
     val discardedTempFile: Boolean = false,
     val lastAutosaveTimestampMs: Long? = null,
     val lastErrorMessage: String? = null,
+    val hasUnsavedChanges: Boolean = false,
 )
 
 /**
@@ -80,20 +83,44 @@ internal class OfflineBuildStudioController(
     private val _persistenceState = MutableStateFlow(OfflineBuildStudioPersistenceState())
     val persistenceState: StateFlow<OfflineBuildStudioPersistenceState> = _persistenceState.asStateFlow()
 
+    private val _retainedAssetsVersion = MutableStateFlow(0)
+    val retainedAssetsVersion: StateFlow<Int> = _retainedAssetsVersion.asStateFlow()
+
     private val ioMutex = Mutex()
     private val dirty = AtomicBoolean(false)
     private val userEditedBeforeInit = AtomicBoolean(false)
     private val initialized = AtomicBoolean(false)
     private val autosaveJobLock = Any()
+    private val journalStateLock = Any()
+    private val journalSequence = AtomicLong(0L)
+    private val firstSessionJournalSequence = AtomicLong(Long.MAX_VALUE)
+    private val pendingJournalEntries = ConcurrentLinkedQueue<StudioJournalEntry>()
+    private var lastJournaledPrims: Map<Long, LocalScenePrim> = emptyMap()
     private var debouncedAutosaveJob: Job? = null
+
+    @Volatile
     private var retainedManifest: PfsManifest? = null
+
+    @Volatile
     private var retainedPbrMaterials: Map<UUID, GltfMaterial> = emptyMap()
+
+    @Volatile
     private var retainedNonTextureAssets: Map<UUID, PfsBundledAsset> = emptyMap()
+
+    fun retainedPbrMaterial(materialId: UUID): GltfMaterial? = retainedPbrMaterials[materialId]
+
+    fun retainedNonTextureAsset(assetId: UUID): PfsBundledAsset? = retainedNonTextureAssets[assetId]
+
+    fun retainedPbrMaterialsSnapshot(): Map<UUID, GltfMaterial> = retainedPbrMaterials
+
+    fun retainedNonTextureAssetsSnapshot(): Map<UUID, PfsBundledAsset> = retainedNonTextureAssets
 
     init {
         state.setOnSceneMutatedListener {
             userEditedBeforeInit.set(true)
             dirty.set(true)
+            enqueueEditJournalDeltas()
+            _persistenceState.update { it.copy(hasUnsavedChanges = true) }
             scheduleDebouncedAutosave()
         }
     }
@@ -131,22 +158,19 @@ internal class OfflineBuildStudioController(
                     if (recovery != null) {
                         recoveredFromBackup = recovery.recoveredFromBackup
                         discardedTempFile = recovery.discardedTempFile
-                        val project = recovery.project
+                        val replayed = StudioProjectStore.replayJournalEntries(
+                            project = recovery.project,
+                            entries = recovery.replayedJournalEntries,
+                            defaultProjectName = DEFAULT_PROJECT_NAME,
+                        )
+                        val maxSeq = recovery.replayedJournalEntries.maxOfOrNull { it.sequence } ?: 0L
+                        val _ = journalSequence.updateAndGet { current -> maxOf(current, maxSeq) }
+                        val project = replayed.project
                         if (project != null && !userEditedBeforeInit.get()) {
                             retainProjectMetadata(project)
-                            val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                                project = project,
-                                assetStore = studioLocalAssetStore,
-                            )
-                            val restoredObjects = project.prims.map { it.toSimObject() }
-                            withContext(mainDispatcher) {
-                                if (!userEditedBeforeInit.get()) {
-                                    state.replaceSceneObjects(
-                                        prims = restoredObjects,
-                                        clearHistory = true,
-                                        notifyMutation = false,
-                                    )
-                                }
+                            val applied = restoreProjectIntoState(project, guardUserEdits = true)
+                            if (applied && replayed.appliedEntries.isNotEmpty()) {
+                                dirty.set(true)
                             }
                         }
                     }
@@ -198,7 +222,9 @@ internal class OfflineBuildStudioController(
                 try {
                     val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME)
                     val store = projectStore()
+                    drainPendingJournalEntriesLocked(store)
                     val exported = store.saveAtomic(project, clearJournal = true)
+                    firstSessionJournalSequence.set(Long.MAX_VALUE)
                     val status = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
                     _persistenceState.update { current ->
@@ -206,15 +232,19 @@ internal class OfflineBuildStudioController(
                             recoveryStatus = status,
                             lastAutosaveTimestampMs = clockMs(),
                             lastErrorMessage = null,
+                            hasUnsavedChanges = dirty.get(),
                         )
                     }
                     exported
                 } catch (e: CancellationException) {
                     dirty.set(true)
+                    _persistenceState.update { it.copy(hasUnsavedChanges = true) }
                     throw e
                 } catch (e: Exception) {
                     dirty.set(true)
-                    _persistenceState.update { it.copy(lastErrorMessage = e.message) }
+                    _persistenceState.update {
+                        it.copy(lastErrorMessage = e.message, hasUnsavedChanges = true)
+                    }
                     throw e
                 }
             }
@@ -232,24 +262,36 @@ internal class OfflineBuildStudioController(
             _persistenceState.update { it.copy(isWorking = true, lastErrorMessage = null) }
             try {
                 withContext(ioDispatcher) {
+                    synchronized(journalStateLock) {
+                        pendingJournalEntries.clear()
+                    }
                     val store = projectStore()
-                    val result = store.openWithRecovery(limits = tierDefaultsProvider().pfsReadLimits)
+                    val rawResult = store.openWithRecovery(limits = tierDefaultsProvider().pfsReadLimits)
+                    val sessionFloor = firstSessionJournalSequence.get()
+                    val preSessionEntries = rawResult.replayedJournalEntries.filter { it.sequence < sessionFloor }
+                    if (preSessionEntries.size != rawResult.replayedJournalEntries.size) {
+                        store.clearJournal()
+                        for (entry in preSessionEntries) {
+                            store.appendJournalEntry(entry)
+                        }
+                    }
+                    firstSessionJournalSequence.set(Long.MAX_VALUE)
+                    val replayed = StudioProjectStore.replayJournalEntries(
+                        project = rawResult.project,
+                        entries = preSessionEntries,
+                        defaultProjectName = DEFAULT_PROJECT_NAME,
+                    )
+                    val result = rawResult.copy(
+                        project = replayed.project,
+                        replayedJournalEntries = replayed.appliedEntries,
+                    )
+                    val maxSeq = preSessionEntries.maxOfOrNull { it.sequence } ?: 0L
+                    val _ = journalSequence.updateAndGet { current -> maxOf(current, maxSeq) }
                     val project = result.project
                     if (project != null) {
                         retainProjectMetadata(project)
-                        val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                            project = project,
-                            assetStore = studioLocalAssetStore,
-                        )
-                        val restoredObjects = project.prims.map { it.toSimObject() }
-                        withContext(mainDispatcher) {
-                            state.replaceSceneObjects(
-                                prims = restoredObjects,
-                                clearHistory = true,
-                                notifyMutation = false,
-                            )
-                        }
-                        dirty.set(false)
+                        val _ = restoreProjectIntoState(project, guardUserEdits = false)
+                        dirty.set(replayed.appliedEntries.isNotEmpty())
                     }
                     val statusAfter = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
@@ -262,17 +304,35 @@ internal class OfflineBuildStudioController(
                             recoveredFromBackup = result.recoveredFromBackup,
                             discardedTempFile = result.discardedTempFile,
                             lastErrorMessage = null,
+                            hasUnsavedChanges = if (project != null) false else dirty.get(),
                         )
                     }
                     result
                 }
             } catch (e: CancellationException) {
-                _persistenceState.update { it.copy(isWorking = false) }
+                _persistenceState.update { it.copy(isWorking = false, hasUnsavedChanges = dirty.get()) }
                 throw e
             } catch (e: Exception) {
-                _persistenceState.update { it.copy(isWorking = false, lastErrorMessage = e.message) }
+                _persistenceState.update {
+                    it.copy(isWorking = false, lastErrorMessage = e.message, hasUnsavedChanges = dirty.get())
+                }
                 throw e
             }
+        }
+    }
+
+    /** Returns the active project name from retained metadata, or [DEFAULT_PROJECT_NAME]. */
+    fun currentProjectName(): String = retainedManifest?.projectName?.takeIf { it.isNotBlank() } ?: DEFAULT_PROJECT_NAME
+
+    /**
+     * Captures a [PrimforgeProject] snapshot of the active offline scene and its referenced
+     * local textures on [ioDispatcher] without writing to disk or touching live sessions.
+     */
+    suspend fun snapshotProject(
+        projectName: String = DEFAULT_PROJECT_NAME,
+    ): PrimforgeProject = ioMutex.withLock {
+        withContext(ioDispatcher) {
+            buildProjectSnapshot(projectName)
         }
     }
 
@@ -309,25 +369,15 @@ internal class OfflineBuildStudioController(
                 withContext(ioDispatcher) {
                     val limits = tierDefaultsProvider().pfsReadLimits
                     val imported = PrimforgeProjectCodec.read(input = input, limits = limits)
-                    val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                        project = imported.project,
-                        assetStore = studioLocalAssetStore,
-                    )
-                    val restoredObjects = imported.project.prims.map { it.toSimObject() }
-                    withContext(mainDispatcher) {
-                        state.replaceSceneObjects(
-                            prims = restoredObjects,
-                            clearHistory = true,
-                            notifyMutation = false,
-                        )
-                    }
                     retainProjectMetadata(imported.project)
+                    val _ = restoreProjectIntoState(imported.project, guardUserEdits = false)
                     dirty.set(true)
                     val store = projectStore()
                     var saveError: String? = null
                     var savedTimestampMs: Long? = _persistenceState.value.lastAutosaveTimestampMs
                     try {
                         val _ = store.saveAtomic(imported.project, clearJournal = true)
+                        firstSessionJournalSequence.set(Long.MAX_VALUE)
                         dirty.set(false)
                         savedTimestampMs = clockMs()
                     } catch (e: CancellationException) {
@@ -348,15 +398,18 @@ internal class OfflineBuildStudioController(
                             discardedTempFile = false,
                             lastAutosaveTimestampMs = savedTimestampMs,
                             lastErrorMessage = saveError,
+                            hasUnsavedChanges = dirty.get(),
                         )
                     }
                     imported
                 }
             } catch (e: CancellationException) {
-                _persistenceState.update { it.copy(isWorking = false) }
+                _persistenceState.update { it.copy(isWorking = false, hasUnsavedChanges = dirty.get()) }
                 throw e
             } catch (e: Exception) {
-                _persistenceState.update { it.copy(isWorking = false, lastErrorMessage = e.message) }
+                _persistenceState.update {
+                    it.copy(isWorking = false, lastErrorMessage = e.message, hasUnsavedChanges = dirty.get())
+                }
                 throw e
             }
         }
@@ -364,6 +417,80 @@ internal class OfflineBuildStudioController(
 
     fun dismissRecoveryBanner() {
         _persistenceState.update { it.copy(showRecoveryBanner = false) }
+    }
+
+    private fun syncJournalBaseline(prims: List<LocalScenePrim>) {
+        synchronized(journalStateLock) {
+            lastJournaledPrims = prims.associateBy { it.localId }
+            pendingJournalEntries.clear()
+        }
+    }
+
+    private fun enqueueEditJournalDeltas() {
+        val currentPrims = state.buildLocalScenePrims().associateBy { it.localId }
+        val deltas = ArrayList<StudioJournalEntry>()
+        synchronized(journalStateLock) {
+            val previousPrims = lastJournaledPrims
+            for ((localId, afterPrim) in currentPrims) {
+                val beforePrim = previousPrims[localId]
+                if (beforePrim == null) {
+                    val _ = deltas.add(
+                        StudioJournalEntry(
+                            sequence = journalSequence.incrementAndGet(),
+                            localId = localId,
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                            beforeJson = "",
+                            afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
+                        ),
+                    )
+                } else if (beforePrim != afterPrim) {
+                    val _ = deltas.add(
+                        StudioJournalEntry(
+                            sequence = journalSequence.incrementAndGet(),
+                            localId = localId,
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                            beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
+                            afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
+                        ),
+                    )
+                }
+            }
+            for ((localId, beforePrim) in previousPrims) {
+                if (localId !in currentPrims) {
+                    val _ = deltas.add(
+                        StudioJournalEntry(
+                            sequence = journalSequence.incrementAndGet(),
+                            localId = localId,
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
+                            beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
+                            afterJson = "",
+                        ),
+                    )
+                }
+            }
+            lastJournaledPrims = currentPrims
+            if (deltas.isNotEmpty()) {
+                val _ = firstSessionJournalSequence.compareAndSet(Long.MAX_VALUE, deltas.first().sequence)
+            }
+            for (entry in deltas) {
+                val _ = pendingJournalEntries.add(entry)
+            }
+        }
+        if (deltas.isEmpty()) return
+        val _ = scope.launch(ioDispatcher) {
+            val _ = runCatching {
+                ioMutex.withLock {
+                    drainPendingJournalEntriesLocked(projectStore())
+                }
+            }
+        }
+    }
+
+    private fun drainPendingJournalEntriesLocked(store: StudioProjectStore) {
+        while (true) {
+            val entry = pendingJournalEntries.poll() ?: break
+            val _ = runCatching { store.appendJournalEntry(entry) }
+        }
     }
 
     private fun scheduleDebouncedAutosave() {
@@ -389,15 +516,45 @@ internal class OfflineBuildStudioController(
         retainedManifest = project.manifest
         retainedPbrMaterials = project.pbrMaterials.toMap()
         retainedNonTextureAssets = project.assets.filterValues { it.kind != PfsAssetKind.TEXTURE }
+        _retainedAssetsVersion.update { it + 1 }
     }
 
-    private fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val prims = state.scene.snapshot()
-            .sortedBy { it.localId }
-            .map { it.toLocalScenePrim() }
+    private suspend fun restoreProjectIntoState(
+        project: PrimforgeProject,
+        guardUserEdits: Boolean,
+    ): Boolean {
+        val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
+            project = project,
+            assetStore = studioLocalAssetStore,
+        )
+        val restored = LocalScenePrimMapper.restoreSceneSnapshot(project.prims)
+        return withContext(mainDispatcher) {
+            if (!guardUserEdits || !userEditedBeforeInit.get()) {
+                state.replaceSceneObjects(
+                    prims = restored.objects,
+                    clearHistory = true,
+                    notifyMutation = false,
+                    inspectInfoByLocalId = restored.inspectInfoByLocalId,
+                    taskInventoryByLocalId = restored.taskInventoryByLocalId,
+                    faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                    faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
+                )
+                syncJournalBaseline(project.prims)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
+        val prims = withContext(mainDispatcher) {
+            state.buildLocalScenePrims()
+        }
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
             prims = prims,
             textureStore = studioLocalAssetStore,
+            pbrMaterials = retainedPbrMaterials,
         )
         val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(retainedNonTextureAssets.size + textureAssets.size)
         mergedAssets.putAll(retainedNonTextureAssets)
@@ -413,6 +570,7 @@ internal class OfflineBuildStudioController(
             projectName
         }
         val manifest = baseManifest?.copy(
+            schemaVersion = PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION,
             projectName = effectiveName,
             updatedAtUtc = Instant.now().toString(),
         ) ?: PfsManifest(projectName = effectiveName)

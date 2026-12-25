@@ -15,9 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -61,6 +58,8 @@ import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -544,7 +544,11 @@ fun InventoryTexturePreviewDialog(
     val loadFailedError = stringResource(R.string.commerce_inv_texture_load_failed)
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val resolved = inv.resolveItem(item)
-    val assetId = resolved.assetId.takeUnless { resolved.assetType == InventoryActionLogic.ASSET_LINK }
+    val assetId =
+        resolved.assetId.takeUnless {
+            resolved.assetType == InventoryActionLogic.ASSET_LINK || it == Messages.NULL_UUID ||
+                AvatarTextureSlots.isBomSentinel(it)
+        }
     val canSaveAs = InventoryTextureExportLogic.canSaveAs(inv, item)
 
     fun performTextureExport(
@@ -760,7 +764,7 @@ fun InventoryTexturePreviewDialog(
             ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f), width = layout.borderWidth),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -857,7 +861,7 @@ fun InventoryTexturePreviewDialog(
 
                         error != null -> {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
@@ -919,7 +923,7 @@ fun InventoryTexturePreviewDialog(
                     }
                     ThemedHudChip(
                         label = stringResource(R.string.commerce_inv_alpha_chip),
-                        icon = Icons.Filled.GridOn,
+                        icon = LinkpointIcons.World.GridNetwork,
                         checked = showCheckerboard,
                         onClick = { showCheckerboard = !showCheckerboard },
                         modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
@@ -1481,7 +1485,7 @@ fun NotecardEditorDialog(
                     ) {
                         attachments.forEachIndexed { index, embedded ->
                             ThemedCard(
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("notecard_editor_attachment_row_$index"),
@@ -1688,7 +1692,15 @@ fun InventoryUnpackStatusBanner(
     }
 
     val unconfirmedState = state as? UnpackProgressState.Unconfirmed
+    val doneState = state as? UnpackProgressState.Done
     var confirmDeleteUnpackedBox by remember(unconfirmedState?.boxLocalId) { mutableStateOf(false) }
+    var showTriageSheet by remember(doneState?.destFolderId) { mutableStateOf(false) }
+    var lastTriageResult by remember(doneState?.destFolderId) { mutableStateOf<TriageBatchExecutionResult?>(null) }
+    var undoBusy by remember(doneState?.destFolderId) { mutableStateOf(false) }
+    var undoFeedback by remember(doneState?.destFolderId) { mutableStateOf<String?>(null) }
+    val bannerScope = rememberCoroutineScope()
+    val undoExecutor = remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
+    val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
 
     ThemedSurface(
         shape = MaterialTheme.shapes.medium,
@@ -1696,14 +1708,14 @@ fun InventoryUnpackStatusBanner(
         border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f), width = layout.borderWidth),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .linkpointPoliteStatus()
             .testTag("inventory_unpack_banner"),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -1727,7 +1739,7 @@ fun InventoryUnpackStatusBanner(
                 )
 
                 is UnpackProgressState.Error -> Icon(
-                    imageVector = Icons.Filled.Inventory2,
+                    imageVector = LinkpointIcons.Inventory.Object,
                     contentDescription = null,
                     tint = content,
                 )
@@ -1744,9 +1756,34 @@ fun InventoryUnpackStatusBanner(
                 }
                 val detail = when (val s = state) {
                     is UnpackProgressState.Working -> s.stepLabel.asString()
-                    is UnpackProgressState.Done -> s.summary.asString()
+
+                    is UnpackProgressState.Done ->
+                        undoFeedback
+                            ?: lastTriageResult?.let { result ->
+                                when {
+                                    result.movedFolderCount > 0 && result.trashedCount > 0 -> pluralStringResource(
+                                        R.plurals.unpack_triage_done_filed_and_trashed,
+                                        result.trashedCount,
+                                        result.trashedCount,
+                                    )
+
+                                    result.movedFolderCount > 0 -> stringResource(R.string.unpack_triage_done_filed)
+
+                                    result.trashedCount > 0 -> pluralStringResource(
+                                        R.plurals.unpack_triage_done_trashed,
+                                        result.trashedCount,
+                                        result.trashedCount,
+                                    )
+
+                                    else -> s.summary.asString()
+                                }
+                            }
+                            ?: s.summary.asString()
+
                     is UnpackProgressState.Unconfirmed -> s.reason.asString()
+
                     is UnpackProgressState.Error -> s.reason.asString()
+
                     UnpackProgressState.Idle -> ""
                 }
                 Text(
@@ -1762,6 +1799,53 @@ fun InventoryUnpackStatusBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = content,
                 )
+                if (doneState != null && doneState.destFolderId != null) {
+                    val canUndoTriage = lastTriageResult?.recordedUndoCommand != null &&
+                        undoState.peekUndo == lastTriageResult?.recordedUndoCommand
+                    FlowRow(
+                        modifier = Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        if (lastTriageResult == null) {
+                            ThemedButton(
+                                onClick = { showTriageSheet = true },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_unpack_banner_triage_file"),
+                                variant = ThemedButtonVariant.PRIMARY,
+                            ) {
+                                Text(stringResource(R.string.unpack_triage_action_button))
+                            }
+                        }
+                        if (canUndoTriage) {
+                            ThemedButton(
+                                onClick = {
+                                    if (undoBusy) return@ThemedButton
+                                    bannerScope.launch {
+                                        undoBusy = true
+                                        try {
+                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor)
+                                            if (outcome is InventoryUndoOutcome.Applied) {
+                                                lastTriageResult = null
+                                                undoFeedback = host.app.getString(R.string.unpack_triage_undone)
+                                            }
+                                        } finally {
+                                            undoBusy = false
+                                        }
+                                    }
+                                },
+                                enabled = !undoBusy,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_unpack_banner_undo"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(stringResource(R.string.action_undo), color = content)
+                            }
+                        }
+                    }
+                }
                 val unconfirmed = state as? UnpackProgressState.Unconfirmed
                 if (unconfirmed != null) {
                     FlowRow(
@@ -1801,6 +1885,22 @@ fun InventoryUnpackStatusBanner(
                 }
             }
         }
+    }
+
+    if (showTriageSheet && doneState?.destFolderId != null) {
+        PostUnpackTriageSheet(
+            host = host,
+            folderId = doneState.destFolderId,
+            sourceBoxItemId = doneState.sourceBoxItemId,
+            onDismiss = { showTriageSheet = false },
+            onCompleted = { result ->
+                showTriageSheet = false
+                if (result.hasChanges) {
+                    undoFeedback = null
+                    lastTriageResult = result
+                }
+            },
+        )
     }
 
     if (confirmDeleteUnpackedBox && unconfirmedState != null) {

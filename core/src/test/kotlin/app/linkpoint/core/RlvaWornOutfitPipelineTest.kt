@@ -709,7 +709,7 @@ class RlvaWornOutfitPipelineTest {
                 val _ = session.rlvaRestrictions.awaitState(what = "pants per-layer lock cleared") {
                     session.rlva.canRemoveOutfitLayer("pants")
                 }
-                assertFalse("Manual unwear of pants must stay blocked under global @remoutfit=n", session.removeWearable(WearableType.PANTS))
+                assertFalse("Manual unwear of pants must stay blocked under global @remoutfit=n", session.takeOffWearableResult(WearableType.PANTS).isSuccess)
                 assertTrue(
                     "Manual removeAllClothesResult must stay blocked under global @remoutfit=n",
                     session.removeAllClothesResult() is app.linkpoint.core.model.OutfitActionResult.BlockedByRlva,

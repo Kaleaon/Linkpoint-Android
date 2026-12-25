@@ -71,6 +71,7 @@ class SharedHudPassCoordinator(
     private val canShowHudProvider: () -> Boolean = { true },
     private val canTouchHudProvider: (UUID?) -> Boolean = { true },
     private val requestMeshForLod: (UUID, String) -> Unit = { id, _ -> requestMesh(id) },
+    private val mediaActorRelationProvider: (SimObject) -> Pair<Boolean, Boolean> = { true to false },
 ) {
     constructor(
         session: ViewerSession,
@@ -114,6 +115,9 @@ class SharedHudPassCoordinator(
         },
         canTouchHudProvider = session.rlva::canTouchHud,
         requestMeshForLod = { id, lod -> val _ = meshes.request(id, preferredLod = lod, highPriority = true) },
+        mediaActorRelationProvider = { obj ->
+            session.mediaActorRelationFor(obj, assumeWornHudOwner = true)
+        },
     )
 
     private fun canTouchHudRoot(hudRootLocalId: Long, fallbackRoot: SimObject? = null): Boolean {
@@ -768,12 +772,15 @@ class SharedHudPassCoordinator(
         }
         val mediaEnabled = mediaEnabledProvider()
         val mediaImpl = obj.fullId?.let { mediaImplProvider(it, faceIndex) }
+        val (isOwner, isGroupMember) = mediaActorRelationProvider(obj)
         return when (
             val decision = WorldSharedMediaTapEvaluator.evaluateMediaTap(
                 obj = obj,
                 pickedFaceIndex = faceIndex,
                 mediaImpl = mediaImpl,
                 mediaEnabled = mediaEnabled,
+                isOwner = isOwner,
+                isGroupMember = isGroupMember,
             )
         ) {
             is WorldSharedMediaTapEvaluator.TapDecision.OpenSheet -> {
@@ -808,12 +815,15 @@ class SharedHudPassCoordinator(
     private fun resolveFirstClickMediaFaceForFallback(obj: SimObject): WorldSharedMediaTapEvaluator.ResolvedMediaFace? {
         val mediaEnabled = mediaEnabledProvider()
         if (!mediaEnabled) return null
+        val (isOwner, isGroupMember) = mediaActorRelationProvider(obj)
         val face0Impl = obj.fullId?.let { mediaImplProvider(it, 0) }
         WorldSharedMediaTapEvaluator.shouldOpenSharedMediaOnFirstClick(
             obj = obj,
             pickedFaceIndex = 0,
             mediaImpl = face0Impl,
             settingAllows = mediaEnabled,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
         )?.let { return it }
         return WorldSharedMediaTapEvaluator.listMediaFaces(obj).firstNotNullOfOrNull { (faceIdx, _) ->
             val mediaImpl = obj.fullId?.let { mediaImplProvider(it, faceIdx) }
@@ -822,6 +832,8 @@ class SharedHudPassCoordinator(
                 pickedFaceIndex = faceIdx,
                 mediaImpl = mediaImpl,
                 settingAllows = mediaEnabled,
+                isOwner = isOwner,
+                isGroupMember = isGroupMember,
             )
         }
     }
@@ -829,12 +841,15 @@ class SharedHudPassCoordinator(
     private fun resolveFocusMediaFaceForFallback(obj: SimObject): WorldSharedMediaTapEvaluator.ResolvedMediaFace? {
         val mediaEnabled = mediaEnabledProvider()
         if (!mediaEnabled) return null
+        val (isOwner, isGroupMember) = mediaActorRelationProvider(obj)
         val face0Impl = obj.fullId?.let { mediaImplProvider(it, 0) }
         WorldSharedMediaTapEvaluator.shouldFocusSharedMediaOnFirstClick(
             obj = obj,
             pickedFaceIndex = 0,
             mediaImpl = face0Impl,
             settingAllows = mediaEnabled,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
         )?.let { return it }
         return WorldSharedMediaTapEvaluator.listMediaFaces(obj).firstNotNullOfOrNull { (faceIdx, _) ->
             val mediaImpl = obj.fullId?.let { mediaImplProvider(it, faceIdx) }
@@ -843,6 +858,8 @@ class SharedHudPassCoordinator(
                 pickedFaceIndex = faceIdx,
                 mediaImpl = mediaImpl,
                 settingAllows = mediaEnabled,
+                isOwner = isOwner,
+                isGroupMember = isGroupMember,
             )
         }
     }

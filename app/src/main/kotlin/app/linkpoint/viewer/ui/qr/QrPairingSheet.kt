@@ -1,11 +1,9 @@
 package app.linkpoint.viewer.ui.qr
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.nfc.NfcAdapter
 import android.view.Window
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +58,7 @@ import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -119,6 +119,7 @@ fun QrPairingSheet(
     val look = LocalLinkpointLook.current
     val panelShape = look.panelShape
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showSecretsWarningDialog by remember { mutableStateOf(false) }
     var copiedFeedback by remember { mutableStateOf(false) }
@@ -131,8 +132,7 @@ fun QrPairingSheet(
         nfcAvailabilityChecker.isNfcAvailable(context)
     }
 
-    DisposableEffect(waitingForNfcTag, qrPayload, context, lifecycleOwner) {
-        val activity = context.findActivity()
+    DisposableEffect(waitingForNfcTag, qrPayload, context, activity, lifecycleOwner) {
         val adapter = if (waitingForNfcTag) {
             runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
         } else {
@@ -245,7 +245,7 @@ fun QrPairingSheet(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 8.dp),
+                .padding(top = 4.dp, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -257,7 +257,7 @@ fun QrPairingSheet(
                 Modifier
                     .clip(MaterialTheme.shapes.medium)
                     .background(QrQuietZoneBackground)
-                    .padding(16.dp)
+                    .padding(LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("qr_white_quiet_zone"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -274,7 +274,7 @@ fun QrPairingSheet(
                         color = QrModuleForeground,
                         modifier =
                         Modifier
-                            .padding(16.dp)
+                            .padding(LocalLinkpointDensity.current.sectionSpacing)
                             .linkpointPoliteStatus()
                             .testTag("qr_encode_error"),
                     )
@@ -294,7 +294,7 @@ fun QrPairingSheet(
                         .testTag("qr_secure_notice"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -304,7 +304,7 @@ fun QrPairingSheet(
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(
                             text = stringResource(R.string.qr_screen_capture_blocked),
                             style = MaterialTheme.typography.bodySmall,
@@ -326,7 +326,7 @@ fun QrPairingSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.screenPadding)) {
                         Text(
                             text = includeSecretsTitle,
                             style = MaterialTheme.typography.titleSmall,
@@ -371,7 +371,7 @@ fun QrPairingSheet(
                             .testTag("qr_secrets_warning_card"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -384,9 +384,9 @@ fun QrPairingSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
+                            ThemedFlowActionRow(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                             ) {
                                 ThemedButton(
                                     onClick = {
@@ -432,7 +432,7 @@ fun QrPairingSheet(
                         .testTag("qr_summary_card"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         summaryRows.forEachIndexed { index, row ->
@@ -535,7 +535,7 @@ fun QrPairingSheet(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.qr_action_scan))
                     }
                 }
@@ -555,7 +555,7 @@ fun QrPairingSheet(
                             .testTag("qr_nfc_waiting_card"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
@@ -619,7 +619,7 @@ fun QrPairingSheet(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.qr_action_write_nfc))
                     }
                 }
@@ -649,7 +649,7 @@ fun QrPairingSheet(
                             text = statusText,
                             style = MaterialTheme.typography.bodySmall,
                             color = if (nfcStatusIsError) cs.error else cs.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         )
                     }
                 }
@@ -709,7 +709,7 @@ fun ScannedLocalRegionConfirmDialog(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
@@ -775,12 +775,12 @@ private fun QrMatrixCanvas(
 @Composable
 internal fun SecureWindowEffect(enabled: Boolean) {
     val view = LocalView.current
-    val context = LocalContext.current
-    DisposableEffect(enabled, view, context) {
+    val activity = LocalActivity.current
+    DisposableEffect(enabled, view, activity) {
         val windows =
             buildList<Window> {
                 (view.parent as? DialogWindowProvider)?.window?.let(::add)
-                context.findActivity()?.window?.let { hostWindow ->
+                activity?.window?.let { hostWindow ->
                     if (none { it === hostWindow }) add(hostWindow)
                 }
             }
@@ -802,10 +802,4 @@ internal fun SecureWindowEffect(enabled: Boolean) {
             }
         }
     }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -155,5 +156,92 @@ class InventoryNavigationHistoryTest {
         val cleared = pruned.clear()
         assertFalse(cleared.canGoBack)
         assertFalse(cleared.canGoForward)
+    }
+
+    @Test
+    fun controllerRecordsTabSwitchesAndRestoresNestedPathOnBackAndForward() {
+        val inv = sampleInventory()
+        val subViews = ScreenSubViewRegistry()
+        val controller = InventoryNavigationController(subViews = subViews)
+
+        controller.navigateToAllPath(listOf(folderA, folderChild))
+        assertEquals(listOf(folderA, folderChild), controller.allPath.value)
+        assertEquals(InventoryTab.ALL, controller.activeTab())
+
+        // Switch to Recent -> records prior nested All folder path in Back history.
+        controller.selectTab("recent")
+        assertEquals(InventoryTab.RECENT, controller.activeTab())
+        assertEquals(listOf(folderA, folderChild), controller.allPath.value)
+        assertTrue(controller.history.value.canGoBack)
+
+        // Step Back -> restores All tab and exact nested folder path.
+        val backFromRecent = controller.stepBack(inv)
+        assertEquals(InventoryNavigationLocation(InventoryTab.ALL, listOf(folderA, folderChild)), backFromRecent.target)
+        assertEquals(InventoryTab.ALL, controller.activeTab())
+        assertEquals(listOf(folderA, folderChild), controller.allPath.value)
+        assertTrue(controller.history.value.canGoForward)
+
+        // Step Forward -> returns to Recent.
+        val forwardToRecent = controller.stepForward(inv)
+        assertEquals(InventoryNavigationLocation(InventoryTab.RECENT, emptyList()), forwardToRecent.target)
+        assertEquals(InventoryTab.RECENT, controller.activeTab())
+
+        // Switch to Library -> records Recent, Back twice restores nested All folder.
+        controller.selectTab("library")
+        assertEquals(InventoryTab.LIBRARY, controller.activeTab())
+        val backToRecent = controller.stepBack(inv)
+        assertEquals(InventoryTab.RECENT, backToRecent.target?.tab)
+        val backToNestedAll = controller.stepBack(inv)
+        assertEquals(InventoryNavigationLocation(InventoryTab.ALL, listOf(folderA, folderChild)), backToNestedAll.target)
+        assertEquals(InventoryTab.ALL, controller.activeTab())
+        assertEquals(listOf(folderA, folderChild), controller.allPath.value)
+    }
+
+    @Test
+    fun controllerFolderOpenTabJumpRecordsSourceTabInHistory() {
+        val inv = sampleInventory()
+        val subViews = ScreenSubViewRegistry()
+        val controller = InventoryNavigationController(subViews = subViews)
+
+        controller.selectTab("inbox", recordHistory = false)
+        assertEquals(InventoryTab.INBOX, controller.activeTab())
+        assertFalse(controller.history.value.canGoBack)
+
+        controller.navigateToLocation(InventoryNavigationLocation(InventoryTab.ALL, listOf(folderA)))
+        assertEquals(InventoryTab.ALL, controller.activeTab())
+        assertEquals(listOf(folderA), controller.allPath.value)
+
+        val back = controller.stepBack(inv)
+        assertEquals(InventoryNavigationLocation(InventoryTab.INBOX, emptyList()), back.target)
+        assertEquals(InventoryTab.INBOX, controller.activeTab())
+
+        val forward = controller.stepForward(inv)
+        assertEquals(InventoryNavigationLocation(InventoryTab.ALL, listOf(folderA)), forward.target)
+        assertEquals(InventoryTab.ALL, controller.activeTab())
+        assertEquals(listOf(folderA), controller.allPath.value)
+    }
+
+    @Test
+    fun controllerReconcileAndPruneUpdatesPathsAndHistoryAndResetClearsAllState() {
+        val subViews = ScreenSubViewRegistry()
+        val controller = InventoryNavigationController(subViews = subViews)
+
+        controller.navigateToAllPath(listOf(folderA))
+        controller.navigateToAllPath(listOf(folderB))
+        controller.navigateToLibraryPath(listOf(libFolderId))
+        controller.navigateToAllPath(listOf(folderB))
+
+        // Delete folderB -> reconcileAndPrune drops folderB from both allPath and history.
+        controller.reconcileAndPrune(sampleInventory(includeFolderB = false))
+        assertTrue(controller.allPath.value.isEmpty())
+        assertEquals(listOf(libFolderId), controller.libraryPath.value)
+        assertFalse(controller.history.value.backStack.any { it.targetFolderId == folderB })
+
+        // Reset clears allPath, libraryPath, and history stacks.
+        controller.reset()
+        assertTrue(controller.allPath.value.isEmpty())
+        assertTrue(controller.libraryPath.value.isEmpty())
+        assertFalse(controller.history.value.canGoBack)
+        assertFalse(controller.history.value.canGoForward)
     }
 }

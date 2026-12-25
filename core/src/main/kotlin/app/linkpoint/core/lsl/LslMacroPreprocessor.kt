@@ -37,10 +37,18 @@ internal class LslMacroPreprocessor(
     )
 
     private class ExpansionLimitExceededException(
+        val code: LslPreprocessorDiagnosticCode,
+        val args: List<String>,
         val diagnosticMessage: String,
         val lineNumber: Int,
         val fileName: String,
     ) : RuntimeException(diagnosticMessage)
+
+    private class IfExpressionParseException(
+        val code: LslPreprocessorDiagnosticCode,
+        val args: List<String> = emptyList(),
+        override val message: String,
+    ) : IllegalArgumentException(message)
 
     internal data class ExpansionOutput(
         val text: String,
@@ -84,6 +92,8 @@ internal class LslMacroPreprocessor(
         } catch (limitExceeded: ExpansionLimitExceededException) {
             aborted = true
             addError(
+                code = limitExceeded.code,
+                args = limitExceeded.args,
                 message = limitExceeded.diagnosticMessage,
                 lineNumber = limitExceeded.lineNumber,
                 fileName = limitExceeded.fileName,
@@ -186,6 +196,7 @@ internal class LslMacroPreprocessor(
                     line = unclosed.startLine,
                     col = 1,
                     file = unclosed.file,
+                    code = LslPreprocessorDiagnosticCode.UNTERMINATED_CONDITIONAL,
                 ),
             )
         }
@@ -214,7 +225,12 @@ internal class LslMacroPreprocessor(
                 val name = extractFirstIdentifier(stripComments(rest))
                 val cond = parentActive && name != null && isMacroDefined(name)
                 if (parentActive && name == null) {
-                    addError("Expected macro name after #ifdef", lineNumber, fileName)
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_IFDEF,
+                        message = "Expected macro name after #ifdef",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                 }
                 conditionals.addLast(
                     ConditionalFrame(
@@ -231,7 +247,12 @@ internal class LslMacroPreprocessor(
                 val name = extractFirstIdentifier(stripComments(rest))
                 val cond = parentActive && name != null && !isMacroDefined(name)
                 if (parentActive && name == null) {
-                    addError("Expected macro name after #ifndef", lineNumber, fileName)
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_IFNDEF,
+                        message = "Expected macro name after #ifndef",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                 }
                 conditionals.addLast(
                     ConditionalFrame(
@@ -264,11 +285,21 @@ internal class LslMacroPreprocessor(
             "elif" -> {
                 val top = conditionals.lastOrNull()
                 if (top == null) {
-                    addError("Unexpected #elif without matching #if", lineNumber, fileName)
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.UNEXPECTED_ELIF,
+                        message = "Unexpected #elif without matching #if",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                     return
                 }
                 if (top.seenElse) {
-                    addError("#elif cannot follow #else", lineNumber, fileName)
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.ELIF_AFTER_ELSE,
+                        message = "#elif cannot follow #else",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                     return
                 }
                 if (!top.parentActive || top.branchTaken) {
@@ -283,11 +314,21 @@ internal class LslMacroPreprocessor(
             "else" -> {
                 val top = conditionals.lastOrNull()
                 if (top == null) {
-                    addError("Unexpected #else without matching #if", lineNumber, fileName)
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.UNEXPECTED_ELSE,
+                        message = "Unexpected #else without matching #if",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                     return
                 }
                 if (top.seenElse) {
-                    addError("Duplicate #else in conditional block", lineNumber, fileName)
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.DUPLICATE_ELSE,
+                        message = "Duplicate #else in conditional block",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                     return
                 }
                 top.seenElse = true
@@ -297,7 +338,12 @@ internal class LslMacroPreprocessor(
 
             "endif" -> {
                 if (conditionals.isEmpty()) {
-                    addError("Unexpected #endif without matching #if", lineNumber, fileName)
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.UNEXPECTED_ENDIF,
+                        message = "Unexpected #endif without matching #if",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                     return
                 }
                 val _ = conditionals.removeLast()
@@ -311,7 +357,12 @@ internal class LslMacroPreprocessor(
                     "undef" -> {
                         val name = extractFirstIdentifier(stripComments(rest))
                         if (name == null) {
-                            addError("Expected macro name after #undef", lineNumber, fileName)
+                            addError(
+                                code = LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_UNDEF,
+                                message = "Expected macro name after #undef",
+                                lineNumber = lineNumber,
+                                fileName = fileName,
+                            )
                         } else {
                             val _ = macros.remove(name)
                         }
@@ -327,27 +378,39 @@ internal class LslMacroPreprocessor(
                     )
 
                     "warning" -> {
+                        val userText = stripComments(rest).trim()
                         diagnostics.add(
                             LslPreprocessorDiagnostic(
                                 severity = LslPreprocessorDiagnosticSeverity.WARNING,
-                                message = stripComments(rest).trim().ifEmpty { "Warning directive triggered" },
+                                message = userText.ifEmpty { "Warning directive triggered" },
                                 line = lineNumber,
                                 col = 1,
                                 file = fileName,
+                                code = LslPreprocessorDiagnosticCode.WARNING_DIRECTIVE,
+                                args = if (userText.isNotEmpty()) listOf(userText) else emptyList(),
                             ),
                         )
                     }
 
                     "error" -> {
+                        val userText = stripComments(rest).trim()
                         addError(
-                            message = stripComments(rest).trim().ifEmpty { "Error directive triggered" },
+                            code = LslPreprocessorDiagnosticCode.ERROR_DIRECTIVE,
+                            args = if (userText.isNotEmpty()) listOf(userText) else emptyList(),
+                            message = userText.ifEmpty { "Error directive triggered" },
                             lineNumber = lineNumber,
                             fileName = fileName,
                         )
                     }
 
                     else -> {
-                        addError("Unknown preprocessor directive #$keyword", lineNumber, fileName)
+                        addError(
+                            code = LslPreprocessorDiagnosticCode.UNKNOWN_DIRECTIVE,
+                            args = listOf(keyword),
+                            message = "Unknown preprocessor directive #$keyword",
+                            lineNumber = lineNumber,
+                            fileName = fileName,
+                        )
                     }
                 }
             }
@@ -357,7 +420,12 @@ internal class LslMacroPreprocessor(
     private fun handleDefine(rest: String, lineNumber: Int, fileName: String) {
         val cleaned = stripComments(rest)
         if (cleaned.isEmpty() || !isIdentStart(cleaned[0])) {
-            addError("Invalid #define directive", lineNumber, fileName)
+            addError(
+                code = LslPreprocessorDiagnosticCode.INVALID_DEFINE_DIRECTIVE,
+                message = "Invalid #define directive",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
             return
         }
         var idx = 1
@@ -369,7 +437,13 @@ internal class LslMacroPreprocessor(
             // Function-like macro: no whitespace between name and '('
             val closeParen = cleaned.indexOf(')', idx + 1)
             if (closeParen < 0) {
-                addError("Unterminated parameter list in #define $name", lineNumber, fileName)
+                addError(
+                    code = LslPreprocessorDiagnosticCode.UNTERMINATED_MACRO_PARAM_LIST,
+                    args = listOf(name),
+                    message = "Unterminated parameter list in #define $name",
+                    lineNumber = lineNumber,
+                    fileName = fileName,
+                )
                 return
             }
             val rawParams = cleaned.substring(idx + 1, closeParen).trim()
@@ -379,7 +453,13 @@ internal class LslMacroPreprocessor(
                 rawParams.split(',').map { it.trim() }
             }
             if (params.any { it.isEmpty() || !isValidIdentifier(it) }) {
-                addError("Invalid macro parameter in #define $name", lineNumber, fileName)
+                addError(
+                    code = LslPreprocessorDiagnosticCode.INVALID_MACRO_PARAM,
+                    args = listOf(name),
+                    message = "Invalid macro parameter in #define $name",
+                    lineNumber = lineNumber,
+                    fileName = fileName,
+                )
                 return
             }
             val body = cleaned.substring(closeParen + 1).trim()
@@ -400,21 +480,34 @@ internal class LslMacroPreprocessor(
     ) {
         val includeName = parseIncludeTarget(rest)
         if (includeName.isNullOrBlank()) {
-            addError("Invalid #include syntax: expected \"name\" or <name>", lineNumber, fileName)
+            addError(
+                code = LslPreprocessorDiagnosticCode.INVALID_INCLUDE_SYNTAX,
+                message = "Invalid #include syntax: expected \"name\" or <name>",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
             return
         }
 
         val normalizedKey = includeName.trim()
         if (includeStack.any { it.equals(normalizedKey, ignoreCase = true) }) {
             val cycle = (includeStack + normalizedKey).joinToString(" -> ")
-            addError("Circular #include detected: $cycle", lineNumber, fileName)
+            addError(
+                code = LslPreprocessorDiagnosticCode.CIRCULAR_INCLUDE,
+                args = listOf(cycle),
+                message = "Circular #include detected: $cycle",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
             return
         }
         if (depth >= config.maxIncludeDepth) {
             addError(
-                "Maximum #include depth (${config.maxIncludeDepth}) exceeded while including \"$normalizedKey\"",
-                lineNumber,
-                fileName,
+                code = LslPreprocessorDiagnosticCode.MAX_INCLUDE_DEPTH_EXCEEDED,
+                args = listOf(config.maxIncludeDepth.toString(), normalizedKey),
+                message = "Maximum #include depth (${config.maxIncludeDepth}) exceeded while including \"$normalizedKey\"",
+                lineNumber = lineNumber,
+                fileName = fileName,
             )
             return
         }
@@ -448,16 +541,34 @@ internal class LslMacroPreprocessor(
             }
 
             is LslIncludeResult.NotFound -> {
-                val locationsSuffix = if (resolved.searchedLocations.isNotEmpty()) {
-                    " (searched: ${resolved.searchedLocations.joinToString(", ")})"
+                if (resolved.searchedLocations.isNotEmpty()) {
+                    val locations = resolved.searchedLocations.joinToString(", ")
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND_WITH_LOCATIONS,
+                        args = listOf(normalizedKey, locations),
+                        message = "Unable to resolve #include \"$normalizedKey\" (searched: $locations)",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                 } else {
-                    ""
+                    addError(
+                        code = LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND,
+                        args = listOf(normalizedKey),
+                        message = "Unable to resolve #include \"$normalizedKey\"",
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                    )
                 }
-                addError("Unable to resolve #include \"$normalizedKey\"$locationsSuffix", lineNumber, fileName)
             }
 
             is LslIncludeResult.Error -> {
-                addError("Failed to load #include \"$normalizedKey\": ${resolved.message}", lineNumber, fileName)
+                addError(
+                    code = LslPreprocessorDiagnosticCode.INCLUDE_LOAD_FAILED,
+                    args = listOf(normalizedKey, resolved.message),
+                    message = "Failed to load #include \"$normalizedKey\": ${resolved.message}",
+                    lineNumber = lineNumber,
+                    fileName = fileName,
+                )
             }
         }
     }
@@ -604,9 +715,11 @@ internal class LslMacroPreprocessor(
                                 val (args, afterParen) = parsedArgs
                                 if (args.size != macro.params.size) {
                                     addError(
-                                        "Macro $ident expects ${macro.params.size} argument(s) but got ${args.size}",
-                                        lineNumber,
-                                        fileName,
+                                        code = LslPreprocessorDiagnosticCode.MACRO_ARG_COUNT_MISMATCH,
+                                        args = listOf(ident, macro.params.size.toString(), args.size.toString()),
+                                        message = "Macro $ident expects ${macro.params.size} argument(s) but got ${args.size}",
+                                        lineNumber = lineNumber,
+                                        fileName = fileName,
                                     )
                                     val len = afterParen - i
                                     accountChars(len, out.length, chargeChars, lineNumber, fileName)
@@ -787,7 +900,12 @@ internal class LslMacroPreprocessor(
 
     private fun evaluateIfExpression(expr: String, lineNumber: Int, fileName: String): Long {
         if (expr.isBlank()) {
-            addError("Empty #if/#elif expression", lineNumber, fileName)
+            addError(
+                code = LslPreprocessorDiagnosticCode.EMPTY_IF_EXPRESSION,
+                message = "Empty #if/#elif expression",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
             return 0L
         }
         val withDefined = resolveDefinedOperators(expr)
@@ -795,8 +913,14 @@ internal class LslMacroPreprocessor(
         val parser = IfExpressionParser(expanded)
         return try {
             parser.parseExpression()
-        } catch (err: IllegalArgumentException) {
-            addError("Invalid #if/#elif expression: ${err.message}", lineNumber, fileName)
+        } catch (err: IfExpressionParseException) {
+            addError(
+                code = err.code,
+                args = err.args,
+                message = "Invalid #if/#elif expression: ${err.message}",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
             0L
         }
     }
@@ -857,6 +981,8 @@ internal class LslMacroPreprocessor(
         cumulativeExpandedChars += chars.toLong()
         if (cumulativeExpandedChars > maxExpandedChars) {
             throw ExpansionLimitExceededException(
+                code = LslPreprocessorDiagnosticCode.EXPANSION_CHAR_BUDGET_EXCEEDED,
+                args = listOf(maxExpandedChars.toString()),
                 diagnosticMessage = "Macro expansion exceeded the $maxExpandedChars-character safety budget",
                 lineNumber = lineNumber,
                 fileName = fileName,
@@ -867,6 +993,8 @@ internal class LslMacroPreprocessor(
     private fun checkPendingChars(pendingChars: Int, lineNumber: Int, fileName: String) {
         if (cumulativeExpandedChars + pendingChars.toLong() > maxExpandedChars) {
             throw ExpansionLimitExceededException(
+                code = LslPreprocessorDiagnosticCode.EXPANSION_CHAR_BUDGET_EXCEEDED,
+                args = listOf(maxExpandedChars.toString()),
                 diagnosticMessage = "Macro expansion exceeded the $maxExpandedChars-character safety budget",
                 lineNumber = lineNumber,
                 fileName = fileName,
@@ -878,6 +1006,8 @@ internal class LslMacroPreprocessor(
         macroExpansionCount++
         if (macroExpansionCount > maxMacroExpansions) {
             throw ExpansionLimitExceededException(
+                code = LslPreprocessorDiagnosticCode.MAX_MACRO_EXPANSIONS_EXCEEDED,
+                args = listOf(maxMacroExpansions.toString(), macroName),
                 diagnosticMessage = "Maximum macro expansions ($maxMacroExpansions) exceeded while expanding $macroName",
                 lineNumber = lineNumber,
                 fileName = fileName,
@@ -889,6 +1019,8 @@ internal class LslMacroPreprocessor(
         includeExpansionCount++
         if (includeExpansionCount > maxIncludeExpansions) {
             throw ExpansionLimitExceededException(
+                code = LslPreprocessorDiagnosticCode.MAX_INCLUDE_EXPANSIONS_EXCEEDED,
+                args = listOf(maxIncludeExpansions.toString(), includeName),
                 diagnosticMessage = "Maximum total #include expansions ($maxIncludeExpansions) exceeded while including \"$includeName\"",
                 lineNumber = lineNumber,
                 fileName = fileName,
@@ -896,7 +1028,13 @@ internal class LslMacroPreprocessor(
         }
     }
 
-    private fun addError(message: String, lineNumber: Int, fileName: String) {
+    private fun addError(
+        code: LslPreprocessorDiagnosticCode,
+        message: String,
+        lineNumber: Int,
+        fileName: String,
+        args: List<String> = emptyList(),
+    ) {
         diagnostics.add(
             LslPreprocessorDiagnostic(
                 severity = LslPreprocessorDiagnosticSeverity.ERROR,
@@ -904,6 +1042,8 @@ internal class LslMacroPreprocessor(
                 line = lineNumber,
                 col = 1,
                 file = fileName,
+                code = code,
+                args = args,
             ),
         )
     }
@@ -915,7 +1055,12 @@ internal class LslMacroPreprocessor(
             val value = parseTernary()
             skipWhitespace()
             if (pos < input.length) {
-                throw IllegalArgumentException("Unexpected token '${input.substring(pos).take(16)}'")
+                val token = input.substring(pos).take(16)
+                throw IfExpressionParseException(
+                    code = LslPreprocessorDiagnosticCode.IF_EXPR_UNEXPECTED_TOKEN,
+                    args = listOf(token),
+                    message = "Unexpected token '$token'",
+                )
             }
             return value
         }
@@ -926,7 +1071,12 @@ internal class LslMacroPreprocessor(
             if (matchChar('?')) {
                 val whenTrue = parseTernary()
                 skipWhitespace()
-                if (!matchChar(':')) throw IllegalArgumentException("Expected ':' in ternary expression")
+                if (!matchChar(':')) {
+                    throw IfExpressionParseException(
+                        code = LslPreprocessorDiagnosticCode.IF_EXPR_EXPECTED_TERNARY_COLON,
+                        message = "Expected ':' in ternary expression",
+                    )
+                }
                 val whenFalse = parseTernary()
                 return if (cond != 0L) whenTrue else whenFalse
             }
@@ -1066,13 +1216,23 @@ internal class LslMacroPreprocessor(
 
                     matchChar('/') -> {
                         val rhs = parseUnary()
-                        if (rhs == 0L) throw IllegalArgumentException("Division by zero")
+                        if (rhs == 0L) {
+                            throw IfExpressionParseException(
+                                code = LslPreprocessorDiagnosticCode.IF_EXPR_DIVISION_BY_ZERO,
+                                message = "Division by zero",
+                            )
+                        }
                         left / rhs
                     }
 
                     matchChar('%') -> {
                         val rhs = parseUnary()
-                        if (rhs == 0L) throw IllegalArgumentException("Modulo by zero")
+                        if (rhs == 0L) {
+                            throw IfExpressionParseException(
+                                code = LslPreprocessorDiagnosticCode.IF_EXPR_MODULO_BY_ZERO,
+                                message = "Modulo by zero",
+                            )
+                        }
                         left % rhs
                     }
 
@@ -1097,7 +1257,12 @@ internal class LslMacroPreprocessor(
             if (matchChar('(')) {
                 val value = parseTernary()
                 skipWhitespace()
-                if (!matchChar(')')) throw IllegalArgumentException("Missing closing ')'")
+                if (!matchChar(')')) {
+                    throw IfExpressionParseException(
+                        code = LslPreprocessorDiagnosticCode.IF_EXPR_MISSING_CLOSING_PAREN,
+                        message = "Missing closing ')'",
+                    )
+                }
                 return value
             }
             val start = pos
@@ -1107,11 +1272,19 @@ internal class LslMacroPreprocessor(
                     val hexStart = pos
                     while (pos < input.length && input[pos].isHexDigit()) pos++
                     val hex = input.substring(hexStart, pos)
-                    return hex.toLongOrNull(16) ?: throw IllegalArgumentException("Invalid hex literal 0x$hex")
+                    return hex.toLongOrNull(16) ?: throw IfExpressionParseException(
+                        code = LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_HEX_LITERAL,
+                        args = listOf(hex),
+                        message = "Invalid hex literal 0x$hex",
+                    )
                 }
                 while (pos < input.length && input[pos].isDigit()) pos++
                 val num = input.substring(start, pos)
-                return num.toLongOrNull() ?: throw IllegalArgumentException("Invalid integer literal $num")
+                return num.toLongOrNull() ?: throw IfExpressionParseException(
+                    code = LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_INT_LITERAL,
+                    args = listOf(num),
+                    message = "Invalid integer literal $num",
+                )
             }
             if (pos < input.length && isIdentStart(input[pos])) {
                 while (pos < input.length && isIdentPart(input[pos])) pos++
@@ -1122,7 +1295,10 @@ internal class LslMacroPreprocessor(
                     else -> 0L // C preprocessor treats undefined identifiers in #if as 0
                 }
             }
-            throw IllegalArgumentException("Expected expression")
+            throw IfExpressionParseException(
+                code = LslPreprocessorDiagnosticCode.IF_EXPR_EXPECTED_EXPRESSION,
+                message = "Expected expression",
+            )
         }
 
         private fun skipWhitespace() {

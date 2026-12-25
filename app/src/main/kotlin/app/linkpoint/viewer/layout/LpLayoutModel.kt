@@ -154,6 +154,56 @@ object LpLayoutModel {
      *  overflowed panels do not land exactly on top of each other. */
     const val FLOAT_CASCADE_DP = 24
 
+    /** Primary inventory panel id in [REGISTRY]. */
+    const val INVENTORY_PANEL_ID = "inventory"
+
+    /** Prefix for transient secondary desktop inventory floater ids (`inventory#2`..`inventory#4`). */
+    const val SECONDARY_INVENTORY_PANEL_PREFIX = "inventory#"
+
+    /** Maximum concurrent floating inventory windows allowed in desktop mode. */
+    const val MAX_INVENTORY_FLOATERS = 4
+
+    /** Returns `1` for `"inventory"`, `2..MAX_INVENTORY_FLOATERS` for valid secondary ids, or `null`. */
+    fun inventoryInstanceNumber(id: String): Int? {
+        if (id == INVENTORY_PANEL_ID) return 1
+        if (!id.startsWith(SECONDARY_INVENTORY_PANEL_PREFIX)) return null
+        val parsed = id.removePrefix(SECONDARY_INVENTORY_PANEL_PREFIX).toIntOrNull() ?: return null
+        return parsed.takeIf { it in 2..MAX_INVENTORY_FLOATERS }
+    }
+
+    /** True when [id] is a valid transient secondary inventory floater (`inventory#2`..`inventory#4`). */
+    fun isSecondaryInventoryPanelId(id: String): Boolean = (inventoryInstanceNumber(id) ?: 0) >= 2
+
+    /** True when [id] is either the primary `"inventory"` panel or a valid secondary inventory floater. */
+    fun isInventoryPanelId(id: String): Boolean = inventoryInstanceNumber(id) != null
+
+    /** Builds a transient secondary inventory panel id for [instanceNumber] in `2..MAX_INVENTORY_FLOATERS`. */
+    fun secondaryInventoryPanelId(instanceNumber: Int): String {
+        require(instanceNumber in 2..MAX_INVENTORY_FLOATERS) {
+            "Secondary inventory instance must be in 2..$MAX_INVENTORY_FLOATERS, got $instanceNumber"
+        }
+        return "$SECONDARY_INVENTORY_PANEL_PREFIX$instanceNumber"
+    }
+
+    /** Open floating inventory panel ids in [state], ordered by instance number (`1..MAX_INVENTORY_FLOATERS`). */
+    fun openInventoryFloaterIds(state: LpLayoutState): List<String> = state.panels
+        .asSequence()
+        .filter { (id, panel) ->
+            isInventoryPanelId(id) && panel.open && panel.slot == LpDockSlot.FLOATING
+        }
+        .map { it.key }
+        .sortedBy { inventoryInstanceNumber(it) ?: Int.MAX_VALUE }
+        .toList()
+
+    /** Returns the next available secondary inventory panel id (`inventory#2..#4`), or `null` at cap. */
+    fun nextSecondaryInventoryPanelId(state: LpLayoutState): String? {
+        if (openInventoryFloaterIds(state).size >= MAX_INVENTORY_FLOATERS) return null
+        return (2..MAX_INVENTORY_FLOATERS)
+            .asSequence()
+            .map { secondaryInventoryPanelId(it) }
+            .firstOrNull { candidate -> state.panels[candidate]?.open != true }
+    }
+
     // ---- Registry (O1 spec §4.2 — the 22 design screens) ----
 
     private fun sideDef(
@@ -252,8 +302,19 @@ object LpLayoutModel {
         extraDef("offers", "OFFERS", R.string.shell_desktop_panel_offers),
     )
 
-    /** Registry lookup by id. */
-    fun def(id: String): LpPanelDef? = REGISTRY.firstOrNull { it.id == id }
+    /** Registry lookup by id, including transient secondary inventory floaters (`inventory#2..#4`). */
+    fun def(id: String): LpPanelDef? {
+        REGISTRY.firstOrNull { it.id == id }?.let { return it }
+        val instanceNumber = inventoryInstanceNumber(id)?.takeIf { it >= 2 } ?: return null
+        val base = REGISTRY.firstOrNull { it.id == INVENTORY_PANEL_ID } ?: return null
+        return base.copy(
+            id = id,
+            title = "INVENTORY #$instanceNumber",
+            defaultSlot = LpDockSlot.FLOATING,
+            allowedSlots = setOf(LpDockSlot.FLOATING, LpDockSlot.HIDDEN),
+            defaultOpen = false,
+        )
+    }
 
     // ---- Per-pack geometry (O1 spec §5.2 + 21-pack descriptor derivation) ----
     // Derived from pure-Kotlin LpLayoutPackDescriptors with explicit overrides
@@ -457,11 +518,15 @@ object LpLayoutModel {
 
     /** Close a panel: moves it to HIDDEN, keeps its placement for
      *  reopen (A-O1-3). Permanent chrome (canClose == false) and
-     *  world_3d never close. */
+     *  world_3d never close. Transient secondary inventory floaters
+     *  are removed from [LpLayoutState.panels] on close. */
     fun closePanel(state: LpLayoutState, id: String): LpLayoutState {
         val panelDef = def(id) ?: return state
         val current = state.panels[id] ?: return state
         if (!panelDef.canClose || !current.open) return state
+        if (isSecondaryInventoryPanelId(id)) {
+            return state.copy(panels = state.panels - id)
+        }
         return state.copy(
             panels = state.panels + (
                 id to current.copy(
@@ -536,9 +601,20 @@ object LpLayoutModel {
     /** Float a panel at a rect (clamped to the viewport, A-O1-13). */
     fun floatPanel(state: LpLayoutState, id: String, rect: LpRect): LpLayoutState {
         val panelDef = def(id) ?: return state
-        val current = state.panels[id] ?: return state
         if (!panelDef.canFloat || panelDef.id == "world_3d") return state
         val clamped = clampFloatRect(rect, state.viewport)
+        val current = state.panels[id] ?: if (isSecondaryInventoryPanelId(id)) {
+            LpPanelState(
+                open = false,
+                slot = LpDockSlot.HIDDEN,
+                widthDp = clamped.widthDp,
+                heightDp = clamped.heightDp,
+                floatRectDp = null,
+                stackIndex = 0,
+            )
+        } else {
+            return state
+        }
         return state.copy(
             panels = state.panels + (
                 id to current.copy(
@@ -620,12 +696,21 @@ object LpLayoutModel {
     fun setZen(state: LpLayoutState, on: Boolean): LpLayoutState = if (state.zen == on) state else state.copy(zen = on)
 
     /** Panels actually visible right now: none in Zen, else every open
-     *  panel except world_3d (the base layer). */
+     *  panel except world_3d (the base layer), including open transient
+     *  secondary inventory floaters. */
     fun visiblePanels(state: LpLayoutState): List<LpPanelDef> {
         if (state.zen) return emptyList()
-        return REGISTRY.filter { panelDef ->
+        val staticVisible = REGISTRY.filter { panelDef ->
             panelDef.id != "world_3d" && (state.panels[panelDef.id]?.open == true)
         }
+        val secondaryVisible = state.panels
+            .asSequence()
+            .filter { (id, panel) -> isSecondaryInventoryPanelId(id) && panel.open }
+            .map { it.key }
+            .sortedBy { inventoryInstanceNumber(it) ?: Int.MAX_VALUE }
+            .mapNotNull { def(it) }
+            .toList()
+        return if (secondaryVisible.isEmpty()) staticVisible else staticVisible + secondaryVisible
     }
 
     // ---- Geometry: rects + unobstructed fraction (O1 spec §2) ----
@@ -761,7 +846,7 @@ object LpLayoutModel {
         val total = vp.width.toLong() * vp.height.toLong()
         if (total <= 0L) return 1.0f
         val rects = chromeRects(state) +
-            REGISTRY.mapNotNull { panelRect(state, it) }
+            visiblePanels(state).mapNotNull { panelRect(state, it) }
         val covered = unionArea(rects).coerceAtMost(total)
         return 1.0f - covered.toFloat() / total.toFloat()
     }
@@ -927,6 +1012,8 @@ object LpLayoutModel {
         out["layout.paletteKey"] = state.paletteKey
         out["layout.zen"] = state.zen.toString()
         for ((id, panelState) in state.panels) {
+            // Transient secondary inventory windows (inventory#2..#4) are never persisted.
+            if (isSecondaryInventoryPanelId(id)) continue
             val prefix = "layout.pack.${state.packKey}.panel.$id"
             out["$prefix.open"] = panelState.open.toString()
             out["$prefix.slot"] = panelState.slot.name

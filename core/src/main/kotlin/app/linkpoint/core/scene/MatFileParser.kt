@@ -17,11 +17,14 @@ data class ParsedMatFile(
     val name: String,
     val shadingModel: String = "lit",
     val reflections: String = "default",
+    val refractionMode: String = "none",
+    val refractionType: String = "solid",
     val blending: String = "opaque",
     val transparency: String = "default",
     val vertexDomain: String = "object",
     val culling: String = "back",
     val doubleSided: Boolean = false,
+    val instanced: Boolean = false,
     val depthWrite: Boolean? = null,
     val depthCulling: Boolean = true,
     val colorWrite: Boolean = true,
@@ -50,6 +53,7 @@ object MatFileParser {
     private val ifdefDirectiveRegex = Regex("""^\s*//!ifdef\s+([A-Za-z_][A-Za-z0-9_]*)\s*$""")
     private val endifDirectiveRegex = Regex("""^\s*//!endif\s*$""")
     private val keyValRegex = Regex("""(\w+)\s*:\s*([A-Za-z0-9_.\-]+)""")
+    private val paramKeyValRegex = Regex("""(\w+)\s*:\s*([A-Za-z0-9_.\-\[\]]+)""")
     private val paramBlockRegex = Regex("""\{([^{}]*)\}""")
 
     /**
@@ -159,7 +163,7 @@ object MatFileParser {
         if (paramsArray != null) {
             for (match in paramBlockRegex.findAll(paramsArray)) {
                 val fields = HashMap<String, String>()
-                for (kv in keyValRegex.findAll(match.groupValues[1])) {
+                for (kv in paramKeyValRegex.findAll(match.groupValues[1])) {
                     fields[kv.groupValues[1].trim()] = kv.groupValues[2].trim().trim('"', '\'')
                 }
                 val rawType = fields["type"] ?: continue
@@ -192,11 +196,14 @@ object MatFileParser {
             name = scalars["name"] ?: "unnamed",
             shadingModel = scalars["shadingModel"] ?: "lit",
             reflections = scalars["reflections"] ?: "default",
+            refractionMode = scalars["refractionMode"] ?: "none",
+            refractionType = scalars["refractionType"] ?: "solid",
             blending = scalars["blending"] ?: "opaque",
             transparency = scalars["transparency"] ?: "default",
             vertexDomain = scalars["vertexDomain"] ?: "object",
             culling = scalars["culling"] ?: "back",
             doubleSided = scalars["doubleSided"]?.equals("true", ignoreCase = true) ?: false,
+            instanced = scalars["instanced"]?.equals("true", ignoreCase = true) ?: false,
             depthWrite = scalars["depthWrite"]?.let { it.equals("true", ignoreCase = true) },
             depthCulling = scalars["depthCulling"]?.equals("true", ignoreCase = true) ?: true,
             colorWrite = scalars["colorWrite"]?.equals("true", ignoreCase = true) ?: true,

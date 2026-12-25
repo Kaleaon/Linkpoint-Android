@@ -1,0 +1,784 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.KeyedTextureLruTracker
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.viewer.world.gles.GlesDrawnObject
+import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
+import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
+import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesOwnedGeometryTracker
+import app.linkpoint.viewer.world.gles.GlesParcelOverlayRenderer
+import app.linkpoint.viewer.world.gles.GlesSplitSpecularCache
+import app.linkpoint.viewer.world.gles.GlesTerrainArrayGlOps
+import app.linkpoint.viewer.world.gles.GlesTexture
+import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
+import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
+import com.google.android.filament.Engine
+import com.google.android.filament.MaterialInstance
+import com.google.android.filament.Texture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sun.misc.Unsafe
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Behavioral unit tests for terrain PBR texture-array VRAM accounting, GLES water height texture
+ * accounting, and three-tier memory trimming with bounded secondary-array suppression cooldowns
+ * across both Filament ([TerrainRenderer] / [WorldRenderer]) and OpenGL ES
+ * ([GlesEnvironmentPasses] / [GlesWorldRenderer]).
+ */
+class TerrainVramAccountingAndTieredTrimTest {
+
+    private class FakeArrayTex(
+        val id: Int,
+        val dim: Int,
+        val mipPlan: GpuTextures.Companion.UncompressedMipPlan,
+        val isSrgb: Boolean,
+    )
+
+    private class FakeTerrainArrayGlOps : GlesTerrainArrayGlOps {
+        private val nextId = AtomicInteger(900)
+        val created = ArrayList<Triple<Int, Int, Boolean>>()
+        val deleted = ArrayList<Int>()
+        val uploads = ArrayList<Pair<Int, Int>>()
+
+        override fun createArrayTexture(dim: Int, levels: Int, srgb: Boolean): Int {
+            val id = nextId.getAndIncrement()
+            created += Triple(id, dim, srgb)
+            return id
+        }
+
+        override fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer) {
+            uploads += textureId to layer
+        }
+
+        override fun generateMipmaps(textureId: Int) = Unit
+
+        override fun deleteTexture(textureId: Int) {
+            deleted += textureId
+        }
+    }
+
+    private val stubHttp = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private data class GlesCacheHarness(
+        val scope: CoroutineScope,
+        val pool: SharedRenderResourcePool,
+        val fetcher: TextureFetcher,
+        val cache: GlesTextureCache,
+    ) {
+        fun close() {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    private fun createGlesCacheHarness(): GlesCacheHarness {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val fetcher = TextureFetcher(stubHttp, scope, { null })
+        val nextTexId = AtomicInteger(10)
+        val cache = GlesTextureCache(
+            fetcher = fetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(
+                    glId = nextTexId.getAndIncrement(),
+                    hasAlpha = data.hasAlpha,
+                    width = data.width,
+                    height = data.height,
+                    isFullyTransparent = data.isFullyTransparent,
+                    isPreviewMip = data.isPreviewMip,
+                    targetMaxDimension = data.targetMaxDimension,
+                )
+            },
+            deleteOverride = { _ -> },
+            clockNs = { 1_000_000L },
+        )
+        return GlesCacheHarness(scope, pool, fetcher, cache)
+    }
+
+    private fun solidRgba(dim: Int, r: Int, g: Int, b: Int, a: Int = 255): TextureData {
+        val bytes = ByteArray(dim * dim * 4)
+        var i = 0
+        while (i < bytes.size) {
+            bytes[i] = r.toByte()
+            bytes[i + 1] = g.toByte()
+            bytes[i + 2] = b.toByte()
+            bytes[i + 3] = a.toByte()
+            i += 4
+        }
+        return TextureData(
+            width = dim,
+            height = dim,
+            hasAlpha = a < 255,
+            levels = listOf(bytes),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = true,
+        )
+    }
+
+    private fun pbrTerrainFixture(
+        pool: SharedRenderResourcePool,
+        sliceDim: Int = 8,
+    ): Pair<TerrainInfo, Map<UUID, GltfMaterial>> {
+        val matId = UUID.randomUUID()
+        val baseId = UUID.randomUUID()
+        val normalId = UUID.randomUUID()
+        val mrId = UUID.randomUUID()
+        val emissiveId = UUID.randomUUID()
+
+        pool.putTexture(baseId, solidRgba(sliceDim, 120, 160, 90))
+        pool.putTexture(normalId, solidRgba(sliceDim, 128, 128, 255))
+        pool.putTexture(mrId, solidRgba(sliceDim, 255, 180, 64))
+        pool.putTexture(emissiveId, solidRgba(sliceDim, 255, 200, 100))
+
+        val material = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            emissive = floatArrayOf(0.5f, 0.4f, 0.2f),
+            emissiveStrength = 1f,
+            roughnessFactor = 0.7f,
+            metallicFactor = 0.1f,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to baseId,
+                TextureSlot.NORMAL to normalId,
+                TextureSlot.METALLIC_ROUGHNESS to mrId,
+                TextureSlot.EMISSIVE to emissiveId,
+            ),
+        )
+        val info = TerrainInfo(
+            detailTextureIds = listOf(
+                FaceAppearance.NULL_ID,
+                FaceAppearance.NULL_ID,
+                FaceAppearance.NULL_ID,
+                FaceAppearance.NULL_ID,
+            ),
+            materialIds = listOf(
+                matId,
+                FaceAppearance.NULL_ID,
+                FaceAppearance.NULL_ID,
+                FaceAppearance.NULL_ID,
+            ),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+        )
+        return info to mapOf(matId to material)
+    }
+
+    private fun unsafeInstance(): Unsafe {
+        val field = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        return field.get(null) as Unsafe
+    }
+
+    private fun setField(target: Any, name: String, value: Any?) {
+        var clazz: Class<*>? = target.javaClass
+        while (clazz != null) {
+            val found = clazz.declaredFields.firstOrNull { it.name == name }
+            if (found != null) {
+                found.isAccessible = true
+                found.set(target, value)
+                return
+            }
+            clazz = clazz.superclass
+        }
+        throw NoSuchFieldException("Field '$name' not found on ${target.javaClass.name}")
+    }
+
+    @Test
+    fun uploaderReportsExactGpuBytesAcrossDimensionsMipPlansDetachAndDestroy() {
+        fun createUploader(
+            dim: Int,
+            supportsRgba8Mipmaps: Boolean = true,
+            supportsSrgb8A8Mipmaps: Boolean = supportsRgba8Mipmaps,
+        ): TerrainPbrArrayUploader<FakeArrayTex> {
+            var nextId = 1
+            return TerrainPbrArrayUploader(
+                dim = dim,
+                supportsRgba8Mipmaps = supportsRgba8Mipmaps,
+                supportsSrgb8A8Mipmaps = supportsSrgb8A8Mipmaps,
+                createTexture = { d, plan -> FakeArrayTex(nextId++, d, plan, isSrgb = false) },
+                createSrgbTexture = { d, plan -> FakeArrayTex(nextId++, d, plan, isSrgb = true) },
+                bindTexture = { _, _ -> },
+                uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+                generateMipmaps = {},
+                destroyTexture = {},
+            )
+        }
+
+        // 256x256 constrained tier: 4 mipmapped 4-layer arrays = 5,592,384 bytes.
+        val uploader256 = createUploader(dim = 256)
+        assertEquals(0L, uploader256.estimatedGpuBytes)
+        val slice256 = ByteArray(256 * 256 * 4)
+        uploader256.uploadDetailSlice(0, slice256)
+        assertEquals(1_398_096L, uploader256.estimatedGpuBytes)
+        uploader256.uploadNormalSlice(0, slice256)
+        uploader256.uploadMrSlice(0, slice256)
+        uploader256.uploadEmissiveSlice(0, slice256)
+        assertEquals(5_592_384L, uploader256.estimatedGpuBytes)
+
+        // detachSecondaryArrays() keeps only detailArrayTex (25% of full size).
+        val detachedSecondary256 = uploader256.detachSecondaryArrays()
+        assertNull(detachedSecondary256.detail)
+        assertNotNull(detachedSecondary256.normal)
+        assertNotNull(detachedSecondary256.mr)
+        assertNotNull(detachedSecondary256.emissive)
+        assertEquals(5_592_384L / 4L, uploader256.estimatedGpuBytes)
+
+        // detachArrays() drops reported bytes to 0.
+        val _ = uploader256.detachArrays()
+        assertEquals(0L, uploader256.estimatedGpuBytes)
+
+        // 512x512 standard tier: 4 mipmapped 4-layer arrays = 22,369,600 bytes.
+        val uploader512 = createUploader(dim = 512)
+        assertEquals(0L, uploader512.estimatedGpuBytes)
+        val slice512 = ByteArray(512 * 512 * 4)
+        uploader512.uploadDetailSlice(0, slice512)
+        uploader512.uploadNormalSlice(0, slice512)
+        uploader512.uploadMrSlice(0, slice512)
+        uploader512.uploadEmissiveSlice(0, slice512)
+        assertEquals(22_369_600L, uploader512.estimatedGpuBytes)
+
+        // detachSecondaryArrays() drops to 25% of 512x512 full size.
+        val _ = uploader512.detachSecondaryArrays()
+        assertEquals(22_369_600L / 4L, uploader512.estimatedGpuBytes)
+
+        // destroy() drops reported bytes to 0.
+        uploader512.destroy()
+        assertEquals(0L, uploader512.estimatedGpuBytes)
+
+        // Asymmetric sRGB (1 level) vs linear (full mip chain) uses each plan's own level count.
+        val asymmetric = createUploader(dim = 256, supportsRgba8Mipmaps = true, supportsSrgb8A8Mipmaps = false)
+        asymmetric.uploadDetailSlice(0, slice256) // 1 level: 256*256*4*4 = 1,048,576
+        asymmetric.uploadNormalSlice(0, slice256) // 9 levels: 1,398,096
+        assertEquals(1_048_576L + 1_398_096L, asymmetric.estimatedGpuBytes)
+        asymmetric.destroy()
+        assertEquals(0L, asymmetric.estimatedGpuBytes)
+    }
+
+    @Test
+    fun glesGpuMemoryBreakdownIncludesTerrainAndWaterHeightBytesAndStaysSourceCompatible() {
+        val breakdown = GlesGpuMemoryBreakdown()
+
+        // Default environmentTextureBytes = 0L keeps existing callers source-compatible.
+        val withoutEnv = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 1_000_000L,
+            mediaTextureBytes = 250_000L,
+            legacyBumpTextureBytes = 65_536L,
+            skyIblTextureBytes = 100_000L,
+            sharedGeometryCacheBytes = 400_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 64_000L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            postPassGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+        assertEquals(1_415_536L, withoutEnv.textureBytes)
+
+        val terrainAndWaterBeforeTrim = 5_592_384L + GlesEnvironmentPasses.WATER_TERRAIN_HEIGHT_BYTES
+        val withEnv = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 1_000_000L,
+            mediaTextureBytes = 250_000L,
+            legacyBumpTextureBytes = 65_536L,
+            skyIblTextureBytes = 100_000L,
+            environmentTextureBytes = terrainAndWaterBeforeTrim,
+            sharedGeometryCacheBytes = 400_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 64_000L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            postPassGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+        assertEquals(1_415_536L + terrainAndWaterBeforeTrim, withEnv.textureBytes)
+        assertEquals(withEnv.textureBytes + 464_000L, withEnv.totalBytes)
+
+        // After NORMAL trim: 75% of terrain PBR arrays reclaimed, detail array + 4 KiB water height remain.
+        val terrainAfterNormal = (5_592_384L / 4L) + GlesEnvironmentPasses.WATER_TERRAIN_HEIGHT_BYTES
+        val afterNormal = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 1_000_000L,
+            mediaTextureBytes = 250_000L,
+            legacyBumpTextureBytes = 65_536L,
+            skyIblTextureBytes = 100_000L,
+            environmentTextureBytes = terrainAfterNormal,
+            sharedGeometryCacheBytes = 400_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 64_000L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            postPassGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+        assertEquals(1_415_536L + terrainAfterNormal, afterNormal.textureBytes)
+
+        // After AGGRESSIVE trim: terrain PBR arrays + water height texture drop to 0.
+        val afterAggressive = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 1_000_000L,
+            mediaTextureBytes = 250_000L,
+            legacyBumpTextureBytes = 65_536L,
+            skyIblTextureBytes = 100_000L,
+            environmentTextureBytes = 0L,
+            sharedGeometryCacheBytes = 400_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 64_000L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            postPassGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+        assertEquals(1_415_536L, afterAggressive.textureBytes)
+    }
+
+    @Test
+    fun glesEnvironmentPassesAppliesThreeTierTrimCooldownAndExactGpuByteAccounting() {
+        val harness = createGlesCacheHarness()
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+            )
+            assertEquals(0L, env.estimatedGpuTextureBytes)
+
+            val (info, materials) = pbrTerrainFixture(harness.pool)
+            val t0 = 1_000_000_000L
+            env.updateTerrain(
+                h = Heightmap(),
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = t0,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                pbrEnabled = true,
+            )
+            val waterHeightTexId = 777
+            env.seedWaterTerrainHeightTextureForTest(waterHeightTexId)
+
+            val fullFourArraysBytes = 22_369_600L // 512x512 standard tier
+            val waterHeightBytes = 4_096L
+            assertEquals(fullFourArraysBytes + waterHeightBytes, env.estimatedGpuTextureBytes)
+            assertEquals(4, glOps.created.size)
+
+            // 1. MODERATE trim keeps all 4 PBR arrays and waterTerrainHeightTex resident.
+            env.seedTerrainStagingBuffersForTest()
+            env.trimTerrainMemory(MemoryTrimTier.MODERATE)
+            assertTrue("MODERATE trim must not delete GPU textures", glOps.deleted.isEmpty())
+            assertEquals(0L, env.terrainStagingPoolPooledBytes)
+            assertEquals(fullFourArraysBytes + waterHeightBytes, env.estimatedGpuTextureBytes)
+            assertFalse(env.secondaryTrimCooldown.isActive)
+
+            // 2. NORMAL trim releases only secondary arrays (normal, MR, emissive) and starts cooldown.
+            val secondaryHandles = setOf(glOps.created[1].first, glOps.created[2].first, glOps.created[3].first)
+            val detailHandle = glOps.created[0].first
+            env.trimTerrainMemory(MemoryTrimTier.NORMAL)
+            assertEquals(secondaryHandles, glOps.deleted.toSet())
+            assertFalse("NORMAL trim must keep detailArrayTex resident", glOps.deleted.contains(detailHandle))
+            assertFalse("NORMAL trim must keep waterTerrainHeightTex resident", glOps.deleted.contains(waterHeightTexId))
+            assertNotNull(env.terrainPbrUploader.detailArrayTex)
+            assertNull(env.terrainPbrUploader.normalArrayTex)
+            assertNull(env.terrainPbrUploader.mrArrayTex)
+            assertNull(env.terrainPbrUploader.emissiveArrayTex)
+            assertTrue(env.secondaryTrimCooldown.isActive)
+            assertEquals((fullFourArraysBytes / 4L) + waterHeightBytes, env.estimatedGpuTextureBytes)
+
+            // Active frame within cooldown window must NOT re-upload secondary arrays.
+            val createdBeforeCooldownFrame = glOps.created.size
+            env.updateTerrain(
+                h = Heightmap(),
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = t0 + 5_000_000_000L,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                pbrEnabled = true,
+            )
+            assertEquals(
+                "Secondary arrays must remain suppressed during NORMAL trim cooldown",
+                createdBeforeCooldownFrame,
+                glOps.created.size,
+            )
+            assertNull(env.terrainPbrUploader.normalArrayTex)
+            assertNull(env.terrainPbrUploader.mrArrayTex)
+            assertNull(env.terrainPbrUploader.emissiveArrayTex)
+            assertEquals((fullFourArraysBytes / 4L) + waterHeightBytes, env.estimatedGpuTextureBytes)
+
+            // Once cooldown elapses, secondary arrays restore automatically on the next active frame.
+            env.updateTerrain(
+                h = Heightmap(),
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = t0 + TERRAIN_SECONDARY_TRIM_COOLDOWN_NS + 1L,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                pbrEnabled = true,
+            )
+            assertFalse(env.secondaryTrimCooldown.isActive)
+            assertNotNull(env.terrainPbrUploader.normalArrayTex)
+            assertNotNull(env.terrainPbrUploader.mrArrayTex)
+            assertNotNull(env.terrainPbrUploader.emissiveArrayTex)
+            assertEquals(fullFourArraysBytes + waterHeightBytes, env.estimatedGpuTextureBytes)
+
+            // 3. Cooldown clears immediately on region change.
+            val t1 = t0 + TERRAIN_SECONDARY_TRIM_COOLDOWN_NS + 1_000_000_000L
+            env.trimTerrainMemory(MemoryTrimTier.NORMAL, nowNanos = t1)
+            assertTrue(env.secondaryTrimCooldown.isActive)
+            env.resetTerrainForRegionChange()
+            assertFalse(env.secondaryTrimCooldown.isActive)
+            assertEquals(0L, env.estimatedGpuTextureBytes)
+            assertTrue(glOps.deleted.contains(waterHeightTexId))
+
+            // Re-upload and verify cooldown clears on runtime DeviceTier upgrade (STANDARD -> HIGH_END).
+            env.updateTerrain(
+                h = Heightmap(),
+                info = info,
+                gridX = 1001,
+                gridY = 1000,
+                nowNanos = t1 + 1_000_000L,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                pbrEnabled = true,
+            )
+            env.trimTerrainMemory(MemoryTrimTier.NORMAL, nowNanos = t1 + 2_000_000L)
+            assertTrue(env.secondaryTrimCooldown.isActive)
+            env.updateDeviceTier(DeviceTier.HIGH_END)
+            assertFalse("DeviceTier upgrade must clear secondary suppression cooldown", env.secondaryTrimCooldown.isActive)
+            env.updateTerrain(
+                h = Heightmap(),
+                info = info,
+                gridX = 1001,
+                gridY = 1000,
+                nowNanos = t1 + 3_000_000L,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                pbrEnabled = true,
+            )
+            // Re-uploads all 4 arrays at the 256x256 cap after cooldown clears.
+            assertEquals(fullFourArraysBytes, env.estimatedGpuTextureBytes)
+
+            // 4. AGGRESSIVE trim releases all 4 arrays and waterTerrainHeightTex, dropping bytes to 0.
+            val waterHeightTexId2 = 778
+            env.seedWaterTerrainHeightTextureForTest(waterHeightTexId2)
+            assertEquals(fullFourArraysBytes + waterHeightBytes, env.estimatedGpuTextureBytes)
+            env.trimTerrainMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(0L, env.estimatedGpuTextureBytes)
+            assertNull(env.terrainPbrUploader.detailArrayTex)
+            assertNull(env.terrainPbrUploader.normalArrayTex)
+            assertNull(env.terrainPbrUploader.mrArrayTex)
+            assertNull(env.terrainPbrUploader.emissiveArrayTex)
+            assertTrue(glOps.deleted.contains(waterHeightTexId2))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun filamentTerrainRendererAppliesThreeTierTrimCooldownAndReportsExactGpuBytes() {
+        val unsafe = unsafeInstance()
+        val terrain = unsafe.allocateInstance(TerrainRenderer::class.java) as TerrainRenderer
+        val pbrState = TerrainPbrLayerState()
+        val sliceCache = TerrainPbrSliceCache(dim = 256, maxEntries = 8)
+        val retiredTextures = ArrayList<Texture>()
+        val createdTextures = ArrayList<Texture>()
+        val uploader = TerrainPbrArrayUploader<Texture>(
+            dim = 256,
+            supportsRgba8Mipmaps = true,
+            supportsSrgb8A8Mipmaps = true,
+            createTexture = { _, _ ->
+                (unsafe.allocateInstance(Texture::class.java) as Texture).also { createdTextures += it }
+            },
+            createSrgbTexture = { _, _ ->
+                (unsafe.allocateInstance(Texture::class.java) as Texture).also { createdTextures += it }
+            },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            generateMipmaps = {},
+            destroyTexture = { tex -> retiredTextures += tex },
+        )
+        val dummyEngine = unsafe.allocateInstance(Engine::class.java) as Engine
+        val destroyer = FilamentTextureDestroyer(engine = dummyEngine)
+        val dummyMaterialInstance = unsafe.allocateInstance(MaterialInstance::class.java) as MaterialInstance
+        val materialOwnership = TerrainMaterialOwnership(
+            useLitMaterial = true,
+            litInstance = dummyMaterialInstance,
+            createUnlitInstance = { dummyMaterialInstance },
+        )
+        val cooldown = TerrainSecondaryTrimCooldown()
+
+        setField(terrain, "pbrState", pbrState)
+        setField(terrain, "currentDeviceTier", DeviceTier.CONSTRAINED)
+        setField(terrain, "pbrArrayDimension", 256)
+        setField(terrain, "sliceCache", sliceCache)
+        setField(terrain, "uploadedSliceIds", HashSet<UUID>(16))
+        setField(terrain, "pbrArrayUploader", uploader)
+        setField(terrain, "materialOwnership", materialOwnership)
+        setField(terrain, "textureDestroyer", destroyer)
+        setField(terrain, "secondaryTrimCooldown", cooldown)
+        setField(terrain, "lastDetailUpdateNanos", 0L)
+        setField(terrain, "hasDetailUpdateNanos", false)
+
+        val slice256 = ByteArray(256 * 256 * 4)
+        uploader.uploadDetailSlice(0, slice256)
+        uploader.uploadNormalSlice(0, slice256)
+        uploader.uploadMrSlice(0, slice256)
+        uploader.uploadEmissiveSlice(0, slice256)
+        pbrState.detailApplied[0] = true
+        pbrState.normalApplied[0] = true
+        pbrState.mrApplied[0] = true
+        pbrState.emissiveApplied[0] = true
+
+        assertEquals(5_592_384L, terrain.estimatedGpuTextureBytes)
+
+        // 1. MODERATE trim retains all 4 arrays.
+        terrain.trimMemory(MemoryTrimTier.MODERATE, nowNanos = 1_000_000_000L)
+        assertEquals(0, destroyer.pendingCount)
+        assertEquals(5_592_384L, terrain.estimatedGpuTextureBytes)
+        assertFalse(terrain.secondaryTrimCooldown.isActive)
+
+        // 2. NORMAL trim releases only secondary arrays and activates cooldown.
+        val tNormal = 2_000_000_000L
+        terrain.trimMemory(MemoryTrimTier.NORMAL, nowNanos = tNormal)
+        assertNotNull(uploader.detailArrayTex)
+        assertNull(uploader.normalArrayTex)
+        assertNull(uploader.mrArrayTex)
+        assertNull(uploader.emissiveArrayTex)
+        assertFalse(pbrState.normalApplied[0])
+        assertFalse(pbrState.mrApplied[0])
+        assertFalse(pbrState.emissiveApplied[0])
+        assertTrue(pbrState.detailApplied[0])
+        assertEquals(5_592_384L / 4L, terrain.estimatedGpuTextureBytes)
+        assertTrue(terrain.secondaryTrimCooldown.isSuppressed(tNormal + 5_000_000_000L))
+        assertFalse(terrain.secondaryTrimCooldown.isSuppressed(tNormal + TERRAIN_SECONDARY_TRIM_COOLDOWN_NS + 1L))
+
+        // 3. Cooldown clears on region change.
+        terrain.trimMemory(MemoryTrimTier.NORMAL, nowNanos = tNormal)
+        assertTrue(terrain.secondaryTrimCooldown.isActive)
+        terrain.onRegionChanged()
+        assertFalse(terrain.secondaryTrimCooldown.isActive)
+
+        // 4. Cooldown clears on DeviceTier upgrade (CONSTRAINED -> STANDARD).
+        terrain.trimMemory(MemoryTrimTier.NORMAL, nowNanos = tNormal)
+        assertTrue(terrain.secondaryTrimCooldown.isActive)
+        terrain.updateDeviceTier(DeviceTier.STANDARD)
+        assertFalse(terrain.secondaryTrimCooldown.isActive)
+
+        // Re-upload at 512x512 and verify AGGRESSIVE trim releases all 4 arrays to 0 bytes.
+        val slice512 = ByteArray(512 * 512 * 4)
+        uploader.uploadDetailSlice(0, slice512)
+        uploader.uploadNormalSlice(0, slice512)
+        uploader.uploadMrSlice(0, slice512)
+        uploader.uploadEmissiveSlice(0, slice512)
+        assertEquals(22_369_600L, terrain.estimatedGpuTextureBytes)
+
+        terrain.trimMemory(MemoryTrimTier.AGGRESSIVE, nowNanos = tNormal + 10_000_000_000L)
+        assertEquals(0L, terrain.estimatedGpuTextureBytes)
+        assertNull(uploader.detailArrayTex)
+        assertNull(uploader.normalArrayTex)
+        assertNull(uploader.mrArrayTex)
+        assertNull(uploader.emissiveArrayTex)
+        sliceCache.clear()
+    }
+
+    @Test
+    fun worldRendererAndGlesWorldRendererMemoryResidencySnapshotsIncludeTerrainAndWaterBytesBeforeAndAfterTrim() {
+        val unsafe = unsafeInstance()
+
+        // --- Filament WorldRenderer.memoryResidencySnapshot() ---
+        val filamentRenderer = unsafe.allocateInstance(WorldRenderer::class.java) as WorldRenderer
+        val terrain = unsafe.allocateInstance(TerrainRenderer::class.java) as TerrainRenderer
+        val terrainUploader = TerrainPbrArrayUploader<Texture>(
+            dim = 256,
+            supportsRgba8Mipmaps = true,
+            supportsSrgb8A8Mipmaps = true,
+            createTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
+            createSrgbTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            generateMipmaps = {},
+            destroyTexture = {},
+        )
+        val dummyEngine = unsafe.allocateInstance(Engine::class.java) as Engine
+        val dummyMaterialInstance = unsafe.allocateInstance(MaterialInstance::class.java) as MaterialInstance
+        val terrainDestroyer = FilamentTextureDestroyer(engine = dummyEngine)
+        setField(terrain, "pbrState", TerrainPbrLayerState())
+        setField(terrain, "currentDeviceTier", DeviceTier.CONSTRAINED)
+        setField(terrain, "pbrArrayDimension", 256)
+        setField(terrain, "sliceCache", TerrainPbrSliceCache(dim = 256, maxEntries = 4))
+        setField(terrain, "uploadedSliceIds", HashSet<UUID>(8))
+        setField(terrain, "pbrArrayUploader", terrainUploader)
+        setField(
+            terrain,
+            "materialOwnership",
+            TerrainMaterialOwnership(true, dummyMaterialInstance) { dummyMaterialInstance },
+        )
+        setField(terrain, "textureDestroyer", terrainDestroyer)
+        setField(terrain, "secondaryTrimCooldown", TerrainSecondaryTrimCooldown())
+
+        val slice256 = ByteArray(256 * 256 * 4)
+        terrainUploader.uploadDetailSlice(0, slice256)
+        terrainUploader.uploadNormalSlice(0, slice256)
+        terrainUploader.uploadMrSlice(0, slice256)
+        terrainUploader.uploadEmissiveSlice(0, slice256)
+
+        val gpuTextures = unsafe.allocateInstance(GpuTextures::class.java) as GpuTextures
+        val coordinator = unsafe.allocateInstance(SharedTextureCacheCoordinator::class.java)
+        val lru = KeyedTextureLruTracker<Any>()
+        lru.recordInsert("seed-tex", 1_000_000L)
+        setField(coordinator, "lru", lru)
+        setField(coordinator, "mediaBytesUsed", 0L)
+        setField(gpuTextures, "coordinator", coordinator)
+
+        setField(filamentRenderer, "destroyed", false)
+        setField(filamentRenderer, "gpuTextures", gpuTextures)
+        setField(filamentRenderer, "splitSpecularGpuCacheLazy", lazy(LazyThreadSafetyMode.NONE) { error("unused") })
+        setField(
+            filamentRenderer,
+            "splitTransmissionThicknessGpuCacheLazy",
+            lazy(LazyThreadSafetyMode.NONE) { error("unused") },
+        )
+        setField(filamentRenderer, "terrain", terrain)
+        setField(filamentRenderer, "primCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+        setField(filamentRenderer, "foliageCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+        setField(filamentRenderer, "meshCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+        setField(filamentRenderer, "riggedMeshCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+        setField(filamentRenderer, "sculptCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+        setField(filamentRenderer, "ownedDrawnGeometryTracker", OwnedDrawnGeometryTracker())
+        setField(filamentRenderer, "pendingTrim", PendingTrimSignal())
+        setField(filamentRenderer, "drawn", HashMap<Int, Any>())
+
+        val filamentBefore = filamentRenderer.memoryResidencySnapshot()
+        assertEquals(1_000_000L + 5_592_384L, filamentBefore.gpuTextureBytes)
+
+        terrain.trimMemory(MemoryTrimTier.NORMAL, nowNanos = 1_000_000_000L)
+        val filamentAfterNormal = filamentRenderer.memoryResidencySnapshot()
+        assertEquals(1_000_000L + (5_592_384L / 4L), filamentAfterNormal.gpuTextureBytes)
+
+        terrain.trimMemory(MemoryTrimTier.AGGRESSIVE, nowNanos = 2_000_000_000L)
+        val filamentAfterAggressive = filamentRenderer.memoryResidencySnapshot()
+        assertEquals(1_000_000L, filamentAfterAggressive.gpuTextureBytes)
+
+        // --- OpenGL ES GlesWorldRenderer.memoryResidencySnapshot() ---
+        val glesHarness = createGlesCacheHarness()
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val envPasses = GlesEnvironmentPasses(
+                textures = glesHarness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
+            )
+            val (info, materials) = pbrTerrainFixture(glesHarness.pool)
+            envPasses.updateTerrain(
+                h = Heightmap(),
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 1_000_000_000L,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                pbrEnabled = true,
+            )
+            envPasses.seedWaterTerrainHeightTextureForTest(555)
+
+            val glesRenderer = unsafe.allocateInstance(GlesWorldRenderer::class.java) as GlesWorldRenderer
+            setField(glesRenderer, "destroyed", false)
+            setField(glesRenderer, "textures", glesHarness.cache)
+            setField(glesRenderer, "legacyBumpCache", GlesLegacyBumpCache())
+            setField(glesRenderer, "splitSpecularGpuCache", GlesSplitSpecularCache())
+            setField(glesRenderer, "skyIblManager", null)
+            setField(glesRenderer, "envPasses", envPasses)
+            setField(glesRenderer, "primCache", BoundedGpuGeometryCache<Any, GlesMeshBuffer>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+            setField(glesRenderer, "foliageCache", BoundedGpuGeometryCache<Any, GlesMeshBuffer>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+            setField(glesRenderer, "meshCache", BoundedGpuGeometryCache<Any, GlesMeshBuffer>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+            setField(glesRenderer, "riggedMeshCache", BoundedGpuGeometryCache<Any, GlesMeshBuffer>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+            setField(glesRenderer, "sculptCache", BoundedGpuGeometryCache<Any, GlesMeshBuffer>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+            setField(glesRenderer, "ownedDrawnGeometryTracker", GlesOwnedGeometryTracker())
+            setField(glesRenderer, "waterPrimRenderer", GlesWaterPrimRenderer())
+            setField(glesRenderer, "parcelOverlayRenderer", GlesParcelOverlayRenderer())
+            setField(glesRenderer, "hudPass", null)
+            setField(glesRenderer, "postBloomPass", null)
+            setField(glesRenderer, "waterReflectionPass", null)
+            setField(glesRenderer, "localProbeCapturePass", null)
+            setField(glesRenderer, "planarMirrorPass", null)
+            setField(glesRenderer, "pendingTrim", PendingTrimSignal())
+            setField(glesRenderer, "drawn", HashMap<Int, GlesDrawnObject>())
+
+            val glesBefore = glesRenderer.memoryResidencySnapshot()
+            assertEquals(5_592_384L + 4_096L, glesBefore.gpuTextureBytes)
+
+            envPasses.trimTerrainMemory(MemoryTrimTier.NORMAL)
+            val glesAfterNormal = glesRenderer.memoryResidencySnapshot()
+            assertEquals((5_592_384L / 4L) + 4_096L, glesAfterNormal.gpuTextureBytes)
+
+            envPasses.trimTerrainMemory(MemoryTrimTier.AGGRESSIVE)
+            val glesAfterAggressive = glesRenderer.memoryResidencySnapshot()
+            assertEquals(0L, glesAfterAggressive.gpuTextureBytes)
+        } finally {
+            glesHarness.close()
+        }
+    }
+}

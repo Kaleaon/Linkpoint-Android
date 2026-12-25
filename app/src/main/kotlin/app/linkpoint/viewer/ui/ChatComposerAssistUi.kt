@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -513,6 +515,7 @@ internal fun ChatComposerAssistStrip(
             }
 
             if (showHistory) {
+                val stateTokens = rememberThemedControlStateTokens()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Start,
@@ -530,7 +533,7 @@ internal fun ChatComposerAssistStrip(
                             tint = if (controller.canRecallPrevious) {
                                 cs.onSurface
                             } else {
-                                cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                stateTokens.iconButtonDisabledContentColor
                             },
                             modifier = Modifier.size(20.dp),
                         )
@@ -548,7 +551,7 @@ internal fun ChatComposerAssistStrip(
                             tint = if (controller.canRecallNext) {
                                 cs.onSurface
                             } else {
-                                cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                stateTokens.iconButtonDisabledContentColor
                             },
                             modifier = Modifier.size(20.dp),
                         )
@@ -646,7 +649,9 @@ internal fun ChatRootLiveRegionAnnouncer(host: ViewerHost) {
     var liveAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(chat, mutedIds, hideNearbyNames, hiddenSenderFallback) {
+    val unknownSenderFallback = stringResource(R.string.system_dialog_unknown_fallback)
+
+    LaunchedEffect(chat, mutedIds, hideNearbyNames, hiddenSenderFallback, unknownSenderFallback) {
         val announceSender: (ChatEntry) -> String = { entry ->
             if (entry.kind == ChatKind.LOCAL || entry.kind == ChatKind.OBJECT_IM) {
                 NearbyChatNamePolicy.displaySender(
@@ -658,7 +663,7 @@ internal fun ChatRootLiveRegionAnnouncer(host: ViewerHost) {
                     localizedFallback = hiddenSenderFallback,
                 )
             } else {
-                entry.fromName.ifBlank { "Unknown" }
+                entry.fromName.ifBlank { unknownSenderFallback }
             }
         }
         if (coalescer.ingest(chat, mutedIds, senderDisplay = announceSender)) {
@@ -707,12 +712,12 @@ internal fun ChatComposerDictationBanner(
         contentColor = cs.onPrimaryContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("chat_composer_dictate_status")
             .linkpointPoliteStatus(listeningLabel),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -758,7 +763,7 @@ internal fun WorldChatBarBanners(
             Text(
                 text = err,
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             )
         }
     }

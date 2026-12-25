@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -41,6 +42,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +90,9 @@ import app.linkpoint.viewer.ui.components.resolveMacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveSegmentedPillTrackGeometry
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
+import app.linkpoint.viewer.ui.components.resolveSliderActiveFillStartX
+import app.linkpoint.viewer.ui.components.resolveSliderActiveFillWidth
+import app.linkpoint.viewer.ui.components.resolveSliderSegmentStartX
 import app.linkpoint.viewer.ui.components.resolveStargateCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveStargateRadioColors
 import app.linkpoint.viewer.ui.components.resolveStargateSliderThumbColors
@@ -1508,6 +1513,74 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun lcarsSegmentedPillSliderIndexesFilledSegmentsRightToLeftInRtl() {
+        val ltr = resolveSegmentedPillTrackGeometry(
+            trackWidthPx = 200f,
+            trackHeightPx = 14f,
+            segments = 10,
+            nominalGapPx = 4f,
+            nominalHeightPx = 12f,
+            fraction = 0.3f,
+            isRtl = false,
+        )!!
+        val rtl = resolveSegmentedPillTrackGeometry(
+            trackWidthPx = 200f,
+            trackHeightPx = 14f,
+            segments = 10,
+            nominalGapPx = 4f,
+            nominalHeightPx = 12f,
+            fraction = 0.3f,
+            isRtl = true,
+        )!!
+
+        assertEquals(3, ltr.filledCount)
+        assertEquals(3, rtl.filledCount)
+        val ltrLayouts = ltr.segmentLayouts()
+        val rtlLayouts = rtl.segmentLayouts()
+
+        assertEquals(listOf(0, 1, 2), ltrLayouts.filter { it.isFilled }.map { it.visualIndex })
+        assertEquals(listOf(9, 8, 7), rtlLayouts.filter { it.isFilled }.map { it.visualIndex })
+        assertTrue(
+            "In LTR, first filled segment must sit on left edge (0f)",
+            ltrLayouts.first().leftPx == 0f,
+        )
+        assertEquals(
+            "In RTL, first filled segment must sit on right edge",
+            200f,
+            rtlLayouts.first().leftPx + rtl.segmentWidthPx,
+            0.05f,
+        )
+        assertTrue(
+            "In RTL, filled segments must sit strictly to the right of unfilled segments",
+            rtlLayouts.filter { it.isFilled }.minOf { it.leftPx } >
+                rtlLayouts.filter { !it.isFilled }.maxOf { it.leftPx },
+        )
+
+        val values = listOf(0f, 0.3f, 0.6f, 1f)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                    Column(modifier = Modifier.width(240.dp)) {
+                        for ((index, sliderValue) in values.withIndex()) {
+                            SkinSlider(
+                                value = sliderValue,
+                                onValueChange = {},
+                                modifier = Modifier.testTag("lcars_rtl_slider_$index"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        for (index in values.indices) {
+            val bounds = composeRule.onNodeWithTag("lcars_rtl_slider_$index").getBoundsInRoot()
+            assertTrue("Expected positive width for RTL LCARS slider $index", bounds.right > bounds.left)
+            assertTrue("Expected positive height for RTL LCARS slider $index", bounds.bottom > bounds.top)
+        }
+    }
+
+    @Test
     fun lcarsPillControlsShareContrastAndBorderWidthTokens() {
         val profile = LookResolver.controlProfileFor(LayoutPacks.LCARS)
         assertEquals(SwitchControlStyle.LCARS_PILL, profile.switchStyle)
@@ -1615,5 +1688,146 @@ class SkinControlProfileComposeRobolectricTest {
             gapDp,
             0.5f,
         )
+    }
+
+    @Test
+    fun sliderRtlCoordinateHelpersMirrorContinuousAndSegmentedTracks() {
+        val trackWidth = 200f
+        for (fraction in listOf(0f, 0.5f, 1f)) {
+            val activeWidth = resolveSliderActiveFillWidth(trackWidth, fraction)
+            assertEquals(trackWidth * fraction, activeWidth, 1e-3f)
+            assertEquals(0f, resolveSliderActiveFillStartX(trackWidth, activeWidth, isRtl = false), 1e-3f)
+            val rtlStart = resolveSliderActiveFillStartX(trackWidth, activeWidth, isRtl = true)
+            assertEquals(trackWidth - activeWidth, rtlStart, 1e-3f)
+            assertEquals(trackWidth, rtlStart + activeWidth, 1e-3f)
+        }
+
+        // Clamping for out-of-range, NaN, and zero/negative track widths
+        assertEquals(0f, resolveSliderActiveFillWidth(trackWidth, -0.5f), 1e-3f)
+        assertEquals(trackWidth, resolveSliderActiveFillWidth(trackWidth, 1.5f), 1e-3f)
+        assertEquals(0f, resolveSliderActiveFillWidth(trackWidth, Float.NaN), 1e-3f)
+        assertEquals(0f, resolveSliderActiveFillWidth(0f, 0.5f), 1e-3f)
+        assertEquals(0f, resolveSliderActiveFillStartX(0f, 50f, isRtl = true), 1e-3f)
+        assertEquals(0f, resolveSliderActiveFillStartX(trackWidth, 250f, isRtl = true), 1e-3f)
+        assertEquals(trackWidth, resolveSliderActiveFillStartX(trackWidth, -10f, isRtl = true), 1e-3f)
+
+        // Segmented tracks (10 chamfered segments and 12 block segments)
+        for (segments in listOf(10, 12)) {
+            val gap = 3f
+            val segW = (trackWidth - gap * (segments - 1)) / segments
+            val ltrFirst = resolveSliderSegmentStartX(trackWidth, 0, segW, gap, isRtl = false)
+            val ltrLast = resolveSliderSegmentStartX(trackWidth, segments - 1, segW, gap, isRtl = false)
+            val rtlFirst = resolveSliderSegmentStartX(trackWidth, 0, segW, gap, isRtl = true)
+            val rtlLast = resolveSliderSegmentStartX(trackWidth, segments - 1, segW, gap, isRtl = true)
+
+            assertEquals(0f, ltrFirst, 1e-3f)
+            assertEquals(trackWidth, ltrLast + segW, 1e-3f)
+            assertEquals(trackWidth - segW, rtlFirst, 1e-3f)
+            assertEquals(trackWidth, rtlFirst + segW, 1e-3f)
+            assertEquals(0f, rtlLast, 1e-3f)
+
+            for (i in 0 until segments - 1) {
+                val currRtl = resolveSliderSegmentStartX(trackWidth, i, segW, gap, isRtl = true)
+                val nextRtl = resolveSliderSegmentStartX(trackWidth, i + 1, segW, gap, isRtl = true)
+                assertEquals(segW + gap, currRtl - nextRtl, 1e-3f)
+            }
+        }
+
+        // Narrow track where segments * segW + (segments - 1) * gap exceeds trackWidth must not produce negative X in RTL
+        val narrowWidth = 12f
+        val narrowSegments = 10
+        val narrowGap = 3f
+        val narrowSegW = 3f
+        for (i in 0 until narrowSegments) {
+            val rtlX = resolveSliderSegmentStartX(narrowWidth, i, narrowSegW, narrowGap, isRtl = true)
+            assertTrue(
+                "Expected non-negative RTL segment X for narrow track (index=$i, got $rtlX)",
+                rtlX >= 0f,
+            )
+        }
+    }
+
+    @Test
+    fun chamferedSlidersMirrorThumbPositionAndRenderCleanlyInRtl() {
+        val palette = Palettes.ALL.first()
+        val packToThumbTag = listOf(
+            LayoutPacks.CYBERPUNK to "skin_slider_thumb_cyberpunk",
+            LayoutPacks.STARGATE to "skin_slider_thumb_stargate",
+        )
+        val narrowWidths = listOf(12.dp, 24.dp, 48.dp)
+        var sliderValue by mutableFloatStateOf(0f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Column {
+                    for ((pack, _) in packToThumbTag) {
+                        LinkpointTheme(palette = palette, layout = pack) {
+                            Box(modifier = Modifier.width(200.dp)) {
+                                SkinSlider(
+                                    value = sliderValue,
+                                    onValueChange = { sliderValue = it },
+                                    modifier = Modifier.testTag("rtl_chamfer_slider_${pack.key}"),
+                                )
+                            }
+                            for (width in narrowWidths) {
+                                Box(modifier = Modifier.width(width)) {
+                                    SkinSlider(
+                                        value = sliderValue,
+                                        onValueChange = { sliderValue = it },
+                                        modifier = Modifier.testTag("rtl_chamfer_narrow_${pack.key}_${width.value.toInt()}"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val thumbCentersByPack = packToThumbTag.associate { (pack, _) -> pack.key to mutableListOf<Float>() }
+        for (targetValue in listOf(0f, 0.5f, 1f)) {
+            composeRule.runOnUiThread {
+                sliderValue = targetValue
+            }
+            composeRule.waitForIdle()
+
+            for ((pack, thumbTag) in packToThumbTag) {
+                // First matching thumb belongs to the 200.dp slider
+                val thumbNode = composeRule.onAllNodesWithTag(thumbTag, useUnmergedTree = true)[0]
+                val thumbBounds = thumbNode.assertExists().getBoundsInRoot()
+                assertTrue(
+                    "Expected positive thumb width for $thumbTag in RTL (value=$targetValue)",
+                    (thumbBounds.right - thumbBounds.left) > 0.dp,
+                )
+                val centerX = ((thumbBounds.left + thumbBounds.right) / 2f).value
+                thumbCentersByPack.getValue(pack.key).add(centerX)
+
+                for (width in narrowWidths) {
+                    val narrowNode = composeRule.onNodeWithTag("rtl_chamfer_narrow_${pack.key}_${width.value.toInt()}")
+                    val narrowBounds = narrowNode.assertExists().getBoundsInRoot()
+                    assertTrue(
+                        "Expected positive width for ${pack.key} narrow RTL slider at $width (value=$targetValue)",
+                        (narrowBounds.right - narrowBounds.left) > 0.dp,
+                    )
+                    assertTrue(
+                        "Expected positive height for ${pack.key} narrow RTL slider at $width (value=$targetValue)",
+                        (narrowBounds.bottom - narrowBounds.top) > 0.dp,
+                    )
+                }
+            }
+        }
+
+        for ((pack, thumbTag) in packToThumbTag) {
+            val centers = thumbCentersByPack.getValue(pack.key)
+            assertEquals(3, centers.size)
+            assertTrue(
+                "Expected $thumbTag to move left in RTL as value increases from 0f (${centers[0]}) to 0.5f (${centers[1]})",
+                centers[1] < centers[0],
+            )
+            assertTrue(
+                "Expected $thumbTag to move left in RTL as value increases from 0.5f (${centers[1]}) to 1f (${centers[2]})",
+                centers[2] < centers[1],
+            )
+        }
     }
 }

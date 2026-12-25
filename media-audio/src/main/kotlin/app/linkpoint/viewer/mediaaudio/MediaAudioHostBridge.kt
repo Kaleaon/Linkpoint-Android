@@ -6,10 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -26,8 +28,6 @@ enum class MediaAudioStringKey(
     AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_OFF("Privacy Shield off"),
     AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_ON("Privacy Shield on"),
     AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED("Privacy Shield active · Redacted briefing"),
-    AUTO_MEDIA_COMMUTE_BRIEFING_READY_MANY("%1\$d unread summaries ready"),
-    AUTO_MEDIA_COMMUTE_BRIEFING_READY_ONE("1 unread summary ready"),
     AUTO_MEDIA_CURRENT_PARCEL("Current Parcel"),
     AUTO_MEDIA_CUSTOM_STREAM("Custom Stream"),
     AUTO_MEDIA_CUSTOM_STREAM_EMPTY("No custom stream saved"),
@@ -126,6 +126,10 @@ enum class MediaAudioPluralsKey(
     val fallbackOne: String,
     val fallbackOther: String,
 ) {
+    AUTO_MEDIA_COMMUTE_BRIEFING_READY(
+        fallbackOne = "%1\$d unread summary ready",
+        fallbackOther = "%1\$d unread summaries ready",
+    ),
     SPOKEN_READOUT_DIALOG_CHOICES_OVERFLOW(
         fallbackOne = "Choices: %1\$s, and %2\$d more",
         fallbackOther = "Choices: %1\$s, and %2\$d more",
@@ -264,8 +268,35 @@ object MediaAudioHostBridge {
     private val defaultCreateSharedMediaWebViewClient: (
         isMutedProvider: () -> Boolean,
         onRenderProcessGoneCallback: (WebView) -> Unit,
-    ) -> WebViewClient = { _, onRenderProcessGoneCallback ->
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)?,
+        onDomainPromptRequired: ((String) -> Unit)?,
+        onInterceptNavigation: (String) -> Boolean,
+    ) -> WebViewClient = { _, onRenderProcessGoneCallback, domainFilterCheck, onDomainPromptRequired, onInterceptNavigation ->
         object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): Boolean {
+                val req = request ?: return false
+                val candidate = req.url?.toString() ?: return false
+                if (!req.isForMainFrame) return false
+                when (domainFilterCheck?.invoke(candidate)) {
+                    MediaDomainEvaluation.BLOCKED,
+                    MediaDomainEvaluation.INVALID_HOST,
+                    -> return true
+
+                    MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                        onDomainPromptRequired?.invoke(candidate)
+                        return true
+                    }
+
+                    MediaDomainEvaluation.ALLOWED,
+                    null,
+                    -> Unit
+                }
+                return onInterceptNavigation(candidate)
+            }
+
             override fun onRenderProcessGone(
                 view: WebView?,
                 detail: RenderProcessGoneDetail?,
@@ -282,6 +313,9 @@ object MediaAudioHostBridge {
     private var createSharedMediaWebViewClientImpl: (
         isMutedProvider: () -> Boolean,
         onRenderProcessGoneCallback: (WebView) -> Unit,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)?,
+        onDomainPromptRequired: ((String) -> Unit)?,
+        onInterceptNavigation: (String) -> Boolean,
     ) -> WebViewClient = defaultCreateSharedMediaWebViewClient
 
     @Volatile
@@ -370,6 +404,9 @@ object MediaAudioHostBridge {
         createSharedMediaWebViewClient: (
             isMutedProvider: () -> Boolean,
             onRenderProcessGoneCallback: (WebView) -> Unit,
+            domainFilterCheck: ((String) -> MediaDomainEvaluation)?,
+            onDomainPromptRequired: ((String) -> Unit)?,
+            onInterceptNavigation: (String) -> Boolean,
         ) -> WebViewClient = defaultCreateSharedMediaWebViewClient,
         isSyntacticallyAllowedSharedMediaUrl: (String) -> Boolean = { url ->
             val trimmed = url.trim().lowercase(Locale.ROOT)
@@ -626,9 +663,18 @@ object MediaAudioHostBridge {
     fun createSharedMediaWebViewClient(
         isMutedProvider: () -> Boolean,
         onRenderProcessGoneCallback: (WebView) -> Unit,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+        onDomainPromptRequired: ((String) -> Unit)? = null,
+        onInterceptNavigation: (String) -> Boolean = { false },
     ): WebViewClient {
         ensureInitialized()
-        return createSharedMediaWebViewClientImpl(isMutedProvider, onRenderProcessGoneCallback)
+        return createSharedMediaWebViewClientImpl(
+            isMutedProvider,
+            onRenderProcessGoneCallback,
+            domainFilterCheck,
+            onDomainPromptRequired,
+            onInterceptNavigation,
+        )
     }
 
     fun isSyntacticallyAllowedSharedMediaUrl(url: String): Boolean {

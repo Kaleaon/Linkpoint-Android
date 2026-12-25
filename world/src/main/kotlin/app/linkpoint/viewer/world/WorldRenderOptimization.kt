@@ -64,11 +64,16 @@ enum class GraphicsPreset(
     val anisotropyLevel: Float,
     /** Slope-gated triplanar cliff projection on Filament PBR terrain (High and higher presets). */
     val terrainTriplanarEnabled: Boolean = false,
+    /** Camera distance (m) where terrain triplanar side-plane projection begins fading out. */
+    val terrainTriplanarFadeStartMeters: Float = 0f,
+    /** Camera distance (m) where terrain triplanar projection cuts off completely to planar XY. */
+    val terrainTriplanarFadeEndMeters: Float = 0f,
     val keepWorldSceneInBackground: Boolean = true,
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
     val pbrMaterialsEnabled: Boolean = true,
+    val avatarPhysicsDetail: Float = 0.5f,
     @param:StringRes val labelRes: Int,
     @param:StringRes val shortLabelRes: Int,
     @param:StringRes val summaryRes: Int,
@@ -107,6 +112,7 @@ enum class GraphicsPreset(
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
         pbrMaterialsEnabled = false,
+        avatarPhysicsDetail = 0.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY),
@@ -144,6 +150,7 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = true,
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
+        avatarPhysicsDetail = 0.25f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SUMMARY),
@@ -177,6 +184,7 @@ enum class GraphicsPreset(
         maxParticles = 1024,
         maxWeatherDrops = 640,
         anisotropyLevel = 4f,
+        avatarPhysicsDetail = 0.50f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_SUMMARY),
@@ -210,6 +218,7 @@ enum class GraphicsPreset(
         maxParticles = 1280,
         maxWeatherDrops = 768,
         anisotropyLevel = 4f,
+        avatarPhysicsDetail = 0.75f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SUMMARY),
@@ -244,6 +253,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        terrainTriplanarFadeStartMeters = 64f,
+        terrainTriplanarFadeEndMeters = 96f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SUMMARY),
@@ -278,6 +290,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        terrainTriplanarFadeStartMeters = 96f,
+        terrainTriplanarFadeEndMeters = 144f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SUMMARY),
@@ -312,6 +327,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        terrainTriplanarFadeStartMeters = 128f,
+        terrainTriplanarFadeEndMeters = 192f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY),
@@ -341,6 +359,7 @@ enum class GraphicsPreset(
         auroraGodRaysEnabled = auroraGodRaysEnabled,
         auroraSkyEnabled = auroraSkyEnabled,
         pbrMaterialsEnabled = pbrMaterialsEnabled,
+        avatarPhysicsDetail = avatarPhysicsDetail,
     )
 
     companion object {
@@ -764,6 +783,8 @@ object WorldRenderOptimization {
         val ssaoBentNormals: Boolean = false,
         val ssaoSsctEnabled: Boolean = false,
         val terrainTriplanarEnabled: Boolean = false,
+        val terrainTriplanarFadeStartMeters: Float = 0f,
+        val terrainTriplanarFadeEndMeters: Float = 0f,
         val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
     ) {
         val taaPreventFlickering: Boolean
@@ -921,6 +942,17 @@ object WorldRenderOptimization {
             !directionalContactShadowsActive
         val terrainTriplanarEnabled = !throttled &&
             clampedPresetLevel >= GraphicsPreset.HIGH.level
+        val presetForTriplanar = GraphicsPreset.byLevel(clampedPresetLevel)
+        val terrainTriplanarFadeStartMeters = if (terrainTriplanarEnabled) {
+            presetForTriplanar.terrainTriplanarFadeStartMeters
+        } else {
+            0f
+        }
+        val terrainTriplanarFadeEndMeters = if (terrainTriplanarEnabled) {
+            presetForTriplanar.terrainTriplanarFadeEndMeters
+        } else {
+            0f
+        }
         val ssaoRadius = when (effectiveSsao) {
             SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
             SsaoQuality.MEDIUM -> 0.35f
@@ -964,6 +996,8 @@ object WorldRenderOptimization {
             ssaoBentNormals = ssaoBentNormals,
             ssaoSsctEnabled = ssaoSsctEnabled,
             terrainTriplanarEnabled = terrainTriplanarEnabled,
+            terrainTriplanarFadeStartMeters = terrainTriplanarFadeStartMeters,
+            terrainTriplanarFadeEndMeters = terrainTriplanarFadeEndMeters,
             taaPlan = taaPlan,
         )
     }
@@ -1549,6 +1583,7 @@ object WorldRenderOptimization {
         OPAQUE_LIT,
         MASKED_LIT,
         BLEND_LIT,
+        REFRACTIVE_LIT,
         UNLIT_OPAQUE,
         UNLIT_MASK,
         UNLIT_BLEND,
@@ -1579,6 +1614,8 @@ object WorldRenderOptimization {
         allowLitBlend: Boolean = true,
         allowLit: Boolean = true,
         isUnlit: Boolean = false,
+        transmissionFactor: Float = 0f,
+        allowLitRefraction: Boolean = false,
     ): FilamentFaceShader {
         if (hud) {
             return when {
@@ -1587,17 +1624,25 @@ object WorldRenderOptimization {
                 else -> FilamentFaceShader.UNLIT_OPAQUE
             }
         }
+        val canUseRefractive = !fullbright && !isUnlit && allowLit && allowLitRefraction &&
+            transmissionFactor.isFinite() && transmissionFactor > 0f
         return when (resolvedAlpha.kind) {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
 
-            ResolvedAlphaKind.OPAQUE ->
-                if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
+            ResolvedAlphaKind.OPAQUE -> when {
+                canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
+                fullbright || isUnlit || !allowLit -> FilamentFaceShader.UNLIT_OPAQUE
+                else -> FilamentFaceShader.OPAQUE_LIT
+            }
 
             ResolvedAlphaKind.MASK ->
                 if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
 
-            ResolvedAlphaKind.BLEND ->
-                if (!fullbright && !isUnlit && allowLit && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
+            ResolvedAlphaKind.BLEND -> when {
+                canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
+                !fullbright && !isUnlit && allowLit && allowLitBlend -> FilamentFaceShader.BLEND_LIT
+                else -> FilamentFaceShader.UNLIT_BLEND
+            }
         }
     }
 
@@ -1650,7 +1695,7 @@ object WorldRenderOptimization {
             )
         ) {
             FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
-            FilamentFaceShader.BLEND_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
+            FilamentFaceShader.BLEND_LIT, FilamentFaceShader.REFRACTIVE_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
             FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_MASK, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
             FilamentFaceShader.OPAQUE_LIT -> false
         }
@@ -1672,7 +1717,16 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_BLEND = "prim_lit_blend"
     const val SHADER_PATH_PRIM_BLEND_2PASS = "prim_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_BLEND_2PASS = "prim_lit_blend_2pass"
+    const val SHADER_PATH_PRIM_LIT_REFRACT = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
+    const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
+    const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
+    const val SHADER_PATH_PRIM_LIT_EXT_BLEND = "prim_lit_ext_blend"
+    const val SHADER_PATH_PRIM_LIT_EXT_PROBE = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
+    const val SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
+    const val SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND
+    const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
+    const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
     /**
      * Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted
@@ -1715,6 +1769,31 @@ object WorldRenderOptimization {
         (!litBlendAllowed || primLitBlend2PassReady)
 
     /**
+     * Whether lit screen-space refraction (`prim_lit_refract`) is permitted under the current
+     * post-processing, power, frame-budget, device-tier, and material-readiness state.
+     */
+    fun isLitRefractionAllowed(
+        postProcessingSupported: Boolean,
+        batterySaverActive: Boolean = false,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+        primLitRefractReady: Boolean = true,
+    ): Boolean = postProcessingSupported &&
+        !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        tierPolicy.allowScreenSpaceRefraction &&
+        primLitRefractReady
+
+    /**
+     * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
+     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy] and material readiness.
+     */
+    fun isAvatarSkinSubsurfaceAllowed(
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+        materialReady: Boolean = true,
+    ): Boolean = tierPolicy.allowAvatarSkinSubsurface && materialReady
+
+    /**
      * Whether attaching the optional or tier-deferred material [materialName] via
      * `WorldRenderer.attachOptionalMaterial` must trigger `forceSync = true` so existing
      * scene faces re-evaluate their shader binding on the next sync pass.
@@ -1724,20 +1803,60 @@ object WorldRenderOptimization {
         RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
         RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
         RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         -> true
 
         else -> false
     }
 
     /**
+     * Resolve the effective lit shader label, routing to the 9-sampler probe-capable extended PBR
+     * variant (`prim_lit_ext_probe*`) when an extension texture is present without an anisotropy
+     * texture and its deferred bundle is loaded, or to `prim_lit_ext*` when an anisotropy texture
+     * is bound (or as fallback while `prim_lit_ext_probe*` is not yet ready).
+     */
+    fun selectLitExtShaderPath(
+        baseShaderPath: String,
+        hasExtendedTexture: Boolean,
+        extMaterialReady: Boolean,
+        hasAnisotropyTexture: Boolean = false,
+        extProbeMaterialReady: Boolean = false,
+    ): String {
+        if (!hasExtendedTexture) return baseShaderPath
+        val useProbeVariant = !hasAnisotropyTexture && extProbeMaterialReady
+        if (!useProbeVariant && !extMaterialReady) return baseShaderPath
+        return when (baseShaderPath) {
+            "prim_lit" -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE else SHADER_PATH_PRIM_LIT_EXT
+
+            "prim_lit_mask" -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK else SHADER_PATH_PRIM_LIT_EXT_MASK
+
+            SHADER_PATH_PRIM_LIT_BLEND,
+            SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+            -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND else SHADER_PATH_PRIM_LIT_EXT_BLEND
+
+            else -> baseShaderPath
+        }
+    }
+
+    /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
-     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`) and the unlit Highlight Transparent
-     * diagnostic shader (`prim_blend_highlight`).
+     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend`,
+     * `prim_lit_ext_probe_blend`), and the unlit Highlight Transparent diagnostic shader (`prim_blend_highlight`).
      */
     fun isBlendShaderPath(path: String): Boolean = path == SHADER_PATH_PRIM_BLEND ||
         path == SHADER_PATH_PRIM_LIT_BLEND ||
         path == SHADER_PATH_PRIM_BLEND_2PASS ||
         path == SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
+        path == SHADER_PATH_PRIM_LIT_EXT_BLEND ||
+        path == SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND ||
         path == SHADER_PATH_PRIM_BLEND_HIGHLIGHT
 
     /**
@@ -2003,6 +2122,39 @@ object WorldRenderOptimization {
         isBlendShaderPath(appliedShaderPath)
 
     /**
+     * Returns whether [shaderPath] binds an instance backed by `Materials.primLit` or
+     * `Materials.primLitMask` (`prim_lit`, `prim_lit_mask`, `prim_lit_jelly`, `prim_lit_fallback`,
+     * or `uninitialized`).
+     */
+    fun isCoreLitShaderPath(shaderPath: String): Boolean = shaderPath == "prim_lit" ||
+        shaderPath == "prim_lit_mask" ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_MASK ||
+        shaderPath == "prim_lit_jelly" ||
+        shaderPath == "prim_lit_fallback" ||
+        shaderPath == "uninitialized"
+
+    /**
+     * Whether a face currently bound with [appliedShaderPath] at [appliedCoreLitGeneration] must
+     * bypass cached face-refresh skip checks and rebind against [currentCoreLitGeneration].
+     */
+    fun shouldRebindForCoreLitMaterialGenerationChange(
+        appliedCoreLitGeneration: Int,
+        currentCoreLitGeneration: Int,
+        appliedShaderPath: String,
+    ): Boolean = appliedCoreLitGeneration != currentCoreLitGeneration &&
+        isCoreLitShaderPath(appliedShaderPath)
+
+    /**
+     * Whether an offline renderer's drawn scene should be marked dirty to rebuild renderables
+     * against newly swapped core lit material bundles.
+     */
+    fun shouldMarkOfflineSceneDirtyForCoreLitSwap(
+        appliedCoreLitGeneration: Int,
+        currentCoreLitGeneration: Int,
+    ): Boolean = appliedCoreLitGeneration != currentCoreLitGeneration
+
+    /**
      * Compute Filament entity render priority and water reflection caster layer-mask values from
      * the entity's applied per-face shader paths. Mirror reflection probes keep their dedicated
      * mirror layer ownership (`waterLayerMaskValues == null`).
@@ -2087,6 +2239,7 @@ object WorldRenderOptimization {
         ) {
             FilamentFaceShader.HIDDEN,
             FilamentFaceShader.BLEND_LIT,
+            FilamentFaceShader.REFRACTIVE_LIT,
             FilamentFaceShader.UNLIT_BLEND,
             -> true
 

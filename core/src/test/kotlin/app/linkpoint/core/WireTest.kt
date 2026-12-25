@@ -108,4 +108,58 @@ class WireTest {
         val negInfBody = WireWriter().vec4(1f, 0f, 0f, Float.NEGATIVE_INFINITY).toByteArray()
         assertTrue(Messages.parse(Msg.CameraConstraint, negInfBody) is Incoming.Unhandled)
     }
+
+    @Test fun zeroDecodeRejectsAmplificationPayload() {
+        val buf = ByteArray(1_000)
+        buf[0] = PacketFlags.ZEROCODE.toByte()
+        buf[4] = 1 // sequence = 1
+        buf[6] = 0x01 // High message ID 1
+        var i = 7
+        while (i + 1 < buf.size) {
+            buf[i] = 0x00
+            buf[i + 1] = 0xFF.toByte()
+            i += 2
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PacketCodec.decode(buf, buf.size)
+        }
+    }
+
+    @Test fun zeroDecodeEnforcesExactMaxDecodedPacketBytesBoundary() {
+        // High message ID (1 byte) + (MAX_DECODED_PACKET_BYTES - 1) body bytes = exact limit.
+        val maxBody = ByteArray(PacketCodec.MAX_DECODED_PACKET_BYTES - 1)
+        val encodedMax = PacketCodec.encodeZeroCoded(1, 0, Msg.StartPingCheck, maxBody)
+        val decodedMax = PacketCodec.decode(encodedMax)
+        assertEquals(Msg.StartPingCheck, decodedMax.messageId)
+        assertArrayEquals(maxBody, decodedMax.body)
+
+        // One byte over the limit must fail fast.
+        val overBody = ByteArray(PacketCodec.MAX_DECODED_PACKET_BYTES)
+        val encodedOver = PacketCodec.encodeZeroCoded(2, 0, Msg.StartPingCheck, overBody)
+        assertThrows(IllegalArgumentException::class.java) {
+            PacketCodec.decode(encodedOver)
+        }
+
+        // Non-zero-coded payload over the limit must also fail fast.
+        val rawOver = PacketCodec.encode(3, 0, Msg.StartPingCheck, overBody)
+        assertThrows(IllegalArgumentException::class.java) {
+            PacketCodec.decode(rawOver)
+        }
+    }
+
+    @Test fun zeroDecodeHandlesEdgeRunsWithinAndAtLimit() {
+        // [0x00, 0x00] produces 0 bytes; trailing [0x00] produces 1 zero byte.
+        assertArrayEquals(
+            byteArrayOf(1, 2, 0),
+            PacketCodec.zeroDecode(byteArrayOf(1, 0, 0, 2, 0), 0, 5, maxBytes = 3),
+        )
+        // Trailing [0x00] at exact limit fails when it would add 1 byte past maxBytes.
+        assertThrows(IllegalArgumentException::class.java) {
+            PacketCodec.zeroDecode(byteArrayOf(1, 2, 3, 0), 0, 4, maxBytes = 3)
+        }
+        // Literal byte at exact limit fails when it would exceed maxBytes.
+        assertThrows(IllegalArgumentException::class.java) {
+            PacketCodec.zeroDecode(byteArrayOf(1, 2, 3, 4), 0, 4, maxBytes = 3)
+        }
+    }
 }

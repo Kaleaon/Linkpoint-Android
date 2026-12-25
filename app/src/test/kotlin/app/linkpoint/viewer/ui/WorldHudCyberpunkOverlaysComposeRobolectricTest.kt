@@ -34,6 +34,8 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -42,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -117,6 +120,17 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         assertEquals(skeuoLook.controlBorder, skeuoStyle.borderColor)
         assertEquals(skeuoLook.controlBorderWidth, skeuoStyle.borderWidthDp)
         assertEquals(skeuoLook.cardContentColor, skeuoStyle.textColor)
+
+        val m3Scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Scheme, m3Extra)
+        val m3Style = resolveViewportHoverTooltipFrameStyle(LayoutPacks.M3_EXPRESSIVE, m3Look, m3Scheme)
+        assertEquals(HudOverlayCornerStyle.ROUNDED, m3Style.cornerStyle)
+        assertEquals(m3Scheme.hudOverlaySurface(m3Look), m3Style.fillColor)
+        assertEquals(m3Scheme.surfaceContainerHigh.copy(alpha = 1f), m3Style.fillColor.copy(alpha = 1f))
+        assertEquals(Color.Transparent, m3Style.borderColor)
+        assertEquals(0.dp, m3Style.borderWidthDp)
+        assertEquals(m3Scheme.onSurface, m3Style.textColor)
     }
 
     @Test
@@ -209,7 +223,7 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
 
             assertEquals("${palette.key}: callout must use look.panelSurface under CYBERPUNK", look.panelSurface, chrome.containerColor)
             assertEquals("${palette.key}: callout must use look.panelBorder under CYBERPUNK", look.panelBorder, chrome.border)
-            val borderColor = (chrome.border.brush as? SolidColor)?.value
+            val borderColor = (chrome.border?.brush as? SolidColor)?.value
             assertNotNull("${palette.key}: panelBorder must be a SolidColor", borderColor)
             val opaqueSurface = chrome.containerColor.copy(alpha = 1f)
             val contrast = ColorContrast.contrastRatio(borderColor!!, opaqueSurface)
@@ -225,7 +239,16 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val lcarsExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS)
         val lcarsLook = LookResolver.resolve(LayoutPacks.LCARS, lcarsCs, lcarsExtra)
         val lcarsChrome = resolveMinimapResidentCalloutChrome(LayoutPacks.LCARS, lcarsLook, lcarsCs)
-        assertEquals(lcarsLook.borderStroke(color = lcarsCs.outlineVariant.copy(alpha = 0.65f)), lcarsChrome.border)
+        assertEquals(lcarsLook.borderStroke(color = lcarsCs.hudOverlayBorderColor(lcarsLook, minAlpha = 0.65f)), lcarsChrome.border)
+
+        // Verify CardStyle.TONAL (M3_EXPRESSIVE) omits the callout border and uses surfaceContainerHigh.
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Cs, m3Extra)
+        val m3Chrome = resolveMinimapResidentCalloutChrome(LayoutPacks.M3_EXPRESSIVE, m3Look, m3Cs)
+        assertEquals(m3Cs.hudOverlaySurface(m3Look), m3Chrome.containerColor)
+        assertEquals(m3Cs.surfaceContainerHigh.copy(alpha = 1f), m3Chrome.containerColor.copy(alpha = 1f))
+        assertNull("M3_EXPRESSIVE minimap callout must omit border under CardStyle.TONAL", m3Chrome.border)
     }
 
     @Test

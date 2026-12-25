@@ -13,7 +13,9 @@ import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_CROSSHAIR_ALPHA
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
@@ -364,9 +366,10 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
     radarSurfaceColor: Color,
     cyberpunkRadarColors: CyberpunkRadarColors? = null,
     pipBoyTokens: PipBoyRuntimeContrastTokens? = null,
+    artDecoRadarColors: ArtDecoRadarColors? = null,
 ) {
-    when (navChrome) {
-        NavChrome.PIP_BOY -> {
+    when (LookResolver.radarChromeProfileFor(navChrome).perimeterStyle) {
+        RadarPerimeterStyle.PIP_BOY_SCOPE -> {
             drawPipBoyRadarScope(
                 scopeCenter = scopeCenter,
                 outerRadius = shoutRadius,
@@ -377,7 +380,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             )
         }
 
-        NavChrome.STARGATE_COMMAND -> {
+        RadarPerimeterStyle.STARGATE_CHEVRONS -> {
             val tickColors = resolveStargateRadarTickColors(
                 primary = primary,
                 secondary = secondary,
@@ -410,7 +413,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             }
         }
 
-        NavChrome.LIQUID_GLASS -> {
+        RadarPerimeterStyle.LIQUID_GLASS_HALO -> {
             drawCircle(
                 color = reticleHalo,
                 radius = shoutRadius,
@@ -419,7 +422,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             )
         }
 
-        NavChrome.ORBITAL_HUD -> {
+        RadarPerimeterStyle.ORBITAL_DUAL_RING -> {
             drawCircle(
                 color = reticleHalo,
                 radius = shoutRadius,
@@ -434,7 +437,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             )
         }
 
-        NavChrome.M3_EXPRESSIVE -> {
+        RadarPerimeterStyle.M3_SUBTLE_FILL -> {
             drawCircle(
                 color = subtlePrimaryTint,
                 radius = shoutRadius,
@@ -442,7 +445,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             )
         }
 
-        NavChrome.WINAMP_CLASSIC -> {
+        RadarPerimeterStyle.RETRO_BEVEL_RING -> {
             drawCircle(
                 color = primary.copy(alpha = 0.50f),
                 radius = shoutRadius,
@@ -451,7 +454,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             )
         }
 
-        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
+        RadarPerimeterStyle.GLOSS_SPECULAR_RING -> {
             drawCircle(
                 color = specularHighlight.copy(alpha = 0.28f),
                 radius = shoutRadius,
@@ -460,7 +463,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             )
         }
 
-        NavChrome.PSP_XMB -> {
+        RadarPerimeterStyle.XMB_SILK_RING -> {
             drawCircle(
                 color = primary.copy(alpha = 0.35f),
                 radius = shoutRadius,
@@ -469,7 +472,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             )
         }
 
-        NavChrome.CYBERPUNK -> drawCyberpunkRadarPerimeter(
+        RadarPerimeterStyle.CYBERPUNK_CHAMFER -> drawCyberpunkRadarPerimeter(
             scopeCenter = scopeCenter,
             shoutRadius = shoutRadius,
             colors = cyberpunkRadarColors ?: resolveCyberpunkRadarColors(
@@ -481,14 +484,27 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             ),
         )
 
-        NavChrome.TOP_PIVOT -> drawTopPivotRadarTicks(
+        RadarPerimeterStyle.TOP_PIVOT_TICKS -> drawTopPivotRadarTicks(
             scopeCenter = scopeCenter,
             shoutRadius = shoutRadius,
             primary = primary,
             reticleStroke = reticleStroke,
         )
 
-        else -> Unit
+        RadarPerimeterStyle.ART_DECO_PERIMETER -> drawArtDecoRadarPerimeter(
+            scopeCenter = scopeCenter,
+            shoutRadius = shoutRadius,
+            colors = artDecoRadarColors ?: resolveArtDecoRadarColors(
+                metallic = null,
+                primary = primary,
+                secondary = secondary,
+                tertiary = primary,
+                okColor = primary,
+                radarSurfaceColor = radarSurfaceColor,
+            ),
+        )
+
+        RadarPerimeterStyle.STANDARD -> Unit
     }
 }
 

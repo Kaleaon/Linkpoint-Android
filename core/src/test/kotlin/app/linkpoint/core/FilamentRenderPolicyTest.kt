@@ -65,51 +65,122 @@ class FilamentRenderPolicyTest {
     )
 
     @Test
-    fun `view fog is enabled by default above water with Z-up-safe bounds and disabled underwater or at zero density`() {
-        val frame = sampleAuroraFrame(fogDensity = 0.5f, underwater = false)
-        val defaultPlan = FilamentRenderPolicy.resolveViewFog(
+    fun `view fog is permanently disabled in Z-up world space while aerial fog plan handles above-water scattering`() {
+        val frame = sampleAuroraFrame(fogDensity = 0.015f, underwater = false)
+        val viewPlan = FilamentRenderPolicy.resolveViewFog(
             auroraFrame = frame,
             drawDistanceMeters = 128f,
             cameraFar = 1100f,
             filter = RenderDebugFilter(),
         )
-        assertTrue("Z-up-safe Filament View.FogOptions must be enabled by default above water", defaultPlan.enabled)
-        assertEquals("heightFalloff must stay 0 in Z-up world space", 0f, defaultPlan.heightFalloff, 0.0001f)
-        assertEquals("height must stay 0 in Z-up world space", 0f, defaultPlan.height, 0.0001f)
-        assertFalse("fogColorFromIbl must stay false", defaultPlan.fogColorFromIbl)
-        assertTrue("inScatteringSize must stay negative", defaultPlan.inScatteringSize < 0f)
-        assertTrue("maximumOpacity must stay bounded <= 0.45", defaultPlan.maximumOpacity in 0.04f..0.45f)
-        assertTrue("density must stay bounded <= 0.012", defaultPlan.density in 0.0005f..0.012f)
+        assertFalse("Filament Y-up View.FogOptions must stay disabled above water", viewPlan.enabled)
+        assertEquals("heightFalloff must stay 0 in Z-up world space", 0f, viewPlan.heightFalloff, 0.0001f)
+        assertEquals("height must stay 0 in Z-up world space", 0f, viewPlan.height, 0.0001f)
+        assertFalse("fogColorFromIbl must stay false", viewPlan.fogColorFromIbl)
+        assertTrue("inScatteringSize must stay negative", viewPlan.inScatteringSize < 0f)
 
-        val underwaterPlan = FilamentRenderPolicy.resolveViewFog(
+        val aerialPlan = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+        )
+        assertTrue("Z-up aerial fog must be enabled above water by default", aerialPlan.enabled)
+        assertEquals(0.015f, aerialPlan.density, 0.0001f)
+        assertTrue("Z-up height falloff must be preserved", aerialPlan.heightFalloff > 0f)
+        assertTrue("maxOpacity must exceed old 0.45 wall for smooth horizon blending", aerialPlan.maxOpacity > 0.75f)
+        assertTrue("inscatterPower must be positive", aerialPlan.inscatterPower >= 1f)
+
+        val underwaterPlan = FilamentRenderPolicy.resolveAerialFog(
             auroraFrame = sampleAuroraFrame(fogDensity = 0.08f, underwater = true),
             drawDistanceMeters = 128f,
-            cameraFar = 1100f,
             filter = RenderDebugFilter(),
         )
-        assertFalse("Filament View.FogOptions must stay disabled underwater", underwaterPlan.enabled)
+        assertFalse("Z-up aerial fog must stay disabled underwater", underwaterPlan.enabled)
 
-        val zeroDensityPlan = FilamentRenderPolicy.resolveViewFog(
+        val zeroDensityPlan = FilamentRenderPolicy.resolveAerialFog(
             auroraFrame = sampleAuroraFrame(fogDensity = 0.0005f, underwater = false),
             drawDistanceMeters = 128f,
-            cameraFar = 1100f,
             filter = RenderDebugFilter(),
         )
-        assertFalse("Filament View.FogOptions must disable cleanly when fogDensity <= 0.0005", zeroDensityPlan.enabled)
+        assertFalse("Z-up aerial fog must disable cleanly when fogDensity <= 0.0005", zeroDensityPlan.enabled)
     }
 
     @Test
-    fun `diagnostic view fog opt-out disables Filament View FogOptions above water`() {
-        val optOutPlan = FilamentRenderPolicy.resolveViewFog(
-            auroraFrame = sampleAuroraFrame(fogDensity = 0.08f, underwater = false),
+    fun `diagnostic view fog opt-out disables Z-up aerial fog above water`() {
+        val optOutViewPlan = FilamentRenderPolicy.resolveViewFog(
+            auroraFrame = sampleAuroraFrame(fogDensity = 0.015f, underwater = false),
             drawDistanceMeters = 128f,
             cameraFar = 1100f,
             filter = RenderDebugFilter(showFilamentViewFog = false),
         )
-        assertFalse("Diagnostic opt-out must disable Filament View.FogOptions", optOutPlan.enabled)
-        assertEquals(0f, optOutPlan.heightFalloff, 0.0001f)
-        assertFalse("IBL fog color injection must be off", optOutPlan.fogColorFromIbl)
-        assertTrue("Radial in-scattering must be disabled", optOutPlan.inScatteringSize < 0f)
+        assertFalse("Filament View.FogOptions must remain disabled", optOutViewPlan.enabled)
+
+        val optOutAerialPlan = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = sampleAuroraFrame(fogDensity = 0.015f, underwater = false),
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(showFilamentViewFog = false),
+        )
+        assertFalse("Diagnostic opt-out must disable Z-up aerial fog", optOutAerialPlan.enabled)
+        assertEquals(0f, optOutAerialPlan.density, 0.0001f)
+        assertEquals(0f, optOutAerialPlan.heightFalloff, 0.0001f)
+        assertEquals(0f, optOutAerialPlan.maxOpacity, 0.0001f)
+    }
+
+    @Test
+    fun `resolveAerialFog scales startDistance inward below 144m and clamps to 16m through 36m`() {
+        val frame = sampleAuroraFrame(fogDensity = 0.015f, underwater = false)
+
+        // At and above 144m effective draw distance, startDistance clamps at 36m.
+        val atUpperBound = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 144f,
+            filter = RenderDebugFilter(),
+        )
+        val aboveUpperBound = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 256f,
+            filter = RenderDebugFilter(),
+        )
+        assertTrue(atUpperBound.enabled)
+        assertEquals(36f, atUpperBound.startDistance, 0.0001f)
+        assertEquals(36f, aboveUpperBound.startDistance, 0.0001f)
+
+        // Below 144m (e.g., 128m scaled by BALANCED 0.80f -> 102.4m and CONSERVE 0.60f -> 76.8m),
+        // startDistance pulls inward proportionally at 0.25x effective draw distance.
+        val full128 = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+        )
+        val balanced128 = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 102.4f,
+            filter = RenderDebugFilter(),
+        )
+        val conserve128 = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 76.8f,
+            filter = RenderDebugFilter(),
+        )
+        assertEquals(32f, full128.startDistance, 0.0001f)
+        assertEquals(25.6f, balanced128.startDistance, 0.0001f)
+        assertEquals(19.2f, conserve128.startDistance, 0.0001f)
+        assertTrue(conserve128.startDistance < balanced128.startDistance)
+        assertTrue(balanced128.startDistance < full128.startDistance)
+
+        // At and below the 64m safety floor, startDistance clamps at 16m to prevent fog collapse.
+        val atFloor = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 64f,
+            filter = RenderDebugFilter(),
+        )
+        val belowFloor = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 32f,
+            filter = RenderDebugFilter(),
+        )
+        assertEquals(16f, atFloor.startDistance, 0.0001f)
+        assertEquals(16f, belowFloor.startDistance, 0.0001f)
     }
 
     @Test

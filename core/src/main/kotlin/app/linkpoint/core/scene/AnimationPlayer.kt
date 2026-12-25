@@ -562,10 +562,9 @@ class AnimationPlayer {
         newPri: Int,
         newSynth: Boolean,
         newSeq: Int,
-    ): Boolean = curPri > newPri || (
-        curPri == newPri && (
-            (!curSynth && newSynth) ||
-                (curSynth == newSynth && curSeq >= newSeq)
+    ): Boolean = (!curSynth && newSynth) || (
+        curSynth == newSynth && (
+            curPri > newPri || (curPri == newPri && curSeq >= newSeq)
             )
         )
 
@@ -581,7 +580,7 @@ class AnimationPlayer {
             rotNext[node] = -1
             rotTouched[rotTouchedCount++] = jIdx
         } else {
-            // Insert in stable descending priority, explicit-before-synthesized, descending sequenceId order.
+            // Insert in stable explicit-before-synthesized, descending priority, descending sequenceId order.
             var prev = -1
             var cur = head
             while (cur != -1 && comesBeforeOrTies(rotPri[cur], rotSynth[cur], rotSeq[cur], pri, synthesized, seqId)) {
@@ -609,7 +608,7 @@ class AnimationPlayer {
             posNext[node] = -1
             posTouched[posTouchedCount++] = jIdx
         } else {
-            // Insert in stable descending priority, explicit-before-synthesized, descending sequenceId order.
+            // Insert in stable explicit-before-synthesized, descending priority, descending sequenceId order.
             var prev = -1
             var cur = head
             while (cur != -1 && comesBeforeOrTies(posPri[cur], posSynth[cur], posSeq[cur], pri, synthesized, seqId)) {
@@ -719,7 +718,7 @@ class AnimationPlayer {
 
         if (live.isEmpty()) return BlendedPose()
 
-        // Sort highest joint priority first, explicit before synthesized, then highest AnimSequenceID so newer overrides older.
+        // Sort explicit tracks before synthesized poses, then highest joint priority, then highest AnimSequenceID so newer overrides older.
         data class JointRotContrib(val priority: Int, val synthesized: Boolean, val sequenceId: Int, val weight: Float, val rot: Quat)
         data class JointPosContrib(val priority: Int, val synthesized: Boolean, val sequenceId: Int, val weight: Float, val pos: Vec3)
 
@@ -778,8 +777,8 @@ class AnimationPlayer {
 
         for ((joint, list) in rotContribs) {
             list.sortWith(
-                compareByDescending<JointRotContrib> { it.priority }
-                    .thenBy { it.synthesized }
+                compareBy<JointRotContrib> { it.synthesized }
+                    .thenByDescending { it.priority }
                     .thenByDescending { it.sequenceId },
             )
             var acc = Quat.IDENTITY
@@ -820,8 +819,8 @@ class AnimationPlayer {
         val finalPosWeights = HashMap<String, Float>(posContribs.size)
         for ((joint, list) in posContribs) {
             list.sortWith(
-                compareByDescending<JointPosContrib> { it.priority }
-                    .thenBy { it.synthesized }
+                compareBy<JointPosContrib> { it.synthesized }
+                    .thenByDescending { it.priority }
                     .thenByDescending { it.sequenceId },
             )
             var rx = 0f

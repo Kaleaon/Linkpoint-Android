@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">直線配列</string>
-    <string name="offline_array_hint">リンクセット全体をワールド座標で一定間隔ずつ複製します。</string>
-    <string name="offline_array_count">追加コピー数（1～64）</string>
-    <string name="offline_array_step">%1$s 間隔（m）</string>
     <string name="offline_array_add">追加（%1$d 個）</string>
+    <string name="offline_array_count">追加コピー数（1～64）</string>
+    <string name="offline_array_hint">リンクセット全体をワールド座標で一定間隔ずつ複製します。</string>
     <string name="offline_array_invalid">個数、地域の境界、間隔（最小 1 mm）を確認してください。プロジェクトの空き容量内で最大 512 パーツです。</string>
+    <string name="offline_array_step">%1$s 間隔（m）</string>
+    <string name="offline_array_title">直線配列</string>
 </resources>

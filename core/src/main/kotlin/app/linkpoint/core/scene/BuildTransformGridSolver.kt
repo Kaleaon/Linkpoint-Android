@@ -39,6 +39,10 @@ data class BuildGridSettings(
     val decimalPrecision: Int = DEFAULT_DECIMAL_PRECISION,
     val stretchBothSides: Boolean = true,
     val stretchTextures: Boolean = false,
+    val selectOwnedOnly: Boolean = false,
+    val selectMovableOnly: Boolean = false,
+    val limitSelectDistance: Boolean = true,
+    val maxSelectDistanceMeters: Float = DEFAULT_MAX_SELECT_DISTANCE_METERS,
 ) {
     /** Effective linear grid step in meters (halved when [snapToSubUnits] is enabled). */
     val effectiveLinearStepMeters: Float
@@ -47,11 +51,16 @@ data class BuildGridSettings(
             return if (snapToSubUnits) unit / SUB_UNIT_DIVISOR else unit
         }
 
+    /** True when any build-mode selection filter is active. */
+    val hasActiveSelectionFilters: Boolean
+        get() = selectOwnedOnly || selectMovableOnly || limitSelectDistance
+
     /** Returns a copy with all numeric fields clamped to Firestorm-compatible valid ranges. */
     fun sanitized(): BuildGridSettings = copy(
         gridUnitMeters = sanitizeGridUnit(gridUnitMeters),
         rotationStepDegrees = sanitizeRotationStep(rotationStepDegrees),
         decimalPrecision = sanitizeDecimalPrecision(decimalPrecision),
+        maxSelectDistanceMeters = sanitizeMaxSelectDistance(maxSelectDistanceMeters),
     )
 
     companion object {
@@ -66,6 +75,10 @@ data class BuildGridSettings(
         const val MIN_DECIMAL_PRECISION: Int = 0
         const val MAX_DECIMAL_PRECISION: Int = 7
         const val DEFAULT_DECIMAL_PRECISION: Int = 3
+
+        const val MIN_MAX_SELECT_DISTANCE_METERS: Float = 1.0f
+        const val MAX_MAX_SELECT_DISTANCE_METERS: Float = 256.0f
+        const val DEFAULT_MAX_SELECT_DISTANCE_METERS: Float = 128.0f
 
         const val SUB_UNIT_DIVISOR: Float = 2.0f
 
@@ -82,6 +95,12 @@ data class BuildGridSettings(
         }
 
         fun sanitizeDecimalPrecision(value: Int): Int = value.coerceIn(MIN_DECIMAL_PRECISION, MAX_DECIMAL_PRECISION)
+
+        fun sanitizeMaxSelectDistance(value: Float): Float = if (value.isFinite()) {
+            value.coerceIn(MIN_MAX_SELECT_DISTANCE_METERS, MAX_MAX_SELECT_DISTANCE_METERS)
+        } else {
+            DEFAULT_MAX_SELECT_DISTANCE_METERS
+        }
     }
 }
 

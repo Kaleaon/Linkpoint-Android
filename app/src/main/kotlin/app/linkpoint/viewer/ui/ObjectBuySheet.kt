@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -384,7 +385,7 @@ fun ObjectBuySheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.surfaceContainerLow, MaterialTheme.shapes.small)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                     .testTag("object_buy_daily_spend_summary"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +422,7 @@ fun ObjectBuySheet(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(bottom = 8.dp)
+                        .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .linkpointHeading(),
                 )
 
@@ -431,15 +432,15 @@ fun ObjectBuySheet(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                            borderColor = cs.error.copy(alpha = 0.4f),
+                            borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 12.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                                 .linkpointAssertiveAlert()
                                 .testTag("object_buy_contents_error"),
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Row(
@@ -480,7 +481,7 @@ fun ObjectBuySheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 16.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                         ) {
                             LinkpointLoadingState(
                                 layout = LinkpointLoadingLayout.Inline,
@@ -499,7 +500,7 @@ fun ObjectBuySheet(
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 14.dp),
+                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         )
                     }
 
@@ -529,7 +530,7 @@ fun ObjectBuySheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp),
+                        .padding(top = LocalLinkpointDensity.current.cardPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -556,15 +557,15 @@ fun ObjectBuySheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                        borderColor = cs.error.copy(alpha = 0.4f),
+                        borderColor = cs.error,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp)
+                            .padding(top = LocalLinkpointDensity.current.rowVerticalPadding)
                             .linkpointAssertiveAlert()
                             .testTag("object_buy_balance_error"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
@@ -609,7 +610,7 @@ fun ObjectBuySheet(
                         onAcknowledgedChange = { guardrailAcknowledged = it },
                         bannerTestTag = "object_buy_guardrail_banner",
                         ackToggleTestTag = "object_buy_guardrail_ack_toggle",
-                        modifier = Modifier.padding(top = 10.dp),
+                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.rowVerticalPadding),
                         onAdjustGuardrails = { showGuardrailsDialog = true },
                         adjustGuardrailsTestTag = "object_buy_guardrail_adjust_button",
                     )
@@ -621,7 +622,7 @@ fun ObjectBuySheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.error,
                         modifier = Modifier
-                            .padding(top = 8.dp)
+                            .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .linkpointPoliteStatus(),
                     )
                     if (!unaffordable && offerBuyLinden && buyCurrencyUrl != null) {
@@ -630,7 +631,7 @@ fun ObjectBuySheet(
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 8.dp)
+                                .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("object_buy_buy_l_button"),
                         ) {
@@ -655,7 +656,7 @@ fun ObjectBuySheet(
                     textAlign = TextAlign.End,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
+                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing, top = 2.dp, bottom = 4.dp)
                         .linkpointPoliteStatus()
                         .testTag("object_buy_confirm_guard_reason"),
                 )
@@ -780,7 +781,7 @@ private fun ObjectBuyTaskItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .padding(vertical = 8.dp),
+            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -840,14 +841,14 @@ private fun ObjectBuyInsufficientBalanceCallout(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.errorContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f), width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.error, width = layout.borderWidth),
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus()
             .testTag("object_buy_insufficient_balance"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(

@@ -1751,7 +1751,7 @@ class ShapeSaveAndBakeStatusTest {
     }
 
     @Test
-    fun saveWornShapeAndSaveWornShapeAsClearShapeDirtySlotOnSuccessAndPreserveOnFailure(): Unit = runBlocking {
+    fun saveAndSyncShapeAndSaveWornShapeAsClearShapeDirtySlotOnSuccessAndPreserveOnFailure(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val bodyPartsId = UUID.randomUUID()
@@ -1961,24 +1961,28 @@ class ShapeSaveAndBakeStatusTest {
                 session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SKIN))
                 session.rlva.enabled = true
                 val _ = session.rlva.processCommand(UUID.randomUUID(), "Relay", "@remoutfit:shape=n")
-                assertTrue(session.saveWornShape(params) is ShapeSaveResult.BlockedByRlva)
+                assertFalse(session.saveAndSyncShape(params, saveAsNew = false))
+                assertEquals(
+                    AppearanceSyncFailureReason.RlvaShapeRestricted,
+                    (session.appearanceSyncState.value as? AppearanceSyncState.Failed)?.failureReason,
+                )
                 assertEquals(setOf(WearableType.SHAPE, WearableType.SKIN), session.dirtyAppearanceSlots.value)
                 assertTrue(session.saveWornShapeAs("Blocked", params) is ShapeSaveResult.BlockedByRlva)
                 assertEquals(setOf(WearableType.SHAPE, WearableType.SKIN), session.dirtyAppearanceSlots.value)
                 session.rlva.clearAll()
 
-                // 2. saveWornShape: failed post-upload bake clears only SHAPE, preserves SKIN, and emits Failed(persisted = true).
+                // 2. saveAndSyncShape: failed post-upload bake clears only SHAPE, preserves SKIN, and emits Failed(persisted = true).
                 bakeSucceeds.set(false)
-                assertTrue(session.saveWornShape(params) is ShapeSaveResult.Error)
+                assertFalse(session.saveAndSyncShape(params, saveAsNew = false))
                 val inPlaceBakeFailed = session.appearanceSyncState.value as? AppearanceSyncState.Failed
-                assertNotNull("Expected AppearanceSyncState.Failed on saveWornShape bake failure", inPlaceBakeFailed)
-                assertTrue("Post-upload saveWornShape bake failure must mark persisted = true", inPlaceBakeFailed!!.persisted)
+                assertNotNull("Expected AppearanceSyncState.Failed on saveAndSyncShape bake failure", inPlaceBakeFailed)
+                assertTrue("Post-upload saveAndSyncShape bake failure must mark persisted = true", inPlaceBakeFailed!!.persisted)
                 assertEquals(setOf(WearableType.SKIN), session.dirtyAppearanceSlots.value)
                 assertTrue(session.isAppearanceEditingDirty.value)
 
                 session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SKIN))
                 bakeSucceeds.set(true)
-                assertTrue(session.saveWornShape(params) is ShapeSaveResult.Success)
+                assertTrue(session.saveAndSyncShape(params, saveAsNew = false))
                 assertEquals(setOf(WearableType.SKIN), session.dirtyAppearanceSlots.value)
                 assertTrue(session.isAppearanceEditingDirty.value)
 
@@ -2674,7 +2678,7 @@ class ShapeSaveAndBakeStatusTest {
     }
 
     @Test
-    fun saveWornShapeEmitsUploadingTracksActiveAndCancelsOnDisconnect() = runBlocking {
+    fun saveAndSyncShapeEmitsUploadingTracksActiveAndCancelsOnDisconnect() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val bodyPartsId = UUID.randomUUID()
@@ -2816,27 +2820,27 @@ class ShapeSaveAndBakeStatusTest {
                 }
 
                 val saveJob = callerScope.launch {
-                    val _ = session.saveWornShape(VisualParams.defaultParams())
+                    val _ = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
                 }
                 uploadStarted.await()
                 assertTrue(
-                    "Expected Uploading state during saveWornShape UDP upload",
+                    "Expected Uploading state during saveAndSyncShape UDP upload",
                     session.appearanceSyncState.value is AppearanceSyncState.Uploading,
                 )
-                assertTrue("Expected appearanceSaveActive true during saveWornShape", session.appearanceSaveActive.value)
+                assertTrue("Expected appearanceSaveActive true during saveAndSyncShape", session.appearanceSaveActive.value)
 
                 val _ = releaseUpload.complete(Unit)
                 bakeStarted.await()
                 assertTrue(
-                    "Expected Baking state during saveWornShape SSA bake",
+                    "Expected Baking state during saveAndSyncShape SSA bake",
                     session.appearanceSyncState.value is AppearanceSyncState.Baking,
                 )
-                assertTrue("Expected appearanceSaveActive true during saveWornShape bake", session.appearanceSaveActive.value)
+                assertTrue("Expected appearanceSaveActive true during saveAndSyncShape bake", session.appearanceSaveActive.value)
 
-                // Disconnect cancels the tracked saveWornShape job and resets state to Idle.
+                // Disconnect cancels the tracked saveAndSyncShape job and resets state to Idle.
                 session.logout()
                 saveJob.join()
-                val _ = session.appearanceSyncState.awaitState(what = "Idle after saveWornShape disconnect") {
+                val _ = session.appearanceSyncState.awaitState(what = "Idle after saveAndSyncShape disconnect") {
                     it is AppearanceSyncState.Idle
                 }
                 assertFalse(session.appearanceSaveActive.value)
@@ -3070,7 +3074,7 @@ class ShapeSaveAndBakeStatusTest {
     }
 
     @Test
-    fun saveWornShapeAndSaveWornShapeAsSerializeAgainstConcurrentAppearanceSaves() = runBlocking {
+    fun saveAndSyncShapeAndSaveWornShapeAsSerializeAgainstConcurrentAppearanceSaves() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val bodyPartsId = UUID.randomUUID()
@@ -3281,10 +3285,10 @@ class ShapeSaveAndBakeStatusTest {
                     it[WearableType.SHAPE]?.firstOrNull { w -> w.itemId == shapeItemId }
                 }
 
-                // 1. saveWornShape in flight is superseded cleanly by saveWornShapeAs.
+                // 1. saveAndSyncShape in flight is superseded cleanly by saveWornShapeAs.
                 trackBakes.set(true)
                 val firstJob = sessionScope.launch {
-                    val _ = session.saveWornShape(VisualParams.defaultParams())
+                    val _ = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
                 }
                 firstBakeStarted.await()
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Baking)
@@ -3296,25 +3300,26 @@ class ShapeSaveAndBakeStatusTest {
                 firstJob.join()
                 assertTrue("Superseding saveWornShapeAs must succeed: $secondResult", secondResult is ShapeSaveResult.Success)
                 assertTrue(
-                    "Superseded saveWornShape cleanup must not clobber saveWornShapeAs Succeeded state",
+                    "Superseded saveAndSyncShape cleanup must not clobber saveWornShapeAs Succeeded state",
                     session.appearanceSyncState.value is AppearanceSyncState.Succeeded,
                 )
                 assertFalse(session.appearanceSaveActive.value)
 
-                // 2. saveWornShapeAs in flight is superseded cleanly by saveWornShape.
+                // 2. saveWornShapeAs in flight is superseded cleanly by saveAndSyncShape.
                 val thirdJob = sessionScope.launch {
                     val _ = session.saveWornShapeAs("Superseded Copy", VisualParams.defaultParams())
                 }
                 thirdBakeStarted.await()
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Baking)
 
-                val fourthResult = session.saveWornShape(
+                val fourthOk = session.saveAndSyncShape(
                     VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 200.toByte() },
+                    saveAsNew = false,
                 )
                 thirdJob.join()
-                assertTrue("Superseding saveWornShape must succeed: $fourthResult", fourthResult is ShapeSaveResult.Success)
+                assertTrue("Superseding saveAndSyncShape must succeed", fourthOk)
                 assertTrue(
-                    "Superseded saveWornShapeAs cleanup must not clobber saveWornShape Succeeded state",
+                    "Superseded saveWornShapeAs cleanup must not clobber saveAndSyncShape Succeeded state",
                     session.appearanceSyncState.value is AppearanceSyncState.Succeeded,
                 )
                 assertFalse(session.appearanceSaveActive.value)
@@ -3330,7 +3335,7 @@ class ShapeSaveAndBakeStatusTest {
     }
 
     @Test
-    fun saveWornShapeAndSaveWornShapeAsSetFailedSyncStateOnUploadError() = runBlocking {
+    fun saveAndSyncShapeAndSaveWornShapeAsSetFailedSyncStateOnUploadError() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val bodyPartsId = UUID.randomUUID()
@@ -3492,14 +3497,14 @@ class ShapeSaveAndBakeStatusTest {
                 }
 
                 session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SKIN))
-                val inPlaceRes = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected saveWornShape error on rejected upload, got $inPlaceRes", inPlaceRes is ShapeSaveResult.Error)
+                val inPlaceOk = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
+                assertFalse("Expected saveAndSyncShape error on rejected upload", inPlaceOk)
                 val inPlaceFailed = session.appearanceSyncState.value as? AppearanceSyncState.Failed
                 assertNotNull(
-                    "Expected Failed sync state after saveWornShape upload error, got ${session.appearanceSyncState.value}",
+                    "Expected Failed sync state after saveAndSyncShape upload error, got ${session.appearanceSyncState.value}",
                     inPlaceFailed,
                 )
-                assertFalse("Pre-upload saveWornShape error must keep persisted = false", inPlaceFailed!!.persisted)
+                assertFalse("Pre-upload saveAndSyncShape error must keep persisted = false", inPlaceFailed!!.persisted)
                 assertEquals(setOf(WearableType.SHAPE, WearableType.SKIN), session.dirtyAppearanceSlots.value)
                 assertTrue(session.isAppearanceEditingDirty.value)
                 assertFalse(session.appearanceSaveActive.value)

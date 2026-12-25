@@ -292,7 +292,10 @@ class OxpImportCoordinator(
     private class PhaseDisconnectedException(val reason: String) : RuntimeException(reason)
 
     /** Evaluate current parcel eligibility and remaining prim capacity for [archive]. */
-    fun evaluatePreflight(archive: OxpArchive): StudioPlanPreflightResult = evaluateOxpImportPreflight(
+    fun evaluatePreflight(
+        archive: OxpArchive,
+        anchorOverride: Vec3? = null,
+    ): StudioPlanPreflightResult = evaluateOxpImportPreflight(
         connectionState = session.state.value,
         parcel = session.parcel.value,
         selfId = session.selfId,
@@ -300,6 +303,7 @@ class OxpImportCoordinator(
         groups = session.groups.value,
         rlvaAllowsRez = session.rlvaAllowsRez,
         archive = archive,
+        anchorAvailable = anchorOverride != null || session.agentPosition.value != null,
     )
 
     /**
@@ -389,7 +393,7 @@ class OxpImportCoordinator(
         useLegacyParentLocalRecovery: Boolean = detectLegacyParentLocalOxpArchive(archive),
         onProgress: (OxpImportProgress) -> Unit = {},
     ): OxpImportOutcome {
-        val preflight = evaluatePreflight(archive)
+        val preflight = evaluatePreflight(archive, anchorOverride = anchorOverride)
         if (!preflight.canRez) {
             return OxpImportOutcome.Blocked(preflight)
         }
@@ -551,7 +555,10 @@ class OxpImportCoordinator(
             }
 
             // Phase 2: Sequential prim rezzing and property/texture/material application.
-            val basePos = anchorOverride ?: session.agentPosition.value ?: Vec3(128f, 128f, 30f)
+            // Fail closed if the anchor vanished during uploads; never fabricate a
+            // region-centre anchor (wrong on non-256m regions, silently away from user).
+            val basePos = anchorOverride ?: session.agentPosition.value
+                ?: return OxpImportOutcome.Blocked(evaluatePreflight(archive, anchorOverride = anchorOverride))
             val maxX = session.regionSizeX.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
             val maxY = session.regionSizeY.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
             val rootAnchor = Vec3(
@@ -1045,12 +1052,12 @@ class OxpImportCoordinator(
     }
 
     companion object {
-        const val MAX_LINKSET_PRIMS: Int = 255
+        const val MAX_LINKSET_PRIMS: Int = LinksetRules.MAX_LINKSET_PRIMS
     }
 }
 
 /** Maximum Second Life linkset span in meters used to detect legacy parent-local `.oxp` archives. */
-const val OXP_MAX_LINK_DISTANCE_METERS: Float = 54f
+const val OXP_MAX_LINK_DISTANCE_METERS: Float = LinksetRules.MAX_LINK_DISTANCE_METERS
 
 /**
  * Returns `true` when [archive] is an unmarked Linkpoint-Android multi-prim archive eligible
@@ -1153,6 +1160,7 @@ fun evaluateOxpImportPreflight(
     groups: List<GroupInfo>,
     rlvaAllowsRez: Boolean,
     archive: OxpArchive,
+    anchorAvailable: Boolean = true,
 ): StudioPlanPreflightResult {
     val base = evaluateStudioPlanPreflight(
         connectionState = connectionState,
@@ -1161,6 +1169,7 @@ fun evaluateOxpImportPreflight(
         activeGroupId = activeGroupId,
         groups = groups,
         rlvaAllowsRez = rlvaAllowsRez,
+        anchorAvailable = anchorAvailable,
         plan = StudioPlan(
             name = archive.name,
             prims = archive.linkset.map { prim ->
@@ -1169,7 +1178,10 @@ fun evaluateOxpImportPreflight(
             rootIndex = archive.rootIndex,
         ),
     )
-    return if (archive.linkset.size > OxpImportCoordinator.MAX_LINKSET_PRIMS) {
+    return if (
+        archive.linkset.size > OxpImportCoordinator.MAX_LINKSET_PRIMS &&
+        base.blockers.none { it is StudioPlanPreflightBlocker.LinksetLimitExceeded }
+    ) {
         base.copy(
             blockers = base.blockers + StudioPlanPreflightBlocker.LinksetLimitExceeded(
                 primCount = archive.linkset.size,

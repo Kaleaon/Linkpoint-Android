@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">明確な一時的な</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="other">一時的に非表示にした %1$d 件の項目を復元しますか？直後に元に戻せます。</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">一時的な非表示をすべて解除しますか？</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="other">一時的な非表示 %1$d 件を解除しました</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">%1$s の UUID をコピー</string>
     <string name="blacklist_empty">オブジェクト、アバター、またはアセットがブラックリストされていない。</string>
     <string name="blacklist_empty_filtered">現在のフィルターにブラックリストされたエントリがマッチしません。</string>
     <string name="blacklist_filter_all">すべて</string>
@@ -8,6 +16,9 @@
     <string name="blacklist_filter_temporary">定休日:無休</string>
     <string name="blacklist_play_sound">サウンドを再生</string>
     <string name="blacklist_restore">店舗情報</string>
+    <string name="blacklist_restore_permanent_confirm_message">%1$s を永久ブラックリストから削除しますか？すぐに再表示されます。</string>
+    <string name="blacklist_restore_permanent_confirm_title">永久ブラックリストの項目を復元しますか？</string>
+    <string name="blacklist_restored_snackbar">%1$s を復元しました</string>
     <string name="blacklist_scope_permanent">パーカー</string>
     <string name="blacklist_scope_temporary">定休日:無休</string>
     <string name="blacklist_search_label">名前、UUID、または地域別に検索</string>
@@ -20,6 +31,7 @@
         <item quantity="other">%1$d一時的</item>
     </plurals>
     <string name="blacklist_type_all">すべての種類</string>
+    <string name="blacklist_unnamed_entry">名称未設定の%1$s</string>
     <string name="calendar_duration_custom_label">カスタム（分）</string>
     <string name="calendar_duration_label">時間</string>
     <string name="calendar_duration_minutes_chip">%1$d分</string>
@@ -126,6 +138,9 @@
     <string name="dest_offline_grid_cache_location">キャッシュストレージ: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">ストレージの場所とキャッシュ設定</string>
     <string name="dest_offline_grid_cache_title">ローカルグリッドキャッシュ</string>
+    <string name="dest_offline_grid_iar_body">.iar のフォルダ構成をオフラインで閲覧し、選択したフォルダをローカルサーバーへインポートします。リモートグリッドへは送信しません。</string>
+    <string name="dest_offline_grid_iar_subtitle">OpenSim キットを確認してローカルサンドボックスへインポート</string>
+    <string name="dest_offline_grid_iar_title">インベントリアーカイブ (.iar)</string>
     <string name="dest_offline_grid_oar_body">ローカルサンドボックスリージョンの OpenSim アーカイブ (.oar) スナップショットをインポートまたはエクスポートします。</string>
     <string name="dest_offline_grid_oar_runtime_status">シミュレーターの状態:%1$s</string>
     <string name="dest_offline_grid_oar_subtitle">バンドルされたシングルレギオンサンドボックスレイアウト</string>
@@ -198,6 +213,32 @@
     <string name="event_planner_reminder_meta">%1$s · %2$d分前に通知</string>
     <string name="event_planner_upcoming_empty">設定済みのリマインダーはまだありません。グリッド検索やグループ通知から追加できます。</string>
     <string name="event_planner_upcoming_title">予定のイベント</string>
+    <string name="event_ready_kit_accordion_title">準備キット（任意）</string>
+    <string name="event_ready_kit_clear_none">なし</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="other">フレンド%1$s人</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">利用可能なフレンドがいません</string>
+    <string name="event_ready_kit_friends_label">招待するフレンド</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s 人を選択中</string>
+    <string name="event_ready_kit_friends_picker_title">招待するフレンドを選択</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="other">%1$s人を選択中</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">このイベントに一緒に参加しよう</string>
+    <string name="event_ready_kit_invite_message_with_title">「%1$s」に一緒に参加しよう</string>
+    <string name="event_ready_kit_look_empty">保存済みのルックプリセットがありません</string>
+    <string name="event_ready_kit_look_label">ルックプリセット</string>
+    <string name="event_ready_kit_look_picker_title">ルックプリセットを選択</string>
+    <string name="event_ready_kit_missing_look_notice">ルックプリセット「%1$s」は保存されていません。準備キットを続行します。</string>
+    <string name="event_ready_kit_missing_outfit_notice">アウトフィット「%1$s」を利用できません。準備キットを続行します。</string>
+    <string name="event_ready_kit_offline_slurl_toggle">オフラインのフレンドにSLURL IMを送信</string>
+    <string name="event_ready_kit_outfit_empty">保存済みのアウトフィットがありません</string>
+    <string name="event_ready_kit_outfit_label">アウトフィット</string>
+    <string name="event_ready_kit_outfit_picker_title">アウトフィットを選択</string>
+    <string name="event_ready_kit_picker_done">完了</string>
+    <string name="event_reminder_action_edit_kit">キットを編集</string>
+    <string name="event_reminder_action_launch_ready_kit">準備キットを起動</string>
     <string name="event_reminder_action_snooze_10_min">10分スヌーズ</string>
     <string name="event_reminder_action_teleport_now">今すぐテレポート</string>
     <string name="event_reminder_cancel_action">リマインダーを解除</string>
@@ -222,6 +263,7 @@
     <string name="event_reminder_notification_body">%1$s 開始 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android設定で通知が無効になっています。リマインダーは保存されましたが、通知を許可するまで表示されません。</string>
     <string name="event_reminder_picker_title">テレポートリマインダーを設定</string>
+    <string name="event_reminder_save_action">リマインダーを保存</string>
     <string name="event_reminder_scheduled_approximate_feedback">テレポートリマインダーをおおよその時刻で保存しました。正確な通知を受け取るには、Android設定でアラームとリマインダーを許可してください。</string>
     <string name="event_reminder_scheduled_feedback">テレポートリマインダーを設定しました。</string>
     <string name="event_reminder_starts_at">開始: %1$s</string>
@@ -263,10 +305,28 @@
     <string name="experiences_refresh_cd">エクスペリエンス一覧を更新</string>
     <string name="experiences_retry">再試行</string>
     <string name="experiences_search_label">名前、所有者、または UUID で検索</string>
-    <string name="experiences_unsupported_body">このグリッドは AgentExperiences または UpdateAgentExperiences を提供していません。Second Life エクスペリエンスは OpenSim およびローカルグリッドでは利用できません。</string>
+    <string name="experiences_unsupported_body">このグリッドは GetExperiences または ExperiencePreferences を提供していません。Second Life エクスペリエンスは OpenSim およびローカルグリッドでは利用できません。</string>
     <string name="experiences_unsupported_title">このグリッドではエクスペリエンスがサポートされていません</string>
     <string name="experiences_view_allowed">許可済みを表示</string>
     <string name="experiences_view_blocked">ブロック済みを表示</string>
+    <string name="hypergrid_hop_copied_notice">対象アイテムを My Suitcase にコピーしました: %1$s</string>
+    <string name="hypergrid_hop_copy_eligible">対象を My Suitcase にコピー (%1$s)</string>
+    <string name="hypergrid_hop_issue_both">My Suitcase 外 · エクスポート権限なし</string>
+    <string name="hypergrid_hop_issue_no_export">エクスポート権限なし</string>
+    <string name="hypergrid_hop_issue_outside_suitcase">My Suitcase 外</string>
+    <string name="hypergrid_hop_issue_unresolved_link">未解決の衣装リンク（対象が未読み込み）</string>
+    <string name="hypergrid_hop_more_items">その他の対象アイテム: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">My Suitcase に移動できませんでした: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s 件を My Suitcase に移動しました（%2$s 件失敗またはロック中）</string>
+    <string name="hypergrid_hop_teleport_anyway">このままテレポート</string>
+    <string name="hypergrid_hop_warning_body">装着中の一部アイテムは My Suitcase 外にあるかエクスポート権限がないため、%1$s へ持ち込めない場合があります。</string>
+    <string name="hypergrid_hop_warning_title">Hypergrid 衣装チェック</string>
+    <string name="inventory_copied_to_suitcase_notice">%1$s を My Suitcase にコピーしました</string>
+    <string name="inventory_copy_to_suitcase">My Suitcase にコピー</string>
+    <string name="inventory_move_to_suitcase">My Suitcase に移動</string>
+    <string name="inventory_moved_to_suitcase_notice">%1$s を My Suitcase に移動しました</string>
+    <string name="inventory_suitcase_badge">スーツケース</string>
+    <string name="inventory_suitcase_badge_cd">Hypergrid スーツケースフォルダ</string>
     <string name="local_grid_error_no_lan_address">プライベートWi-Fi/LANアドレスが見つかりません。Wi-Fiに接続するか、このデバイスのみモードを選択してください。</string>
     <string name="local_grid_error_no_network_interface">利用可能なネットワークインターフェースがありません</string>
     <string name="local_grid_error_start_failed">ローカルリージョンを起動できませんでした</string>
@@ -369,6 +429,8 @@
     <string name="more_outfits_subtitle">外観、添付ファイル、形状</string>
     <string name="more_parcel_label">土地及び小包のadmin</string>
     <string name="more_parcel_subtitle">パーセル情報、メディア、アクセスツール</string>
+    <string name="more_performance_deck_label">パフォーマンスデッキ</string>
+    <string name="more_performance_deck_subtitle">DJアナウンス、チップジャー、ホストキュー、会場ストリーム</string>
     <string name="more_report_abuse_label">レポート 虐待</string>
     <string name="more_report_abuse_subtitle">ハラスメント、悲嘆、TOS違反の報告</string>
     <string name="more_section_social_and_grid">ソーシャルとグリッド</string>
@@ -411,11 +473,14 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">%1$d 個のプリムを LOD + 物理 .zip にエクスポートしました · ファイル: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA をエクスポート中…</string>
     <string name="offline_build_collada_face_limit_error">%1$s は %3$d 面の上限を超えています（面数: %2$d）。エクスポートするにはメッシュ分割または超過面の再割り当てを選択してください。</string>
     <string name="offline_build_collada_face_policy_title">8 面制限ポリシー</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_format_title">形式</string>
+    <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA をエクスポートするための空き容量が不足しています（最低 %1$s 必要、利用可能 %2$s）。端末の空き容量を確保するかアプリのキャッシュを削除して再試行してください。</string>
     <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
     <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
     <string name="offline_build_collada_policy_split">メッシュを分割</string>
@@ -446,24 +511,31 @@
     <string name="offline_build_li_download">ダウンロード: %1$s</string>
     <string name="offline_build_li_physics">物理: %1$s</string>
     <string name="offline_build_li_server">サーバー: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">リモートを上書き</string>
+    <string name="offline_build_outbox_conflict_pause">競合時に一時停止</string>
+    <string name="offline_build_outbox_conflict_policy_label">同期時の競合解決</string>
+    <string name="offline_build_outbox_conflict_skip">競合をスキップ</string>
+    <string name="offline_build_outbox_dialog_subtitle">次回のグリッドログイン向けに現在のシーンを .pfs アーカイブにまとめます</string>
+    <string name="offline_build_outbox_dialog_title">ビルドをオフライン送信トレイに追加</string>
+    <string name="offline_build_outbox_error_empty_scene">オフライン送信トレイに追加する前に、少なくとも1つのプリムを追加してください。</string>
+    <string name="offline_build_outbox_error_project_name_required">キューに追加する前にプロジェクト名を入力してください。</string>
+    <string name="offline_build_outbox_no_account_notice">ビルドを送信トレイに追加する前に、オフラインハブで保存済みアカウントを選択してください。</string>
+    <string name="offline_build_outbox_preflight_note">土地の適格性、権限、アップロード料金は再接続後のレズ前に検証されます。</string>
+    <string name="offline_build_outbox_project_name_label">プロジェクト名</string>
+    <string name="offline_build_outbox_target_region_label">対象リージョン（任意）</string>
     <string name="offline_build_shape_box">ボックス</string>
     <string name="offline_build_shape_cylinder">シリンダー</string>
     <string name="offline_build_shape_prism">プリズム</string>
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">トーラス</string>
-    <string name="offline_build_studio_alpha">アルファ</string>
-    <string name="offline_build_studio_blank_texture">無地</string>
-    <string name="offline_build_studio_clear_texture">クリア</string>
     <string name="offline_build_studio_create_prim">プリム作成</string>
     <string name="offline_build_studio_delete">削除</string>
     <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
-    <string name="offline_build_studio_position_section">位置 (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="other">%1$d プリム · %2$d 選択中</item>
     </plurals>
     <string name="offline_build_studio_select_all">すべて選択</string>
     <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
-    <string name="offline_build_studio_texture_label">テクスチャ: %1$s</string>
     <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
     <string name="offline_build_studio_viewport_cd">オフラインビルドスタジオ 3D ビューポート</string>
     <string name="offline_build_studio_viewport_fallback_body">このデバイスでは 3D プレビューが一時停止中または利用できません。オブジェクト、テクスチャ、整列の数値コントロールはすべて利用できます。</string>
@@ -504,10 +576,36 @@
     <string name="offline_dressing_room_queue_next_login">次回ログイン時に着用予約</string>
     <string name="offline_dressing_room_reset_camera_cd">カメラ視点をリセット</string>
     <string name="offline_dressing_room_save_portrait">ポートレートを保存</string>
+    <string name="offline_grid_iar_creator">作成者: %1$s</string>
+    <string name="offline_grid_iar_empty">この .iar アーカイブにフォルダやアイテムが見つかりません。</string>
+    <string name="offline_grid_iar_import_btn">選択をインポート</string>
+    <string name="offline_grid_iar_import_failed">IAR インポート失敗: %1$s</string>
+    <string name="offline_grid_iar_imported">ローカルグリッドにインポートしました · フォルダ: %1$s · アイテム: %2$s · アセット: %3$s</string>
+    <string name="offline_grid_iar_inspect_btn">.iar を確認</string>
+    <string name="offline_grid_iar_limit_entries">アーカイブのエントリ数上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_entry_size">エントリサイズが上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_folders">フォルダ数の上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">ローカルアセットストアの容量上限に達しました（%1$s）。既存のアセットは保持されます</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">ローカルアセット数の上限に達しました（%1$s）。既存のアセットは保持されます</string>
+    <string name="offline_grid_iar_limit_items">アイテム数の上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
+    <string name="offline_grid_iar_open_failed">選択した .iar アーカイブを開けませんでした。</string>
+    <string name="offline_grid_iar_select_folders">インポートするフォルダを選択</string>
+    <string name="offline_grid_iar_server_required">.iar アーカイブをインポートする前にローカルグリッドサーバーを起動してください。</string>
+    <string name="offline_grid_iar_summary">バージョン %1$s · フォルダ: %2$s · アイテム: %3$s · アセット: %4$s</string>
+    <string name="offline_grid_iar_working">.iar アーカイブを読み込み中…</string>
     <string name="offline_grid_pfs_open_btn">.pfsを開く</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">開いて置き換え</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">復元して置き換え</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs プロジェクトを開くと現在のシーンが置き換えられ、元に戻す履歴が消去され、自動保存が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">現在のシーンを置き換えますか？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">自動保存から復元すると現在のシーンが置き換えられ、元に戻す履歴が消去され、未確定の編集が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">保存済みプロジェクトを復元しますか？</string>
     <string name="offline_grid_pfs_recover_btn">自動保存を復元</string>
     <string name="offline_grid_pfs_recovery_available">未確定の自動保存または履歴ジャーナルが検出されました。</string>
     <string name="offline_grid_pfs_save_btn">.pfsを保存</string>
+    <string name="offline_grid_pfs_working_status">.pfs プロジェクトを処理中…</string>
     <string name="offline_hub_accounts_label">アカウント</string>
     <string name="offline_hub_chat_all_channel">すべて (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">すべてのチャンネル</string>
@@ -876,6 +974,9 @@
     <string name="service_live_update_rally_content_short">集合 · %1$d/%2$d 到着</string>
     <string name="service_region_restart_content">リージョン再起動中</string>
     <string name="service_status_audio_muted">ワールド音声ミュート中</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="other">%1$d人のアルトがオンライン</item>
+    </plurals>
     <string name="service_status_connected">接続済み</string>
     <string name="service_status_connecting_grid">グリッドに接続中…</string>
     <string name="service_status_connecting_region">%1$s に接続中…</string>
@@ -1175,6 +1276,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · オンライン</string>
     <string name="shell_crystal_loader_content_description">読み込み中</string>
     <string name="shell_crystal_logo_content_description">Linkpointクリスタルロゴ</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d フレーム/秒</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">オフライン</string>
+    <string name="shell_cyberpunk_telemetry_status_online">オンライン</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">再接続中</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">シミュレーター遅延</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">シミュレーター正常</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">シミュレーター警告</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">接続中</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">フレームレート: %1$s、状態: %2$s、リージョン: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">利用不可</string>
     <string name="shell_design_pack_chevron">シェブロン %1$s・%2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s・%2$s // ロック</string>
     <string name="shell_design_pack_link">リンク</string>
@@ -1460,6 +1571,11 @@
     <string name="shell_login_biometric_failed_lockout">試行回数が多すぎます。少し待つか、パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_failed_timeout">プロンプトがタイムアウトしました。もう一度試すか、パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_not_found">このアカウントの保存済みパスワードが見つかりませんでした。パスワードを手動で入力してください。</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">生体認証ロック解除が未登録</string>
+    <string name="shell_login_biometric_readiness_off">生体認証ロック解除オフ</string>
+    <string name="shell_login_biometric_readiness_ready">生体認証ロック解除準備完了</string>
+    <string name="shell_login_biometric_readiness_security_update">生体認証セキュリティ更新が必要</string>
+    <string name="shell_login_biometric_readiness_unavailable">生体認証ロック解除は利用不可</string>
     <string name="shell_login_biometric_subtitle">%1$s の保存済みパスワードを入力するため本人確認を行ってください</string>
     <string name="shell_login_biometric_title">保存済みアカウントのロックを解除</string>
     <string name="shell_login_biometric_unavailable">生体認証によるロック解除を利用できません。パスワードを手動で入力してください。</string>
@@ -1503,6 +1619,7 @@
     <string name="shell_login_handoff_banner_tab">ハンドオフを続行します（%1$s タブ）。</string>
     <string name="shell_login_hide_password_cd">パスワードを非表示</string>
     <string name="shell_login_home">ホーム &gt;</string>
+    <string name="shell_login_idle_status_last_session">前回: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">有効な http:// または https:// のログインURIを入力してください</string>
     <string name="shell_login_language_cd">言語: %1$s</string>
     <string name="shell_login_last_location">最終位置</string>
@@ -1551,6 +1668,9 @@
     <string name="shell_login_remove_profile">削除</string>
     <string name="shell_login_reset_password">パスワードの再設定</string>
     <string name="shell_login_save_password_encrypted">パスワードを保存（暗号化）</string>
+    <string name="shell_login_save_profile">プロフィールを保存</string>
+    <string name="shell_login_save_profile_name_required">プロフィールを保存する前にレジデント名を入力してください。</string>
+    <string name="shell_login_save_profile_saved">%2$s の %1$s のプロフィールを保存しました。</string>
     <string name="shell_login_saved_accounts">保存されたアカウント</string>
     <string name="shell_login_send_bug_report_cd">GitHubにバグ報告を送信または保存済みクラッシュレポートを表示</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1658,6 +1778,9 @@
     <string name="shell_more_username_id_or_address">ユーザー名、ID、アドレス</string>
     <string name="shell_more_visual_game_controller_key_mapping">ビジュアルゲームコントローラー&amp;キーマッピング(SLデフォルト)</string>
     <string name="shell_more_where_region_slurl">どこ (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">近くに %1$s 人</item>
+    </plurals>
     <string name="shell_notification_badge_new">新着</string>
     <string name="shell_notification_bell_do_not_disturb_cd">おやすみモード有効</string>
     <string name="shell_notification_bell_security_warning_cd">セキュリティ警告が保留中</string>
@@ -1845,6 +1968,7 @@
     <string name="shell_subview_people_offline_short">オフ</string>
     <string name="shell_subview_people_online_short">オン</string>
     <string name="shell_subview_search_classifieds_short">広告</string>
+    <string name="shell_subview_search_destinations_short">案内</string>
     <string name="shell_subview_search_events_short">行事</string>
     <string name="shell_subview_search_people_short">人物</string>
     <string name="shell_subview_search_places_short">場所</string>

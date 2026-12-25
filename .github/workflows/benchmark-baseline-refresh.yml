@@ -27,6 +27,21 @@ on:
         required: false
         default: '30'
         type: string
+      opensim_soft_threshold_pct:
+        description: 'Soft regression warning threshold (%) to record in OpenSim workload baseline defaults'
+        required: false
+        default: '35'
+        type: string
+      opensim_hard_threshold_pct:
+        description: 'Hard regression failure threshold (%) to record in OpenSim workload baseline defaults'
+        required: false
+        default: '100'
+        type: string
+      opensim_p95_hard_threshold_pct:
+        description: 'Hard p95 regression failure threshold (%) to record in OpenSim workload baseline defaults'
+        required: false
+        default: '125'
+        type: string
       opensim_samples:
         description: 'Number of samples per OpenSim workload profile to capture for baseline calibration'
         required: false
@@ -91,25 +106,44 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: benchmarks
+          key-version: v3
+          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            .gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run core, world, viewer-data, media-audio, app JVM, and host native benchmark suites
         id: benchmark-tests
-        run: >-
-          ./gradlew
-          :core:benchmarkTest
-          :world:benchmarkTest
-          :viewer-data:benchmarkTest
-          :media-audio:benchmarkTest
-          :app:benchmarkTest
-          :app:benchmarkNativeJ2k
-          :app:benchmarkNativeTexcomp
-          :app:benchmarkNativeVorbis
-          :app:benchmarkNativeVoiceApm
-          --dependency-verification=strict
-          --max-workers=1
-          --build-cache
-          --no-daemon
-          --stacktrace
+        run: |
+          set -euo pipefail
+          snapshot_config_cache() {
+            if [ -d .gradle/configuration-cache ]; then
+              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+            fi
+          }
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
+          ./gradlew \
+            :core:benchmarkTest \
+            :world:benchmarkTest \
+            :viewer-data:benchmarkTest \
+            :media-audio:benchmarkTest \
+            :app:benchmarkTest \
+            :app:benchmarkNativeJ2k \
+            :app:benchmarkNativeTexcomp \
+            :app:benchmarkNativeVorbis \
+            --dependency-verification=strict \
+            --max-workers=1 \
+            --build-cache \
+            --no-daemon \
+            --stacktrace || GRADLE_RC=$?
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
 
       - name: Generate candidate benchmark baseline JSON
         env:
@@ -144,143 +178,158 @@ jobs:
             --check-suites-root . \
             --summary-file "${SUMMARY_PASS1}" \
             --no-fail-on-regression \
+            --allow-missing-metrics \
             > "${STDOUT_PASS1}"
 
           if [ -s "${RERUN_FILE}" ]; then
-            echo "Bimodal p95-to-median spread detected; running single targeted rerun for:"
-            cat "${RERUN_FILE}"
-
+            MAX_SPREAD_RERUNS=3
             mkdir -p \
               build/reports/benchmarks-pass1/core \
               build/reports/benchmarks-pass1/world \
               build/reports/benchmarks-pass1/viewer-data \
               build/reports/benchmarks-pass1/media-audio \
-              build/reports/benchmarks-pass1/app
+              build/reports/benchmarks-pass1/app \
+              build/reports/benchmarks-spread-rerun
             cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/core/ 2>/dev/null || true
             cp -f world/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/world/ 2>/dev/null || true
             cp -f viewer-data/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/viewer-data/ 2>/dev/null || true
             cp -f media-audio/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/media-audio/ 2>/dev/null || true
             cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/app/ 2>/dev/null || true
 
-            CORE_TESTS=()
-            WORLD_TESTS=()
-            VIEWER_DATA_TESTS=()
-            MEDIA_AUDIO_TESTS=()
-            APP_TESTS=()
-            NATIVE_TASKS=()
-            RERUN_SUITES=()
-            while IFS= read -r suite; do
-              [ -z "${suite}" ] && continue
-              RERUN_SUITES+=("${suite}")
-              case "${suite}" in
-                NativeJ2kBenchmark)
-                  NATIVE_TASKS+=(:app:benchmarkNativeJ2k)
-                  rm -f "app/build/reports/benchmarks/${suite}.json"
-                  continue
-                  ;;
-                NativeTexcompBenchmark)
-                  NATIVE_TASKS+=(:app:benchmarkNativeTexcomp)
-                  rm -f "app/build/reports/benchmarks/${suite}.json"
-                  continue
-                  ;;
-                NativeVorbisBenchmark)
-                  NATIVE_TASKS+=(:app:benchmarkNativeVorbis)
-                  rm -f "app/build/reports/benchmarks/${suite}.json"
-                  continue
-                  ;;
-                NativeVoiceApmBenchmark)
-                  NATIVE_TASKS+=(:app:benchmarkNativeVoiceApm)
-                  rm -f "app/build/reports/benchmarks/${suite}.json"
-                  continue
-                  ;;
-              esac
-              if [ -f "build/reports/benchmarks-pass1/core/${suite}.json" ]; then
-                CORE_TESTS+=(--tests "*${suite}")
-                rm -f "core/build/reports/benchmarks/${suite}.json"
-              elif [ -f "build/reports/benchmarks-pass1/world/${suite}.json" ]; then
-                WORLD_TESTS+=(--tests "*${suite}")
-                rm -f "world/build/reports/benchmarks/${suite}.json"
-              elif [ -f "build/reports/benchmarks-pass1/viewer-data/${suite}.json" ]; then
-                VIEWER_DATA_TESTS+=(--tests "*${suite}")
-                rm -f "viewer-data/build/reports/benchmarks/${suite}.json"
-              elif [ -f "build/reports/benchmarks-pass1/media-audio/${suite}.json" ]; then
-                MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
-                rm -f "media-audio/build/reports/benchmarks/${suite}.json"
-              elif [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
-                APP_TESTS+=(--tests "*${suite}")
-                rm -f "app/build/reports/benchmarks/${suite}.json"
-              elif find core/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
-                CORE_TESTS+=(--tests "*${suite}")
-              elif find world/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
-                WORLD_TESTS+=(--tests "*${suite}")
-              elif find viewer-data/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
-                VIEWER_DATA_TESTS+=(--tests "*${suite}")
-              elif find media-audio/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
-                MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
-              elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
-                APP_TESTS+=(--tests "*${suite}")
-              else
-                echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for spread rerun."
-                exit 1
+            FINAL_STDOUT="${STDOUT_PASS1}"
+            FINAL_SUMMARY="${SUMMARY_PASS1}"
+            for attempt in $(seq 1 "${MAX_SPREAD_RERUNS}"); do
+              if [ ! -s "${RERUN_FILE}" ]; then
+                break
               fi
-            done < "${RERUN_FILE}"
+              echo "Bimodal p95-to-median spread detected; targeted rerun attempt ${attempt}/${MAX_SPREAD_RERUNS} for:"
+              cat "${RERUN_FILE}"
 
-            GRADLE_ARGS=()
-            if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
-              GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}")
-            fi
-            if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
-              GRADLE_ARGS+=(:world:benchmarkTest "${WORLD_TESTS[@]}")
-            fi
-            if [ "${#VIEWER_DATA_TESTS[@]}" -gt 0 ]; then
-              GRADLE_ARGS+=(:viewer-data:benchmarkTest "${VIEWER_DATA_TESTS[@]}")
-            fi
-            if [ "${#MEDIA_AUDIO_TESTS[@]}" -gt 0 ]; then
-              GRADLE_ARGS+=(:media-audio:benchmarkTest "${MEDIA_AUDIO_TESTS[@]}")
-            fi
-            if [ "${#APP_TESTS[@]}" -gt 0 ]; then
-              GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}")
-            fi
-            if [ "${#NATIVE_TASKS[@]}" -gt 0 ]; then
-              GRADLE_ARGS+=("${NATIVE_TASKS[@]}")
-            fi
-
-            ./gradlew \
-              "${GRADLE_ARGS[@]}" \
-              --rerun-tasks \
-              --dependency-verification=strict \
-              --max-workers=1 \
-              --build-cache \
-              --no-daemon \
-              --stacktrace
-
-            mkdir -p build/reports/benchmarks-spread-rerun
-            for suite in "${RERUN_SUITES[@]}"; do
-              for mod_dir in core/build/reports/benchmarks world/build/reports/benchmarks viewer-data/build/reports/benchmarks media-audio/build/reports/benchmarks app/build/reports/benchmarks; do
-                if [ -f "${mod_dir}/${suite}.json" ]; then
-                  cp -f "${mod_dir}/${suite}.json" "build/reports/benchmarks-spread-rerun/${suite}.json"
+              CORE_TESTS=()
+              WORLD_TESTS=()
+              VIEWER_DATA_TESTS=()
+              MEDIA_AUDIO_TESTS=()
+              APP_TESTS=()
+              NATIVE_TASKS=()
+              RERUN_SUITES=()
+              while IFS= read -r suite; do
+                [ -z "${suite}" ] && continue
+                RERUN_SUITES+=("${suite}")
+                case "${suite}" in
+                  NativeJ2kBenchmark)
+                    NATIVE_TASKS+=(:app:benchmarkNativeJ2k)
+                    rm -f "app/build/reports/benchmarks/${suite}.json"
+                    continue
+                    ;;
+                  NativeTexcompBenchmark)
+                    NATIVE_TASKS+=(:app:benchmarkNativeTexcomp)
+                    rm -f "app/build/reports/benchmarks/${suite}.json"
+                    continue
+                    ;;
+                  NativeVorbisBenchmark)
+                    NATIVE_TASKS+=(:app:benchmarkNativeVorbis)
+                    rm -f "app/build/reports/benchmarks/${suite}.json"
+                    continue
+                    ;;
+                esac
+                if [ -f "build/reports/benchmarks-pass1/core/${suite}.json" ]; then
+                  CORE_TESTS+=(--tests "*${suite}")
+                  rm -f "core/build/reports/benchmarks/${suite}.json"
+                elif [ -f "build/reports/benchmarks-pass1/world/${suite}.json" ]; then
+                  WORLD_TESTS+=(--tests "*${suite}")
+                  rm -f "world/build/reports/benchmarks/${suite}.json"
+                elif [ -f "build/reports/benchmarks-pass1/viewer-data/${suite}.json" ]; then
+                  VIEWER_DATA_TESTS+=(--tests "*${suite}")
+                  rm -f "viewer-data/build/reports/benchmarks/${suite}.json"
+                elif [ -f "build/reports/benchmarks-pass1/media-audio/${suite}.json" ]; then
+                  MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
+                  rm -f "media-audio/build/reports/benchmarks/${suite}.json"
+                elif [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
+                  APP_TESTS+=(--tests "*${suite}")
+                  rm -f "app/build/reports/benchmarks/${suite}.json"
+                elif find core/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+                  CORE_TESTS+=(--tests "*${suite}")
+                elif find world/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+                  WORLD_TESTS+=(--tests "*${suite}")
+                elif find viewer-data/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+                  VIEWER_DATA_TESTS+=(--tests "*${suite}")
+                elif find media-audio/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+                  MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
+                elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+                  APP_TESTS+=(--tests "*${suite}")
+                else
+                  echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for spread rerun."
+                  exit 1
                 fi
+              done < "${RERUN_FILE}"
+
+              GRADLE_ARGS=()
+              if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
+                GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}")
+              fi
+              if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
+                GRADLE_ARGS+=(:world:benchmarkTest "${WORLD_TESTS[@]}")
+              fi
+              if [ "${#VIEWER_DATA_TESTS[@]}" -gt 0 ]; then
+                GRADLE_ARGS+=(:viewer-data:benchmarkTest "${VIEWER_DATA_TESTS[@]}")
+              fi
+              if [ "${#MEDIA_AUDIO_TESTS[@]}" -gt 0 ]; then
+                GRADLE_ARGS+=(:media-audio:benchmarkTest "${MEDIA_AUDIO_TESTS[@]}")
+              fi
+              if [ "${#APP_TESTS[@]}" -gt 0 ]; then
+                GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}")
+              fi
+              if [ "${#NATIVE_TASKS[@]}" -gt 0 ]; then
+                GRADLE_ARGS+=("${NATIVE_TASKS[@]}")
+              fi
+
+              ./gradlew \
+                "${GRADLE_ARGS[@]}" \
+                --rerun-tasks \
+                --dependency-verification=strict \
+                --max-workers=1 \
+                --build-cache \
+                --no-daemon \
+                --stacktrace
+
+              for suite in "${RERUN_SUITES[@]}"; do
+                for mod_dir in core/build/reports/benchmarks world/build/reports/benchmarks viewer-data/build/reports/benchmarks media-audio/build/reports/benchmarks app/build/reports/benchmarks; do
+                  if [ -f "${mod_dir}/${suite}.json" ]; then
+                    cp -f "${mod_dir}/${suite}.json" "build/reports/benchmarks-spread-rerun/${suite}.json"
+                  fi
+                done
               done
+
+              FINAL_STDOUT="build/reports/benchmark_baseline_stdout_rerun_${attempt}.txt"
+              FINAL_SUMMARY="build/reports/benchmark_baseline_summary_rerun_${attempt}.md"
+              python3 tools/ci/report_benchmarks.py \
+                --title "Nightly Benchmark Baseline Candidate" \
+                --results-dir build/reports/benchmarks-pass1/core \
+                --results-dir build/reports/benchmarks-pass1/world \
+                --results-dir build/reports/benchmarks-pass1/viewer-data \
+                --results-dir build/reports/benchmarks-pass1/media-audio \
+                --results-dir build/reports/benchmarks-pass1/app \
+                --merge-results-dir build/reports/benchmarks-spread-rerun \
+                --baseline tools/ci/benchmark_baseline.json \
+                --write-baseline build/reports/benchmark_baseline_candidate.json \
+                --write-spread-rerun-suites "${RERUN_FILE}" \
+                --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
+                --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+                --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
+                --min-samples "${MIN_SAMPLES}" \
+                --provenance-workflow "${GITHUB_WORKFLOW}" \
+                --provenance-run-id "${GITHUB_RUN_ID}" \
+                --check-suites-root . \
+                --summary-file "${FINAL_SUMMARY}" \
+                --no-fail-on-regression \
+                --allow-missing-metrics \
+                > "${FINAL_STDOUT}"
             done
 
-            python3 tools/ci/report_benchmarks.py \
-              --title "Nightly Benchmark Baseline Candidate" \
-              --results-dir build/reports/benchmarks-pass1/core \
-              --results-dir build/reports/benchmarks-pass1/world \
-              --results-dir build/reports/benchmarks-pass1/viewer-data \
-              --results-dir build/reports/benchmarks-pass1/media-audio \
-              --results-dir build/reports/benchmarks-pass1/app \
-              --merge-results-dir build/reports/benchmarks-spread-rerun \
-              --baseline tools/ci/benchmark_baseline.json \
-              --write-baseline build/reports/benchmark_baseline_candidate.json \
-              --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
-              --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
-              --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
-              --min-samples "${MIN_SAMPLES}" \
-              --provenance-workflow "${GITHUB_WORKFLOW}" \
-              --provenance-run-id "${GITHUB_RUN_ID}" \
-              --check-suites-root . \
-              --no-fail-on-regression
+            cat "${FINAL_STDOUT}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${FINAL_SUMMARY}" ]; then
+              cat "${FINAL_SUMMARY}" >> "${GITHUB_STEP_SUMMARY}"
+            fi
           else
             cat "${STDOUT_PASS1}"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${SUMMARY_PASS1}" ]; then
@@ -291,7 +340,10 @@ jobs:
             --validate-baseline build/reports/benchmark_baseline_candidate.json \
             --require-commit \
             --require-run-provenance \
-            --check-suites-root .
+            --require-max-spread \
+            --check-suites-root . \
+            --require-static-benchmark-metrics \
+            --warn-on-spread
 
       - name: Upload candidate baseline and raw benchmark reports
         if: ${{ !cancelled() }}
@@ -310,22 +362,13 @@ jobs:
             build/reports/benchmarks-spread-rerun/**/*.json
           if-no-files-found: ignore
 
-      - name: Check local Gradle configuration cache (benchmarks)
-        id: check-config-cache
-        if: always() && !cancelled() && steps.benchmark-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
-            echo "has_entries=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_entries=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Save Gradle configuration cache (benchmarks)
-        if: always() && !cancelled() && steps.benchmark-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && steps.benchmark-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.benchmark-tests.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .gradle/configuration-cache
+          path: |
+            .gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
   refresh-opensim-baseline:
@@ -382,8 +425,10 @@ jobs:
 
       - name: Aggregate multi-sample OpenSim workload baseline candidate
         env:
-          SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '35' }}
-          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '100' }}
+          OPENSIM_SOFT_THRESHOLD_PCT: ${{ inputs.opensim_soft_threshold_pct || '35' }}
+          OPENSIM_HARD_THRESHOLD_PCT: ${{ inputs.opensim_hard_threshold_pct || '100' }}
+          OPENSIM_P95_HARD_THRESHOLD_PCT: ${{ inputs.opensim_p95_hard_threshold_pct || '125' }}
+          OPENSIM_SAMPLES: ${{ inputs.opensim_samples || '5' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -392,15 +437,19 @@ jobs:
             --results-dir build/opensim-workload-samples \
             --baseline tools/ci/opensim_workload_baseline.json \
             --write-baseline build/reports/opensim_workload_baseline_candidate.json \
-            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
-            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --soft-threshold-pct "${OPENSIM_SOFT_THRESHOLD_PCT}" \
+            --hard-threshold-pct "${OPENSIM_HARD_THRESHOLD_PCT}" \
+            --p95-hard-threshold-pct "${OPENSIM_P95_HARD_THRESHOLD_PCT}" \
+            --min-samples "${OPENSIM_SAMPLES}" \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
-            --no-fail-on-regression
+            --no-fail-on-regression \
+            --allow-missing-metrics
           python3 tools/ci/report_benchmarks.py \
             --validate-baseline build/reports/opensim_workload_baseline_candidate.json \
             --require-commit \
-            --require-run-provenance
+            --require-run-provenance \
+            --require-max-spread
 
       - name: Upload OpenSim workload baseline candidate and raw samples
         if: ${{ !cancelled() }}

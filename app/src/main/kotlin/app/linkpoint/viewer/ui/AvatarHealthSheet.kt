@@ -12,14 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,7 +48,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.AvatarHealthSnapshot
-import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
@@ -59,6 +56,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshSelfAvatarTextures
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -94,6 +92,7 @@ fun AvatarHealthSheet(
     },
     onOpenAnimationExplorer: () -> Unit = {},
 ) {
+    LocalOutfitsRecompositionObserver.current?.onAvatarHealthSheetComposed()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -107,21 +106,21 @@ fun AvatarHealthSheet(
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val hasAttachmentResourcesCap = !capabilities["AttachmentResources"].isNullOrBlank()
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
+    val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
     val selfComplexity = remember(
         rendererSelfComplexity,
-        structuralRevision,
+        selfAttachmentRevision,
         maxAvatarComplexity,
-        objectProps,
+        localAttachmentProps,
         selfId,
     ) {
-        host.resolveSelfAvatarComplexity(rendererSelfComplexity)
+        host.resolveSelfAvatarComplexity(rendererSelfComplexity, localAttachmentProps)
     }
     var showAllComplexityAttachments by remember { mutableStateOf(false) }
     val snapshot = remember(appearanceRevision, scriptControls, connState) {
@@ -200,7 +199,7 @@ fun AvatarHealthSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AvatarHealthDiagnosticCell(
@@ -269,7 +268,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.AccessibilityNew,
+                icon = LinkpointIcons.Avatar.Stand,
                 title = stringResource(R.string.world_avatar_health_reset_skeleton_title),
                 subtitle = stringResource(R.string.world_avatar_health_reset_skeleton_subtitle),
                 onClick = {
@@ -280,7 +279,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.Sync,
+                icon = LinkpointIcons.Status.Loading,
                 title = stringResource(R.string.world_avatar_health_refresh_attachments_title),
                 subtitle = stringResource(R.string.world_avatar_health_refresh_attachments_subtitle),
                 onClick = { setRecoveryStatus(host.refreshAttachmentsForRecovery().formatLocalized(context)) },
@@ -325,7 +324,7 @@ fun AvatarHealthSheet(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                     .linkpointPoliteStatus()
                     .testTag("avatar_health_status"),
             )
@@ -342,7 +341,7 @@ fun AvatarHealthSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -384,18 +383,22 @@ fun AvatarHealthSheet(
                         } else {
                             entries.take(5)
                         }
+                        val inventory by host.session.inventory.collectAsStateWithLifecycle()
                         val detachLabel = stringResource(R.string.world_avatar_health_complexity_detach)
                         for ((idx, entry) in visibleEntries.withIndex()) {
                             if (idx > 0) {
                                 ThemedHorizontalDivider()
                             }
+                            val fallbackAttachmentLabel = stringResource(R.string.enum_attachment_point_generic)
                             val resolvedName = resolveComplexityAttachmentName(
                                 entry = entry,
                                 host = host,
-                                inv = inv,
+                                inv = inventory,
+                                pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(context) },
+                                fallbackAttachmentLabel = fallbackAttachmentLabel,
                             )
                             val pointLabel = if (entry.attachmentPoint > 0) {
-                                AttachmentPoints.nameOf(entry.attachmentPoint)
+                                attachmentPointLabelUiText(entry.attachmentPoint).asString()
                             } else {
                                 ""
                             }
@@ -506,7 +509,7 @@ fun AvatarHealthSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
@@ -617,7 +620,7 @@ fun AvatarHealthSheet(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(end = 8.dp),
+                                            .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                     ) {
                                         Text(
                                             text = entry.name,
@@ -749,7 +752,7 @@ private fun AvatarHealthActionRow(
             .defaultMinSize(minHeight = 52.dp)
             .clip(cardShape)
             .audioClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 10.dp),
+            .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -782,6 +785,8 @@ internal fun resolveComplexityAttachmentName(
     entry: AttachmentComplexity,
     host: ViewerHost,
     inv: InventoryState,
+    pointLabelResolver: (Int) -> String = { pt -> attachmentPointLabel(context = null, pointId = pt) },
+    fallbackAttachmentLabel: String = "Attachment",
 ): String {
     entry.displayName?.takeIf { it.isNotBlank() }?.let { return it }
     host.session.objectPropertiesFor(entry.localId, entry.fullId)?.name?.takeIf { it.isNotBlank() }?.let { return it }
@@ -791,8 +796,8 @@ internal fun resolveComplexityAttachmentName(
         }
     }
     return if (entry.attachmentPoint > 0) {
-        AttachmentPoints.nameOf(entry.attachmentPoint)
+        pointLabelResolver(entry.attachmentPoint)
     } else {
-        "Attachment"
+        fallbackAttachmentLabel
     }
 }

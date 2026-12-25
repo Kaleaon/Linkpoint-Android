@@ -1,12 +1,50 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.scene.HudLayout
+import app.linkpoint.viewer.audio.SoundRadarMode
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Identifiers for the six independently positionable 2D World HUD clusters.
+ * Viewport orientation profile for persisted 2D HUD cluster coordinates.
+ *
+ * [PORTRAIT] applies whenever viewport height is greater than or equal to width (including
+ * square or unspecified dimensions). [LANDSCAPE] applies when viewport width exceeds height.
+ */
+enum class Hud2dLayoutOrientation(
+    val key: String,
+) {
+    PORTRAIT("portrait"),
+    LANDSCAPE("landscape"),
+    ;
+
+    companion object {
+        val DEFAULT: Hud2dLayoutOrientation = PORTRAIT
+
+        fun fromViewport(
+            viewportWidthDp: Float,
+            viewportHeightDp: Float,
+        ): Hud2dLayoutOrientation = if (
+            viewportWidthDp.isFinite() &&
+            viewportHeightDp.isFinite() &&
+            viewportWidthDp > viewportHeightDp
+        ) {
+            LANDSCAPE
+        } else {
+            PORTRAIT
+        }
+
+        fun fromKey(key: String?): Hud2dLayoutOrientation = entries.firstOrNull {
+            it.key.equals(key?.trim(), ignoreCase = true) ||
+                it.name.equals(key?.trim(), ignoreCase = true)
+        } ?: DEFAULT
+    }
+}
+
+/**
+ * Identifiers for the ten independently positionable 2D World HUD clusters (six primary clusters
+ * plus four promoted bounded secondary overlays).
  */
 enum class Hud2dClusterId(
     val key: String,
@@ -17,6 +55,10 @@ enum class Hud2dClusterId(
     CHAT_BAR("chat_bar"),
     MINIMAP("minimap"),
     PERF_LAG("perf_lag"),
+    DESKTOP_CAMERA_HUD("desktop_camera_hud"),
+    MACRO_STRIP("macro_strip"),
+    VOICE_CAPTIONS("voice_captions"),
+    HOP_ITINERARY("hop_itinerary"),
     ;
 
     companion object {
@@ -177,12 +219,18 @@ data class HudOverlayLayoutSettings(
     val topPadding: Float = DEFAULT_PADDING,
     val bottomPadding: Float = DEFAULT_PADDING,
     val clusterPositions: Map<Hud2dClusterId, Hud2dClusterPosition> = emptyMap(),
+    val landscapeClusterPositions: Map<Hud2dClusterId, Hud2dClusterPosition> = emptyMap(),
     val topEssentialsScale: Float = DEFAULT_CLUSTER_SCALE,
     val movementPadScale: Float = DEFAULT_CLUSTER_SCALE,
     val actionClusterScale: Float = DEFAULT_CLUSTER_SCALE,
     val chatBarScale: Float = DEFAULT_CLUSTER_SCALE,
     val minimapScale: Float = DEFAULT_CLUSTER_SCALE,
     val perfOverlayScale: Float = DEFAULT_CLUSTER_SCALE,
+    val desktopCameraHudScale: Float = DEFAULT_CLUSTER_SCALE,
+    val macroStripScale: Float = DEFAULT_CLUSTER_SCALE,
+    val voiceCaptionsScale: Float = DEFAULT_CLUSTER_SCALE,
+    val hopItineraryScale: Float = DEFAULT_CLUSTER_SCALE,
+    val soundRadarScale: Float = DEFAULT_CLUSTER_SCALE,
     val oneHandedMode: OneHandedHudMode = OneHandedHudMode.DEFAULT,
 ) {
     /** Returns a copy with all fields validated and clamped within safe bounds. */
@@ -196,12 +244,18 @@ data class HudOverlayLayoutSettings(
         topPadding = clampPadding(topPadding),
         bottomPadding = clampPadding(bottomPadding),
         clusterPositions = normalizeClusterPositions(clusterPositions),
+        landscapeClusterPositions = normalizeClusterPositions(landscapeClusterPositions),
         topEssentialsScale = clampClusterScale(topEssentialsScale),
         movementPadScale = clampClusterScale(movementPadScale),
         actionClusterScale = clampClusterScale(actionClusterScale),
         chatBarScale = clampClusterScale(chatBarScale),
         minimapScale = clampClusterScale(minimapScale),
         perfOverlayScale = clampClusterScale(perfOverlayScale),
+        desktopCameraHudScale = clampClusterScale(desktopCameraHudScale),
+        macroStripScale = clampClusterScale(macroStripScale),
+        voiceCaptionsScale = clampClusterScale(voiceCaptionsScale),
+        hopItineraryScale = clampClusterScale(hopItineraryScale),
+        soundRadarScale = clampClusterScale(soundRadarScale),
         oneHandedMode = oneHandedMode,
     )
 
@@ -211,16 +265,38 @@ data class HudOverlayLayoutSettings(
             topPadding < EPSILON &&
             bottomPadding < EPSILON &&
             clusterPositions.isEmpty() &&
+            landscapeClusterPositions.isEmpty() &&
             abs(topEssentialsScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(movementPadScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(actionClusterScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(chatBarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(minimapScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(perfOverlayScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(desktopCameraHudScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(macroStripScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(voiceCaptionsScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(hopItineraryScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(soundRadarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             oneHandedMode == OneHandedHudMode.DEFAULT
 
     val hasCustomClusterPositions: Boolean
-        get() = clusterPositions.isNotEmpty()
+        get() = clusterPositions.isNotEmpty() || landscapeClusterPositions.isNotEmpty()
+
+    fun clusterPositionsFor(
+        orientation: Hud2dLayoutOrientation,
+    ): Map<Hud2dClusterId, Hud2dClusterPosition> = when (orientation) {
+        Hud2dLayoutOrientation.PORTRAIT -> clusterPositions
+        Hud2dLayoutOrientation.LANDSCAPE -> landscapeClusterPositions
+    }
+
+    fun clusterPositionFor(
+        clusterId: Hud2dClusterId,
+        orientation: Hud2dLayoutOrientation,
+    ): Hud2dClusterPosition? = clusterPositionsFor(orientation)[clusterId]
+
+    fun hasCustomClusterPositions(
+        orientation: Hud2dLayoutOrientation,
+    ): Boolean = clusterPositionsFor(orientation).isNotEmpty()
 
     val globalScalePercent: Int
         get() = (normalized().globalScale * 100f).roundToInt()
@@ -242,6 +318,21 @@ data class HudOverlayLayoutSettings(
 
     val perfOverlayScalePercent: Int
         get() = (normalized().perfOverlayScale * 100f).roundToInt()
+
+    val desktopCameraHudScalePercent: Int
+        get() = (normalized().desktopCameraHudScale * 100f).roundToInt()
+
+    val macroStripScalePercent: Int
+        get() = (normalized().macroStripScale * 100f).roundToInt()
+
+    val voiceCaptionsScalePercent: Int
+        get() = (normalized().voiceCaptionsScale * 100f).roundToInt()
+
+    val hopItineraryScalePercent: Int
+        get() = (normalized().hopItineraryScale * 100f).roundToInt()
+
+    val soundRadarScalePercent: Int
+        get() = (normalized().soundRadarScale * 100f).roundToInt()
 
     val horizontalPaddingPercent: Int
         get() = (normalized().horizontalPadding * 100f).roundToInt()
@@ -288,27 +379,42 @@ data class HudOverlayLayoutSettings(
         oneHandedMode = oneHandedMode.swapped(),
     ).normalized()
 
+    fun withClusterPositions(
+        positions: Map<Hud2dClusterId, Hud2dClusterPosition>,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ): HudOverlayLayoutSettings = when (orientation) {
+        Hud2dLayoutOrientation.PORTRAIT -> copy(clusterPositions = positions).normalized()
+        Hud2dLayoutOrientation.LANDSCAPE -> copy(landscapeClusterPositions = positions).normalized()
+    }
+
     fun withClusterPosition(
         clusterId: Hud2dClusterId,
         position: Hud2dClusterPosition,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
     ): HudOverlayLayoutSettings {
         if (!position.isFinite) return normalized()
-        val updated = LinkedHashMap(clusterPositions)
+        val updated = LinkedHashMap(clusterPositionsFor(orientation))
         updated[clusterId] = position.clamped()
-        return copy(clusterPositions = updated).normalized()
+        return withClusterPositions(updated, orientation)
     }
 
-    fun withoutClusterPosition(clusterId: Hud2dClusterId): HudOverlayLayoutSettings {
-        if (clusterId !in clusterPositions) return normalized()
-        val updated = LinkedHashMap(clusterPositions)
+    fun withoutClusterPosition(
+        clusterId: Hud2dClusterId,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ): HudOverlayLayoutSettings {
+        val current = clusterPositionsFor(orientation)
+        if (clusterId !in current) return normalized()
+        val updated = LinkedHashMap(current)
         updated.remove(clusterId)
-        return copy(clusterPositions = updated).normalized()
+        return withClusterPositions(updated, orientation)
     }
 
-    fun withClearedClusterPositions(): HudOverlayLayoutSettings = if (clusterPositions.isEmpty()) {
+    fun withClearedClusterPositions(
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ): HudOverlayLayoutSettings = if (clusterPositionsFor(orientation).isEmpty()) {
         normalized()
     } else {
-        copy(clusterPositions = emptyMap()).normalized()
+        withClusterPositions(emptyMap(), orientation)
     }
 
     companion object {
@@ -385,7 +491,7 @@ data class HudOverlayLayoutSettings(
 }
 
 /**
- * Unified persisted visibility model for all six 2D World HUD clusters:
+ * Unified persisted visibility model for all 2D World HUD clusters and secondary overlays:
  * 1. Top Essentials Bar (`showTopEssentialsBar`)
  * 2. Movement Pad (`showMovementPad`)
  * 3. Action Cluster (`showActionCluster`)
@@ -393,7 +499,13 @@ data class HudOverlayLayoutSettings(
  * 5. Mini-Map (`showMiniMap`, backed by legacy `minimap_visible`)
  * 6. Performance / Diagnostics overlays (`performanceMonitorEnabled`, `showRenderStats`,
  *    `showLagMeter`, backed by legacy `performance_monitor_enabled`, `show_render_stats`,
- *    and `show_lag_meter`).
+ *    and `show_lag_meter`)
+ * 7. Inline CAM/GFX Strip (`showInlineCamGfxOverlay`)
+ * 8. Desktop Camera Controls HUD (`showDesktopCameraHud`, backed by legacy `hud_show_desktop_camera_hud`)
+ * 9. HUD Tap Macro Strip (`showMacroStrip`, backed by legacy `hud_macro_strip_visible`)
+ * 10. Voice Live Captions (`showVoiceCaptions`, backed by legacy `voice_live_captions_enabled`)
+ * 11. Hop Itinerary HUD Pill (`showHopItinerary`, backed by `hud_show_hop_itinerary`)
+ * 12. Spatial Sound Radar (`soundRadarMode`, backed by legacy `sound_radar_mode`).
  */
 data class HudClusterVisibilitySettings(
     val showTopEssentialsBar: Boolean = DEFAULT_SHOW_TOP_ESSENTIALS_BAR,
@@ -405,10 +517,19 @@ data class HudClusterVisibilitySettings(
     val showRenderStats: Boolean = DEFAULT_SHOW_RENDER_STATS,
     val showLagMeter: Boolean = DEFAULT_SHOW_LAG_METER,
     val showInlineCamGfxOverlay: Boolean = DEFAULT_SHOW_INLINE_CAM_GFX_OVERLAY,
+    val showDesktopCameraHud: Boolean = DEFAULT_SHOW_DESKTOP_CAMERA_HUD,
+    val showMacroStrip: Boolean = DEFAULT_SHOW_MACRO_STRIP,
+    val showVoiceCaptions: Boolean = DEFAULT_SHOW_VOICE_CAPTIONS,
+    val showHopItinerary: Boolean = DEFAULT_SHOW_HOP_ITINERARY,
+    val soundRadarMode: SoundRadarMode = DEFAULT_SOUND_RADAR_MODE,
 ) {
     /** True when any performance or telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
     val showPerformanceOverlays: Boolean
         get() = performanceMonitorEnabled || showRenderStats || showLagMeter
+
+    /** True when the full-viewport Sound Radar overlay is enabled (`AUTO_WHEN_MUTED` or `ALWAYS_ON`). */
+    val showSoundRadar: Boolean
+        get() = soundRadarMode != SoundRadarMode.OFF
 
     /** True when all four primary 2D HUD clusters are visible. */
     val allPrimaryClustersVisible: Boolean
@@ -422,7 +543,7 @@ data class HudClusterVisibilitySettings(
     val isDefault: Boolean
         get() = this == DEFAULT
 
-    /** Restores all four primary 2D HUD clusters to visible while preserving opt-in Minimap, Performance, and Inline CAM/GFX toggles. */
+    /** Restores all four primary 2D HUD clusters to visible while preserving opt-in and secondary overlay toggles. */
     fun withAllPrimaryClustersShown(): HudClusterVisibilitySettings = copy(
         showTopEssentialsBar = true,
         showMovementPad = true,
@@ -440,6 +561,11 @@ data class HudClusterVisibilitySettings(
         const val DEFAULT_SHOW_RENDER_STATS = false
         const val DEFAULT_SHOW_LAG_METER = false
         const val DEFAULT_SHOW_INLINE_CAM_GFX_OVERLAY = false
+        const val DEFAULT_SHOW_DESKTOP_CAMERA_HUD = true
+        const val DEFAULT_SHOW_MACRO_STRIP = true
+        const val DEFAULT_SHOW_VOICE_CAPTIONS = false
+        const val DEFAULT_SHOW_HOP_ITINERARY = true
+        val DEFAULT_SOUND_RADAR_MODE = SoundRadarMode.AUTO_WHEN_MUTED
 
         val DEFAULT = HudClusterVisibilitySettings()
     }

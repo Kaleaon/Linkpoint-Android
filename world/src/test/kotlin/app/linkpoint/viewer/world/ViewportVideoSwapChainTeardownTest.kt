@@ -20,6 +20,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.tan
 
 @RunWith(RobolectricTestRunner::class)
 class ViewportVideoSwapChainTeardownTest {
@@ -460,5 +463,248 @@ class ViewportVideoSwapChainTeardownTest {
         } finally {
             val _ = tempFile.delete()
         }
+    }
+
+    @Test
+    fun destroyReturnsFalseOnPreOrPostDestroyFlushTimeoutAndTrueWhenHealthyOrIdle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (preFlushOk in listOf(false, true)) {
+            val tempFile = File.createTempFile("linkpoint_world_destroy_timeout_", ".mp4")
+            val eosSignaled = AtomicBoolean(false)
+            val step = AtomicInteger(0)
+            val surface = FakeSurfaceHandle()
+            val nativeDestroyCalls = AtomicInteger(0)
+            val flushAttempt = AtomicInteger(0)
+            val swapChain = FakeSwapChainHandle(
+                onDestroy = { flushAfter ->
+                    destroyVideoSwapChainBounded(
+                        timeoutNanos = 800_000_000L,
+                        flushAfter = flushAfter,
+                        flushAndWait = {
+                            val idx = flushAttempt.incrementAndGet()
+                            if (preFlushOk) idx == 1 else false
+                        },
+                        destroySwapChain = {
+                            val _ = nativeDestroyCalls.incrementAndGet()
+                        },
+                    )
+                },
+            )
+            val muxer = FakeMuxerHandle()
+            val codec = FakeCodecHandle(
+                onSignalEos = { eosSignaled.set(true) },
+                onDequeue = { info ->
+                    when (step.getAndIncrement()) {
+                        0 -> MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
+
+                        else -> {
+                            if (eosSignaled.get()) {
+                                info.set(0, 0, 1_000L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                0
+                            } else {
+                                MediaCodec.INFO_TRY_AGAIN_LATER
+                            }
+                        }
+                    }
+                },
+            )
+            val worker = newTestWorker()
+            val recorder = ViewportVideoRecorder(
+                context = context,
+                backend = object : VideoRecordingBackend {
+                    override fun createSession(
+                        resolution: VideoResolution,
+                        targetFps: Int,
+                        cacheDir: File,
+                        bitrateBps: Int,
+                    ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
+                },
+                worker = worker,
+                freeDiskBytesProvider = { 1024L * 1024L * 1024L },
+            )
+            try {
+                assertTrue(recorder.start(VideoResolution.HD_720P))
+                assertFalse(
+                    "destroy() must return false when ${if (preFlushOk) "post-destroy" else "pre-destroy"} flush times out",
+                    recorder.destroy(),
+                )
+                assertEquals(1, swapChain.destroyCalls.get())
+                assertEquals(if (preFlushOk) 1 else 0, nativeDestroyCalls.get())
+                assertEquals(0, surface.releaseCalls.get())
+                assertTrue(worker.isShutdown)
+
+                // Subsequent abandon-mode destroy from abandonResourcesCpuOnly must stay idempotent and never release surfaces.
+                assertFalse(recorder.destroy(abandonSwapChain = true))
+                assertEquals(1, swapChain.destroyCalls.get())
+                assertEquals(0, surface.releaseCalls.get())
+            } finally {
+                val _ = tempFile.delete()
+            }
+        }
+
+        // Idle recorder with no active swapchain must return true from destroy().
+        val idleRecorder = ViewportVideoRecorder(
+            context = context,
+            backend = object : VideoRecordingBackend {
+                override fun createSession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    cacheDir: File,
+                    bitrateBps: Int,
+                ): VideoEncoderSession = throw UnsupportedOperationException()
+            },
+            worker = newTestWorker(),
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
+        )
+        assertTrue("Idle recorder destroy() must return true", idleRecorder.destroy())
+    }
+
+    @Test
+    fun renderVideoSwapChainFrameReducesVerticalFovWhenVideoAspectExceedsDisplayAspect() {
+        val displayWidth = 1080
+        val displayHeight = 1920
+        val displayAspect = displayWidth.toDouble() / displayHeight.toDouble()
+        val displayFov = 60f
+
+        // Case 1: Upright 16:9 video on 9:16 portrait display (videoAspect > displayAspect)
+        val uprightVerticalProjections = mutableListOf<Pair<Double, Double>>()
+        val uprightRendered = renderVideoSwapChainFrame(
+            fovDegrees = displayFov,
+            displayWidth = displayWidth,
+            displayHeight = displayHeight,
+            displayAspect = displayAspect,
+            near = 0.1f,
+            far = 500f,
+            encodedWidth = 1920,
+            encodedHeight = 1080,
+            orientationHintDegrees = 0,
+            customProjectionMatrix = null,
+            onPrepareVideoAspect = null,
+            onRestoreDisplayAspect = null,
+            setViewport = { _, _ -> },
+            setVerticalProjection = { fov, aspect, _, _ -> val _ = uprightVerticalProjections.add(fov to aspect) },
+            setCustomProjection = { _, _, _ -> },
+            beginFrame = { true },
+            render = {},
+            endFrame = {},
+        )
+        assertTrue(uprightRendered)
+        assertEquals(2, uprightVerticalProjections.size)
+        val videoAspect16x9 = 1920.0 / 1080.0
+        val expectedFov16x9 = Math.toDegrees(
+            2.0 * atan(tan(Math.toRadians(displayFov.toDouble()) * 0.5) * (displayAspect / videoAspect16x9)),
+        )
+        assertEquals(expectedFov16x9, uprightVerticalProjections[0].first, 1e-6)
+        assertEquals(videoAspect16x9, uprightVerticalProjections[0].second, 1e-6)
+        // Finally block restores display FOV and displayAspect
+        assertEquals(displayFov.toDouble(), uprightVerticalProjections[1].first, 1e-6)
+        assertEquals(displayAspect, uprightVerticalProjections[1].second, 1e-6)
+
+        // Case 2: Rotated 90-degree output (4:5 portrait video encoded as 1360x1088 -> upright 0.8 > 9/16)
+        val rotatedCustomProjections = mutableListOf<DoubleArray>()
+        val rotatedVerticalRestores = mutableListOf<Pair<Double, Double>>()
+        val rotatedRendered = renderVideoSwapChainFrame(
+            fovDegrees = displayFov,
+            displayWidth = displayWidth,
+            displayHeight = displayHeight,
+            displayAspect = displayAspect,
+            near = 0.1f,
+            far = 500f,
+            encodedWidth = 1360,
+            encodedHeight = 1088,
+            orientationHintDegrees = 90,
+            customProjectionMatrix = null,
+            onPrepareVideoAspect = null,
+            onRestoreDisplayAspect = null,
+            setViewport = { _, _ -> },
+            setVerticalProjection = { fov, aspect, _, _ -> val _ = rotatedVerticalRestores.add(fov to aspect) },
+            setCustomProjection = { matrix, _, _ -> val _ = rotatedCustomProjections.add(matrix.copyOf()) },
+            beginFrame = { true },
+            render = {},
+            endFrame = {},
+        )
+        assertTrue(rotatedRendered)
+        assertEquals(1, rotatedCustomProjections.size)
+        val videoAspect4x5 = 1088.0 / 1360.0
+        val expectedFov4x5 = Math.toDegrees(
+            2.0 * atan(tan(Math.toRadians(displayFov.toDouble()) * 0.5) * (displayAspect / videoAspect4x5)),
+        )
+        val expectedUpright4x5 = buildPerspectiveProjectionMatrix(expectedFov4x5, videoAspect4x5, 0.1, 500.0)
+        val rotProj = rotatedCustomProjections.single()
+        assertEquals(expectedUpright4x5[0], rotProj[1], 1e-6)
+        assertEquals(-expectedUpright4x5[5], rotProj[4], 1e-6)
+        // Horizontal FOV in rotated upright frame matches display horizontal FOV
+        val displayHalfTanX = tan(Math.toRadians(displayFov.toDouble()) * 0.5) * displayAspect
+        val videoHalfTanX = 1.0 / abs(rotProj[1])
+        assertEquals(displayHalfTanX, videoHalfTanX, 1e-6)
+        assertEquals(1, rotatedVerticalRestores.size)
+        assertEquals(displayFov.toDouble(), rotatedVerticalRestores.single().first, 1e-6)
+        assertEquals(displayAspect, rotatedVerticalRestores.single().second, 1e-6)
+    }
+
+    @Test
+    fun renderVideoSwapChainFrameKeepsDisplayVerticalFovWhenVideoAspectIsNarrowerOrEqual() {
+        val displayWidth = 1920
+        val displayHeight = 1080
+        val displayAspect = displayWidth.toDouble() / displayHeight.toDouble()
+        val displayFov = 60f
+
+        // Case 1: Square 1:1 upright video on 16:9 landscape display (videoAspect < displayAspect)
+        val uprightProjections = mutableListOf<Pair<Double, Double>>()
+        assertTrue(
+            renderVideoSwapChainFrame(
+                fovDegrees = displayFov,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                displayAspect = displayAspect,
+                near = 0.1f,
+                far = 500f,
+                encodedWidth = 1088,
+                encodedHeight = 1088,
+                orientationHintDegrees = 0,
+                customProjectionMatrix = null,
+                onPrepareVideoAspect = null,
+                onRestoreDisplayAspect = null,
+                setViewport = { _, _ -> },
+                setVerticalProjection = { fov, aspect, _, _ -> val _ = uprightProjections.add(fov to aspect) },
+                setCustomProjection = { _, _, _ -> },
+                beginFrame = { true },
+                render = {},
+                endFrame = {},
+            ),
+        )
+        assertEquals(2, uprightProjections.size)
+        assertEquals(displayFov.toDouble(), uprightProjections[0].first, 1e-6)
+        assertEquals(1.0, uprightProjections[0].second, 1e-6)
+        assertEquals(displayFov.toDouble(), uprightProjections[1].first, 1e-6)
+        assertEquals(displayAspect, uprightProjections[1].second, 1e-6)
+
+        // Case 2: Rotated 9:16 portrait video on 16:9 landscape display (videoAspect < displayAspect)
+        val rotatedProjections = mutableListOf<DoubleArray>()
+        assertTrue(
+            renderVideoSwapChainFrame(
+                fovDegrees = displayFov,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                displayAspect = displayAspect,
+                near = 0.1f,
+                far = 500f,
+                encodedWidth = 1792,
+                encodedHeight = 1008,
+                orientationHintDegrees = 90,
+                customProjectionMatrix = null,
+                onPrepareVideoAspect = null,
+                onRestoreDisplayAspect = null,
+                setViewport = { _, _ -> },
+                setVerticalProjection = { _, _, _, _ -> },
+                setCustomProjection = { matrix, _, _ -> val _ = rotatedProjections.add(matrix.copyOf()) },
+                beginFrame = { true },
+                render = {},
+                endFrame = {},
+            ),
+        )
+        val expectedUpright = buildPerspectiveProjectionMatrix(displayFov.toDouble(), 1008.0 / 1792.0, 0.1, 500.0)
+        assertEquals(expectedUpright[0], rotatedProjections.single()[1], 1e-6)
+        assertEquals(-expectedUpright[5], rotatedProjections.single()[4], 1e-6)
     }
 }

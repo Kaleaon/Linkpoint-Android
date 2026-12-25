@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">折りたたみ</string>
     <string name="a11y_state_expanded">展開中</string>
     <string name="action_cancel">キャンセル</string>
+    <string name="action_close">閉じる</string>
     <string name="action_retry">再試行</string>
+    <string name="action_undo">元に戻す</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -13,6 +15,43 @@
     <string name="appearance_grid_hover_title">グリッドホバーオフセット</string>
     <string name="appearance_wearable_shape_hover_label">ウェアラブルシェイプホバー</string>
     <string name="appearance_wearable_shape_hover_summary">グリッドホバーオフセット有効時も個別に保持されます</string>
+    <string name="ar_inspector_action_bounds">境界</string>
+    <string name="ar_inspector_action_bounds_cd">メートル法バウンディングボックス表示を切り替え</string>
+    <string name="ar_inspector_action_live_light">ライブ光源一致</string>
+    <string name="ar_inspector_action_live_light_cd">環境HDRライブ光源一致を切り替え</string>
+    <string name="ar_inspector_action_reanchor">再固定</string>
+    <string name="ar_inspector_action_reanchor_cd">サーフェスアンカーをリセットして対象を再配置</string>
+    <string name="ar_inspector_action_reset_view">表示をリセット</string>
+    <string name="ar_inspector_action_reset_view_cd">3Dオービットカメラ表示をリセット</string>
+    <string name="ar_inspector_close_cd">空間インスペクターを閉じる</string>
+    <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
+    <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · ランドインパクト %4$d</string>
+    <string name="ar_inspector_fallback_badge_camera_denied">3Dスタジオ表示 · カメラ権限が拒否されました</string>
+    <string name="ar_inspector_fallback_badge_needs_install">3Dスタジオ表示 · ARCoreの更新が必要です</string>
+    <string name="ar_inspector_fallback_badge_session_error">3Dスタジオ表示 · ARCoreセッションを利用できません</string>
+    <string name="ar_inspector_fallback_badge_unsupported">3Dスタジオ表示 · ARCore非対応</string>
+    <string name="ar_inspector_launch_build_studio">ARで検査</string>
+    <string name="ar_inspector_launch_build_studio_cd">ビルドのリンクセットを卓上または実寸スケールでAR検査</string>
+    <string name="ar_inspector_launch_mesh_upload">ARでプレビュー</string>
+    <string name="ar_inspector_launch_mesh_upload_cd">アップロードするメッシュを全LODレベルでARプレビュー</string>
+    <string name="ar_inspector_launch_object_inspector">ARで表示</string>
+    <string name="ar_inspector_launch_object_inspector_cd">インワールドのオブジェクトリンクセットをARで表示</string>
+    <string name="ar_inspector_lod_high">高</string>
+    <string name="ar_inspector_lod_label">LOD</string>
+    <string name="ar_inspector_lod_low">低</string>
+    <string name="ar_inspector_lod_lowest">最低</string>
+    <string name="ar_inspector_lod_medium">中</string>
+    <string name="ar_inspector_lod_option_cd">詳細レベル %1$s</string>
+    <string name="ar_inspector_metric_callout_format">%1$s m</string>
+    <string name="ar_inspector_scale_tabletop_cd">卓上自動フィットスケール %1$s</string>
+    <string name="ar_inspector_scale_tabletop_format">卓上 (%1$s)</string>
+    <string name="ar_inspector_scale_true">1:1 実寸スケール</string>
+    <string name="ar_inspector_scale_true_cd">1対1の正確なメートル実寸スケール</string>
+    <string name="ar_inspector_status_anchored">固定済み · ドラッグで回転、ピンチで拡大縮小</string>
+    <string name="ar_inspector_status_ready">平面を検出 · 机や床をタップして固定</string>
+    <string name="ar_inspector_status_scanning">平面を検出するため端末をゆっくり動かしてください…</string>
+    <string name="ar_inspector_status_tracking_lost">トラッキング一時停止 · 明るい平面に向けてください</string>
+    <string name="ar_inspector_viewport_cd">%1$sのAR空間インスペクタービューポート</string>
     <string name="async_state_empty_default">表示する項目はまだありません。</string>
     <string name="async_state_error_default">問題が発生しました。もう一度お試しください。</string>
     <string name="async_state_timeout_default">リクエストがタイムアウトしました。もう一度お試しください。</string>
@@ -27,8 +66,9 @@
     <string name="auto_media_commute_briefing_reading_im">未読IM要約を読み上げ中</string>
     <string name="auto_media_commute_briefing_reading_local">未読ローカルチャット要約を読み上げ中</string>
     <string name="auto_media_commute_briefing_reading_redacted">プライバシー保護中 · 伏せ字ブリーフィング</string>
-    <string name="auto_media_commute_briefing_ready_many">未読の要約 %1$d 件</string>
-    <string name="auto_media_commute_briefing_ready_one">未読の要約 1 件</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="other">未読の要約 %1$d 件</item>
+    </plurals>
     <string name="auto_media_current_parcel">現在の区画</string>
     <string name="auto_media_custom_stream">カスタムストリーム</string>
     <string name="auto_media_custom_stream_empty">カスタムストリーム未設定</string>
@@ -184,6 +224,7 @@
     <string name="core_notice_ancestor_contains_worn_item">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているためゴミ箱に移動できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため削除できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため空にできません。先に外してください。</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているため共有できません。先に外してください。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">アウトフィット内の破損したリンク %1$d 件をスキップしました。</item>
     </plurals>
@@ -369,6 +410,7 @@
     <string name="core_notice_save_shape_failed">シェイプを保存できませんでした。</string>
     <string name="core_notice_some_stale_outfit_links_failed">一部の古いアウトフィットリンクを削除できませんでした。</string>
     <string name="core_notice_stand_up_before_flying">飛行する前に立ち上がってください</string>
+    <string name="core_notice_stand_up_before_moving">移動する前に立ち上がってください</string>
     <string name="core_notice_system_folder_cannot_empty">システムフォルダ %1$s は空にできません。</string>
     <string name="core_notice_system_folder_protected">システムフォルダ %1$s は変更できません。</string>
     <string name="core_notice_teleport_failed">テレポートに失敗しました</string>
@@ -390,6 +432,8 @@
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
     <string name="core_notice_worn_item_cannot_delete">「%1$s」は装着中のため削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete_generic">装着中のアイテムは削除できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_share">「%1$s」は装着中のコピー不可アイテムのため共有できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_share_generic">装着中のコピー不可アイテムは共有できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_trash">「%1$s」は装着中のためゴミ箱に移動できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_trash_generic">装着中のアイテムはゴミ箱に移動できません。先に外してください。</string>
     <string name="core_recovery_attempts_progress">試行 %1$d / %2$d</string>
@@ -414,6 +458,7 @@
     <string name="diagnostics_copy_system_info">システム情報をコピー</string>
     <string name="diagnostics_copy_telemetry">テレメトリスナップショットをコピー</string>
     <string name="diagnostics_frame_time_label">フレーム時間</string>
+    <string name="diagnostics_http_asset_inbound_label">受信 HTTP アセット</string>
     <string name="diagnostics_live_telemetry_title">シミュレーターリアルタイムテレメトリ</string>
     <string name="diagnostics_network_panel_subtitle">UDP 帯域とシミュレーターホスト</string>
     <string name="diagnostics_network_panel_title">ネットワークとプロトコルスタック</string>
@@ -453,6 +498,85 @@
     <string name="diagnostics_time_dilation_target">目標: %1$s</string>
     <string name="diagnostics_udp_inbound_label">UDP 受信</string>
     <string name="diagnostics_udp_outbound_label">UDP 送信</string>
+    <string name="enum_attachment_point_alt_left_ear">予備左耳</string>
+    <string name="enum_attachment_point_alt_left_eye">予備左目</string>
+    <string name="enum_attachment_point_alt_right_ear">予備右耳</string>
+    <string name="enum_attachment_point_alt_right_eye">予備右目</string>
+    <string name="enum_attachment_point_avatar_center">アバター中心</string>
+    <string name="enum_attachment_point_chest">胸</string>
+    <string name="enum_attachment_point_chin">あご</string>
+    <string name="enum_attachment_point_generic">装着物</string>
+    <string name="enum_attachment_point_groin">股関節</string>
+    <string name="enum_attachment_point_hud_bottom">HUD 下</string>
+    <string name="enum_attachment_point_hud_bottom_left">HUD 左下</string>
+    <string name="enum_attachment_point_hud_bottom_right">HUD 右下</string>
+    <string name="enum_attachment_point_hud_center">HUD 中央</string>
+    <string name="enum_attachment_point_hud_center_2">HUD 中央 2</string>
+    <string name="enum_attachment_point_hud_top">HUD 上</string>
+    <string name="enum_attachment_point_hud_top_left">HUD 左上</string>
+    <string name="enum_attachment_point_hud_top_right">HUD 右上</string>
+    <string name="enum_attachment_point_jaw">顎</string>
+    <string name="enum_attachment_point_left_ear">左耳</string>
+    <string name="enum_attachment_point_left_eyeball">左眼球</string>
+    <string name="enum_attachment_point_left_foot">左足</string>
+    <string name="enum_attachment_point_left_forearm">左前腕</string>
+    <string name="enum_attachment_point_left_hand">左手</string>
+    <string name="enum_attachment_point_left_hind_foot">左後足</string>
+    <string name="enum_attachment_point_left_hip">左腰</string>
+    <string name="enum_attachment_point_left_lower_leg">左下腿</string>
+    <string name="enum_attachment_point_left_pec">左胸筋</string>
+    <string name="enum_attachment_point_left_ring_finger">左薬指</string>
+    <string name="enum_attachment_point_left_shoulder">左肩</string>
+    <string name="enum_attachment_point_left_upper_arm">左上腕</string>
+    <string name="enum_attachment_point_left_upper_leg">左太もも</string>
+    <string name="enum_attachment_point_left_wing">左翼</string>
+    <string name="enum_attachment_point_mouth">口</string>
+    <string name="enum_attachment_point_neck">首</string>
+    <string name="enum_attachment_point_nose">鼻</string>
+    <string name="enum_attachment_point_numbered">ポイント #%1$d</string>
+    <string name="enum_attachment_point_pelvis">骨盤</string>
+    <string name="enum_attachment_point_right_ear">右耳</string>
+    <string name="enum_attachment_point_right_eyeball">右眼球</string>
+    <string name="enum_attachment_point_right_foot">右足</string>
+    <string name="enum_attachment_point_right_forearm">右前腕</string>
+    <string name="enum_attachment_point_right_hand">右手</string>
+    <string name="enum_attachment_point_right_hind_foot">右後足</string>
+    <string name="enum_attachment_point_right_hip">右腰</string>
+    <string name="enum_attachment_point_right_lower_leg">右下腿</string>
+    <string name="enum_attachment_point_right_pec">右胸筋</string>
+    <string name="enum_attachment_point_right_ring_finger">右薬指</string>
+    <string name="enum_attachment_point_right_shoulder">右肩</string>
+    <string name="enum_attachment_point_right_upper_arm">右上腕</string>
+    <string name="enum_attachment_point_right_upper_leg">右太もも</string>
+    <string name="enum_attachment_point_right_wing">右翼</string>
+    <string name="enum_attachment_point_skull">頭蓋骨</string>
+    <string name="enum_attachment_point_spine">背骨</string>
+    <string name="enum_attachment_point_stomach">腹部</string>
+    <string name="enum_attachment_point_tail_base">尻尾の付け根</string>
+    <string name="enum_attachment_point_tail_tip">尻尾の先</string>
+    <string name="enum_attachment_point_tongue">舌</string>
+    <string name="enum_bom_channel_aux1">補助 1</string>
+    <string name="enum_bom_channel_aux2">補助 2</string>
+    <string name="enum_bom_channel_aux3">補助 3</string>
+    <string name="enum_bom_channel_eyes">目</string>
+    <string name="enum_bom_channel_hair">髪</string>
+    <string name="enum_bom_channel_head">頭</string>
+    <string name="enum_bom_channel_left_arm">左腕</string>
+    <string name="enum_bom_channel_left_leg">左脚</string>
+    <string name="enum_bom_channel_lower_body">下半身</string>
+    <string name="enum_bom_channel_short_aux1">補助1</string>
+    <string name="enum_bom_channel_short_aux2">補助2</string>
+    <string name="enum_bom_channel_short_aux3">補助3</string>
+    <string name="enum_bom_channel_short_eyes">目</string>
+    <string name="enum_bom_channel_short_hair">髪</string>
+    <string name="enum_bom_channel_short_head">頭</string>
+    <string name="enum_bom_channel_short_left_arm">左腕</string>
+    <string name="enum_bom_channel_short_left_leg">左脚</string>
+    <string name="enum_bom_channel_short_lower_body">下半身</string>
+    <string name="enum_bom_channel_short_skirt">スカート</string>
+    <string name="enum_bom_channel_short_upper_body">上半身</string>
+    <string name="enum_bom_channel_skirt">スカート</string>
+    <string name="enum_bom_channel_upper_body">上半身</string>
     <string name="error_recovery_reconnecting">ネットワークが切断される。自動的に再接続…</string>
     <string name="error_recovery_reconnecting_attempt">再接続(%2$dの%1$dを試みる)…</string>
     <string name="error_recovery_retrying">失敗したリクエストを再試行…</string>
@@ -736,13 +860,19 @@
     <string name="group_preferences_subtitle">このグループに対する通知とプロファイルのリストの制御</string>
     <string name="group_preferences_title">リファレンス</string>
     <string name="group_role_abilities_clear">クリア</string>
-    <string name="group_role_abilities_count">%1$d / %2$d 件が有効</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">%1$d / %2$d 件が有効</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">有効のみ</string>
     <string name="group_role_abilities_heading">権限</string>
     <string name="group_role_abilities_no_matches">条件に一致する権限がありません。</string>
-    <string name="group_role_abilities_overflow_chip">他 %1$d 件</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">他 %1$d 件</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">権限検索をクリア</string>
-    <string name="group_role_abilities_search_placeholder">%1$d 件の権限を検索…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">%1$d 件の権限を検索…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">すべて選択</string>
     <string name="group_role_action_delete">削除</string>
     <string name="group_role_action_edit">編集</string>
@@ -909,10 +1039,13 @@
     <string name="inventory_action_copy_to_folder_subtitle">今すぐ保存先フォルダを選択</string>
     <string name="inventory_action_copy_to_my_inventory">マイインベントリにコピー…</string>
     <string name="inventory_action_copy_to_my_inventory_subtitle">今すぐマイインベントリのフォルダを選択</string>
+    <string name="inventory_action_copy_to_pane">%1$s にコピー</string>
     <string name="inventory_action_find_all_links">すべてのリンクを検索</string>
     <string name="inventory_action_find_all_links_subtitle">このアイテムにリンクしているすべてのアウトフィットとフォルダーを一覧表示</string>
     <string name="inventory_action_find_original">オリジナルを検索</string>
     <string name="inventory_action_find_original_subtitle">インベントリ内の元のアイテムまたはフォルダへ移動</string>
+    <string name="inventory_action_link_to_pane">%1$s にリンク</string>
+    <string name="inventory_action_move_to_pane">%1$s に移動</string>
     <string name="inventory_action_paste">貼り付け</string>
     <string name="inventory_action_paste_as_link">リンクとして貼り付け</string>
     <string name="inventory_action_properties">プロパティ</string>
@@ -1050,6 +1183,8 @@
         <item quantity="other">%1$d件のアイテムを%2$sに貼り付けました。</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">このフォルダには貼り付けできません</string>
+    <string name="inventory_dual_pane_disable_cd">分割インベントリを閉じる</string>
+    <string name="inventory_dual_pane_enable_cd">分割インベントリを開く</string>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
@@ -1132,6 +1267,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">Second Life Marketplace から \"%1$s\" (ID #%2$d) を非公開にしますか？再度公開するまで購入できなくなります。</string>
     <string name="inventory_marketplace_unlist_confirm_title">Marketplace から非公開にしますか？</string>
     <string name="inventory_marketplace_unlisted_notice">Marketplace から \"%1$s\" を非公開にしました。</string>
+    <string name="inventory_menu_close_all_windows">すべてのインベントリウィンドウを閉じる</string>
+    <string name="inventory_menu_new_window">新しいインベントリウィンドウ</string>
     <string name="inventory_multi_select_clear">クリア</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="other">%1$d を選択</item>
@@ -1195,8 +1332,18 @@
     <string name="inventory_quick_recents_collapse_cd">最近のアイテムを折りたたむ</string>
     <string name="inventory_quick_recents_expand_cd">最近のアイテムを展開</string>
     <string name="inventory_redo_applied">%1$sをやり直しました</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件失敗）。</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件失敗、%4$d件見つかりません）。</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件見つかりません）。</item>
+    </plurals>
     <string name="inventory_redo_target_missing">やり直せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
+    <string name="inventory_secondary_pane_label">もう一方のペイン</string>
     <string name="inventory_section_library">ライブラリ</string>
     <string name="inventory_section_marketplace">Marketplace 出品</string>
     <string name="inventory_section_received_items">受取物品</string>
@@ -1217,6 +1364,7 @@
     <string name="inventory_share_blocked_current_outfit_item">現在のアウトフィット内のアイテムは直接共有できません。</string>
     <string name="inventory_share_blocked_folder_contains_links">インベントリリンクを含むフォルダは直接共有できません。</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">譲渡不可のアイテムを含むフォルダは共有できません。</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">装着中のコピー不可アイテムを含むフォルダーは共有できません。先に装着中のアイテムを外してください。</string>
     <string name="inventory_share_blocked_folder_generic">このフォルダは共有できません。</string>
     <string name="inventory_share_blocked_item_generic">このアイテムは共有できません。</string>
     <string name="inventory_share_blocked_library_folder">ライブラリフォルダは直接共有できません。</string>
@@ -1228,6 +1376,7 @@
     <string name="inventory_share_blocked_trash_folder">共有する前にこのフォルダをごみ箱から移動してください。</string>
     <string name="inventory_share_blocked_trash_item">共有する前にこのアイテムをごみ箱から移動してください。</string>
     <string name="inventory_share_blocked_user_protected_folder">保護されたフォルダーは共有できません。先にフォルダーの保護を解除してください。</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">このコピー不可アイテムは装着中です。共有する前に外してください。</string>
     <string name="inventory_share_clear_search_cd">検索をクリア</string>
     <string name="inventory_share_dialog_title">共有 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">名前またはUUIDでディレクトリを検索…</string>
@@ -1274,15 +1423,27 @@
     <string name="inventory_tab_recent">最近の投稿</string>
     <string name="inventory_tab_worn">ワーン</string>
     <string name="inventory_takeoff_failed">%1$s を外せませんでした。もう一度お試しください。</string>
+    <string name="inventory_target_folder_banner">移動先フォルダ: %1$s</string>
     <string name="inventory_undo_action_move">移動</string>
     <string name="inventory_undo_action_rename">名前の変更</string>
     <string name="inventory_undo_action_trash">ゴミ箱への移動</string>
+    <string name="inventory_undo_action_triage">整理</string>
     <string name="inventory_undo_applied">%1$sを元に戻しました</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件失敗）。</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件失敗、%4$d件見つかりません）。</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件見つかりません）。</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$sを移動しました</string>
     <string name="inventory_undo_renamed">%1$sに名前を変更しました</string>
     <string name="inventory_undo_target_missing">元に戻せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_undo_trashed">%1$sをゴミ箱に移動しました</string>
     <string name="inventory_unprotect_folder">フォルダーの保護を解除</string>
+    <string name="inventory_window_numbered_title">インベントリ #%1$d</string>
     <string name="link_manager_action_clean_up">整理</string>
     <string name="link_manager_affected_folders">影響を受けるアウトフィットとフォルダー (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">循環リンク</string>
@@ -1409,6 +1570,39 @@
     </plurals>
     <string name="login_reconnect_generic">再接続</string>
     <string name="login_reconnect_region">%1$s への再接続</string>
+    <string name="lsl_bridge_channel_label">ブリッジチャンネル: %1$s</string>
+    <string name="lsl_bridge_copy_script">LSLブリッジスクリプトをコピー</string>
+    <string name="lsl_bridge_copy_script_copied">LSLブリッジスクリプトをクリップボードにコピーしました</string>
+    <string name="lsl_bridge_enable_summary_off">無効 — Firestorm/Linkpointブリッジ装着物は自動接続されません</string>
+    <string name="lsl_bridge_enable_summary_on">ログイン時に装着中のFirestormまたはLinkpoint LSLブリッジに自動接続します</string>
+    <string name="lsl_bridge_enable_title">LSLクライアントブリッジを有効化</string>
+    <string name="lsl_bridge_flight_assist_active_summary">高度200m以上でブースト有効（最大4096m）</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">RLVaにより飛行が制限されています（@fly=n）</string>
+    <string name="lsl_bridge_flight_assist_summary">シミュレーター上限の200mを超えて最大4096mまで飛行を維持します</string>
+    <string name="lsl_bridge_flight_assist_title">飛行アシスト（最大4096m）</string>
+    <string name="lsl_bridge_hide_setup_guide">セットアップガイドを隠す</string>
+    <string name="lsl_bridge_movelock_active_summary">物理的な押し出しからアバターを固定中</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">移動中は一時解除し、停止時に自動で再ロックします</string>
+    <string name="lsl_bridge_movelock_autorelease_title">移動時に自動解除</string>
+    <string name="lsl_bridge_movelock_paused_summary">移動中のため一時解除中</string>
+    <string name="lsl_bridge_movelock_summary">物理的な嫌がらせの押し出しからアバターを固定します</string>
+    <string name="lsl_bridge_movelock_title">移動ロック</string>
+    <string name="lsl_bridge_no_bridge_hint">LSLブリッジ装着物から応答がありません。既存のFirestorm LSLブリッジを装着するか、下のセットアップガイドに従ってください。</string>
+    <string name="lsl_bridge_no_script_parcel_warning">この区画ではスクリプトが無効です。飛行アシストと移動ロックは一時停止中ですが、通常の飛行は利用できます。</string>
+    <string name="lsl_bridge_object_version_label">装着物: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">ブリッジに再接続</string>
+    <string name="lsl_bridge_section_title">LSLクライアントブリッジ（Firestorm互換）</string>
+    <string name="lsl_bridge_setup_guide_body">1. すでにFirestorm LSLブリッジを装着している場合、Linkpointはログイン時に自動接続します。\n2. そうでない場合は、小さなプリムをRezして新規スクリプトを作成し、下のLinkpoint LSLブリッジスクリプトを貼り付け、プリム名を「#Linkpoint LSL Bridge v1.0」にして任意のHUDまたは装着部位に装着してください。\n3. 「ブリッジに再接続」をタップしてハンドシェイクを確認します。</string>
+    <string name="lsl_bridge_setup_guide_title">セットアップガイドとプロビジョニングスクリプト</string>
+    <string name="lsl_bridge_sheet_title">LSLクライアントブリッジ</string>
+    <string name="lsl_bridge_show_setup_guide">セットアップガイドとLSLスクリプト</string>
+    <string name="lsl_bridge_status_connected">接続済み</string>
+    <string name="lsl_bridge_status_connecting">接続中…</string>
+    <string name="lsl_bridge_status_disconnected">切断</string>
+    <string name="lsl_bridge_status_unavailable">利用不可</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">利用不可 — ブリッジ未検出</string>
+    <string name="lsl_bridge_status_unavailable_no_script">利用不可 — スクリプト禁止区画</string>
+    <string name="lsl_bridge_status_unavailable_timeout">利用不可 — ハンドシェイクがタイムアウト</string>
     <string name="media_action_pause">一時停止</string>
     <string name="media_action_play">再生</string>
     <string name="media_action_stop">停止</string>
@@ -1488,7 +1682,7 @@
     <string name="offline_grid_accounts_empty">ローカル住人アカウントはまだ作成されていません。</string>
     <string name="offline_grid_active_resident_label">アクティブ住民: %1$s</string>
     <string name="offline_grid_asset_add_btn">追加</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s（%2$s）を Second Life にアップロードすると、NewFileAgentInventory 経由で L$%3$d が課金されます。</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s（%2$s）を Second Life にアップロードすると、インベントリのアップロードサービス経由で L$%3$d が課金されます。</string>
     <string name="offline_grid_asset_fee_confirm_body_free">%1$s（%2$s）の Second Life へのアップロードはこのグリッドでは無料です（L$0）。</string>
     <string name="offline_grid_asset_fee_confirm_title">Second Life アップロードの確認</string>
     <string name="offline_grid_asset_quoting">Second Life アップロード手数料を確認中…</string>
@@ -1503,7 +1697,7 @@
     <string name="offline_grid_asset_type_sound">サウンド</string>
     <string name="offline_grid_asset_type_texture">テクスチャ</string>
     <string name="offline_grid_asset_upload_btn">SL にアップロード</string>
-    <string name="offline_grid_asset_upload_cap_missing">現在のリージョンでは NewFileAgentInventory アップロード機能が提供されていません。</string>
+    <string name="offline_grid_asset_upload_cap_missing">現在のリージョンではインベントリのアップロード機能が提供されていません。</string>
     <string name="offline_grid_asset_upload_center_subtitle">ローカルアセットを準備してアクティブな Second Life セッションへアップロード</string>
     <string name="offline_grid_asset_upload_center_title">ローカルアセットと SL アップロードセンター</string>
     <string name="offline_grid_asset_upload_failed">アセットのアップロードに失敗しました: %1$s</string>
@@ -1633,6 +1827,22 @@
     <string name="outfits_arc_unlimited">無制限</string>
     <string name="outfits_arc_within_limit">上限 %1$s 以内</string>
     <string name="outfits_collapse_contents_cd">アウトフィットの内容を非表示</string>
+    <string name="outfits_color_dominant_dots_cd">アウトフィットの主要色</string>
+    <string name="outfits_color_filter_empty">この色見本に一致する保存済みアウトフィットはありません。</string>
+    <string name="outfits_color_manual_picker_subtitle">色見本を選び、知覚的な色の近さでアウトフィットを絞り込みます。</string>
+    <string name="outfits_color_manual_picker_title">色見本を選択</string>
+    <string name="outfits_color_manual_swatch_fallback">色見本を手動で選択</string>
+    <string name="outfits_color_match_button">色を照合</string>
+    <string name="outfits_color_match_button_cd">カメラで現実の色を取得し、一致するアウトフィットを探す</string>
+    <string name="outfits_color_match_percent">一致度 %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">チャコール</string>
+    <string name="outfits_color_swatch_clear_cd">色フィルターを解除</string>
+    <string name="outfits_color_swatch_cobalt">コバルト</string>
+    <string name="outfits_color_swatch_crimson">クリムゾン</string>
+    <string name="outfits_color_swatch_emerald">ディープエメラルド</string>
+    <string name="outfits_color_swatch_gold">ゴールド</string>
+    <string name="outfits_color_swatch_ivory">アイボリー</string>
+    <string name="outfits_color_swatch_sampled">取得した色：%1$s</string>
     <string name="outfits_detach_all">すべて取り外す</string>
     <string name="outfits_detach_all_confirm_body">装着中のボディアタッチメントをまとめて取り外します。HUD と RLVa でロックされたアタッチメントは残ります。</string>
     <string name="outfits_detach_all_confirm_body_with_huds">装着中のボディアタッチメントと HUD をまとめて取り外します。RLVa でロックされたアタッチメントは残ります。</string>
@@ -1645,6 +1855,60 @@
     <string name="outfits_diagnostics_section_title">外観診断</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <string name="outfits_hygiene_broken_links_row">リンク切れ（%1$d）</string>
+    <string name="outfits_hygiene_button">整理</string>
+    <string name="outfits_hygiene_button_cd">ワードローブの整理チェックを開く</string>
+    <string name="outfits_hygiene_cancel">キャンセル</string>
+    <string name="outfits_hygiene_clean_badge">問題なし</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">壊れたリンク %1$d 件を削除しました。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">壊れたリンク %1$d 件を削除しました</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s。また、%2$s。</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">空の衣装フォルダー %1$d 件を削除しました。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">空の衣装フォルダー %1$d 件を削除しました</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">ワードローブを整理中…</string>
+    <string name="outfits_hygiene_cleanup_failed">一部のワードローブ整理操作を完了できませんでした。</string>
+    <string name="outfits_hygiene_close_cd">ワードローブの整理チェックを閉じる</string>
+    <string name="outfits_hygiene_confirm_action">今すぐ整理</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">マイ衣装から壊れたリンク %1$d 件を削除しますか？現在着用中の衣装とライブラリのリンクは変更されません。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">壊れたリンク %1$d 件を削除し</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s、また%2$s？</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">空の衣装フォルダー %1$d 件をゴミ箱に移動しますか？</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">空の衣装フォルダー %1$d 件をゴミ箱に移動しますか</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">ワードローブの整理を確認</string>
+    <string name="outfits_hygiene_crawl_incomplete">インベントリの同期が進行中です。誤検出を防ぐため、すべてのフォルダーの読み込みが完了してからリンク切れを確認します。</string>
+    <string name="outfits_hygiene_delete_empty_folders">空のフォルダーを削除</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">一致するアイテム %1$d 件</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">重複（%1$d）</string>
+    <string name="outfits_hygiene_empty_category">このカテゴリに問題はありません。</string>
+    <string name="outfits_hygiene_empty_folders_row">空のフォルダー（%1$d）</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="other">問題 %1$d 件</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">リンク切れや空のフォルダーを整理するには、グリッドに接続してください。</string>
+    <string name="outfits_hygiene_remove_broken_links">リンク切れを削除</string>
+    <string name="outfits_hygiene_review_clean">確認して整理</string>
+    <string name="outfits_hygiene_title">ワードローブの整理</string>
+    <string name="outfits_hygiene_unworn_days">最後の着用：%1$d 日前</string>
+    <string name="outfits_hygiene_unworn_never">未着用</string>
+    <string name="outfits_hygiene_unworn_row">90日以上未着用（%1$d）</string>
     <string name="outfits_item_added">%1$s を追加しました</string>
     <string name="outfits_item_badge_in_trash">ゴミ箱内</string>
     <string name="outfits_item_detached">%1$s を取り外しました</string>
@@ -1788,6 +2052,49 @@
     <string name="pip_action_unmute">突然のボイス</string>
     <string name="pip_announcement_entered">ピクチャーインピクチャーを開始しました</string>
     <string name="pip_announcement_exited">ピクチャーインピクチャーを終了しました</string>
+    <string name="pocket_mode_distance_m">%1$d m</string>
+    <string name="pocket_mode_hold_to_talk">長押しで通話</string>
+    <string name="pocket_mode_menu_disable">3Dワールドを再開</string>
+    <string name="pocket_mode_menu_enable">ポケット3Dオフ</string>
+    <string name="pocket_mode_mic_muted">マイクミュート中</string>
+    <string name="pocket_mode_mute_mic">マイクをミュート</string>
+    <string name="pocket_mode_nearby_empty">%1$s 付近に住民はいません</string>
+    <plurals name="pocket_mode_nearby_subtitle">
+        <item quantity="other">%2$s 付近に %1$d 人</item>
+    </plurals>
+    <string name="pocket_mode_nearby_title">付近の住民</string>
+    <string name="pocket_mode_parcel_audio_idle">再生中のストリームなし</string>
+    <string name="pocket_mode_parcel_audio_mute_cd">区画オーディオをミュート</string>
+    <string name="pocket_mode_parcel_audio_pause_cd">区画オーディオを一時停止</string>
+    <string name="pocket_mode_parcel_audio_play_cd">区画オーディオを再生</string>
+    <string name="pocket_mode_parcel_audio_playing">ストリーム再生中</string>
+    <string name="pocket_mode_parcel_audio_state_muted">ミュート中</string>
+    <string name="pocket_mode_parcel_audio_state_paused">一時停止中</string>
+    <string name="pocket_mode_parcel_audio_state_playing">再生中</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">ミュート解除</string>
+    <string name="pocket_mode_parcel_audio_title">区画オーディオ</string>
+    <string name="pocket_mode_parcel_audio_unmute_cd">区画オーディオのミュート解除</string>
+    <string name="pocket_mode_ptt_transmitting">送信中…</string>
+    <string name="pocket_mode_quick_prefs_summary">チャット・ボイス・オーディオを維持したまま3D表示とシーンのダウンロードを一時停止します</string>
+    <string name="pocket_mode_quick_prefs_title">ポケット3Dオフモード</string>
+    <string name="pocket_mode_resume_3d_world">3Dワールドを再開</string>
+    <string name="pocket_mode_resume_action">3D描画を再開</string>
+    <string name="pocket_mode_spatial_voice_title">空間ボイス</string>
+    <string name="pocket_mode_status_summary">3D描画とシーンのダウンロードを一時停止中。チャット、ボイス、オーディオは利用できます。</string>
+    <string name="pocket_mode_topbar_pill_cd">ポケット3Dオフモードが有効</string>
+    <string name="pocket_mode_topbar_pill_label">3Dオフ</string>
+    <string name="pocket_mode_topbar_state_active">3D描画を一時停止中</string>
+    <string name="pocket_mode_view_radar">レーダーを見る</string>
+    <string name="pocket_mode_voice_mic_state_muted">マイクをミュート中</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">マイク有効</string>
+    <string name="pocket_mode_voice_ready">ボイス準備完了</string>
+    <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
+    <string name="pocket_mode_voice_route_earpiece">受話口</string>
+    <string name="pocket_mode_voice_route_headset">ヘッドセット</string>
+    <string name="pocket_mode_voice_route_hearing_aid">補聴器</string>
+    <string name="pocket_mode_voice_route_speaker">スピーカー</string>
+    <string name="pocket_mode_voice_standby">ボイス待機中</string>
+    <string name="pocket_mode_zero_mb_badge">0 MB 3D</string>
     <string name="presence_status_away">離席中</string>
     <string name="presence_status_busy">取り込み中</string>
     <string name="presence_status_offline">オフライン</string>
@@ -1812,6 +2119,9 @@
     <string name="qs_tile_away_label">Linkpoint とにかく</string>
     <string name="qs_tile_busy_label">Linkpoint 取り込み中</string>
     <string name="qs_tile_content_description">%1$s、%2$s</string>
+    <string name="qs_tile_pocket_mode_label">ポケット3Dオフ</string>
+    <string name="qs_tile_pocket_mode_off">3D有効</string>
+    <string name="qs_tile_pocket_mode_on">3Dオフ</string>
     <string name="qs_tile_privacy_shield_label">プライバシー保護</string>
     <string name="qs_tile_privacy_shield_off">オフ</string>
     <string name="qs_tile_privacy_shield_on">保護中</string>
@@ -1944,6 +2254,7 @@
     <string name="settings_local_region_entity_invite_code">招待コード</string>
     <string name="settings_local_region_entity_login_url">ログインURL</string>
     <string name="shell_more_back_cd">戻る</string>
+    <string name="shortcut_fallback_favorite_landmark">お気に入りのランドマーク</string>
     <string name="shortcut_run_routine_long">ルーチンを実行: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s（%2$s）に切り替え</string>
     <string name="shortcut_teleport_home_long">ホームへテレポート</string>
@@ -2174,10 +2485,12 @@
     <string name="transactions_session_outflow">セッション支出</string>
     <string name="try_on_action_copy_and_try_on">コピーして試着</string>
     <string name="try_on_action_keep">維持</string>
+    <string name="try_on_action_keep_and_file">保持して分類</string>
     <string name="try_on_action_remove_item_cd">%1$sを外す</string>
     <string name="try_on_action_restore_item_cd">%1$sを復元</string>
     <string name="try_on_action_revert">元に戻す</string>
     <string name="try_on_action_reverting">復元中…</string>
+    <string name="try_on_action_trash_demo_folders">デモフォルダをゴミ箱へ</string>
     <string name="try_on_action_try_on_folder">試着（元に戻せます）</string>
     <string name="try_on_action_try_on_folder_desc">ライブ差分とワンタップ復元付きサンドボックスで試着</string>
     <string name="try_on_action_unpack_and_try_on">展開して試着</string>
@@ -2204,9 +2517,63 @@
     <string name="try_on_diff_wearable_reordered">%1$sをレイヤー%2$d → %3$dへ移動</string>
     <string name="try_on_diff_wearable_replaced">%1$sが%2$sを置換</string>
     <string name="try_on_diff_wearables_section_title">ウェアラブルとアルファレイヤー</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="other">%1$d 件のフォルダを %2$s に分類しました。</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="other">%1$d 件のデモフォルダをゴミ箱へ移動しました。</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">試着フォルダを分類</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s。%2$s</string>
+    <string name="try_on_notice_revert_cof_sync_failed">試着の変更を元に戻す際に現在のアウトフィットフォルダーの更新に失敗しました。</string>
+    <string name="try_on_notice_revert_not_connected">Second Life に接続されていません。試着の変更を元に戻すには先に接続してください。</string>
+    <string name="try_on_notice_rlva_blocked_revert">RLVa により元に戻せませんでした: %1$s</string>
+    <string name="try_on_notice_slot_list_pair">%1$s、%2$s</string>
+    <string name="try_on_notice_unresolved_revert">見つからない元のアイテムを復元できませんでした: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="other">%1$d 件の不要なデモフォルダをゴミ箱へ移動しますか？</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">%1$s を元に戻しました</string>
     <plurals name="try_on_slots_changed">
         <item quantity="other">%1$dスロット変更</item>
     </plurals>
+    <string name="unpack_triage_action_button">整理して分類</string>
+    <string name="unpack_triage_category_attachments">装着物</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">デモ・別サイズ</string>
+    <string name="unpack_triage_category_huds">HUD操作パネル</string>
+    <string name="unpack_triage_category_landmarks">ランドマーク</string>
+    <string name="unpack_triage_category_notecards">ノートカード</string>
+    <string name="unpack_triage_category_other">その他のアイテム</string>
+    <string name="unpack_triage_category_scripts">スクリプト</string>
+    <string name="unpack_triage_category_wearables">ウェアラブル</string>
+    <string name="unpack_triage_choose_folder">フォルダを選択…</string>
+    <string name="unpack_triage_confirm_default">適用</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="other">分類して %1$d 件をゴミ箱へ</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">フォルダを分類</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="other">%1$d 件をゴミ箱へ</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">ワードローブの移動先</string>
+    <string name="unpack_triage_done_filed">フォルダをワードローブに分類しました。</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="other">フォルダを分類し、%1$d 件をゴミ箱へ移動しました。</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="other">%1$d 件のアイテムをゴミ箱へ移動しました。</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">ゴミ箱へ移動する不要アイテムを選択</string>
+    <string name="unpack_triage_keep_current_folder">現在のフォルダに残す</string>
+    <string name="unpack_triage_no_copy_badge">コピー不可</string>
+    <string name="unpack_triage_no_items">このフォルダにアイテムがありません。</string>
+    <string name="unpack_triage_picker_title">ワードローブフォルダを選択</string>
+    <string name="unpack_triage_selected_destination">フォルダを %1$s へ移動</string>
+    <string name="unpack_triage_sheet_title">整理して分類</string>
+    <string name="unpack_triage_spent_box_section">開封済みの箱</string>
+    <string name="unpack_triage_trash_spent_box_hint">開封済みの箱をゴミ箱へ移動</string>
+    <string name="unpack_triage_undone">整理の変更を元に戻しました。</string>
     <string name="upload_encoding_on_device">端末上で %1$s をエンコード中…</string>
     <string name="upload_failed_detail">アセットのアップロードに失敗しました: %1$s</string>
     <string name="upload_failed_generic">アセットのアップロードに失敗しました</string>
@@ -2449,5 +2816,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">受信チャット・IM・ダイアログを読み上げる</string>
     <string name="world_release_keys_cd">スクリプトをキャプチャしたコントロールを解放する</string>
     <string name="world_release_keys_chip">リリースキー</string>
+    <string name="world_tools_lsl_bridge">LSLブリッジ</string>
+    <string name="world_tools_lsl_bridge_active">ブリッジ有効</string>
     <string name="world_traveller_fallback_name">旅人</string>
 </resources>

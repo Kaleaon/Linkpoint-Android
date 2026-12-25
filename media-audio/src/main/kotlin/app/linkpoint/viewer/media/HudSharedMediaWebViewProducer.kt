@@ -11,6 +11,7 @@ import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
@@ -70,6 +71,9 @@ class AndroidOffscreenWebViewSurface(
     private val webViewStorage: GridWebViewStorageManager? = null,
     private val gridCacheKey: String = "",
     private val appLanguageTagProvider: () -> String = { "" },
+    private val domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+    private val onDomainPromptRequired: ((String) -> Unit)? = null,
+    private val onInterceptNavigation: (String) -> Boolean = DEFAULT_INTERCEPT_NAVIGATION,
     private val onRenderProcessGone: () -> Unit = {},
     private val webViewFactory: (Context) -> WebView = MediaAudioHostBridge::createGuardedWebView,
 ) : HudSharedMediaSurface {
@@ -105,6 +109,18 @@ class AndroidOffscreenWebViewSurface(
             isFocusable = false
             isFocusableInTouchMode = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            val effectiveDomainFilterCheck: ((String) -> MediaDomainEvaluation)? =
+                if (domainFilterCheck == null && onInterceptNavigation === DEFAULT_INTERCEPT_NAVIGATION) {
+                    null
+                } else {
+                    { candidate ->
+                        if (onInterceptNavigation(candidate)) {
+                            MediaDomainEvaluation.BLOCKED
+                        } else {
+                            domainFilterCheck?.invoke(candidate) ?: MediaDomainEvaluation.ALLOWED
+                        }
+                    }
+                }
             webViewClient = MediaAudioHostBridge.createSharedMediaWebViewClient(
                 isMutedProvider = { true },
                 onRenderProcessGoneCallback = { crashedView ->
@@ -113,6 +129,9 @@ class AndroidOffscreenWebViewSurface(
                         onRenderProcessGone()
                     }
                 },
+                domainFilterCheck = effectiveDomainFilterCheck,
+                onDomainPromptRequired = onDomainPromptRequired,
+                onInterceptNavigation = onInterceptNavigation,
             )
             setWillNotDraw(false)
         }
@@ -149,6 +168,21 @@ class AndroidOffscreenWebViewSurface(
         if (_destroyed) return
         val wv = webView ?: return
         if (!MediaAudioHostBridge.isSyntacticallyAllowedSharedMediaUrl(url)) return
+        if (onInterceptNavigation(url)) return
+        when (domainFilterCheck?.invoke(url)) {
+            MediaDomainEvaluation.BLOCKED,
+            MediaDomainEvaluation.INVALID_HOST,
+            -> return
+
+            MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                onDomainPromptRequired?.invoke(url)
+                return
+            }
+
+            MediaDomainEvaluation.ALLOWED,
+            null,
+            -> Unit
+        }
         val headers = MediaAudioHostBridge.acceptLanguageHeaders(
             context = context,
             explicitLanguageTag = appLanguageTagProvider().takeIf { it.isNotBlank() },
@@ -220,6 +254,10 @@ class AndroidOffscreenWebViewSurface(
         wv.measure(widthSpec, heightSpec)
         wv.layout(0, 0, width, height)
     }
+
+    private companion object {
+        val DEFAULT_INTERCEPT_NAVIGATION: (String) -> Boolean = { false }
+    }
 }
 
 /**
@@ -239,6 +277,17 @@ class HudSharedMediaWebViewProducer(
     private val maxPoolSizeProvider: (DeviceTier) -> Int = ::defaultMaxPoolSizeForTier,
     private val queueByteBudgetProvider: (DeviceTier) -> Long = { DeviceTierDefaults.forTier(it).mediaFrameQueueMaxBytes },
     private val clockMs: () -> Long = SystemClock::elapsedRealtime,
+    private val domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+    private val onDomainPromptRequired: ((String) -> Unit)? = null,
+    private val faceSurfaceFactory: (
+        (
+            key: HudSharedMediaFaceKey,
+            width: Int,
+            height: Int,
+            onInterceptNavigation: (String) -> Boolean,
+            onRenderProcessGone: () -> Unit,
+        ) -> HudSharedMediaSurface?
+    )? = null,
 ) {
     private data class ActiveSlot(
         val key: HudSharedMediaFaceKey,
@@ -394,6 +443,24 @@ class HudSharedMediaWebViewProducer(
             if (!isWebPlayable(impl, url)) {
                 continue
             }
+            val mediaEntry = obj.mediaEntries.getOrNull(impl.faceIndex)
+            if (mediaEntry != null && !ObjectMediaPlayback.passesWhitelist(mediaEntry, url)) {
+                continue
+            }
+            when (domainFilterCheck?.invoke(url)) {
+                MediaDomainEvaluation.BLOCKED,
+                MediaDomainEvaluation.INVALID_HOST,
+                -> continue
+
+                MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                    onDomainPromptRequired?.invoke(url)
+                    continue
+                }
+
+                MediaDomainEvaluation.ALLOWED,
+                null,
+                -> Unit
+            }
             result += HudMediaCandidate(
                 key = HudSharedMediaFaceKey(impl.objectId, impl.faceIndex),
                 impl = impl,
@@ -410,6 +477,12 @@ class HudSharedMediaWebViewProducer(
         return resolved != MediaPlugin.VIDEO
     }
 
+    private fun passesFaceWhitelist(key: HudSharedMediaFaceKey, candidateUrl: String): Boolean {
+        val obj = session.scene.findByFullId(key.objectId) ?: return false
+        val entry = obj.mediaEntries.getOrNull(key.faceIndex) ?: return true
+        return ObjectMediaPlayback.passesWhitelist(entry, candidateUrl)
+    }
+
     private fun getOrCreateSlot(
         key: HudSharedMediaFaceKey,
         width: Int,
@@ -423,8 +496,13 @@ class HudSharedMediaWebViewProducer(
             val _ = slots.remove(key)
             existing.surface.destroy()
         }
+        val onInterceptNavigation: (String) -> Boolean = { candidateUrl ->
+            !passesFaceWhitelist(key, candidateUrl)
+        }
         val createdSurface = runCatching {
-            surfaceFactory(width, height) {
+            faceSurfaceFactory?.invoke(key, width, height, onInterceptNavigation) {
+                evictFace(key)
+            } ?: surfaceFactory(width, height) {
                 evictFace(key)
             }
         }.getOrNull() ?: return null
@@ -489,6 +567,8 @@ class HudSharedMediaWebViewProducer(
             webViewStorage: GridWebViewStorageManager? = null,
             gridCacheKeyProvider: () -> String = { "" },
             appLanguageTagProvider: () -> String = { "" },
+            domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+            onDomainPromptRequired: ((String) -> Unit)? = null,
             captureIntervalMs: Long = DEFAULT_CAPTURE_INTERVAL_MS,
             maxPoolSizeProvider: (DeviceTier) -> Int = ::defaultMaxPoolSizeForTier,
             clockMs: () -> Long = SystemClock::elapsedRealtime,
@@ -496,7 +576,13 @@ class HudSharedMediaWebViewProducer(
         ): HudSharedMediaWebViewProducer = HudSharedMediaWebViewProducer(
             session = session,
             deviceTierProvider = deviceTierProvider,
-            surfaceFactory = { width, height, onRenderProcessGone ->
+            surfaceFactory = { _, _, _ -> null },
+            captureIntervalMs = captureIntervalMs,
+            maxPoolSizeProvider = maxPoolSizeProvider,
+            clockMs = clockMs,
+            domainFilterCheck = domainFilterCheck,
+            onDomainPromptRequired = onDomainPromptRequired,
+            faceSurfaceFactory = { _, width, height, onInterceptNavigation, onRenderProcessGone ->
                 AndroidOffscreenWebViewSurface(
                     context = context,
                     initialWidth = width,
@@ -505,13 +591,13 @@ class HudSharedMediaWebViewProducer(
                     webViewStorage = webViewStorage,
                     gridCacheKey = gridCacheKeyProvider(),
                     appLanguageTagProvider = appLanguageTagProvider,
+                    domainFilterCheck = domainFilterCheck,
+                    onDomainPromptRequired = onDomainPromptRequired,
+                    onInterceptNavigation = onInterceptNavigation,
                     onRenderProcessGone = onRenderProcessGone,
                     webViewFactory = webViewFactory,
                 )
             },
-            captureIntervalMs = captureIntervalMs,
-            maxPoolSizeProvider = maxPoolSizeProvider,
-            clockMs = clockMs,
         )
     }
 }

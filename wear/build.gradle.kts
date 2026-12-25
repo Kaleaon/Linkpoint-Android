@@ -1,7 +1,12 @@
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.StampReleaseManifestTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.io.File
@@ -10,6 +15,7 @@ import java.time.Duration
 plugins {
     id("linkpoint.build-logic")
     id("linkpoint.lint-limiter")
+    id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
@@ -18,22 +24,11 @@ apply(from = rootProject.file("gradle/signing.gradle.kts"))
 
 val hasWearUnitTestSources = layout.projectDirectory.dir("src/test").asFile.isDirectory
 
-val wearRobolectricSdk =
+val prepareSharedRobolectricDependencies =
     if (hasWearUnitTestSources) {
-        configurations.create("wearRobolectricSdk") {
-            isCanBeConsumed = false
-            isCanBeResolved = true
-        }
+        findSharedRobolectricDependenciesTask(project)
     } else {
         null
-    }
-
-val prepareWearRobolectricDependencies =
-    wearRobolectricSdk?.let { sdkConfig ->
-        tasks.register<Sync>("prepareWearRobolectricDependencies") {
-            from(sdkConfig)
-            into(layout.buildDirectory.dir("robolectric-deps"))
-        }
     }
 
 android {
@@ -117,6 +112,11 @@ android {
     }
 
     packaging {
+        dex {
+            // Compress unminified classes*.dex inside the APK while keeping
+            // isMinifyEnabled = false per the repository no-R8 policy.
+            useLegacyPackaging = true
+        }
         resources {
             excludes +=
                 setOf(
@@ -151,6 +151,13 @@ android {
             ?.takeIf { it.isNotEmpty() }
             ?: "1536m"
 
+    val configuredWearTestForkEvery =
+        resolveConfiguredTestForkEvery(
+            providers = providers,
+            moduleProp = "linkpoint.wearTestForkEvery",
+            defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+        )
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
@@ -159,12 +166,12 @@ android {
             test.maxHeapSize = wearTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(5))
             configureAdaptiveMaxParallelForks(test, configuredWearTestMaxParallelForks, wearTestDefaultMaxForksCap)
-            test.jvmArgs(
-                "-XX:MaxMetaspaceSize=512m",
-                "-XX:+UseG1GC",
-                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            configureTestWorkerIsolation(
+                test = test,
+                forkEvery = configuredWearTestForkEvery,
+                maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
-            prepareWearRobolectricDependencies?.let { robolectricTask ->
+            prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
                     RobolectricOfflineArgProvider(
@@ -186,6 +193,7 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        ignoreTestSources = true
         informational += "LintBaseline"
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
@@ -259,7 +267,6 @@ dependencies {
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
-        "wearRobolectricSdk"(libs.robolectric.android.all)
         debugImplementation(platform(libs.compose.bom))
         debugImplementation(libs.compose.ui.test.manifest)
     }

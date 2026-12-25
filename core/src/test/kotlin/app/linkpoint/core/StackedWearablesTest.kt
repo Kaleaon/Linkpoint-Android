@@ -505,7 +505,7 @@ class StackedWearablesTest {
     }
 
     @Test
-    fun takeOffWearableItemAndDetachRemoveOnlyTargetLayerFromStatePacketsAndCof() = runBlocking {
+    fun takeOffWearableItemResultAndDetachRemoveOnlyTargetLayerFromStatePacketsAndCof() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val myOutfitsId = UUID.randomUUID()
@@ -531,13 +531,13 @@ class StackedWearablesTest {
                     it.items[cofId].orEmpty().size == 4
                 }
 
-                // Mandatory body part cannot be removed via takeOffWearableItem.
-                assertFalse(session.takeOffWearableItem(shape.id))
+                // Mandatory body part cannot be removed via takeOffWearableItemResult.
+                assertFalse(session.takeOffWearableItemResult(shape.id).isSuccess)
                 assertEquals(listOf(shape.id), session.wornWearables.value[WearableType.SHAPE]?.map { it.itemId })
 
-                // Remove tattoo1 via takeOffWearableItem -> tattoo2 & tattoo3 remain.
+                // Remove tattoo1 via takeOffWearableItemResult -> tattoo2 & tattoo3 remain.
                 val beforeUpdateCount = sim.nowWearing.size
-                assertTrue(session.takeOffWearableItem(tattoo1.id))
+                assertTrue(session.takeOffWearableItemResult(tattoo1.id).isSuccess)
                 assertEquals(listOf(tattoo2.id, tattoo3.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
                 sim.signal.awaitCondition(what = "nowWearing updated") { sim.nowWearing.size > beforeUpdateCount }
                 val _ = session.inventory.awaitState(what = "3 COF items") {
@@ -608,7 +608,7 @@ class StackedWearablesTest {
                 assertEquals(listOf(tattoo1.id, tattoo2.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
 
                 // Removing a single layer requires canRemoveOutfit -> must be blocked.
-                assertFalse(session.takeOffWearableItem(tattoo1.id))
+                assertFalse(session.takeOffWearableItemResult(tattoo1.id).isSuccess)
                 assertEquals(listOf(tattoo1.id, tattoo2.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
             } finally {
                 session.logout()

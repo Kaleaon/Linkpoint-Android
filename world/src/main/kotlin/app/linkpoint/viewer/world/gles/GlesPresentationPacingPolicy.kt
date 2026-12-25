@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.RenderPerformanceHintController
+import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -165,6 +166,9 @@ internal fun reportGlesFramePacingAndAdpf(
     geometryBytes: Long,
     shadowBufferBytes: Long,
     isSoftwareGlRenderer: Boolean = false,
+    drainedGpuDurationsNanos: LongArray? = null,
+    drainedGpuDurationCount: Int = 0,
+    gpuTelemetryAlreadyRecorded: Boolean = false,
 ): SharedFramePacingCoordinator.FrameCompletionResult {
     val frameResult = framePacing.recordRenderedFrame(
         frameTimeNanos = frameTimeNanos,
@@ -178,6 +182,7 @@ internal fun reportGlesFramePacingAndAdpf(
         gpuExecutionNanos = measuredGpuExecutionNanos,
         swapWaitNanos = swapWaitNanos,
         isSoftwareGlRenderer = isSoftwareGlRenderer,
+        gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.ACTIVE_GPU_EXECUTION,
     )
     frameTelemetry.recordRenderLoopFrame(
         frameDurationNanos = frameResult.effectiveFrameDurationNanos,
@@ -192,7 +197,13 @@ internal fun reportGlesFramePacingAndAdpf(
         geometryBytes = geometryBytes,
         shadowBufferBytes = shadowBufferBytes,
         cpuWorkNanos = frameResult.adpfCpuDurationNanos,
-        gpuWaitNanos = frameResult.measuredGpuDurationNanos,
+        gpuWaitNanos = if (gpuTelemetryAlreadyRecorded || (drainedGpuDurationsNanos != null && drainedGpuDurationCount > 0)) {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        } else {
+            frameResult.measuredGpuDurationNanos
+        },
+        gpuSamplesNanos = if (gpuTelemetryAlreadyRecorded) null else drainedGpuDurationsNanos,
+        gpuSampleCount = if (gpuTelemetryAlreadyRecorded) 0 else drainedGpuDurationCount,
     )
     performanceHintController.reportActualWorkDuration(
         totalDurationNanos = frameResult.adpfTotalDurationNanos,
@@ -200,6 +211,56 @@ internal fun reportGlesFramePacingAndAdpf(
         gpuDurationNanos = frameResult.adpfGpuDurationNanos,
         workPeriodStartTimestampNanos = workStartNanos,
         targetFps = decision.targetFps,
+    )
+    return frameResult
+}
+
+/**
+ * Records a skipped frame across [framePacing], [frameTelemetry], and [performanceHintController]
+ * when an OpenGL ES window surface operation (`makeCurrentWindowStatus` or `swapBuffersStatus`)
+ * returns [GlesEglStatus.SURFACE_ERROR] or [GlesEglStatus.NOT_READY], keeping OpenGL ES pacing,
+ * adaptive governor, jank accounting, and ADPF reporting in parity with Filament's skipped
+ * `beginFrame` path.
+ *
+ * Returns the resulting [SharedFramePacingCoordinator.FrameCompletionResult] so callers can
+ * reconcile governor dirty flags (`vsyncDirty`, `renderScaleDirty`, `budgetTierChanged`), or
+ * `null` for non-error statuses.
+ */
+internal fun recordGlesSurfaceErrorSkippedFrame(
+    status: GlesEglStatus,
+    framePacing: SharedFramePacingCoordinator,
+    frameTelemetry: FramePacingTelemetry,
+    performanceHintController: RenderPerformanceHintController,
+    batterySaverEnabled: Boolean,
+    thermalPressure: ThermalPressure,
+    capturingCubemap: Boolean,
+    targetFps: Float,
+    workStartNanos: Long,
+    workNanos: Long = 0L,
+): SharedFramePacingCoordinator.FrameCompletionResult? {
+    if (status != GlesEglStatus.SURFACE_ERROR && status != GlesEglStatus.NOT_READY) {
+        return null
+    }
+    val safeWorkNanos = workNanos.coerceAtLeast(0L)
+    val frameResult = framePacing.recordSkippedFrame(
+        batterySaverEnabled = batterySaverEnabled,
+        thermalPressure = thermalPressure,
+        capturingCubemap = capturingCubemap,
+        targetFps = targetFps,
+        workNanos = safeWorkNanos,
+    )
+    val safeFps = if (targetFps.isFinite()) targetFps.coerceIn(24f, 144f) else 60f
+    val targetFrameIntervalNanos = (1_000_000_000.0 / safeFps).toLong()
+    frameTelemetry.recordSkippedFrame(
+        targetFrameIntervalNanos = targetFrameIntervalNanos,
+        workNanos = safeWorkNanos,
+    )
+    performanceHintController.reportActualWorkDuration(
+        totalDurationNanos = frameResult.adpfTotalDurationNanos,
+        cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+        gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+        workPeriodStartTimestampNanos = workStartNanos,
+        targetFps = targetFps,
     )
     return frameResult
 }

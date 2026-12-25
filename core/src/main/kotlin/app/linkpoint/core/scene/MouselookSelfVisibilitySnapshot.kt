@@ -46,9 +46,10 @@ data class MouselookSelfVisibilitySnapshot(
     /**
      * Returns true when the self avatar bounding box should be excluded from viewport raycast picks.
      *
-     * In both [MouselookSelfVisibility.HIDE_ALL] and [MouselookSelfVisibility.HIDE_HEAD_ONLY],
-     * the self avatar box is skipped so rays pass through to visible body/hand attachments or
-     * background world prims.
+     * In all mouselook visibility modes ([MouselookSelfVisibility.HIDE_ALL],
+     * [MouselookSelfVisibility.HIDE_HEAD_ONLY], and [MouselookSelfVisibility.SHOW_ALL]), the
+     * mouselook eye lies inside the self avatar bounding box, so the box is skipped to let rays
+     * pass through to visible worn attachments or background world prims.
      */
     fun shouldSkipSelfAvatarInPick(): Boolean = shouldSkipSelfAvatarInPick(isMouselook, visibility)
 
@@ -81,7 +82,10 @@ data class MouselookSelfVisibilitySnapshot(
             visibility = MouselookSelfVisibility.SHOW_ALL,
         )
 
-        /** Shared zero-allocation snapshot used when mouselook is active with [MouselookSelfVisibility.SHOW_ALL]. */
+        /**
+         * Shared zero-allocation fallback snapshot used when mouselook is active with
+         * [MouselookSelfVisibility.SHOW_ALL] and neither `selfLocalId` nor `selfAvatarId` is known.
+         */
         val SHOW_ALL = MouselookSelfVisibilitySnapshot(
             isMouselook = true,
             visibility = MouselookSelfVisibility.SHOW_ALL,
@@ -97,7 +101,7 @@ data class MouselookSelfVisibilitySnapshot(
         fun shouldSkipSelfAvatarInPick(
             isMouselook: Boolean,
             visibility: MouselookSelfVisibility,
-        ): Boolean = isMouselook && visibility != MouselookSelfVisibility.SHOW_ALL
+        ): Boolean = isMouselook
 
         /**
          * Canonical mouselook self-attachment hiding rule shared by mesh culling, particle
@@ -121,9 +125,13 @@ data class MouselookSelfVisibilitySnapshot(
         }
 
         /**
-         * Collects the [SimObject.localId] of every attachment linkset root in [bodyAttachments]
-         * containing at least one head-rigged mesh prim so head-only mouselook hides the entire
-         * linkset (including unrigged sibling prims and unrigged roots).
+         * Collects the [SimObject.localId] of every avatar-bound attachment linkset root in
+         * [bodyAttachments] containing at least one head-rigged mesh prim so head-only mouselook
+         * hides the entire linkset (including unrigged sibling prims and unrigged roots).
+         *
+         * Animesh linksets (`scene.animeshRoot(attObj) != null`) are excluded because they animate
+         * on their own independent skeleton rather than the avatar's head joints; Animesh
+         * attachments worn on head-region slots remain hidden via [AttachmentPoint.isHeadRegion].
          *
          * Returns [emptySet] without allocating when [isMouselook] is false or no prim matches.
          */
@@ -138,6 +146,7 @@ data class MouselookSelfVisibilitySnapshot(
             for (attObj in bodyAttachments) {
                 val sculpt = attObj.sculpt ?: continue
                 if (sculpt.kind != SculptKind.MESH) continue
+                if (scene.animeshRoot(attObj) != null) continue
                 if (!isHeadRiggedMesh(sculpt.assetId)) continue
                 val attachRoot = scene.attachmentRoot(attObj) ?: continue
                 val set = rootIds ?: HashSet<Long>(4).also { rootIds = it }
@@ -150,8 +159,8 @@ data class MouselookSelfVisibilitySnapshot(
          * Resolve an immutable [MouselookSelfVisibilitySnapshot] for the current frame.
          *
          * Avoids heap allocations when mouselook is inactive, when [visibility] is
-         * [MouselookSelfVisibility.SHOW_ALL], when no rigged-head attachment is worn, or when
-         * [previous] already matches the resolved state.
+         * [MouselookSelfVisibility.SHOW_ALL] with both self IDs null, when no rigged-head
+         * attachment is worn, or when [previous] already matches the resolved state.
          */
         fun resolve(
             scene: SceneStore,
@@ -163,7 +172,9 @@ data class MouselookSelfVisibilitySnapshot(
             previous: MouselookSelfVisibilitySnapshot? = null,
         ): MouselookSelfVisibilitySnapshot {
             if (!isMouselook) return INACTIVE
-            if (visibility == MouselookSelfVisibility.SHOW_ALL) return SHOW_ALL
+            if (visibility == MouselookSelfVisibility.SHOW_ALL && selfLocalId == null && selfAvatarId == null) {
+                return SHOW_ALL
+            }
             val rootIds = if (visibility == MouselookSelfVisibility.HIDE_HEAD_ONLY && selfLocalId != null) {
                 headRiggedAttachmentRootIds(
                     bodyAttachments = scene.bodyAttachmentsOf(selfLocalId),

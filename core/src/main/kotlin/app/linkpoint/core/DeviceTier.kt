@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.OxpReadLimits
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.core.sim.IarReadLimits
 import app.linkpoint.core.sim.LocalGridServerConfig
 import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsReadLimits
@@ -63,6 +64,7 @@ data class DeviceTierDefaults(
     val maxTextureDimension: Int = DEFAULT_MAX_TEXTURE_DIMENSION,
     val lodFactor: Float,
     val maxAvatarComplexity: Int,
+    val avatarPhysicsDetail: Float = 0.75f,
     val antiAliasingModeKey: String = ANTI_ALIASING_FXAA_KEY,
     val shadowResolutionScale: Float,
     val frameRateCapKey: String,
@@ -147,6 +149,12 @@ data class DeviceTierDefaults(
     val inboundShareBatchMaxBytes: Long = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
     val bulkUploadMaxSpoolBytes: Long = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
     val bulkUploadMaxQueueItems: Int = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
+    val uploadMaxMeshBytes: Long = DEFAULT_UPLOAD_MAX_MESH_BYTES,
+    val uploadMaxImageBytes: Long = DEFAULT_UPLOAD_MAX_IMAGE_BYTES,
+    val uploadMaxAnimationBytes: Long = DEFAULT_UPLOAD_MAX_ANIMATION_BYTES,
+    val uploadMaxSoundBytes: Long = DEFAULT_UPLOAD_MAX_SOUND_BYTES,
+    val uploadMaxMaterialBytes: Long = DEFAULT_UPLOAD_MAX_MATERIAL_BYTES,
+    val uploadMaxTextBytes: Long = DEFAULT_UPLOAD_MAX_TEXT_BYTES,
     val filamatCacheMaxBytes: Long = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
     val outfitLookbookMaxBytes: Long = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
     val outfitLookbookMaxFilesPerAccount: Int = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -158,6 +166,10 @@ data class DeviceTierDefaults(
     val notecardDraftMaxBytes: Long = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
     val offlineOutboxMaxCachedPeersPerAccount: Int = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
     val offlineOutboxMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+    val offlineOutboxStagedBuildsMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+    val offlineOutboxBuildsMaxBytes: Long = STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+    val offlineOutboxBuildsMinFreeDiskBytes: Long = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+    val studioBuildSyncManifestMaxBytes: Long = STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
     val inventorySnapshotMaxBytesPerAccount: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
     val inventorySnapshotMaxTotalBytes: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
     val inventorySnapshotMaxItemsPerAccount: Int = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -175,9 +187,18 @@ data class DeviceTierDefaults(
     val oxpReadLimits: OxpReadLimits = STANDARD_OXP_READ_LIMITS,
     val oxpExportMaxBytes: Long = STANDARD_OXP_EXPORT_MAX_BYTES,
     val oarReadLimits: OarReadLimits = STANDARD_OAR_READ_LIMITS,
+    val iarReadLimits: IarReadLimits = STANDARD_IAR_READ_LIMITS,
     val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+    val voiceCaptionMaxStoredSegments: Int = STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+    val voiceCaptionRingBufferBytes: Int = STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES,
+    val legacyBakeFetchConcurrency: Int = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
+    val legacyBakeCompositeConcurrency: Int = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+    val legacyBakeUploadConcurrency: Int = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+    val legacyBakeDecodeTargetPx: Int = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+    val legacyBakeStrictDecodeBound: Boolean = false,
+    val maxCompanionSessions: Int = STANDARD_MAX_COMPANION_SESSIONS,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -285,6 +306,18 @@ data class DeviceTierDefaults(
         const val DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES: Long = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES
         const val CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS: Int = 25
         const val DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS: Int = 50
+        const val CONSTRAINED_UPLOAD_MAX_MESH_BYTES: Long = 16L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_MESH_BYTES: Long = 50L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_IMAGE_BYTES: Long = 8L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_IMAGE_BYTES: Long = 20L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_ANIMATION_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_ANIMATION_BYTES: Long = 10L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_SOUND_BYTES: Long = 8L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_SOUND_BYTES: Long = 20L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_MATERIAL_BYTES: Long = 1L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_MATERIAL_BYTES: Long = 2L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_TEXT_BYTES: Long = 1L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_TEXT_BYTES: Long = 2L * 1024L * 1024L
         const val CONSTRAINED_FILAMAT_CACHE_MAX_BYTES: Long = 6L * 1024L * 1024L
         const val DEFAULT_FILAMAT_CACHE_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES: Long = 4L * 1024L * 1024L
@@ -307,6 +340,16 @@ data class DeviceTierDefaults(
         const val DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT: Int = 200
         const val CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES: Long = 2L * 1024L * 1024L
         const val DEFAULT_OFFLINE_OUTBOX_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES: Long = 32L * 1024L * 1024L
+        const val DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES: Long = 128L * 1024L * 1024L
+        const val CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 64L * 1024L * 1024L
+        const val HIGH_END_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 128L * 1024L * 1024L
+        const val CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES: Long = 32L * 1024L * 1024L
+        const val DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 1L * 1024L * 1024L
+        const val STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val HIGH_END_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 8L * 1024L * 1024L
         const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 2L * 1024L * 1024L
         const val DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 8L * 1024L * 1024L
         const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
@@ -410,6 +453,25 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES: Int = 8
         const val STANDARD_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
         const val HIGH_END_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
+        const val CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 64
+        const val STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 200
+        const val HIGH_END_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 200
+        const val CONSTRAINED_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 32 * 1024
+        const val STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 64 * 1024
+        const val HIGH_END_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 64 * 1024
+        const val CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 2
+        const val STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 6
+        const val HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 6
+        const val CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 1
+        const val STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 4
+        const val HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 4
+        const val CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 2
+        const val STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
+        const val HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
+        const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = CONSTRAINED_MAX_TEXTURE_DIMENSION
+        const val CONSTRAINED_MAX_COMPANION_SESSIONS: Int = 1
+        const val STANDARD_MAX_COMPANION_SESSIONS: Int = 2
+        const val HIGH_END_MAX_COMPANION_SESSIONS: Int = 2
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -467,23 +529,50 @@ data class DeviceTierDefaults(
             maxTotalDecompressedBytes = 64L * 1024L * 1024L,
             maxPrims = 4_096,
         )
+        val CONSTRAINED_IAR_READ_LIMITS: IarReadLimits = IarReadLimits(
+            maxEntries = 2_048,
+            maxEntryBytes = 4L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 16L * 1024L * 1024L,
+            maxFolders = 512,
+            maxItems = 2_048,
+        )
+        val STANDARD_IAR_READ_LIMITS: IarReadLimits = IarReadLimits(
+            maxEntries = 5_000,
+            maxEntryBytes = 8L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 32L * 1024L * 1024L,
+            maxFolders = 1_024,
+            maxItems = 4_096,
+        )
+        val HIGH_END_IAR_READ_LIMITS: IarReadLimits = IarReadLimits(
+            maxEntries = 10_000,
+            maxEntryBytes = 16L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 64L * 1024L * 1024L,
+            maxFolders = 2_048,
+            maxItems = 8_192,
+        )
         val CONSTRAINED_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 4,
             maxHttpQueueCapacity = 8,
             maxHttpBodyBytes = 256 * 1024,
             udpSocketBufferBytes = 256 * 1024,
+            maxImportedAssetBytes = 16L * 1024L * 1024L,
+            maxImportedAssetCount = CONSTRAINED_IAR_READ_LIMITS.maxEntries,
         )
         val STANDARD_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 8,
             maxHttpQueueCapacity = 16,
             maxHttpBodyBytes = 512 * 1024,
             udpSocketBufferBytes = 512 * 1024,
+            maxImportedAssetBytes = 32L * 1024L * 1024L,
+            maxImportedAssetCount = STANDARD_IAR_READ_LIMITS.maxEntries,
         )
         val HIGH_END_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 16,
             maxHttpQueueCapacity = 32,
             maxHttpBodyBytes = 1 * 1024 * 1024,
             udpSocketBufferBytes = 1 * 1024 * 1024,
+            maxImportedAssetBytes = 64L * 1024L * 1024L,
+            maxImportedAssetCount = HIGH_END_IAR_READ_LIMITS.maxEntries,
         )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
@@ -498,6 +587,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = CONSTRAINED_MAX_TEXTURE_DIMENSION,
             lodFactor = 0.75f,
             maxAvatarComplexity = 35_000,
+            avatarPhysicsDetail = 0.0f,
             antiAliasingModeKey = ANTI_ALIASING_NONE_KEY,
             shadowResolutionScale = 0.5f,
             frameRateCapKey = FRAME_RATE_CAP_30_KEY,
@@ -582,6 +672,12 @@ data class DeviceTierDefaults(
             inboundShareBatchMaxBytes = CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES,
             bulkUploadMaxSpoolBytes = CONSTRAINED_BULK_UPLOAD_MAX_SPOOL_BYTES,
             bulkUploadMaxQueueItems = CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS,
+            uploadMaxMeshBytes = CONSTRAINED_UPLOAD_MAX_MESH_BYTES,
+            uploadMaxImageBytes = CONSTRAINED_UPLOAD_MAX_IMAGE_BYTES,
+            uploadMaxAnimationBytes = CONSTRAINED_UPLOAD_MAX_ANIMATION_BYTES,
+            uploadMaxSoundBytes = CONSTRAINED_UPLOAD_MAX_SOUND_BYTES,
+            uploadMaxMaterialBytes = CONSTRAINED_UPLOAD_MAX_MATERIAL_BYTES,
+            uploadMaxTextBytes = CONSTRAINED_UPLOAD_MAX_TEXT_BYTES,
             filamatCacheMaxBytes = CONSTRAINED_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -593,6 +689,10 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxStagedBuildsMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = CONSTRAINED_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -610,9 +710,18 @@ data class DeviceTierDefaults(
             oxpReadLimits = CONSTRAINED_OXP_READ_LIMITS,
             oxpExportMaxBytes = CONSTRAINED_OXP_EXPORT_MAX_BYTES,
             oarReadLimits = CONSTRAINED_OAR_READ_LIMITS,
+            iarReadLimits = CONSTRAINED_IAR_READ_LIMITS,
             localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = CONSTRAINED_VOICE_CAPTION_RING_BUFFER_BYTES,
+            legacyBakeFetchConcurrency = CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = true,
+            maxCompanionSessions = CONSTRAINED_MAX_COMPANION_SESSIONS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -627,6 +736,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            avatarPhysicsDetail = 0.5f,
             shadowResolutionScale = 0.75f,
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
@@ -708,6 +818,12 @@ data class DeviceTierDefaults(
             inboundShareBatchMaxBytes = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
             bulkUploadMaxSpoolBytes = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
             bulkUploadMaxQueueItems = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
+            uploadMaxMeshBytes = DEFAULT_UPLOAD_MAX_MESH_BYTES,
+            uploadMaxImageBytes = DEFAULT_UPLOAD_MAX_IMAGE_BYTES,
+            uploadMaxAnimationBytes = DEFAULT_UPLOAD_MAX_ANIMATION_BYTES,
+            uploadMaxSoundBytes = DEFAULT_UPLOAD_MAX_SOUND_BYTES,
+            uploadMaxMaterialBytes = DEFAULT_UPLOAD_MAX_MATERIAL_BYTES,
+            uploadMaxTextBytes = DEFAULT_UPLOAD_MAX_TEXT_BYTES,
             filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -719,6 +835,10 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxStagedBuildsMaxBytes = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -736,9 +856,18 @@ data class DeviceTierDefaults(
             oxpReadLimits = STANDARD_OXP_READ_LIMITS,
             oxpExportMaxBytes = STANDARD_OXP_EXPORT_MAX_BYTES,
             oarReadLimits = STANDARD_OAR_READ_LIMITS,
+            iarReadLimits = STANDARD_IAR_READ_LIMITS,
             localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES,
+            legacyBakeFetchConcurrency = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = false,
+            maxCompanionSessions = STANDARD_MAX_COMPANION_SESSIONS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -753,6 +882,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            avatarPhysicsDetail = 1.0f,
             shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
@@ -834,6 +964,12 @@ data class DeviceTierDefaults(
             inboundShareBatchMaxBytes = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
             bulkUploadMaxSpoolBytes = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
             bulkUploadMaxQueueItems = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
+            uploadMaxMeshBytes = DEFAULT_UPLOAD_MAX_MESH_BYTES,
+            uploadMaxImageBytes = DEFAULT_UPLOAD_MAX_IMAGE_BYTES,
+            uploadMaxAnimationBytes = DEFAULT_UPLOAD_MAX_ANIMATION_BYTES,
+            uploadMaxSoundBytes = DEFAULT_UPLOAD_MAX_SOUND_BYTES,
+            uploadMaxMaterialBytes = DEFAULT_UPLOAD_MAX_MATERIAL_BYTES,
+            uploadMaxTextBytes = DEFAULT_UPLOAD_MAX_TEXT_BYTES,
             filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -845,6 +981,10 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxStagedBuildsMaxBytes = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = HIGH_END_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = HIGH_END_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -862,9 +1002,18 @@ data class DeviceTierDefaults(
             oxpReadLimits = HIGH_END_OXP_READ_LIMITS,
             oxpExportMaxBytes = HIGH_END_OXP_EXPORT_MAX_BYTES,
             oarReadLimits = HIGH_END_OAR_READ_LIMITS,
+            iarReadLimits = HIGH_END_IAR_READ_LIMITS,
             localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = HIGH_END_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = HIGH_END_VOICE_CAPTION_RING_BUFFER_BYTES,
+            legacyBakeFetchConcurrency = HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = false,
+            maxCompanionSessions = HIGH_END_MAX_COMPANION_SESSIONS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
@@ -886,11 +1035,14 @@ object DeviceTierThresholds {
     const val HIGH_END_MIN_MEDIA_PERFORMANCE_CLASS: Int = 33
 
     /**
-     * Lowercase substrings identifying weak/legacy mobile GPUs and software renderers.
-     * Shared with `RenderBackendProbe.VULKAN_DRIVER_DENYLIST` so device-tier classification
-     * and Vulkan Auto-mode driver denylisting remain aligned.
+     * Lowercase substrings identifying GPU drivers or software emulators known to exhibit Vulkan
+     * swapchain stalls, missing extensions, or stability regressions in Auto mode.
+     *
+     * Kept separate from [WEAK_OR_SOFTWARE_GPU_TOKENS] so graphics performance tiering can classify
+     * newer Vulkan-capable budget GPUs as [DeviceTier.CONSTRAINED] without forcing them off Vulkan
+     * Auto mode.
      */
-    val WEAK_OR_SOFTWARE_GPU_TOKENS: List<String> = listOf(
+    val VULKAN_DRIVER_DENYLIST_TOKENS: List<String> = listOf(
         "swiftshader",
         "llvmpipe",
         "lavapipe",
@@ -916,12 +1068,128 @@ object DeviceTierThresholds {
         "adreno 5",
         "adreno 610",
     )
+
+    /**
+     * Lowercase tokens identifying weak/entry-level mobile GPUs and software renderers that should
+     * classify into [DeviceTier.CONSTRAINED] regardless of 6 GiB or 8 GiB RAM.
+     *
+     * Evolves independently of [VULKAN_DRIVER_DENYLIST_TOKENS].
+     */
+    val WEAK_OR_SOFTWARE_GPU_TOKENS: List<String> = listOf(
+        "swiftshader",
+        "llvmpipe",
+        "lavapipe",
+        "android emulator",
+        "goldfish",
+        "ranchu",
+        "powervr",
+        "rogue",
+        "ge8",
+        "img bxm",
+        "img bxe",
+        "mali-t7",
+        "mali-t8",
+        "mali-g31",
+        "mali-g51",
+        "mali-g52",
+        "mali-g57 mc1",
+        "mali-g71",
+        "mali-g72",
+        "adreno (tm) 3",
+        "adreno (tm) 4",
+        "adreno (tm) 5",
+        "adreno (tm) 610",
+        "adreno (tm) 612",
+        "adreno (tm) 613",
+        "adreno (tm) 702",
+        "adreno 3",
+        "adreno 4",
+        "adreno 5",
+        "adreno 610",
+        "adreno 612",
+        "adreno 613",
+        "adreno 702",
+    )
+
+    internal val WEAK_GPU_SERIES_PREFIX_TOKENS: Set<String> = setOf(
+        "ge8",
+        "mali-t7",
+        "mali-t8",
+        "adreno (tm) 3",
+        "adreno (tm) 4",
+        "adreno (tm) 5",
+        "adreno 3",
+        "adreno 4",
+        "adreno 5",
+    )
+}
+
+private val GPU_WHITESPACE_REGEX = Regex("\\s+")
+
+private val FLAGSHIP_GPU_REGEXES: List<Regex> = listOf(
+    // Qualcomm Adreno flagship classes: 640 (SD855), 650-699 (SD865/870/888/8cx),
+    // 725 (SD7+ Gen 2), 730-799 (SD8 Gen 1/2/3), and 800-899 (SD8 Elite+).
+    Regex("""(?<![a-z0-9])adreno (?:\(tm\) )?(?:640|6[5-9]\d|725|7[3-9]\d|8\d{2})(?![a-z0-9])"""),
+    // ARM Mali / Immortalis flagship classes (excludes mid-range G57/G68/G610/G615).
+    Regex("""(?<![a-z0-9])mali-g(?:76|77|78|710|715|720|925)(?![a-z0-9])"""),
+    Regex("""(?<![a-z0-9])immortalis(?:-g\d+)?(?![a-z0-9])"""),
+    // Samsung Xclipse flagship classes (9xx series; excludes mid-range 5xx).
+    Regex("""(?<![a-z0-9])xclipse 9\d{2}(?![a-z0-9])"""),
+    // Huawei Maleoon flagship classes (9xx series).
+    Regex("""(?<![a-z0-9])maleoon 9\d{2}(?![a-z0-9])"""),
+)
+
+private fun normalizeGpuRenderer(gpuRenderer: String): String = gpuRenderer
+    .trim()
+    .lowercase(Locale.ROOT)
+    .replace("(tm)", " (tm) ")
+    .replace(GPU_WHITESPACE_REGEX, " ")
+    .trim()
+
+private fun containsGpuToken(
+    normalized: String,
+    token: String,
+    allowDigitSuffix: Boolean,
+): Boolean {
+    var searchFrom = 0
+    while (searchFrom <= normalized.length - token.length) {
+        val start = normalized.indexOf(token, startIndex = searchFrom)
+        if (start < 0) return false
+        val end = start + token.length
+        val leadingOk = start == 0 || !normalized[start - 1].isLetterOrDigit()
+        val trailingOk = if (allowDigitSuffix) {
+            end == normalized.length ||
+                normalized[end].isDigit() ||
+                !normalized[end].isLetterOrDigit()
+        } else {
+            end == normalized.length || !normalized[end].isLetterOrDigit()
+        }
+        if (leadingOk && trailingOk) return true
+        searchFrom = start + 1
+    }
+    return false
 }
 
 fun isWeakOrSoftwareGpuRenderer(gpuRenderer: String): Boolean {
-    val normalized = gpuRenderer.trim().lowercase(Locale.ROOT)
+    val normalized = normalizeGpuRenderer(gpuRenderer)
     if (normalized.isEmpty()) return false
-    return DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token -> normalized.contains(token) }
+    return DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token ->
+        containsGpuToken(
+            normalized = normalized,
+            token = token,
+            allowDigitSuffix = token in DeviceTierThresholds.WEAK_GPU_SERIES_PREFIX_TOKENS,
+        )
+    }
+}
+
+/**
+ * Returns true when [gpuRenderer] matches a verified flagship-capable mobile GPU class eligible
+ * for [DeviceTier.HIGH_END] promotion alongside 8 GiB RAM.
+ */
+fun isFlagshipGpuRenderer(gpuRenderer: String): Boolean {
+    val normalized = normalizeGpuRenderer(gpuRenderer)
+    if (normalized.isEmpty()) return false
+    return FLAGSHIP_GPU_REGEXES.any { regex -> regex.containsMatchIn(normalized) }
 }
 
 /**
@@ -931,12 +1199,14 @@ fun isWeakOrSoftwareGpuRenderer(gpuRenderer: String): Boolean {
  * 1. Hard constrained signals (`isLowRamDevice`, positive `totalRamBytes <= 4 GiB`, positive
  *    `memoryClassMb <= 192`, positive `maxHeapBytes <= 256 MiB`, `glesMajor in 1..2`, or a
  *    `gpuRenderer` matching [DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS]) always win so
- *    heap-capped, Android Go, 4 GiB, or weak/legacy GPU devices never get promoted to higher tiers.
- * 2. High-end signals (`totalRamBytes >= 8 GiB` or `mediaPerformanceClass >= 33`) classify
- *    non-constrained devices as [DeviceTier.HIGH_END].
+ *    heap-capped, Android Go, 4 GiB, or weak/entry-level GPU devices never get promoted to higher tiers.
+ * 2. High-end signals (`mediaPerformanceClass >= 33`, or `totalRamBytes >= 8 GiB` paired with a
+ *    verified flagship GPU matching [isFlagshipGpuRenderer]) classify non-constrained devices as
+ *    [DeviceTier.HIGH_END].
  * 3. Non-high-end devices with probed GLES telemetry (`glesMajor > 0`) and no Vulkan support
  *    (`!vulkanSupported`) classify as [DeviceTier.CONSTRAINED].
- * 4. Everything else (including unknown/zero metrics) classifies as [DeviceTier.STANDARD].
+ * 4. Everything else (including unknown/zero metrics and 8 GiB non-flagship mid-range GPUs)
+ *    classifies as [DeviceTier.STANDARD].
  */
 fun classifyDeviceTier(profile: DeviceHardwareProfile): DeviceTier {
     val isConstrainedRam =
@@ -961,7 +1231,7 @@ fun classifyDeviceTier(profile: DeviceHardwareProfile): DeviceTier {
     val isHighEndRam = profile.totalRamBytes >= DeviceTierThresholds.HIGH_END_MIN_RAM_BYTES
     val isHighEndPerformanceClass =
         profile.mediaPerformanceClass >= DeviceTierThresholds.HIGH_END_MIN_MEDIA_PERFORMANCE_CLASS
-    if (isHighEndRam || isHighEndPerformanceClass) {
+    if (isHighEndPerformanceClass || (isHighEndRam && isFlagshipGpuRenderer(profile.gpuRenderer))) {
         return DeviceTier.HIGH_END
     }
     val hasGlesTelemetry = profile.glesMajor > 0

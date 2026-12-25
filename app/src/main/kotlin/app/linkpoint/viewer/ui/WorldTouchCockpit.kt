@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -89,7 +90,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -109,6 +113,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
@@ -117,10 +122,12 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.ViewportTouchController
 import kotlin.math.abs
 
 /** Dedicated full-screen tools available on the primary display during Theater Mode. */
@@ -189,7 +196,8 @@ class TouchCockpitDriveInteractions(
     val down: MutableInteractionSource = MutableInteractionSource(),
 )
 
-internal const val TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS = 4.5f
+internal const val TRACKPAD_PINCH_DEADZONE_PX = 6f
+internal const val TRACKPAD_MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f
 internal const val TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX = 12f
 internal const val TRACKPAD_ZOOM_STEP_METERS = 1.0f
 internal const val TRACKPAD_KEY_ORBIT_STEP_PX = 24f
@@ -225,6 +233,7 @@ fun WorldTouchCockpit(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -284,6 +293,10 @@ fun WorldTouchCockpit(
                     cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
                         borderColor = cyberpunkColors.border,
                         tickColor = cyberpunkColors.tick,
+                    )
+
+                    isArtDeco -> Modifier.artDecoSteppedFrame(
+                        fallbackAccent = cs.primary,
                     )
 
                     else -> Modifier
@@ -377,7 +390,7 @@ fun WorldTouchCockpit(
                     TouchCockpitTab.PHOTOTOOLS -> Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp)
                             .testTag("world_touch_cockpit_phototools_pane"),
                     ) {
                         phototoolsContent()
@@ -446,7 +459,7 @@ private fun TouchCockpitSeatedStandBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -463,7 +476,11 @@ private fun TouchCockpitSeatedStandBanner(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer,
                 ),
-                border = look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary)),
+                border = if (look.look.card == CardStyle.TONAL) {
+                    null
+                } else {
+                    look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary))
+                },
                 shape = look.chipShape,
                 variant = ThemedButtonVariant.TONAL,
                 modifier = Modifier
@@ -481,7 +498,7 @@ private fun TouchCockpitSeatedStandBanner(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = stringResource(R.string.world_world_action_stand),
                     style = MaterialTheme.typography.titleSmall,
@@ -527,7 +544,7 @@ private fun TouchCockpitContextualActionsBanner(
         modifier = Modifier
             .fillMaxWidth()
             .background(look.panelSurface)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
             .testTag("world_touch_cockpit_contextual_banner"),
         horizontalSpacing = 8.dp,
         verticalSpacing = 6.dp,
@@ -574,14 +591,21 @@ internal data class TouchCockpitHeaderFrameStyle(
 internal fun resolveTouchCockpitHeaderFrameStyle(
     isStargate: Boolean,
     fallbackBorder: BorderStroke?,
-): TouchCockpitHeaderFrameStyle = if (isStargate) {
-    TouchCockpitHeaderFrameStyle(
+    isArtDeco: Boolean = false,
+): TouchCockpitHeaderFrameStyle = when {
+    isStargate -> TouchCockpitHeaderFrameStyle(
         shape = CutCornerShape(6.dp),
         border = null,
         chamferSize = 6.dp,
     )
-} else {
-    TouchCockpitHeaderFrameStyle(
+
+    isArtDeco -> TouchCockpitHeaderFrameStyle(
+        shape = RectangleShape,
+        border = null,
+        chamferSize = 0.dp,
+    )
+
+    else -> TouchCockpitHeaderFrameStyle(
         shape = RectangleShape,
         border = fallbackBorder,
         chamferSize = 0.dp,
@@ -601,6 +625,7 @@ private fun TouchCockpitHeader(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -639,6 +664,7 @@ private fun TouchCockpitHeader(
     val headerFrameStyle = resolveTouchCockpitHeaderFrameStyle(
         isStargate = stargateColors != null,
         fallbackBorder = look.viewportOverlayBorder,
+        isArtDeco = isArtDeco,
     )
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -671,6 +697,15 @@ private fun TouchCockpitHeader(
                         cutSize = 6.dp,
                         armLength = 8.dp,
                         strokeWidth = 1.5.dp,
+                    )
+
+                    isArtDeco -> Modifier.artDecoSteppedFrame(
+                        fallbackAccent = cs.primary,
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.25.dp,
+                        stepOuterLength = 8.dp,
+                        stepInnerLength = 4.dp,
+                        stepInset = 2.dp,
                     )
 
                     else -> Modifier
@@ -791,7 +826,7 @@ private fun TouchCockpitHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -831,7 +866,7 @@ private fun TouchCockpitTabStrip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedFlowActionRow(
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
@@ -843,10 +878,14 @@ private fun TouchCockpitTabStrip(
                 shape = look.chipShape,
                 containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer,
                 contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
-                border = look.borderStroke(
-                    color = if (selected) cs.primary else look.controlBorder,
-                    width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                ),
+                border = if (look.look.card == CardStyle.TONAL) {
+                    null
+                } else {
+                    look.borderStroke(
+                        color = if (selected) cs.primary else look.controlBorder,
+                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                    )
+                },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.chipShape)
@@ -859,7 +898,7 @@ private fun TouchCockpitTabStrip(
                     .testTag("world_touch_cockpit_tab_${tab.name.lowercase()}"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -940,7 +979,7 @@ private fun CameraTrackpadPane(
     }
 
     Column(
-        modifier = modifier.padding(10.dp),
+        modifier = modifier.padding(LocalLinkpointDensity.current.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
@@ -1015,10 +1054,14 @@ private fun CameraTrackpadPane(
                         if (!driveState.inputEnabled) return@pointerInput
                         awaitEachGesture {
                             val _ = awaitFirstDown(requireUnconsumed = false)
+                            val gestureStartedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
                             var multiTouchSeen = currentEvent.changes.count { it.pressed } >= 2
                             var twoFingerPanAccumX = 0f
                             var twoFingerPanAccumY = 0f
                             var twoFingerPanEngaged = false
+                            var pinchSpreadAccumPx = 0f
+                            var pinchSeen = false
+                            var mouselookExitAccumMeters = 0f
                             do {
                                 val event = awaitPointerEvent()
                                 val canceled = event.changes.any { it.isConsumed }
@@ -1027,17 +1070,55 @@ private fun CameraTrackpadPane(
                                 val pointerTopologyStable = event.changes.none { it.pressed != it.previousPressed }
                                 if (pressedCount >= 2) {
                                     multiTouchSeen = true
-                                    if (pointerTopologyStable) {
+                                    if (!pointerTopologyStable) {
+                                        mouselookExitAccumMeters = 0f
+                                        if (!pinchSeen) {
+                                            pinchSpreadAccumPx = 0f
+                                        }
+                                        if (!twoFingerPanEngaged) {
+                                            twoFingerPanAccumX = 0f
+                                            twoFingerPanAccumY = 0f
+                                        }
+                                    } else {
                                         val zoom = event.calculateZoom()
                                         val pan = event.calculatePan()
-                                        val startedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
-                                        if (zoom.isFinite() && abs(zoom - 1f) > 0.001f) {
-                                            val deltaMeters = (1f - zoom) * TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS
-                                            if (deltaMeters.isFinite()) {
-                                                cameraRig.zoom(deltaMeters)
+                                        val currentCentroidSize = event.calculateCentroidSize(useCurrent = true)
+                                        val previousCentroidSize = event.calculateCentroidSize(useCurrent = false)
+                                        if (!twoFingerPanEngaged) {
+                                            if (!pinchSeen && currentCentroidSize.isFinite() && previousCentroidSize.isFinite()) {
+                                                pinchSpreadAccumPx += currentCentroidSize - previousCentroidSize
+                                                if (abs(pinchSpreadAccumPx) > TRACKPAD_PINCH_DEADZONE_PX) {
+                                                    // A pinch wins over centroid drift until every finger lifts.
+                                                    pinchSeen = true
+                                                    twoFingerPanAccumX = 0f
+                                                    twoFingerPanAccumY = 0f
+                                                }
+                                            }
+                                            if (pinchSeen && zoom.isFinite() && zoom > 0f && abs(zoom - 1f) > 0.001f) {
+                                                val deltaMeters = ViewportTouchController.pinchRatioToDeltaMeters(
+                                                    currentDistance = cameraRig.distance,
+                                                    pinchRatio = zoom,
+                                                )
+                                                if (deltaMeters.isFinite()) {
+                                                    if (cameraRig.mode == CameraMode.MOUSELOOK) {
+                                                        if (deltaMeters > 0f) {
+                                                            mouselookExitAccumMeters += deltaMeters
+                                                            if (mouselookExitAccumMeters > TRACKPAD_MOUSELOOK_EXIT_THRESHOLD_METERS) {
+                                                                val exitDelta = mouselookExitAccumMeters
+                                                                mouselookExitAccumMeters = 0f
+                                                                cameraRig.zoom(exitDelta)
+                                                            }
+                                                        } else {
+                                                            mouselookExitAccumMeters = 0f
+                                                        }
+                                                    } else {
+                                                        mouselookExitAccumMeters = 0f
+                                                        cameraRig.zoom(deltaMeters)
+                                                    }
+                                                }
                                             }
                                         }
-                                        if (!startedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
+                                        if (!pinchSeen && !gestureStartedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
                                             if (
                                                 pan.x.isFinite() &&
                                                 pan.y.isFinite() &&
@@ -1054,6 +1135,7 @@ private fun CameraTrackpadPane(
                                                             TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX
                                                     if (distSq > deadzoneSq) {
                                                         twoFingerPanEngaged = true
+                                                        pinchSpreadAccumPx = 0f
                                                         cameraRig.handleTwoFingerPan(pan.x, pan.y)
                                                     }
                                                 } else {
@@ -1071,29 +1153,38 @@ private fun CameraTrackpadPane(
                                             change.consume()
                                         }
                                     }
-                                } else if (pressedCount == 1 && !multiTouchSeen) {
-                                    if (pointerTopologyStable) {
-                                        val pan = event.calculatePan()
-                                        if (
-                                            pan.x.isFinite() &&
-                                            pan.y.isFinite() &&
-                                            (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)
-                                        ) {
-                                            cameraRig.handleTouchDrag(
-                                                deltaXPx = pan.x,
-                                                deltaYPx = pan.y,
-                                            )
-                                            event.changes.forEach { change ->
-                                                if (change.positionChanged()) {
-                                                    change.consume()
+                                } else {
+                                    mouselookExitAccumMeters = 0f
+                                    if (!pinchSeen) {
+                                        pinchSpreadAccumPx = 0f
+                                    }
+                                    twoFingerPanAccumX = 0f
+                                    twoFingerPanAccumY = 0f
+                                    twoFingerPanEngaged = false
+                                    if (pressedCount == 1 && !multiTouchSeen) {
+                                        if (pointerTopologyStable) {
+                                            val pan = event.calculatePan()
+                                            if (
+                                                pan.x.isFinite() &&
+                                                pan.y.isFinite() &&
+                                                (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)
+                                            ) {
+                                                cameraRig.handleTouchDrag(
+                                                    deltaXPx = pan.x,
+                                                    deltaYPx = pan.y,
+                                                )
+                                                event.changes.forEach { change ->
+                                                    if (change.positionChanged()) {
+                                                        change.consume()
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                } else if (pressedCount == 1) {
-                                    event.changes.forEach { change ->
-                                        if (change.positionChanged()) {
-                                            change.consume()
+                                    } else if (pressedCount == 1) {
+                                        event.changes.forEach { change ->
+                                            if (change.positionChanged()) {
+                                                change.consume()
+                                            }
                                         }
                                     }
                                 }
@@ -1142,7 +1233,7 @@ private fun CameraTrackpadPane(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(12.dp),
+                        .padding(LocalLinkpointDensity.current.cardPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -1363,6 +1454,10 @@ private fun TouchCockpitDrivePadColumn(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
+    val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+    )
     val effectiveHorizontalMode = effectiveJoystickHorizontalMode(
         mode = driveState.camMode,
         preferred = driveState.joystickHorizontalMode,
@@ -1388,6 +1483,15 @@ private fun TouchCockpitDrivePadColumn(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val movementStyleBorderModifier = if (drawExplicitBorder) {
+                Modifier.themedBorder(
+                    color = cs.outlineVariant,
+                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                    shape = look.buttonShape,
+                )
+            } else {
+                Modifier
+            }
             ThemedFilledTonalIconButton(
                 onClick = {
                     driveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
@@ -1402,7 +1506,7 @@ private fun TouchCockpitDrivePadColumn(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .themedBorder(color = cs.outlineVariant, width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
+                    .then(movementStyleBorderModifier)
                     .testTag("world_touch_cockpit_movement_style_toggle"),
             ) {
                 Icon(
@@ -1419,6 +1523,15 @@ private fun TouchCockpitDrivePadColumn(
                     modifier = Modifier.size(22.dp),
                 )
             }
+            val horizontalModeBorderModifier = if (drawExplicitBorder) {
+                Modifier.themedBorder(
+                    color = if (isStrafe) cs.primary else cs.outlineVariant,
+                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                    shape = look.buttonShape,
+                )
+            } else {
+                Modifier
+            }
             ThemedFilledTonalIconButton(
                 onClick = {
                     if (!isMouselookStrafeLocked) {
@@ -1434,7 +1547,7 @@ private fun TouchCockpitDrivePadColumn(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .themedBorder(color = if (isStrafe) cs.primary else cs.outlineVariant, width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
+                    .then(horizontalModeBorderModifier)
                     .semantics { stateDescription = modeStateText }
                     .testTag("world_touch_cockpit_horizontal_mode_toggle"),
             ) {
@@ -1526,7 +1639,7 @@ private fun TouchCockpitDrivePadColumn(
                             enabled = driveState.inputEnabled,
                             containerColor = cs.surfaceContainerHigh,
                         )
-                        Spacer(Modifier.size(48.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.minTouchTarget))
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
                                 Icons.Filled.KeyboardDoubleArrowRight
@@ -1577,6 +1690,10 @@ private fun TouchCockpitPostureRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+    )
     val performHaptic = rememberHapticPerformer()
     val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
 
@@ -1666,6 +1783,20 @@ private fun TouchCockpitPostureRow(
                 else -> R.string.world_always_run_state_off
             },
         )
+        val alwaysRunBorderModifier = if (drawExplicitBorder) {
+            Modifier.themedBorder(
+                color = when {
+                    !runEnabled -> cs.outlineVariant.copy(alpha = 0.5f)
+                    driveState.alwaysRun -> cs.primary
+                    else -> cs.outlineVariant
+                },
+                width = borderWidth,
+                shape = look.buttonShape,
+                enforceContrast = runEnabled,
+            )
+        } else {
+            Modifier
+        }
         Box(modifier = Modifier.size(48.dp)) {
             ThemedFilledTonalIconButton(
                 onClick = {
@@ -1681,15 +1812,7 @@ private fun TouchCockpitPostureRow(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .themedBorder(
-                        color = when {
-                            !runEnabled -> cs.outlineVariant.copy(alpha = 0.5f)
-                            driveState.alwaysRun -> cs.primary
-                            else -> cs.outlineVariant
-                        },
-                        width = borderWidth,
-                        shape = look.buttonShape,
-                    )
+                    .then(alwaysRunBorderModifier)
                     .semantics { stateDescription = runStateText }
                     .testTag("world_touch_cockpit_always_run_toggle"),
             ) {

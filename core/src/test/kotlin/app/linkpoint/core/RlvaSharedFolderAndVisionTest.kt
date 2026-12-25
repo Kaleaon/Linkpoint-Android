@@ -2058,7 +2058,7 @@ class RlvaSharedFolderAndVisionTest {
                 assertFalse("Non-recursive @attach must not wear descendant folder item", subCuffId in session.wornItemIdsSnapshot())
 
                 // Manual remove and detach must remain blocked by global @remoutfit=n / @remattach=n.
-                assertFalse("Manual removeWearable must be blocked by global @remoutfit=n", session.removeWearable(WearableType.SHIRT))
+                assertFalse("Manual takeOffWearableResult must be blocked by global @remoutfit=n", session.takeOffWearableResult(WearableType.SHIRT).isSuccess)
                 assertFalse("Manual detachInventoryItem must be blocked by global @remattach=n", session.detachInventoryItem(badgeId))
 
                 // 2. Scripted @attachover:Outfits/Extra=force adds unlocked wearable under global manual locks.

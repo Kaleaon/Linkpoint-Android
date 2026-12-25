@@ -727,4 +727,95 @@ class VoiceLiveCaptionUiRobolectricTest {
         composeRule.onNodeWithTag("voice_captions_model_download_dismiss").assertIsDisplayed()
         composeRule.onNodeWithTag("voice_caption_line_7").assertIsDisplayed()
     }
+
+    @Test
+    fun captionOverlayRetiresLegacyVerticalDragAndPositionDetentButton() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val density = context.resources.displayMetrics.density
+        var persistedFractionCalls = 0
+        var lastReportedOffsetPx: Int? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 198.dp),
+                ) {
+                    VoiceLiveCaptionOverlayContent(
+                        state = VoiceCaptionState(supported = true, enabled = true, active = true),
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                        onVerticalOffsetFractionChange = { persistedFractionCalls++ },
+                        onOffsetYPxChanged = { lastReportedOffsetPx = it },
+                    )
+                }
+            }
+        }
+
+        val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
+        val initialY = overlay.fetchSemanticsNode().positionInRoot.y
+
+        // Dragging vertically must no longer apply an ad-hoc offset; positioning is owned by Hud2dClusterId.VOICE_CAPTIONS.
+        overlay.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -240f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterDragY = overlay.fetchSemanticsNode().positionInRoot.y
+        assertEquals(initialY, afterDragY, 1f)
+        assertEquals(0, persistedFractionCalls)
+        assertEquals(0, lastReportedOffsetPx)
+    }
+
+    @Test
+    fun captionOverlayScalePreservesMinimumTouchTargetHeights() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val density = context.resources.displayMetrics.density
+        val minTouchPx = 48f * density
+        var activeScale by mutableStateOf(0.75f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VoiceLiveCaptionOverlayContent(
+                    state = VoiceCaptionState(
+                        supported = true,
+                        enabled = true,
+                        active = true,
+                        lines = listOf(
+                            VoiceCaptionLine(
+                                id = 1L,
+                                speakerName = "Alice",
+                                text = "Testing scaled live captions",
+                                timestampMs = 1_000L,
+                            ),
+                        ),
+                    ),
+                    onCopyTranscript = {},
+                    onSaveTranscript = {},
+                    onHideCaptions = {},
+                    scale = activeScale,
+                )
+            }
+        }
+
+        for (scale in listOf(0.75f, 1.0f, 1.35f)) {
+            composeRule.runOnIdle { activeScale = scale }
+            composeRule.waitForIdle()
+            val hideBounds = composeRule.onNodeWithTag("voice_captions_hide_button")
+                .fetchSemanticsNode()
+                .boundsInRoot
+            assertTrue(
+                "Hide button height (${hideBounds.height}px) must stay >= ${minTouchPx}px at scale=$scale",
+                hideBounds.height >= minTouchPx - 1f,
+            )
+            assertTrue(
+                "Hide button width (${hideBounds.width}px) must stay >= ${minTouchPx}px at scale=$scale",
+                hideBounds.width >= minTouchPx - 1f,
+            )
+        }
+    }
 }

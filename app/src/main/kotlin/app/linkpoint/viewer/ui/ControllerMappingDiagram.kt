@@ -71,6 +71,7 @@ import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -469,18 +470,18 @@ fun VisualGameControllerPanel(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.large)
                         .background(cs.surfaceContainerLow)
-                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.65f), shape = MaterialTheme.shapes.large),
+                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.large),
                 ) {
                     ControllerSilhouetteBackdrop(
                         modifier = Modifier
                             .matchParentSize()
-                            .padding(8.dp),
+                            .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (isWide) 18.dp else 10.dp, vertical = 14.dp),
+                            .padding(horizontal = if (isWide) LocalLinkpointDensity.current.sectionSpacing else LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         // Top Deck: D-Pad (Left) · Select/Start (Center) · Face A/B/X/Y Diamond (Right)
@@ -647,7 +648,7 @@ fun VisualGameControllerPanel(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -731,7 +732,7 @@ private fun ShoulderButtonHotspot(
     val borderColor = when {
         pressed -> cs.primary
         selected -> cs.secondary
-        isBound -> cs.primary.copy(alpha = 0.45f)
+        isBound -> cs.primary
         else -> cs.outlineVariant
     }
 
@@ -1009,7 +1010,7 @@ private fun PadNodeButton(
     val borderColor = when {
         pressed -> cs.primary
         selected -> cs.secondary
-        isBound -> cs.primary.copy(alpha = 0.5f)
+        isBound -> cs.primary
         else -> cs.outlineVariant
     }
 
@@ -1109,12 +1110,12 @@ private fun AnalogStickCard(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = if (stickActive) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)),
+        border = LocalLinkpointLook.current.borderStroke(color = if (stickActive) cs.primary else cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1225,7 +1226,11 @@ fun AssignGamepadButtonDialog(
         onDismissRequest = onDismiss,
         scrollableBody = false,
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                fillMaxWidth = false,
+            ) {
                 if (currentAction != null) {
                     ThemedButton(
                         onClick = { onBindAction(null) },

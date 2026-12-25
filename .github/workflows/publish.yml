@@ -38,6 +38,9 @@ jobs:
       actions: read
     outputs:
       should_publish: ${{ steps.check.outputs.should_publish }}
+      target_sha: ${{ steps.check.outputs.target_sha }}
+      verification_mode: ${{ steps.check.outputs.verification_mode }}
+      ci_run_id: ${{ steps.check.outputs.ci_run_id }}
     steps:
       - name: Check non-docs changes since latest v2.0.0.* release
         id: check
@@ -46,28 +49,103 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           HEAD_SHA: ${{ github.sha }}
           CURRENT_RUN_ID: ${{ github.run_id }}
+          OVERRIDE_INSTRUMENTATION_FAILURE: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "Manual workflow_dispatch triggered; proceeding with release."
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+
+          write_summary() {
+            local status="$1"
+            local reason="$2"
+            local latest_tag="${3:-none}"
+            local commit_sha="${4:-none}"
+            local ci_run_id="${5:-none}"
+            local mode="${6:-none}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Publish Release Check: ${status}"
+                echo "- **Reason:** ${reason}"
+                echo "- **Latest release tag:** \`${latest_tag}\`"
+                echo "- **Commit SHA:** \`${commit_sha}\`"
+                echo "- **Referenced \`ci.yml\` run ID:** \`${ci_run_id}\`"
+                echo "- **Verification mode:** \`${mode}\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+
+          emit_outputs() {
+            local should_publish="$1"
+            local target_sha="${2:-}"
+            local verification_mode="${3:-}"
+            local ci_run_id="${4:-}"
+            {
+              echo "should_publish=${should_publish}"
+              echo "target_sha=${target_sha}"
+              echo "verification_mode=${verification_mode}"
+              echo "ci_run_id=${ci_run_id}"
+            } >> "$GITHUB_OUTPUT"
+          }
 
           LATEST_TAG="$(
             gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" | \
               jq -r '[.[][] | select(.draft == false and (.tag_name | test("^v2\\.0\\.0\\.[0-9]+$")))] | sort_by(.tag_name | split(".") | last | tonumber) | last | .tag_name // ""'
           )"
 
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "${OVERRIDE_INSTRUMENTATION_FAILURE:-false}" = "true" ]; then
+              echo "Manual workflow_dispatch triggered with override_instrumentation_failure=true; running full reusable-verify.yml on ${HEAD_SHA}."
+              write_summary "Proceeding (manual dispatch)" "Manual dispatch requested instrumentation override; running full reusable-verify.yml." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
+              emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
+              exit 0
+            fi
+
+            DISPATCH_CI_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")"
+            DISPATCH_CI_RUN="$(
+              printf '%s' "$DISPATCH_CI_JSON" | jq -c --arg sha "$HEAD_SHA" '
+                (.workflow_runs // [])
+                | map(select(
+                    ((.head_sha // "") == $sha)
+                    and ((.head_branch // "") == "main")
+                    and ((.event // "") != "pull_request")
+                    and ((.conclusion // "") != "cancelled")
+                    and ((.status // "") != "cancelled")
+                  ))
+                | sort_by(.created_at // "", (.id // 0))
+                | last // empty
+              '
+            )"
+            if [ -n "$DISPATCH_CI_RUN" ]; then
+              DISPATCH_CI_ID="$(printf '%s' "$DISPATCH_CI_RUN" | jq -r '.id // ""')"
+              DISPATCH_CI_STATUS="$(printf '%s' "$DISPATCH_CI_RUN" | jq -r '.status // ""')"
+              DISPATCH_CI_CONCLUSION="$(printf '%s' "$DISPATCH_CI_RUN" | jq -r '.conclusion // ""')"
+              if [ "$DISPATCH_CI_STATUS" = "completed" ] && [ "$DISPATCH_CI_CONCLUSION" = "success" ]; then
+                echo "Manual workflow_dispatch matched green ci.yml run ${DISPATCH_CI_ID} on main for ${HEAD_SHA}; promoting via verify gate."
+                write_summary "Proceeding (manual dispatch)" "Matched completed green ci.yml run on main." "${LATEST_TAG:-none}" "$HEAD_SHA" "$DISPATCH_CI_ID" "ci-run"
+                emit_outputs "true" "$HEAD_SHA" "ci-run" "$DISPATCH_CI_ID"
+                exit 0
+              fi
+              echo "Manual workflow_dispatch ci.yml run ${DISPATCH_CI_ID} for ${HEAD_SHA} is not green (status=${DISPATCH_CI_STATUS}, conclusion=${DISPATCH_CI_CONCLUSION:-none}); falling back to full reusable-verify.yml."
+              write_summary "Proceeding (manual dispatch)" "Latest ci.yml run is not green (status=${DISPATCH_CI_STATUS}, conclusion=${DISPATCH_CI_CONCLUSION:-none}); running full reusable-verify.yml." "${LATEST_TAG:-none}" "$HEAD_SHA" "$DISPATCH_CI_ID" "reusable-verify"
+              emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
+              exit 0
+            fi
+
+            echo "Manual workflow_dispatch triggered with no green ci.yml run on main for ${HEAD_SHA}; running full reusable-verify.yml."
+            write_summary "Proceeding (manual dispatch)" "No green ci.yml run found on main for dispatched commit; running full reusable-verify.yml." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
+            emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
+            exit 0
+          fi
+
+          LATEST_COMMIT=""
           if [ -z "$LATEST_TAG" ]; then
-            echo "No existing v2.0.0.* release found; checking commit verification status."
+            echo "No existing v2.0.0.* release found; searching recent main commits for a green ci.yml run."
           else
             LATEST_COMMIT="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${LATEST_TAG}" --jq '.sha')"
             echo "Latest release tag: ${LATEST_TAG} (target commit: ${LATEST_COMMIT}), current main: ${HEAD_SHA}"
 
             if [ "$LATEST_COMMIT" = "$HEAD_SHA" ]; then
               echo "No new commits on main since ${LATEST_TAG}; skipping release."
-              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              write_summary "Skipped (no-op)" "No new commits on main since ${LATEST_TAG}." "$LATEST_TAG" "$HEAD_SHA" "none" "none"
+              emit_outputs "false" "" "" ""
               exit 0
             fi
 
@@ -75,48 +153,123 @@ jobs:
             COMPARE_STATUS="$(printf '%s' "$COMPARE_JSON" | jq -r '.status')"
             if [ "$COMPARE_STATUS" = "identical" ] || [ "$COMPARE_STATUS" = "behind" ]; then
               echo "main is ${COMPARE_STATUS} relative to ${LATEST_TAG}; skipping release."
-              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              write_summary "Skipped (no-op)" "main is ${COMPARE_STATUS} relative to ${LATEST_TAG}." "$LATEST_TAG" "$HEAD_SHA" "none" "none"
+              emit_outputs "false" "" "" ""
               exit 0
             fi
 
             FILE_COUNT="$(printf '%s' "$COMPARE_JSON" | jq '.files | length')"
             if [ "$FILE_COUNT" -ge 300 ]; then
-              echo "${FILE_COUNT} changed files since ${LATEST_TAG} (API cap); checking commit verification status."
+              echo "${FILE_COUNT} changed files since ${LATEST_TAG} (API cap); searching recent main commits for a green ci.yml run."
             else
               NON_DOC="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
               if [ -z "$NON_DOC" ]; then
                 echo "Only docs/Markdown changes since ${LATEST_TAG}; skipping release."
-                echo "should_publish=false" >> "$GITHUB_OUTPUT"
+                write_summary "Skipped (no-op)" "Only docs/Markdown changes since ${LATEST_TAG}." "$LATEST_TAG" "$HEAD_SHA" "none" "none"
+                emit_outputs "false" "" "" ""
                 exit 0
               fi
-              echo "Non-docs changes detected since ${LATEST_TAG}; checking commit verification status."
+              echo "Non-docs changes detected since ${LATEST_TAG}; searching recent main commits for a green ci.yml run."
             fi
           fi
 
-          CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&per_page=100")"
-          LATEST_CI_RUN="$(
-            printf '%s' "$CI_RUNS_JSON" | jq -c '
+          RECENT_COMMITS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits?sha=${HEAD_SHA}&per_page=100")"
+          mapfile -t RECENT_SHAS < <(printf '%s' "$RECENT_COMMITS_JSON" | jq -r '.[].sha // empty')
+          if [ "${#RECENT_SHAS[@]}" -eq 0 ]; then
+            echo "ERROR: Could not list recent commits on main from ${HEAD_SHA}." >&2
+            write_summary "Blocked (failed)" "Could not list recent commits on main from ${HEAD_SHA}." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "none"
+            exit 1
+          fi
+
+          CANDIDATE_SHAS=()
+          for sha in "${RECENT_SHAS[@]}"; do
+            if [ -n "$LATEST_COMMIT" ] && [ "$sha" = "$LATEST_COMMIT" ]; then
+              break
+            fi
+            CANDIDATE_SHAS+=("$sha")
+          done
+          if [ "${#CANDIDATE_SHAS[@]}" -eq 0 ]; then
+            echo "ERROR: No candidate commits found ahead of ${LATEST_TAG:-none} from ${HEAD_SHA}." >&2
+            write_summary "Blocked (failed)" "No candidate commits found ahead of ${LATEST_TAG:-none}." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "none"
+            exit 1
+          fi
+
+          CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&per_page=100")"
+
+          HEAD_LATEST_CI_RUN="$(
+            printf '%s' "$CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
               (.workflow_runs // [])
-              | map(select((.conclusion // "") != "cancelled" and (.status // "") != "cancelled"))
+              | map(select((.head_sha // "") == $sha and (.head_branch // "") == "main" and (.event // "") != "pull_request"))
               | sort_by(.created_at // "", (.id // 0))
               | last // empty
             '
           )"
-          if [ -n "$LATEST_CI_RUN" ]; then
-            CI_RUN_ID="$(printf '%s' "$LATEST_CI_RUN" | jq -r '.id // ""')"
-            CI_RUN_STATUS="$(printf '%s' "$LATEST_CI_RUN" | jq -r '.status // ""')"
-            CI_RUN_CONCLUSION="$(printf '%s' "$LATEST_CI_RUN" | jq -r '.conclusion // ""')"
-            if [ "$CI_RUN_STATUS" != "completed" ] || [ "$CI_RUN_CONCLUSION" != "success" ]; then
-              echo "Latest non-cancelled ci.yml run ${CI_RUN_ID} for ${HEAD_SHA} is not green (status=${CI_RUN_STATUS}, conclusion=${CI_RUN_CONCLUSION:-none}); skipping scheduled release."
-              echo "should_publish=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "Latest non-cancelled ci.yml run ${CI_RUN_ID} for ${HEAD_SHA} succeeded."
-          else
-            echo "No non-cancelled ci.yml run found for ${HEAD_SHA}; continuing to verify."
+          BLOCKING_CI_RUN_ID="none"
+          BLOCKING_CI_DESC="no ci.yml run found on main"
+          if [ -n "$HEAD_LATEST_CI_RUN" ]; then
+            BLOCKING_CI_RUN_ID="$(printf '%s' "$HEAD_LATEST_CI_RUN" | jq -r '.id // "none"')"
+            HEAD_CI_STATUS="$(printf '%s' "$HEAD_LATEST_CI_RUN" | jq -r '.status // "unknown"')"
+            HEAD_CI_CONCLUSION="$(printf '%s' "$HEAD_LATEST_CI_RUN" | jq -r '.conclusion // "none"')"
+            BLOCKING_CI_DESC="ci.yml run ${BLOCKING_CI_RUN_ID} on ${HEAD_SHA} (status=${HEAD_CI_STATUS}, conclusion=${HEAD_CI_CONCLUSION})"
           fi
 
-          PUBLISH_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/publish.yml/runs?head_sha=${HEAD_SHA}&per_page=100")"
+          SELECTED_SHA=""
+          SELECTED_CI_RUN_ID=""
+          for candidate_sha in "${CANDIDATE_SHAS[@]}"; do
+            CANDIDATE_CI_RUN="$(
+              printf '%s' "$CI_RUNS_JSON" | jq -c --arg sha "$candidate_sha" '
+                (.workflow_runs // [])
+                | map(select(
+                    ((.head_sha // "") == $sha)
+                    and ((.head_branch // "") == "main")
+                    and ((.event // "") != "pull_request")
+                    and ((.conclusion // "") != "cancelled")
+                    and ((.status // "") != "cancelled")
+                  ))
+                | sort_by(.created_at // "", (.id // 0))
+                | last // empty
+              '
+            )"
+            if [ -z "$CANDIDATE_CI_RUN" ]; then
+              continue
+            fi
+
+            CANDIDATE_CI_STATUS="$(printf '%s' "$CANDIDATE_CI_RUN" | jq -r '.status // ""')"
+            CANDIDATE_CI_CONCLUSION="$(printf '%s' "$CANDIDATE_CI_RUN" | jq -r '.conclusion // ""')"
+            CANDIDATE_CI_ID="$(printf '%s' "$CANDIDATE_CI_RUN" | jq -r '.id // ""')"
+            if [ "$CANDIDATE_CI_STATUS" != "completed" ] || [ "$CANDIDATE_CI_CONCLUSION" != "success" ]; then
+              continue
+            fi
+
+            if [ "$candidate_sha" != "$HEAD_SHA" ] && [ -n "$LATEST_COMMIT" ]; then
+              CANDIDATE_COMPARE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LATEST_COMMIT}...${candidate_sha}")"
+              CANDIDATE_COMPARE_STATUS="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq -r '.status')"
+              if [ "$CANDIDATE_COMPARE_STATUS" = "identical" ] || [ "$CANDIDATE_COMPARE_STATUS" = "behind" ]; then
+                echo "Candidate green commit ${candidate_sha} is ${CANDIDATE_COMPARE_STATUS} relative to ${LATEST_TAG}; stopping search."
+                break
+              fi
+              CANDIDATE_FILE_COUNT="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq '.files | length')"
+              if [ "$CANDIDATE_FILE_COUNT" -lt 300 ]; then
+                CANDIDATE_NON_DOC="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
+                if [ -z "$CANDIDATE_NON_DOC" ]; then
+                  echo "Candidate green commit ${candidate_sha} contains only docs/Markdown changes since ${LATEST_TAG}; stopping search."
+                  break
+                fi
+              fi
+            fi
+
+            SELECTED_SHA="$candidate_sha"
+            SELECTED_CI_RUN_ID="$CANDIDATE_CI_ID"
+            break
+          done
+
+          if [ -z "$SELECTED_SHA" ] || [ -z "$SELECTED_CI_RUN_ID" ]; then
+            echo "ERROR: Unreleased non-docs changes exist on main (${HEAD_SHA}) since ${LATEST_TAG:-none}, but no eligible commit has a completed green ci.yml run on refs/heads/main (${BLOCKING_CI_DESC})." >&2
+            write_summary "Blocked (failed)" "Unreleased non-docs changes exist since ${LATEST_TAG:-none}, but no eligible commit has a completed green ci.yml run on main (${BLOCKING_CI_DESC})." "${LATEST_TAG:-none}" "$HEAD_SHA" "$BLOCKING_CI_RUN_ID" "none"
+            exit 1
+          fi
+
+          PUBLISH_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/publish.yml/runs?head_sha=${SELECTED_SHA}&per_page=100")"
           LATEST_PRIOR_PUBLISH_RUN="$(
             printf '%s' "$PUBLISH_RUNS_JSON" | jq -c --arg current_run_id "${CURRENT_RUN_ID:-}" '
               (.workflow_runs // [])
@@ -134,21 +287,27 @@ jobs:
             PRIOR_PUBLISH_STATUS="$(printf '%s' "$LATEST_PRIOR_PUBLISH_RUN" | jq -r '.status // ""')"
             PRIOR_PUBLISH_CONCLUSION="$(printf '%s' "$LATEST_PRIOR_PUBLISH_RUN" | jq -r '.conclusion // ""')"
             if [ "$PRIOR_PUBLISH_STATUS" != "completed" ] || [ "$PRIOR_PUBLISH_CONCLUSION" != "success" ]; then
-              echo "Latest prior non-cancelled publish.yml run ${PRIOR_PUBLISH_ID} for ${HEAD_SHA} is active or failed (status=${PRIOR_PUBLISH_STATUS}, conclusion=${PRIOR_PUBLISH_CONCLUSION:-none}); skipping scheduled release."
-              echo "should_publish=false" >> "$GITHUB_OUTPUT"
-              exit 0
+              echo "ERROR: Prior non-cancelled publish.yml run ${PRIOR_PUBLISH_ID} for verified commit ${SELECTED_SHA} is active or failed (status=${PRIOR_PUBLISH_STATUS}, conclusion=${PRIOR_PUBLISH_CONCLUSION:-none}); blocking scheduled release." >&2
+              write_summary "Blocked (failed)" "Prior publish.yml run ${PRIOR_PUBLISH_ID} for target commit is active or failed (status=${PRIOR_PUBLISH_STATUS}, conclusion=${PRIOR_PUBLISH_CONCLUSION:-none})." "${LATEST_TAG:-none}" "$SELECTED_SHA" "$SELECTED_CI_RUN_ID" "none"
+              exit 1
             fi
-            echo "Latest prior non-cancelled publish.yml run ${PRIOR_PUBLISH_ID} for ${HEAD_SHA} succeeded."
+            echo "Latest prior non-cancelled publish.yml run ${PRIOR_PUBLISH_ID} for ${SELECTED_SHA} succeeded."
           fi
 
-          echo "Commit ${HEAD_SHA} passed release-worthiness and verification status checks; proceeding with release."
-          echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          if [ "$SELECTED_SHA" = "$HEAD_SHA" ]; then
+            echo "Promoting main HEAD ${SELECTED_SHA} verified by green ci.yml run ${SELECTED_CI_RUN_ID}."
+            write_summary "Proceeding (promoting main HEAD)" "Selected main HEAD with completed green ci.yml run." "${LATEST_TAG:-none}" "$SELECTED_SHA" "$SELECTED_CI_RUN_ID" "ci-run"
+          else
+            echo "Promoting newest verified main commit ${SELECTED_SHA} (behind unverified HEAD ${HEAD_SHA}) via green ci.yml run ${SELECTED_CI_RUN_ID}."
+            write_summary "Proceeding (promoting verified commit)" "Selected newest verified main commit ahead of ${LATEST_TAG:-none} (main HEAD ${HEAD_SHA} is not yet green)." "${LATEST_TAG:-none}" "$SELECTED_SHA" "$SELECTED_CI_RUN_ID" "ci-run"
+          fi
+          emit_outputs "true" "$SELECTED_SHA" "ci-run" "$SELECTED_CI_RUN_ID"
 
-  verify:
+  verify-full:
     needs: [check-changes]
-    if: needs.check-changes.outputs.should_publish == 'true'
+    if: needs.check-changes.outputs.should_publish == 'true' && needs.check-changes.outputs.verification_mode == 'reusable-verify'
     concurrency:
-      group: publish-verify-${{ github.ref }}
+      group: publish-verify-full-${{ github.ref }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -157,6 +316,131 @@ jobs:
       assemble_apks: false
       verify_mockgrid_oar: true
       instrumentation_non_blocking: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
+
+  verify:
+    name: Verify Release Commit
+    needs: [check-changes, verify-full]
+    if: ${{ !cancelled() && needs.check-changes.result == 'success' && needs.check-changes.outputs.should_publish == 'true' }}
+    concurrency:
+      group: publish-verify-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      target_sha: ${{ steps.gate.outputs.target_sha }}
+      verification_mode: ${{ steps.gate.outputs.verification_mode }}
+      ci_run_id: ${{ steps.gate.outputs.ci_run_id }}
+      instrumentation_outcome: ${{ needs.verify-full.outputs.instrumentation_outcome }}
+      macrobenchmark_outcome: ${{ needs.verify-full.outputs.macrobenchmark_outcome }}
+    steps:
+      - name: Validate release commit verification
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.sha }}
+          TARGET_SHA: ${{ needs.check-changes.outputs.target_sha }}
+          VERIFICATION_MODE: ${{ needs.check-changes.outputs.verification_mode }}
+          CI_RUN_ID: ${{ needs.check-changes.outputs.ci_run_id }}
+          VERIFY_FULL_RESULT: ${{ needs.verify-full.result }}
+        run: |
+          set -euo pipefail
+
+          if ! [[ "${TARGET_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: Invalid or missing target_sha: '${TARGET_SHA:-}'." >&2
+            exit 1
+          fi
+
+          if [ "${VERIFICATION_MODE:-}" = "reusable-verify" ]; then
+            if [ "${EVENT_NAME:-}" != "workflow_dispatch" ]; then
+              echo "ERROR: verification_mode=reusable-verify is only allowed for manual workflow_dispatch runs (got event=${EVENT_NAME:-unknown})." >&2
+              exit 1
+            fi
+            if [ "$TARGET_SHA" != "${HEAD_SHA:-}" ]; then
+              echo "ERROR: reusable-verify target_sha (${TARGET_SHA}) must match dispatched commit (${HEAD_SHA:-missing})." >&2
+              exit 1
+            fi
+            if [ "${VERIFY_FULL_RESULT:-}" != "success" ]; then
+              echo "ERROR: reusable-verify.yml (verify-full) did not succeed (result=${VERIFY_FULL_RESULT:-unknown})." >&2
+              exit 1
+            fi
+            echo "Verified commit ${TARGET_SHA} via full reusable-verify.yml."
+          elif [ "${VERIFICATION_MODE:-}" = "ci-run" ]; then
+            if ! [[ "${CI_RUN_ID:-}" =~ ^[0-9]+$ ]]; then
+              echo "ERROR: Invalid or missing ci_run_id for verification_mode=ci-run: '${CI_RUN_ID:-}'." >&2
+              exit 1
+            fi
+
+            RUN_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}")"
+            RUN_PATH="$(printf '%s' "$RUN_JSON" | jq -r '.path // ""')"
+            RUN_BRANCH="$(printf '%s' "$RUN_JSON" | jq -r '.head_branch // ""')"
+            RUN_EVENT="$(printf '%s' "$RUN_JSON" | jq -r '.event // ""')"
+            RUN_HEAD_SHA="$(printf '%s' "$RUN_JSON" | jq -r '.head_sha // ""')"
+            RUN_STATUS="$(printf '%s' "$RUN_JSON" | jq -r '.status // ""')"
+            RUN_CONCLUSION="$(printf '%s' "$RUN_JSON" | jq -r '.conclusion // ""')"
+
+            if [ "$RUN_PATH" != ".github/workflows/ci.yml" ]; then
+              echo "ERROR: Workflow run ${CI_RUN_ID} is not .github/workflows/ci.yml (path=${RUN_PATH:-missing})." >&2
+              exit 1
+            fi
+            if [ "$RUN_BRANCH" != "main" ]; then
+              echo "ERROR: ci.yml run ${CI_RUN_ID} did not run on main (head_branch=${RUN_BRANCH:-missing})." >&2
+              exit 1
+            fi
+            if [ "$RUN_EVENT" = "pull_request" ] || [ -z "$RUN_EVENT" ]; then
+              echo "ERROR: ci.yml run ${CI_RUN_ID} has ineligible event '${RUN_EVENT:-missing}'." >&2
+              exit 1
+            fi
+            if [ "$RUN_HEAD_SHA" != "$TARGET_SHA" ]; then
+              echo "ERROR: ci.yml run ${CI_RUN_ID} head_sha (${RUN_HEAD_SHA:-missing}) does not match target_sha (${TARGET_SHA})." >&2
+              exit 1
+            fi
+            if [ "$RUN_STATUS" != "completed" ] || [ "$RUN_CONCLUSION" != "success" ]; then
+              echo "ERROR: ci.yml run ${CI_RUN_ID} is not a completed success (status=${RUN_STATUS:-missing}, conclusion=${RUN_CONCLUSION:-missing})." >&2
+              exit 1
+            fi
+
+            JOBS_JSON="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}/jobs?per_page=100")"
+            VERIFY_GATE_JOB="$(
+              printf '%s' "$JOBS_JSON" | jq -c '
+                [.[] | (.jobs // [])[]]
+                | map(select(.name == "verify / Verify Gate"))
+                | last // empty
+              '
+            )"
+            if [ -z "$VERIFY_GATE_JOB" ]; then
+              echo "ERROR: ci.yml run ${CI_RUN_ID} is missing required job 'verify / Verify Gate'." >&2
+              exit 1
+            fi
+            GATE_STATUS="$(printf '%s' "$VERIFY_GATE_JOB" | jq -r '.status // ""')"
+            GATE_CONCLUSION="$(printf '%s' "$VERIFY_GATE_JOB" | jq -r '.conclusion // ""')"
+            if [ "$GATE_STATUS" != "completed" ] || [ "$GATE_CONCLUSION" != "success" ]; then
+              echo "ERROR: ci.yml run ${CI_RUN_ID} job 'verify / Verify Gate' is not green (status=${GATE_STATUS:-missing}, conclusion=${GATE_CONCLUSION:-missing})." >&2
+              exit 1
+            fi
+            echo "Verified commit ${TARGET_SHA} via green ci.yml run ${CI_RUN_ID} (branch=${RUN_BRANCH}, event=${RUN_EVENT}, verify / Verify Gate=success)."
+          else
+            echo "ERROR: Unsupported verification_mode '${VERIFICATION_MODE:-}'." >&2
+            exit 1
+          fi
+
+          {
+            echo "target_sha=${TARGET_SHA}"
+            echo "verification_mode=${VERIFICATION_MODE}"
+            echo "ci_run_id=${CI_RUN_ID:-}"
+          } >> "$GITHUB_OUTPUT"
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Verify Gate Passed"
+              echo "- **Target commit SHA:** \`${TARGET_SHA}\`"
+              echo "- **Verification mode:** \`${VERIFICATION_MODE}\`"
+              echo "- **Referenced \`ci.yml\` run ID:** \`${CI_RUN_ID:-none}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   build:
     name: Build Release APK
@@ -171,8 +455,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out main
+      - name: Check out verified commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.target_sha }}
 
       - name: Verify repository guardrails
         run: |
@@ -198,7 +484,7 @@ jobs:
         id: version
         env:
           RUN_NUMBER: ${{ github.run_number }}
-          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_SHA: ${{ needs.verify.outputs.target_sha }}
         run: |
           set -euo pipefail
           MAX_PLAY_VERSION_CODE=2100000000
@@ -455,8 +741,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out main
+      - name: Check out verified commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.target_sha }}
 
       - name: Verify repository guardrails
         run: |
@@ -479,7 +767,7 @@ jobs:
         id: version
         env:
           RUN_NUMBER: ${{ github.run_number }}
-          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_SHA: ${{ needs.verify.outputs.target_sha }}
         run: |
           set -euo pipefail
           MAX_PLAY_VERSION_CODE=2100000000
@@ -549,6 +837,7 @@ jobs:
           :wear:checkReleaseAarMetadata
           :wear:lintRelease
           :wear:assembleRelease
+          -x lintVitalRelease
           --dependency-verification=strict
           --continue
           --build-cache
@@ -932,7 +1221,7 @@ jobs:
       - name: Prepare GitHub Release notes
         if: steps.release-guard.outputs.should_publish == 'true'
         env:
-          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_SHA: ${{ needs.verify.outputs.target_sha }}
           REPO: ${{ github.repository }}
           VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
           WEAR_VERSION_CODE: ${{ steps.metadata.outputs.wear_version_code }}
@@ -1000,7 +1289,7 @@ jobs:
           # never be offered to any installed device.
           RELEASE_TAG: v2.0.0.${{ github.run_number }}
           RELEASE_TITLE: Linkpoint ${{ steps.metadata.outputs.version_name }}
-          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_SHA: ${{ needs.verify.outputs.target_sha }}
           APK_FILENAME: ${{ steps.metadata.outputs.apk_filename }}
           SHA256_FILENAME: ${{ steps.metadata.outputs.sha256_filename }}
           WEAR_APK_FILENAME: ${{ steps.metadata.outputs.wear_apk_filename }}

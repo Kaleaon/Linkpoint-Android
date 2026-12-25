@@ -1,12 +1,19 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleParams
@@ -18,6 +25,7 @@ import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -395,14 +403,20 @@ class PrimforgeProjectCodecTest {
             PrimforgeProjectCodec.SCENE_ENTRY to sceneJson.toByteArray(Charsets.UTF_8),
         )
 
-        // 1. Version 1 fixture loads cleanly with unknown optional fields ignored.
-        val v1Loaded = PrimforgeProjectCodec.read(ByteArrayInputStream(zipBytes))
-        assertEquals(1, v1Loaded.project.manifest.schemaVersion)
-        assertEquals("Legacy Build", v1Loaded.project.manifest.projectName)
-        assertEquals(1, v1Loaded.project.prims.size)
-        assertEquals("Legacy Pillar", v1Loaded.project.prims[0].name)
+        // 1. Version 1 fixture automatically migrates to v3 via DEFAULT_MIGRATIONS with unknown optional fields ignored.
+        val defaultMigrated = PrimforgeProjectCodec.read(ByteArrayInputStream(zipBytes))
+        assertEquals(listOf(2, 3), defaultMigrated.appliedMigrations)
+        assertEquals(3, defaultMigrated.project.manifest.schemaVersion)
+        assertEquals("Legacy Build", defaultMigrated.project.manifest.projectName)
+        assertEquals(1, defaultMigrated.project.prims.size)
+        assertEquals("Legacy Pillar", defaultMigrated.project.prims[0].name)
+        assertTrue(defaultMigrated.project.prims[0].mediaEntries.isEmpty())
+        assertEquals(null, defaultMigrated.project.prims[0].inspectInfo)
+        assertTrue(defaultMigrated.project.prims[0].taskInventory.isEmpty())
+        assertTrue(defaultMigrated.project.prims[0].faceMaterialOverrides.isEmpty())
+        assertTrue(defaultMigrated.project.prims[0].faceLegacyMaterials.isEmpty())
 
-        // 2. Registered forward migration v1 -> v2 runs in order.
+        // 2. Registered custom forward migration v1 -> v2 runs in order.
         val v1ToV2 = object : PfsSchemaMigration {
             override val fromVersion: Int = 1
             override val toVersion: Int = 2
@@ -424,6 +438,142 @@ class PrimforgeProjectCodecTest {
         assertEquals(listOf(2), v2Loaded.appliedMigrations)
         assertEquals(2, v2Loaded.project.manifest.schemaVersion)
         assertEquals("Legacy Build (v2)", v2Loaded.project.manifest.projectName)
+    }
+
+    @Test
+    fun roundTripSchemaV2PreservesMetadataMediaTaskInventoryAndFaceMaterialOverrides() {
+        val objId = UUID.fromString("10000000-0000-4000-8000-000000000101")
+        val creatorId = UUID.fromString("10000000-0000-4000-8000-000000000201")
+        val ownerId = UUID.fromString("10000000-0000-4000-8000-000000000202")
+        val groupId = UUID.fromString("10000000-0000-4000-8000-000000000203")
+        val scriptItemId = UUID.fromString("10000000-0000-4000-8000-000000000301")
+        val scriptAssetId = UUID.fromString("10000000-0000-4000-8000-000000000302")
+        val overrideTexId = UUID.fromString("10000000-0000-4000-8000-000000000401")
+
+        val inspectInfo = ObjectInspectInfo(
+            objectId = objId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            groupId = groupId,
+            lastOwnerId = creatorId,
+            baseMask = InventoryPermissions.PERM_ALL,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            groupMask = InventoryPermissions.PERM_COPY,
+            everyoneMask = InventoryPermissions.PERM_TRANSFER,
+            nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+            saleType = 2,
+            salePrice = 250,
+            name = "Gallery Kiosk",
+            description = "Interactive display prim",
+            touchName = "Open Menu",
+            sitName = "Inspect",
+        )
+        val taskInventory = listOf(
+            TaskInventoryItem(
+                itemId = scriptItemId,
+                parentId = objId,
+                assetId = scriptAssetId,
+                name = "KioskController.lsl",
+                description = "Handles kiosk media",
+                assetType = 10,
+                invType = 10,
+                flags = 0x1L,
+                ownerMask = InventoryPermissions.PERM_ALL,
+                nextOwnerMask = InventoryPermissions.PERM_COPY,
+                ownerId = ownerId,
+                baseMask = InventoryPermissions.PERM_ALL,
+                groupMask = InventoryPermissions.PERM_COPY,
+                everyoneMask = 0L,
+                groupId = groupId,
+            ),
+        )
+        val mediaEntries = listOf(
+            null,
+            MediaEntry(
+                homeUrl = "https://example.org/home",
+                currentUrl = "https://example.org/page2",
+                autoLoop = true,
+                autoPlay = true,
+                autoScale = true,
+                autoZoom = false,
+                controls = 1,
+                widthPx = 1024,
+                heightPx = 512,
+                altImageEnable = true,
+                firstClickInteract = true,
+                whitelistEnable = true,
+                whitelist = listOf("https://example.org/*"),
+                permsInteract = 0x05,
+                permsControl = 0x01,
+            ),
+        )
+        val faceOverrides = mapOf(
+            0 to MaterialOverride(
+                baseColor = floatArrayOf(0.8f, 0.4f, 0.2f, 0.95f),
+                emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
+                metallicFactor = 0.75f,
+                roughnessFactor = 0.25f,
+                alphaMode = AlphaMode.MASK,
+                alphaCutoff = 0.45f,
+                doubleSided = true,
+                textures = listOf(overrideTexId, null),
+                transforms = mapOf(
+                    TextureSlot.BASE_COLOR to TextureTransformOverride(
+                        offsetU = 0.1f,
+                        offsetV = 0.2f,
+                        scaleU = 2.0f,
+                        scaleV = 3.0f,
+                        rotation = 0.5f,
+                    ),
+                ),
+                ior = 1.45f,
+                specularFactor = 0.6f,
+                specularColorFactor = floatArrayOf(0.9f, 0.8f, 0.7f),
+            ),
+        )
+        val prim = LocalScenePrim(
+            localId = 1001L,
+            name = "Gallery Kiosk",
+            x = 128f,
+            y = 128f,
+            z = 26f,
+            sx = 2f,
+            sy = 1f,
+            sz = 3f,
+            fullId = objId,
+            mediaEntries = mediaEntries,
+            inspectInfo = inspectInfo,
+            taskInventory = taskInventory,
+            faceMaterialOverrides = faceOverrides,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "V2 Metadata Project"),
+            regionName = "V2 Region",
+            prims = listOf(prim),
+            assets = mapOf(
+                overrideTexId to PfsBundledAsset(
+                    id = overrideTexId,
+                    extension = "png",
+                    bytes = byteArrayOf(0x01, 0x02, 0x03),
+                    kind = PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+
+        val out = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(project, out)
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+
+        assertEquals(PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION, imported.project.manifest.schemaVersion)
+        assertTrue(imported.appliedMigrations.isEmpty())
+        assertTrue(imported.missingAssetIds.isEmpty())
+        val restored = imported.project.prims.single()
+        assertEquals(prim, restored)
+        assertEquals("Gallery Kiosk", restored.name)
+        assertEquals(mediaEntries, restored.mediaEntries)
+        assertEquals(inspectInfo, restored.inspectInfo)
+        assertEquals(taskInventory, restored.taskInventory)
+        assertEquals(faceOverrides, restored.faceMaterialOverrides)
     }
 
     @Test
@@ -541,6 +691,222 @@ class PrimforgeProjectCodecTest {
         assertEquals("Streaming Parity", imported.project.manifest.projectName)
         assertEquals(1, imported.project.prims.size)
         assertTrue(assetPayload.contentEquals(imported.project.assets.getValue(assetId).bytes))
+    }
+
+    @Test
+    fun roundTripSchemaV3PreservesLegacyMaterialsMigratesV2AndDetectsMissingMaps() {
+        val normMapId = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val specMapId = UUID.fromString("20000000-0000-4000-8000-000000000002")
+        val face0Legacy = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 142,
+            normMap = normMapId,
+            normTransform = TextureTransform(
+                offsetU = 0.25f,
+                offsetV = -0.125f,
+                scaleU = 3.5f,
+                scaleV = 2.0f,
+                rotation = 0.75f,
+            ),
+            specMap = specMapId,
+            specTransform = TextureTransform(
+                offsetU = -0.5f,
+                offsetV = 0.375f,
+                scaleU = 4.0f,
+                scaleV = 1.25f,
+                rotation = -1.2f,
+            ),
+            specColorR = 0.85f,
+            specColorG = 0.45f,
+            specColorB = 0.2f,
+            specColorA = 0.9f,
+            specExp = 180,
+            envIntensity = 96,
+        )
+        val face2Legacy = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            alphaMaskCutoff = 0,
+            normMap = FaceAppearance.NULL_ID,
+            specMap = FaceAppearance.BLANK_ID,
+            specColorR = 0.1f,
+            specColorG = 0.2f,
+            specColorB = 0.3f,
+            specColorA = 0.4f,
+            specExp = 12,
+            envIntensity = 255,
+        )
+        val prim = LocalScenePrim(
+            localId = 301L,
+            name = "Blinn-Phong Prim",
+            x = 128f,
+            y = 128f,
+            z = 26f,
+            sx = 1f,
+            sy = 2f,
+            sz = 1f,
+            faceLegacyMaterials = linkedMapOf(
+                2 to face2Legacy,
+                0 to face0Legacy,
+            ),
+        )
+
+        // 1. Round-trip with unbundled normMap/specMap reports them as missing while ignoring NULL_ID/BLANK_ID.
+        val unbundledOut = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "Legacy Material Missing Check"),
+                regionName = "Legacy Region",
+                prims = listOf(prim),
+            ),
+            unbundledOut,
+        )
+        val unbundledBytes = unbundledOut.toByteArray()
+        val unbundledImport = PrimforgeProjectCodec.read(ByteArrayInputStream(unbundledBytes))
+        assertEquals(PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION, unbundledImport.project.manifest.schemaVersion)
+        assertTrue(unbundledImport.appliedMigrations.isEmpty())
+        assertEquals(prim, unbundledImport.project.prims.single())
+        assertEquals(setOf(normMapId, specMapId), unbundledImport.missingAssetIds)
+
+        // 2. Older v2-only client rejects v3 archive with a clear schema version error.
+        assertThrowsIllegalArgument("Expected v2 client to reject v3 archive") {
+            PrimforgeProjectCodec.read(
+                input = ByteArrayInputStream(unbundledBytes),
+                targetSchemaVersion = 2,
+            )
+        }
+
+        // 3. Bundling both normMap and specMap clears missingAssetIds.
+        val bundledOut = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "Legacy Material Bundled"),
+                regionName = "Legacy Region",
+                prims = listOf(prim),
+                assets = mapOf(
+                    normMapId to PfsBundledAsset(normMapId, "png", byteArrayOf(1, 2, 3), PfsAssetKind.TEXTURE),
+                    specMapId to PfsBundledAsset(specMapId, "png", byteArrayOf(4, 5, 6), PfsAssetKind.TEXTURE),
+                ),
+            ),
+            bundledOut,
+        )
+        val bundledImport = PrimforgeProjectCodec.read(ByteArrayInputStream(bundledOut.toByteArray()))
+        assertTrue(bundledImport.missingAssetIds.isEmpty())
+        assertEquals(prim, bundledImport.project.prims.single())
+
+        // 4. Single-prim JSON encoding sorts face keys deterministically and round-trips losslessly.
+        val primJson = PrimforgeProjectCodec.encodePrimJson(prim)
+        assertTrue(primJson.indexOf("\"0\"") < primJson.indexOf("\"2\""))
+        assertEquals(prim, PrimforgeProjectCodec.decodePrimJson(primJson))
+
+        // 5. Schema v2 archive migrates cleanly to v3 with empty faceLegacyMaterials.
+        val v2Manifest = """
+            {
+              "schemaVersion": 2,
+              "createdAtUtc": "2026-06-01T00:00:00Z",
+              "updatedAtUtc": "2026-06-01T00:00:00Z",
+              "generatorVersion": "Linkpoint-Android/1.0",
+              "projectId": "bbbbbbbb-0000-4000-8000-000000000002",
+              "projectName": "V2 Build",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+        val v2Scene = """
+            {
+              "regionName": "V2 Region",
+              "prims": [
+                {
+                  "localId": 9,
+                  "name": "V2 Prim",
+                  "position": { "x": 10.0, "y": 20.0, "z": 30.0 },
+                  "scale": { "x": 1.0, "y": 1.0, "z": 1.0 }
+                }
+              ]
+            }
+        """.trimIndent()
+        val v2Zip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to v2Manifest.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to v2Scene.toByteArray(Charsets.UTF_8),
+        )
+        val v2Migrated = PrimforgeProjectCodec.read(ByteArrayInputStream(v2Zip))
+        assertEquals(listOf(3), v2Migrated.appliedMigrations)
+        assertEquals(3, v2Migrated.project.manifest.schemaVersion)
+        assertTrue(v2Migrated.project.prims.single().faceLegacyMaterials.isEmpty())
+    }
+
+    @Test
+    fun legacyMaterialDeserializationClampsOutOfRangeValuesAndRejectsInvalidUuids() {
+        val manifestJson = """
+            {
+              "schemaVersion": 3,
+              "createdAtUtc": "2026-06-01T00:00:00Z",
+              "updatedAtUtc": "2026-06-01T00:00:00Z",
+              "generatorVersion": "Linkpoint-Android/1.0",
+              "projectId": "cccccccc-0000-4000-8000-000000000003",
+              "projectName": "Untrusted Clamping",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+        val clampedScene = """
+            {
+              "regionName": "Untrusted",
+              "prims": [
+                {
+                  "localId": 1,
+                  "name": "Clamped Prim",
+                  "faceLegacyMaterials": {
+                    "0": {
+                      "diffuseAlphaMode": "UNKNOWN_FUTURE_MODE",
+                      "alphaMaskCutoff": 999,
+                      "specColorR": -0.5,
+                      "specColorG": 2.5,
+                      "specColorB": 0.5,
+                      "specColorA": 4.0,
+                      "specExp": -20,
+                      "envIntensity": 500
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val clampedZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to manifestJson.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to clampedScene.toByteArray(Charsets.UTF_8),
+        )
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(clampedZip))
+        val mat = imported.project.prims.single().faceLegacyMaterials.getValue(0)
+        assertEquals(LegacyAlphaMode.BLEND, mat.diffuseAlphaMode)
+        assertEquals(255, mat.alphaMaskCutoff)
+        assertEquals(0f, mat.specColorR, 1e-6f)
+        assertEquals(1f, mat.specColorG, 1e-6f)
+        assertEquals(0.5f, mat.specColorB, 1e-6f)
+        assertEquals(1f, mat.specColorA, 1e-6f)
+        assertEquals(0, mat.specExp)
+        assertEquals(255, mat.envIntensity)
+
+        val badUuidScene = """
+            {
+              "regionName": "Bad UUID",
+              "prims": [
+                {
+                  "localId": 1,
+                  "name": "Invalid Map",
+                  "faceLegacyMaterials": {
+                    "0": {
+                      "normMap": "not-a-valid-uuid"
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val badUuidZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to manifestJson.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to badUuidScene.toByteArray(Charsets.UTF_8),
+        )
+        assertThrowsIllegalArgument("Expected invalid normMap UUID rejection") {
+            PrimforgeProjectCodec.read(ByteArrayInputStream(badUuidZip))
+        }
     }
 
     private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {

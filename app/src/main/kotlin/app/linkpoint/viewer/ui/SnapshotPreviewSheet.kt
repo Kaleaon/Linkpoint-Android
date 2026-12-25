@@ -66,7 +66,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
@@ -295,6 +297,7 @@ fun SnapshotPreviewSheet(
     animatedWebpExporter: (suspend (ReplayMicroVideoClip, Bitmap?) -> ByteArray?)? = null,
     beforeBitmap: Bitmap? = null,
     beforeLabel: String? = null,
+    onCanDismissChange: (Boolean) -> Unit = {},
 ) {
     LocalRecompositionObserver.current?.invoke("SnapshotPreviewSheet")
     val previewRenderObserver = LocalSnapshotPreviewRenderObserver.current
@@ -488,9 +491,36 @@ fun SnapshotPreviewSheet(
         }
     }
 
+    var splitCurtainEnabled by remember(beforeBitmap) {
+        mutableStateOf(beforeBitmap != null && !beforeBitmap.isRecycled)
+    }
     val framedBeforeBitmap = rememberFramedSnapshotBeforeBitmap(
-        beforeBitmap, effectiveResolution, effectiveCustomSize, framingMode, showPostcardBadge, previewBadgeKey, is360Panorama, deviceTier, activeChromaKeyConfig, activeStickerWebp,
-    ) { src -> buildSnapshotPreviewBitmap(src, effectiveResolution, effectiveCustomSize, framingMode, showPostcardBadge, snapshotMetadata, is360Panorama, deviceTier, activeChromaKeyConfig, activeStickerWebp, null) }
+        beforeBitmap = beforeBitmap,
+        enabled = splitCurtainEnabled,
+        effectiveResolution,
+        effectiveCustomSize,
+        framingMode,
+        showPostcardBadge,
+        previewBadgeKey,
+        is360Panorama,
+        deviceTier,
+        activeChromaKeyConfig,
+        activeStickerWebp,
+    ) { src ->
+        buildSnapshotPreviewBitmap(
+            src = src,
+            effectiveResolution = effectiveResolution,
+            effectiveCustomSize = effectiveCustomSize,
+            framingMode = framingMode,
+            showPostcardBadge = showPostcardBadge,
+            snapshotMetadata = snapshotMetadata,
+            is360Panorama = is360Panorama,
+            deviceTier = deviceTier,
+            chromaKeyConfig = activeChromaKeyConfig,
+            stickerWebp = activeStickerWebp,
+            previewRenderObserver = null,
+        )
+    }
 
     // Cancel any in-flight quote/upload job when the sheet leaves composition.
     DisposableEffect(Unit) {
@@ -547,6 +577,14 @@ fun SnapshotPreviewSheet(
     val isSubmittingSocial = postingToProfile || sendingPostcard
     val isBusySubmitting = isUploadingOrQuoting || isSubmittingSocial
     val canDismiss = uploadState !is SnapshotUploadState.Uploading && !isSubmittingSocial
+    LaunchedEffect(canDismiss) {
+        onCanDismissChange(canDismiss)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            onCanDismissChange(true)
+        }
+    }
 
     val sheetTitle = stringResource(R.string.snapshot_preview_title)
     val headerFocusRequester = remember { FocusRequester() }
@@ -563,7 +601,7 @@ fun SnapshotPreviewSheet(
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
         headerFocusRequester = headerFocusRequester,
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",
     ) {
         val isBottomSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
@@ -579,7 +617,7 @@ fun SnapshotPreviewSheet(
                 )
                 .testTag("snapshot_preview_sheet")
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // Header: title + Retake + Close
@@ -611,9 +649,11 @@ fun SnapshotPreviewSheet(
             }
             SnapshotPreviewImageCard(
                 displayBmp = framedPreviewBitmap ?: rawBitmap,
-                beforeBmp = framedBeforeBitmap ?: beforeBitmap,
+                beforeBmp = if (splitCurtainEnabled) framedBeforeBitmap ?: beforeBitmap else beforeBitmap,
                 beforeBmpKey = beforeBitmap,
                 beforeLabel = beforeLabel,
+                splitCurtainEnabled = splitCurtainEnabled,
+                onSplitCurtainEnabledChange = { splitCurtainEnabled = it },
                 retaking = retaking,
                 framingMode = framingMode,
                 isUploadingOrQuoting = isBusySubmitting,
@@ -1577,6 +1617,11 @@ private fun SnapshotPreviewPostcardSection(
                 .testTag("snapshot_preview_postcard_to"),
             enabled = enabled,
             isError = recipientEmailInvalid,
+            errorMessage = if (recipientEmailInvalid) {
+                stringResource(R.string.snapshot_preview_postcard_to_invalid)
+            } else {
+                null
+            },
             label = { Text(stringResource(R.string.snapshot_preview_postcard_to_label)) },
             placeholder = { Text(stringResource(R.string.snapshot_preview_postcard_to_placeholder)) },
             supportingText = if (recipientEmailInvalid) {
@@ -1726,7 +1771,7 @@ private fun SnapshotPreviewStatusBanner(
             text = inlineStatus,
             style = MaterialTheme.typography.bodySmall,
             color = bannerColors.content,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         )
     }
 }
@@ -1765,7 +1810,7 @@ private fun SnapshotPreviewHeader(
             variant = ThemedButtonVariant.TONAL,
             enabled = retakeEnabled,
             contentPadding = PaddingValues(
-                horizontal = 14.dp,
+                horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
                 vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
             ),
         ) {
@@ -2139,7 +2184,7 @@ private fun SnapshotPreviewFeeAndStatusSection(
                 text = inlineStatus,
                 style = MaterialTheme.typography.bodySmall,
                 color = bannerColors.content,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             )
         }
     }
@@ -2151,6 +2196,8 @@ private fun SnapshotPreviewImageCard(
     beforeBmp: Bitmap? = null,
     beforeBmpKey: Any? = beforeBmp,
     beforeLabel: String? = null,
+    splitCurtainEnabled: Boolean = beforeBmp != null && !beforeBmp.isRecycled,
+    onSplitCurtainEnabledChange: (Boolean) -> Unit = {},
     retaking: Boolean,
     framingMode: SnapshotFramingMode,
     isUploadingOrQuoting: Boolean,
@@ -2166,7 +2213,6 @@ private fun SnapshotPreviewImageCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val validBeforeBmp = beforeBmp?.takeUnless { it.isRecycled }
-    var splitCurtainEnabled by remember(beforeBmpKey) { mutableStateOf(beforeBmpKey != null) }
     var splitRatio by remember(beforeBmpKey) {
         mutableFloatStateOf(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
     }
@@ -2179,7 +2225,7 @@ private fun SnapshotPreviewImageCard(
                 .aspectRatio(16f / 9f)
                 .clip(MaterialTheme.shapes.medium)
                 .background(cs.surfaceContainerLowest)
-                .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.medium),
+                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center,
         ) {
             if (showTransparencyCheckerboard) {
@@ -2224,7 +2270,7 @@ private fun SnapshotPreviewImageCard(
                     framingMode = framingMode,
                     splitCurtainEnabled = splitCurtainEnabled,
                     splitRatio = splitRatio,
-                    onSplitCurtainEnabledChange = { splitCurtainEnabled = it },
+                    onSplitCurtainEnabledChange = onSplitCurtainEnabledChange,
                     onSplitRatioChange = { splitRatio = it },
                 )
             }
@@ -2234,53 +2280,63 @@ private fun SnapshotPreviewImageCard(
                     isAnimatedLoop = isAnimatedLoop,
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        // guardrail-allow-literal-padding: split-curtain header bar clearance
                         .padding(
-                            start = 8.dp,
-                            top = if (splitCurtainActive) 40.dp else 8.dp,
-                            end = 8.dp,
-                            bottom = 8.dp,
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            top = if (splitCurtainActive) {
+                                40.dp
+                            } else {
+                                LocalLinkpointDensity.current.menuItemVerticalPadding
+                            },
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
                         ),
                 )
             }
 
-            // Segmented Crop / Fit toggle in bottom-right corner
-            val segShape = LocalLinkpointLook.current.segShape
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .clip(segShape)
-                    .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
-                    .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = segShape)
-                    .padding(2.dp)
-                    .selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SnapshotFramingMode.entries.forEach { mode ->
-                    val selected = framingMode == mode
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .themedEnabledState(!isUploadingOrQuoting)
-                            .clip(segShape)
-                            .background(
-                                if (selected) cs.primaryContainer else Color.Transparent,
+            // Segmented Crop / Fit toggle in bottom-right corner. Hidden while
+            // capturing / before a bitmap exists: there is no frame to crop yet,
+            // and the toggle overlapped the centered capturing label.
+            if (!retaking && displayBmp != null && !displayBmp.isRecycled) {
+                val look = LocalLinkpointLook.current
+                val segShape = look.segShape
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
+                        .clip(segShape)
+                        .background(cs.hudOverlaySurface(look))
+                        .themedBorder(color = cs.outlineVariant, shape = segShape)
+                        .padding(2.dp)
+                        .selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SnapshotFramingMode.entries.forEach { mode ->
+                        val selected = framingMode == mode
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .themedEnabledState(!isUploadingOrQuoting)
+                                .clip(segShape)
+                                .background(
+                                    if (selected) cs.primaryContainer else Color.Transparent,
+                                )
+                                .audioSelectable(
+                                    selected = selected,
+                                    enabled = !isUploadingOrQuoting,
+                                    role = Role.RadioButton,
+                                    onClick = { onFramingModeChange(mode) },
+                                )
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+                                .testTag("snapshot_preview_frame_${mode.name.lowercase()}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(mode.labelRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             )
-                            .audioSelectable(
-                                selected = selected,
-                                enabled = !isUploadingOrQuoting,
-                                role = Role.RadioButton,
-                                onClick = { onFramingModeChange(mode) },
-                            )
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .testTag("snapshot_preview_frame_${mode.name.lowercase()}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(mode.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        )
+                        }
                     }
                 }
             }
@@ -2315,8 +2371,8 @@ private fun SnapshotPreviewMotionBadge(
         modifier = modifier
             .clip(shape)
             .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
-            .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = shape)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .themedBorder(color = cs.outlineVariant, shape = shape)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("snapshot_preview_motion_badge"),
         contentAlignment = Alignment.Center,
     ) {
@@ -2363,7 +2419,36 @@ private fun SnapshotPreviewMotionSection(
     )
 }
 
-private suspend fun buildSnapshotPreviewBitmap(
+internal const val SNAPSHOT_PREVIEW_MAX_LONG_EDGE_CONSTRAINED_PX = 1080
+
+internal fun resolveSnapshotPreviewTargetDimensions(
+    srcWidth: Int,
+    srcHeight: Int,
+    resolution: SnapshotResolution,
+    deviceTier: app.linkpoint.core.DeviceTier,
+    customSize: CustomSnapshotSize,
+): Pair<Int, Int> {
+    val (targetW, targetH) = SnapshotCapture.computeTargetDimensions(
+        srcWidth = srcWidth,
+        srcHeight = srcHeight,
+        resolution = resolution,
+        deviceTier = deviceTier,
+        customSize = customSize,
+    )
+    if (deviceTier != app.linkpoint.core.DeviceTier.CONSTRAINED) {
+        return targetW to targetH
+    }
+    val longEdge = maxOf(targetW, targetH)
+    if (longEdge <= SNAPSHOT_PREVIEW_MAX_LONG_EDGE_CONSTRAINED_PX) {
+        return targetW to targetH
+    }
+    val scale = SNAPSHOT_PREVIEW_MAX_LONG_EDGE_CONSTRAINED_PX.toDouble() / longEdge.toDouble()
+    val boundedW = (targetW * scale).roundToInt().coerceAtLeast(1)
+    val boundedH = (targetH * scale).roundToInt().coerceAtLeast(1)
+    return boundedW to boundedH
+}
+
+internal suspend fun buildSnapshotPreviewBitmap(
     src: Bitmap?,
     effectiveResolution: SnapshotResolution,
     effectiveCustomSize: CustomSnapshotSize,
@@ -2378,9 +2463,8 @@ private suspend fun buildSnapshotPreviewBitmap(
 ): Bitmap? {
     if (src == null || src.isRecycled) return null
     return withContext(Dispatchers.Default) {
-        if (src.isRecycled) {
-            null
-        } else {
+        if (src.isRecycled) return@withContext null
+        try {
             val transparent = chromaKeyConfig != null && !is360Panorama
             val framed = when {
                 is360Panorama -> src
@@ -2398,15 +2482,25 @@ private suspend fun buildSnapshotPreviewBitmap(
 
                 else -> {
                     previewRenderObserver?.onFrameBitmap()
-                    SnapshotCapture.frameBitmap(
-                        source = src,
+                    val (previewW, previewH) = resolveSnapshotPreviewTargetDimensions(
+                        srcWidth = src.width,
+                        srcHeight = src.height,
                         resolution = effectiveResolution,
-                        framingMode = framingMode,
                         deviceTier = deviceTier,
                         customSize = effectiveCustomSize,
+                    )
+                    SnapshotCapture.frameBitmapToDimensions(
+                        source = src,
+                        targetWidth = previewW,
+                        targetHeight = previewH,
+                        framingMode = framingMode,
                         transparentLetterbox = transparent,
                     )
                 }
+            }
+            if (src.isRecycled || framed.isRecycled) {
+                if (framed !== src && !framed.isRecycled) framed.recycle()
+                return@withContext null
             }
             val keyed = if (chromaKeyConfig != null && !is360Panorama) {
                 val out = SnapshotCapture.applyChromaKeyCutout(framed, chromaKeyConfig)
@@ -2416,6 +2510,10 @@ private suspend fun buildSnapshotPreviewBitmap(
                 out
             } else {
                 framed
+            }
+            if (src.isRecycled || keyed.isRecycled) {
+                if (keyed !== src && !keyed.isRecycled) keyed.recycle()
+                return@withContext null
             }
             if (showPostcardBadge && !is360Panorama && !stickerWebp) {
                 previewRenderObserver?.onApplyPostcardBadge(snapshotMetadata)
@@ -2427,6 +2525,10 @@ private suspend fun buildSnapshotPreviewBitmap(
             } else {
                 keyed
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalStateException) {
+            if (src.isRecycled) null else throw e
         }
     }
 }

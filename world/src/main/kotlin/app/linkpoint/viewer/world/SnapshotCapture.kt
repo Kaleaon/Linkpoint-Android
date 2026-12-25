@@ -198,6 +198,7 @@ object SnapshotCapture {
     private const val CHROMA_KEY_GREEN_GATE_LOW: Float = 0.015f
     private const val CHROMA_KEY_GREEN_GATE_HIGH: Float = 0.065f
     private const val CHROMA_KEY_DESPILL_MARGIN: Float = 0.10f
+    private const val CHROMA_KEY_STRIP_ROWS: Int = 64
     private const val EXIF_SOFTWARE_NAME = "Linkpoint"
     private val snapshotTimestampFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
@@ -782,6 +783,17 @@ object SnapshotCapture {
         pixels: IntArray,
         config: ChromaKeyConfig = ChromaKeyConfig.DEFAULT,
     ): IntArray {
+        val out = pixels.copyOf()
+        keyChromaGreenPixelsInPlace(out, out.size, config)
+        return out
+    }
+
+    internal fun keyChromaGreenPixelsInPlace(
+        pixels: IntArray,
+        count: Int = pixels.size,
+        config: ChromaKeyConfig = ChromaKeyConfig.DEFAULT,
+    ) {
+        val safeCount = count.coerceIn(0, pixels.size)
         val safe = config.sanitized()
         val keyCb = -0.168736f * safe.keyR - 0.331264f * safe.keyG + 0.500000f * safe.keyB
         val keyCr = 0.500000f * safe.keyR - 0.418688f * safe.keyG - 0.081312f * safe.keyB
@@ -792,12 +804,11 @@ object SnapshotCapture {
         val invDespillMargin = 1f / CHROMA_KEY_DESPILL_MARGIN
         val inv255 = 1f / 255f
 
-        val out = IntArray(pixels.size)
-        for (i in pixels.indices) {
+        for (i in 0 until safeCount) {
             val px = pixels[i]
             val srcA = (px ushr 24) and 0xFF
             if (srcA == 0) {
-                out[i] = 0
+                pixels[i] = 0
                 continue
             }
             val r = ((px ushr 16) and 0xFF) * inv255
@@ -807,7 +818,6 @@ object SnapshotCapture {
             val rbMax = max(r, b)
             val greenExcess = g - rbMax
             if (greenExcess <= CHROMA_KEY_GREEN_GATE_LOW) {
-                out[i] = px
                 continue
             }
 
@@ -827,7 +837,7 @@ object SnapshotCapture {
             val outA = ((srcA * combinedAlpha).roundToInt()).coerceIn(0, 255)
 
             if (outA == 0) {
-                out[i] = 0
+                pixels[i] = 0
                 continue
             }
 
@@ -849,9 +859,8 @@ object SnapshotCapture {
             val outR = (r * 255f).roundToInt().coerceIn(0, 255)
             val outG = (despilledG * 255f).roundToInt().coerceIn(0, 255)
             val outB = (b * 255f).roundToInt().coerceIn(0, 255)
-            out[i] = (outA shl 24) or (outR shl 16) or (outG shl 8) or outB
+            pixels[i] = (outA shl 24) or (outR shl 16) or (outG shl 8) or outB
         }
-        return out
     }
 
     private fun smoothstep01(x: Float): Float {
@@ -871,12 +880,18 @@ object SnapshotCapture {
         if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
         val w = source.width
         val h = source.height
-        val pixels = IntArray(w * h)
-        source.getPixels(pixels, 0, w, 0, 0, w, h)
-        val keyed = keyChromaGreenPixels(pixels, config)
+        val stripHeight = minOf(h, CHROMA_KEY_STRIP_ROWS)
+        val stripBuffer = IntArray(w * stripHeight)
         val out = createCompatibleBitmap(w, h, source)
         out.setHasAlpha(true)
-        out.setPixels(keyed, 0, w, 0, 0, w, h)
+        var y = 0
+        while (y < h) {
+            val rows = minOf(stripHeight, h - y)
+            source.getPixels(stripBuffer, 0, w, 0, y, w, rows)
+            keyChromaGreenPixelsInPlace(stripBuffer, w * rows, config)
+            out.setPixels(stripBuffer, 0, w, 0, y, w, rows)
+            y += rows
+        }
         return out
     }
 
@@ -2173,7 +2188,7 @@ object SnapshotCapture {
         return cleaned.ifBlank { "Linkpoint_${timestamp()}" }
     }
 
-    internal fun computeBoundedCaptureDimensions(
+    fun computeBoundedCaptureDimensions(
         srcW: Int,
         srcH: Int,
         maxLongEdgePx: Int,
@@ -2185,6 +2200,25 @@ object SnapshotCapture {
         val dstW = (srcW * scale).roundToInt().coerceAtLeast(1)
         val dstH = (srcH * scale).roundToInt().coerceAtLeast(1)
         return dstW to dstH
+    }
+
+    /**
+     * Downscale [bitmap] proportionally so its longest edge does not exceed [maxLongEdgePx].
+     * Returns [bitmap] unchanged when [maxLongEdgePx] <= 0 or already within bounds; otherwise
+     * recycles [bitmap] after creating the scaled copy.
+     */
+    fun scaleBitmapToMaxLongEdge(
+        bitmap: Bitmap,
+        maxLongEdgePx: Int,
+    ): Bitmap {
+        if (maxLongEdgePx <= 0 || bitmap.isRecycled) return bitmap
+        val (dstW, dstH) = computeBoundedCaptureDimensions(bitmap.width, bitmap.height, maxLongEdgePx)
+        if (dstW == bitmap.width && dstH == bitmap.height) return bitmap
+        val scaled = bitmap.scale(dstW, dstH)
+        if (scaled !== bitmap && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+        return scaled
     }
 
     /** Capture one RGBA bitmap from [surfaceView] using PixelCopy, preserving [preferredColorSpace] when supplied. */
@@ -2302,9 +2336,13 @@ object SnapshotCapture {
 
     /**
      * Composite a transparent 3D RGBA [foregroundOverlay] on top of a live CameraX
-     * [cameraBackground] bitmap using center-crop aspect-fill for the camera background and
-     * standard `SRC_OVER` alpha blending for the 3D subject so mixed-reality snapshots have no
-     * black cutouts, clipped alpha, or aspect-ratio distortion.
+     * [cameraBackground] bitmap using center-crop aspect-fill for the camera background so
+     * mixed-reality snapshots have no black cutouts, clipped alpha, or aspect-ratio distortion.
+     *
+     * When [foregroundOverlay] is mutable `ARGB_8888` and matches [preferredColorSpace] (or none
+     * is requested), draws [cameraBackground] behind [foregroundOverlay] in place with
+     * `PorterDuff.Mode.DST_OVER` to avoid allocating a third full-display bitmap. Otherwise falls
+     * back safely to allocating an output bitmap with `SRC_OVER` compositing.
      */
     fun compositePassthroughBitmaps(
         cameraBackground: Bitmap,
@@ -2313,12 +2351,6 @@ object SnapshotCapture {
     ): Bitmap {
         val outW = foregroundOverlay.width.coerceAtLeast(1)
         val outH = foregroundOverlay.height.coerceAtLeast(1)
-        val out = if (preferredColorSpace != null) {
-            createBitmap(outW, outH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
-        } else {
-            createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        }
-        val canvas = android.graphics.Canvas(out)
         val bgW = cameraBackground.width.coerceAtLeast(1).toFloat()
         val bgH = cameraBackground.height.coerceAtLeast(1).toFloat()
         val scale = maxOf(outW / bgW, outH / bgH)
@@ -2326,15 +2358,30 @@ object SnapshotCapture {
         val drawH = bgH * scale
         val left = (outW - drawW) * 0.5f
         val top = (outH - drawH) * 0.5f
+        val bgRect = android.graphics.RectF(left, top, left + drawW, top + drawH)
+        val canCompositeInPlace = foregroundOverlay.isMutable &&
+            foregroundOverlay.config == Bitmap.Config.ARGB_8888 &&
+            (preferredColorSpace == null || foregroundOverlay.colorSpace == preferredColorSpace)
+        if (canCompositeInPlace) {
+            val canvas = android.graphics.Canvas(foregroundOverlay)
+            val bgPaint = android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
+            ).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OVER)
+            }
+            canvas.drawBitmap(cameraBackground, null, bgRect, bgPaint)
+            return foregroundOverlay
+        }
+        val out = if (preferredColorSpace != null) {
+            createBitmap(outW, outH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
+        } else {
+            createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        }
+        val canvas = android.graphics.Canvas(out)
         val bgPaint = android.graphics.Paint(
             android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
         )
-        canvas.drawBitmap(
-            cameraBackground,
-            null,
-            android.graphics.RectF(left, top, left + drawW, top + drawH),
-            bgPaint,
-        )
+        canvas.drawBitmap(cameraBackground, null, bgRect, bgPaint)
         val fgPaint = android.graphics.Paint(
             android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
         )
@@ -2352,12 +2399,14 @@ object SnapshotCapture {
         surfaceView: SurfaceView,
         cameraBackgroundProvider: suspend () -> Bitmap?,
         preferredColorSpace: ColorSpace? = null,
+        maxLongEdgePx: Int = 0,
     ): Bitmap? = capturePassthroughCompositeBitmapInternal(
         cameraBackgroundProvider = cameraBackgroundProvider,
         overlayProvider = {
             captureSurfaceBitmap(
                 surfaceView = surfaceView,
                 preferredColorSpace = preferredColorSpace,
+                maxLongEdgePx = maxLongEdgePx,
             )
         },
         preferredColorSpace = preferredColorSpace,
@@ -2384,15 +2433,17 @@ object SnapshotCapture {
             return overlay
         }
         return withContext(compositeDispatcher) {
+            var composited: Bitmap? = null
             try {
-                compositePassthroughBitmaps(
+                composited = compositePassthroughBitmaps(
                     cameraBackground = cameraBg,
                     foregroundOverlay = overlay,
                     preferredColorSpace = preferredColorSpace,
                 )
+                composited
             } finally {
                 if (!cameraBg.isRecycled) cameraBg.recycle()
-                if (!overlay.isRecycled) overlay.recycle()
+                if (composited !== overlay && !overlay.isRecycled) overlay.recycle()
             }
         }
     }

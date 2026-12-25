@@ -265,7 +265,11 @@ class NotificationAndReceiverIpcOffloadExtendedRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) = Unit
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) = Unit
 
             override fun postSummary(snapshot: UnreadSummarySnapshot) {
                 val _ = callerThreads.add(Thread.currentThread())
@@ -315,6 +319,7 @@ class NotificationAndReceiverIpcOffloadExtendedRobolectricTest {
             )
             val bubbleId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(bubblePeer))!!.notificationId
             val normalId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(normalPeer))!!.notificationId
+            runBlocking { manager.awaitPendingIpc() }
 
             // Clear threads recorded during background posting.
             callerThreads.clear()

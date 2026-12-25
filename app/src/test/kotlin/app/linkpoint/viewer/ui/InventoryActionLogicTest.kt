@@ -11,6 +11,7 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2686,8 +2687,9 @@ class InventoryActionLogicTest {
             .substringBefore("InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR")
         assertTrue("OPEN_LINKED_FOLDER must clear active filters", openLinkedBlock.contains("clearSearchAndFilters()"))
         assertTrue(
-            "OPEN_LINKED_FOLDER must reset active tab to InventoryTab.ALL via host.subViews",
-            openLinkedBlock.contains("host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, \"all\")"),
+            "OPEN_LINKED_FOLDER must route tab+path jump through host.inventoryNavigation.navigateToLocation",
+            openLinkedBlock.contains("host.inventoryNavigation.navigateToLocation(") &&
+                openLinkedBlock.contains("InventoryTab.ALL"),
         )
         val sheetFolderLinkBlock = infoSrc.substringAfter("InventoryActionLogic.ASSET_LINK_FOLDER -> {")
             .substringBefore("InventoryActionLogic.ASSET_ANIMATION -> {")
@@ -4971,7 +4973,11 @@ class InventoryActionLogicTest {
         assertFalse(InventoryActionLogic.canTakeOffWearable(isConnected = true, isOutfitMutationBusy = true, isMandatory = false))
 
         assertEquals(1f, InventoryActionLogic.outfitActionAlpha(enabled = true), 0f)
-        assertEquals(0.5f, InventoryActionLogic.outfitActionAlpha(enabled = false), 0f)
+        assertEquals(
+            ThemedControlStateTokens.DISABLED_ALPHA,
+            InventoryActionLogic.outfitActionAlpha(enabled = false),
+            0f,
+        )
     }
 
     @Test
@@ -5288,6 +5294,86 @@ class InventoryActionLogicTest {
         assertTrue(state.hasWornDescendant(customFolderId, activeWorn))
         assertEquals(wornOriginal, state.firstWornDescendantItem(customFolderId, activeWorn))
         assertFalse(state.hasWornDescendant(notecardsId, activeWorn))
+
+        // Worn copyable item remains shareable even when activeWornItemIds is supplied.
+        assertFalse(state.hasWornNoCopyDescendant(customFolderId, activeWorn))
+        assertNull(state.firstWornNoCopyDescendantItem(customFolderId, activeWorn))
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Item(wornOriginal),
+                activeWornItemIds = activeWorn,
+            ).canShare,
+        )
+        assertNull(
+            InventoryActionLogic.shareValidationError(
+                state = state,
+                target = InventoryTarget.Item(wornOriginal),
+                activeWornItemIds = activeWorn,
+            ),
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(state.folders[nestedDemoFolderId]!!),
+                activeWornItemIds = activeWorn,
+            ).canShare,
+        )
+
+        // Worn no-copy item and its ancestor folders must be blocked from sharing.
+        val wornNoCopyOriginal = wornOriginal.copy(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000019"),
+            name = "NoCopy Worn Jacket",
+            ownerMask = InventoryPermissions.PERM_TRANSFER,
+        )
+        val noCopyState = state.copy(
+            items = state.items + mapOf(
+                nestedDemoFolderId to listOf(wornNoCopyOriginal),
+                cofId to listOf(cofLink.copy(assetId = wornNoCopyOriginal.id)),
+            ),
+        )
+        val noCopyActiveWorn = noCopyState.activeWornItemIds()
+        assertTrue(wornNoCopyOriginal.id in noCopyActiveWorn)
+        assertEquals(wornNoCopyOriginal, noCopyState.firstWornNoCopyDescendantItem(customFolderId, noCopyActiveWorn))
+        assertTrue(noCopyState.hasWornNoCopyDescendant(customFolderId, noCopyActiveWorn))
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state = noCopyState,
+                target = InventoryTarget.Item(wornNoCopyOriginal),
+                activeWornItemIds = noCopyActiveWorn,
+            ).canShare,
+        )
+        assertEquals(
+            InventoryShareBlockedReason.WORN_NO_COPY_ITEM,
+            InventoryActionLogic.shareValidationError(
+                state = noCopyState,
+                target = InventoryTarget.Item(wornNoCopyOriginal),
+                activeWornItemIds = noCopyActiveWorn,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state = noCopyState,
+                target = InventoryTarget.Folder(noCopyState.folders[customFolderId]!!),
+                activeWornItemIds = noCopyActiveWorn,
+            ).canShare,
+        )
+        assertEquals(
+            InventoryShareBlockedReason.FOLDER_CONTAINS_WORN_NO_COPY,
+            InventoryActionLogic.shareValidationError(
+                state = noCopyState,
+                target = InventoryTarget.Folder(noCopyState.folders[customFolderId]!!),
+                activeWornItemIds = noCopyActiveWorn,
+            ),
+        )
+        assertEquals(
+            InventoryShareBlockedReason.FOLDER_CONTAINS_WORN_NO_COPY,
+            InventoryActionLogic.bulkShareValidationError(
+                state = noCopyState,
+                targets = listOf(InventoryTarget.Folder(noCopyState.folders[customFolderId]!!)),
+                activeWornItemIds = noCopyActiveWorn,
+            ),
+        )
     }
 
     @Test
@@ -6111,5 +6197,450 @@ class InventoryActionLogicTest {
             wornAttachmentIds = wornAttachments,
         )
         assertTrue(bulkUnworn.canDeletePermanently)
+    }
+
+    @Test
+    fun restoreToLastPositionCapabilitiesAndNoCopyGuardFollowGridRlvaAndTrashRules() {
+        val lostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000016")
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val copyObj = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = lostAndFoundId,
+            name = "Skybridge Courtyard Gazebo",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val noCopyMesh = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = lostAndFoundId,
+            name = "Artisan Sculpted Fountain",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            ownerMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER, // no-copy
+        )
+        val trashedObj = copyObj.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = trashId,
+            name = "Trashed Gazebo",
+        )
+        val libraryObj = copyObj.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000004"),
+            parentId = libraryRootId,
+            name = "Library Crate",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                lostAndFoundId to InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                notecardsId to InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+            ),
+            items = mapOf(
+                lostAndFoundId to listOf(copyObj, noCopyMesh),
+                trashId to listOf(trashedObj),
+                notecardsId to listOf(notecardItem.copy(parentId = notecardsId)),
+                libraryRootId to listOf(libraryObj),
+            ),
+            loaded = setOf(rootId, lostAndFoundId, trashId, notecardsId, libraryRootId),
+        )
+
+        // Single-item: copyable object on Second Life
+        val copyCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(copyObj),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = true,
+        )
+        assertTrue(copyCaps.canRestoreToLastPosition)
+        assertFalse(copyCaps.requiresNoCopyRestoreGuard)
+
+        // Single-item: no-copy mesh on Second Life requires guard; on OpenSim or with override it does not
+        val noCopySlCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(noCopyMesh),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = true,
+        )
+        assertTrue(noCopySlCaps.canRestoreToLastPosition)
+        assertTrue(noCopySlCaps.requiresNoCopyRestoreGuard)
+
+        val noCopyOsCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(noCopyMesh),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = false,
+        )
+        assertTrue(noCopyOsCaps.canRestoreToLastPosition)
+        assertFalse(noCopyOsCaps.requiresNoCopyRestoreGuard)
+
+        val noCopyOverrideCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(noCopyMesh),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = true,
+            allowNoCopyRestoreToWorld = true,
+        )
+        assertTrue(noCopyOverrideCaps.canRestoreToLastPosition)
+        assertFalse(noCopyOverrideCaps.requiresNoCopyRestoreGuard)
+
+        // Single-item: trashed, library, non-object, and RLVa-restricted items cannot restore
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedObj)).canRestoreToLastPosition)
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(libraryObj)).canRestoreToLastPosition)
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(notecardItem.copy(parentId = notecardsId))).canRestoreToLastPosition)
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(copyObj), rlvaAllowsRez = false).canRestoreToLastPosition)
+
+        // Bulk selection: mixed copyable + no-copy objects on Second Life
+        val mixedBulkSl = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(copyObj), InventoryTarget.Item(noCopyMesh)),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = true,
+        )
+        assertTrue(mixedBulkSl.canRestoreToLastPosition)
+        assertTrue(mixedBulkSl.requiresNoCopyRestoreGuard)
+        assertTrue(mixedBulkSl.hasAnyAction)
+
+        // Bulk selection on OpenSim does not require no-copy guard
+        val mixedBulkOs = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(copyObj), InventoryTarget.Item(noCopyMesh)),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = false,
+        )
+        assertTrue(mixedBulkOs.canRestoreToLastPosition)
+        assertFalse(mixedBulkOs.requiresNoCopyRestoreGuard)
+
+        // Bulk selection with RLVa restriction or trashed item disables bulk restore
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(
+                state = state,
+                targets = listOf(InventoryTarget.Item(copyObj)),
+                rlvaAllowsRez = false,
+            ).canRestoreToLastPosition,
+        )
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(
+                state = state,
+                targets = listOf(InventoryTarget.Item(copyObj), InventoryTarget.Item(trashedObj)),
+                rlvaAllowsRez = true,
+            ).canRestoreToLastPosition,
+        )
+
+        // Partition splits copyable vs guarded no-copy items on Second Life
+        val slPartition = InventoryActionLogic.partitionRestoreToWorldItems(
+            state = state,
+            items = listOf(copyObj, noCopyMesh),
+            isSecondLifeGrid = true,
+        )
+        assertEquals(listOf(copyObj), slPartition.copyableItems)
+        assertEquals(listOf(noCopyMesh), slPartition.guardedNoCopyItems)
+        assertTrue(slPartition.hasCopyable)
+        assertTrue(slPartition.hasGuardedNoCopy)
+
+        val osPartition = InventoryActionLogic.partitionRestoreToWorldItems(
+            state = state,
+            items = listOf(copyObj, noCopyMesh),
+            isSecondLifeGrid = false,
+        )
+        assertEquals(listOf(copyObj, noCopyMesh), osPartition.copyableItems)
+        assertTrue(osPartition.guardedNoCopyItems.isEmpty())
+    }
+
+    @Test
+    fun directChildrenPinsProtectedSystemFoldersIncludingSuitcaseAndExcludesUserOutfits() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val customAlphaId = UUID.fromString("00000000-0000-4000-8000-000000000502")
+        val userOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000503")
+        val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000504")
+        val suitcaseId = UUID.fromString("00000000-0000-4000-8000-000000000505")
+        val animationsId = UUID.fromString("00000000-0000-4000-8000-000000000506")
+        val stockId = UUID.fromString("00000000-0000-4000-8000-000000000507")
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                customAlphaId to InventoryFolder(customAlphaId, rootId, "Alpha Custom", typeDefault = -1, version = 1),
+                userOutfitId to InventoryFolder(userOutfitId, rootId, "Beach Outfit", typeDefault = 47, version = 1),
+                texturesId to InventoryFolder(texturesId, rootId, "Textures", typeDefault = 0, version = 1),
+                suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", typeDefault = 100, version = 1),
+                animationsId to InventoryFolder(animationsId, rootId, "Animations", typeDefault = 20, version = 1),
+                stockId to InventoryFolder(stockId, rootId, "Catalog Stock", typeDefault = 54, version = 1),
+            ),
+            loaded = setOf(rootId),
+        )
+
+        val pinned = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            locale = java.util.Locale.US,
+            sortOrder = InventorySortOrder.NAME_ASC,
+            systemFoldersToTop = true,
+            alwaysSortFoldersByName = true,
+        )
+        assertEquals(
+            listOf("Animations", "My Suitcase", "Textures", "Alpha Custom", "Beach Outfit", "Catalog Stock"),
+            pinned.map { it.name },
+        )
+
+        val unpinned = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            locale = java.util.Locale.US,
+            sortOrder = InventorySortOrder.NAME_ASC,
+            systemFoldersToTop = false,
+            alwaysSortFoldersByName = true,
+        )
+        assertEquals(
+            listOf("Alpha Custom", "Animations", "Beach Outfit", "Catalog Stock", "My Suitcase", "Textures"),
+            unpinned.map { it.name },
+        )
+    }
+
+    @Test
+    fun directChildrenNewestFirstSortsBySubtreeDateWithAlphabeticalAndUuidTieBreakersAndHandlesCycles() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000601")
+        val sysOldId = UUID.fromString("00000000-0000-4000-8000-000000000602")
+        val sysNewId = UUID.fromString("00000000-0000-4000-8000-000000000603")
+        val sysNestedId = UUID.fromString("00000000-0000-4000-8000-000000000604")
+        val customOldId = UUID.fromString("00000000-0000-4000-8000-000000000605")
+        val customNewId = UUID.fromString("00000000-0000-4000-8000-000000000606")
+        val customEmptyBId = UUID.fromString("00000000-0000-4000-8000-000000000607")
+        val customEmptyAId = UUID.fromString("00000000-0000-4000-8000-000000000608")
+        val dupNameHighUuid = UUID.fromString("00000000-0000-4000-8000-000000000699")
+        val dupNameLowUuid = UUID.fromString("00000000-0000-4000-8000-000000000609")
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                sysOldId to InventoryFolder(sysOldId, rootId, "Animations", typeDefault = 20, version = 1),
+                sysNewId to InventoryFolder(sysNewId, rootId, "Textures", typeDefault = 0, version = 1),
+                sysNestedId to InventoryFolder(sysNestedId, sysNewId, "Nested Textures", typeDefault = -1, version = 1),
+                customOldId to InventoryFolder(customOldId, rootId, "Alpha Custom", typeDefault = -1, version = 1),
+                customNewId to InventoryFolder(customNewId, rootId, "Zebra Custom", typeDefault = -1, version = 1),
+                customEmptyBId to InventoryFolder(customEmptyBId, rootId, "Empty B", typeDefault = -1, version = 1),
+                customEmptyAId to InventoryFolder(customEmptyAId, rootId, "Empty A", typeDefault = -1, version = 1),
+                dupNameHighUuid to InventoryFolder(dupNameHighUuid, rootId, "Same Name", typeDefault = -1, version = 1),
+                dupNameLowUuid to InventoryFolder(dupNameLowUuid, rootId, "Same Name", typeDefault = -1, version = 1),
+            ),
+            items = linkedMapOf(
+                sysOldId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000602"),
+                        parentId = sysOldId,
+                        name = "Old Anim",
+                        assetType = InventoryActionLogic.ASSET_ANIMATION,
+                        invType = 19,
+                        description = "",
+                        assetId = null,
+                        creationDate = 100,
+                    ),
+                ),
+                sysNestedId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000604"),
+                        parentId = sysNestedId,
+                        name = "Recent Nested Texture",
+                        assetType = InventoryActionLogic.ASSET_TEXTURE,
+                        invType = 0,
+                        description = "",
+                        assetId = null,
+                        creationDate = 800,
+                    ),
+                ),
+                customOldId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000605"),
+                        parentId = customOldId,
+                        name = "Old Custom",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = 6,
+                        description = "",
+                        assetId = null,
+                        creationDate = 200,
+                    ),
+                ),
+                customNewId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000606"),
+                        parentId = customNewId,
+                        name = "New Custom",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = 6,
+                        description = "",
+                        assetId = null,
+                        creationDate = 900,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, sysOldId, sysNewId, sysNestedId, customOldId, customNewId),
+        )
+
+        // systemFoldersToTop = true, alwaysSortFoldersByName = false, NEWEST_FIRST:
+        // System partition: Textures (800 via nested item) before Animations (100).
+        // Custom partition: Zebra Custom (900) > Alpha Custom (200) > empty/unloaded folders alphabetically with UUID tie-break.
+        val pinnedNewest = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            locale = java.util.Locale.US,
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+            systemFoldersToTop = true,
+            alwaysSortFoldersByName = false,
+        )
+        assertEquals(
+            listOf(
+                sysNewId,
+                sysOldId,
+                customNewId,
+                customOldId,
+                customEmptyAId,
+                customEmptyBId,
+                dupNameLowUuid,
+                dupNameHighUuid,
+            ),
+            pinnedNewest.map { it.id },
+        )
+
+        // alwaysSortFoldersByName = true keeps each partition strictly alphabetical even under NEWEST_FIRST.
+        val pinnedByName = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            locale = java.util.Locale.US,
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+            systemFoldersToTop = true,
+            alwaysSortFoldersByName = true,
+        )
+        assertEquals(
+            listOf(
+                sysOldId,
+                sysNewId,
+                customOldId,
+                customEmptyAId,
+                customEmptyBId,
+                dupNameLowUuid,
+                dupNameHighUuid,
+                customNewId,
+            ),
+            pinnedByName.map { it.id },
+        )
+
+        // Cyclic parent references must not crash or infinite-loop during subtree date scanning.
+        val cycleAId = UUID.fromString("00000000-0000-4000-8000-000000000701")
+        val cycleBId = UUID.fromString("00000000-0000-4000-8000-000000000702")
+        val cyclicState = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                cycleAId to InventoryFolder(cycleAId, rootId, "Cycle A", typeDefault = -1, version = 1),
+                cycleBId to InventoryFolder(cycleBId, cycleAId, "Cycle B", typeDefault = -1, version = 1),
+            ).apply {
+                // Create a cycle: cycleA -> cycleB -> cycleA via root-level child check.
+                put(cycleAId, InventoryFolder(cycleAId, cycleBId, "Cycle A", typeDefault = -1, version = 1))
+            },
+            items = linkedMapOf(
+                cycleBId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000702"),
+                        parentId = cycleBId,
+                        name = "Cycle Item",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = 6,
+                        description = "",
+                        assetId = null,
+                        creationDate = 500,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, cycleAId, cycleBId),
+        )
+        val sortedCyclic = listOf(
+            cyclicState.folders.getValue(cycleAId),
+            cyclicState.folders.getValue(cycleBId),
+        ).sortedWith(
+            InventoryActionLogic.folderComparator(
+                state = cyclicState,
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+                systemFoldersToTop = false,
+                alwaysSortFoldersByName = false,
+                locale = java.util.Locale.US,
+            ),
+        )
+        assertEquals(listOf(cycleAId, cycleBId), sortedCyclic.map { it.id })
+    }
+
+    @Test
+    fun resolveVisibleEntriesThreadsFolderSortFlagsIntoBrowseAndSearchViews() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000801")
+        val customPackId = UUID.fromString("00000000-0000-4000-8000-000000000802")
+        val systemTexturesId = UUID.fromString("00000000-0000-4000-8000-000000000803")
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                customPackId to InventoryFolder(customPackId, rootId, "Alpha Pack", typeDefault = -1, version = 1),
+                systemTexturesId to InventoryFolder(systemTexturesId, rootId, "Textures Pack", typeDefault = 0, version = 1),
+            ),
+            items = linkedMapOf(
+                customPackId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000802"),
+                        parentId = customPackId,
+                        name = "Alpha Item",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = 6,
+                        description = "",
+                        assetId = null,
+                        creationDate = 9_000,
+                    ),
+                ),
+                systemTexturesId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000803"),
+                        parentId = systemTexturesId,
+                        name = "Texture Item",
+                        assetType = InventoryActionLogic.ASSET_TEXTURE,
+                        invType = 0,
+                        description = "",
+                        assetId = null,
+                        creationDate = 1_000,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, customPackId, systemTexturesId),
+        )
+
+        val searchPinned = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Pack",
+            filter = InventoryFilterState(tab = InventoryTab.ALL),
+            sortOrder = InventorySortOrder.NAME_ASC,
+            locale = java.util.Locale.US,
+            systemFoldersToTop = true,
+            alwaysSortFoldersByName = true,
+        )
+        assertEquals(listOf("Textures Pack", "Alpha Pack"), searchPinned.folders.map { it.name })
+
+        val searchNewestUnpinned = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Pack",
+            filter = InventoryFilterState(tab = InventoryTab.ALL),
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+            locale = java.util.Locale.US,
+            systemFoldersToTop = false,
+            alwaysSortFoldersByName = false,
+        )
+        assertEquals(listOf("Alpha Pack", "Textures Pack"), searchNewestUnpinned.folders.map { it.name })
     }
 }

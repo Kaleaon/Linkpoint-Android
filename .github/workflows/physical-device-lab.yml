@@ -50,13 +50,44 @@ on:
         default: '34'
         type: string
       device_timeout:
-        description: 'Explicit per-invocation Firebase Test Lab device-minute timeout (cost control)'
+        description: 'Explicit per-invocation Firebase Test Lab device-minute timeout (cost control, 1m-45m)'
         required: false
         default: '20m'
         type: string
+      refresh_baselines:
+        description: 'Calibration mode: emit validated measured candidates; benchmark regression comparison is advisory only in this explicit mode'
+        required: false
+        default: false
+        type: boolean
+      soft_threshold_pct:
+        description: 'Soft regression warning threshold (%) to record in candidate physical baseline defaults'
+        required: false
+        default: '15'
+        type: string
+      hard_threshold_pct:
+        description: 'Hard regression failure threshold (%) to record in candidate physical baseline defaults'
+        required: false
+        default: '35'
+        type: string
+      p95_soft_threshold_pct:
+        description: 'Soft p95 regression warning threshold (%) to record in candidate physical macrobenchmark baseline defaults'
+        required: false
+        default: '25'
+        type: string
+      p95_hard_threshold_pct:
+        description: 'Hard p95 regression failure threshold (%) to record in candidate physical macrobenchmark baseline defaults'
+        required: false
+        default: '60'
+        type: string
+      min_samples:
+        description: 'Minimum required sampleCount per physical macrobenchmark metric'
+        required: false
+        default: '5'
+        type: string
 
-# Read-only repository permissions: cloud lab runs authenticate via OIDC workload identity
-# federation (job-level id-token: write only on cloud execution jobs) and never auto-commit to main.
+# Read-only repository permissions: unprivileged build/report jobs hold only contents: read,
+# while checkout-free FTL dispatch jobs request id-token: write inside the physical-device-lab
+# environment on refs/heads/main only.
 permissions:
   contents: read
 
@@ -65,17 +96,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  physical-instrumentation:
-    name: Physical ARM64 Instrumentation (PSS Soak & Thermal)
+  build-instrumentation-apks:
+    name: Build ARM64 Instrumentation APKs
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
-      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
+      github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'instrumentation')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: read
-      id-token: write
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,7 +130,7 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Restore shared Gradle build cache (physical-instrumentation)
+      - name: Restore shared Gradle build cache (build-instrumentation-apks)
         id: restore-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -111,12 +141,13 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Set up and restore ccache (physical-instrumentation)
+      - name: Set up and restore ccache (build-instrumentation-apks)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
           restore_keys: |
+            ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
@@ -133,122 +164,59 @@ jobs:
           --no-daemon
           --stacktrace
 
-      - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
-        id: gcp-auth
-        env:
-          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
-          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
-        run: |
-          set -euo pipefail
-          if [ -z "${GCP_WORKLOAD_IDENTITY_PROVIDER}" ] || [ -z "${GCP_SERVICE_ACCOUNT}" ] || [ -z "${GCP_PROJECT_ID}" ] || [ -z "${FTL_RESULTS_BUCKET}" ]; then
-            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
-            exit 1
-          fi
-          OIDC_TOKEN_FILE="${RUNNER_TEMP}/github-oidc-token.txt"
-          CRED_FILE="${RUNNER_TEMP}/gcp-wif-cred.json"
-          AUDIENCE="https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}"
-          curl -fsSL \
-            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" \
-            | python3 -c 'import json, sys; print(json.load(sys.stdin)["value"])' > "${OIDC_TOKEN_FILE}"
-          chmod 600 "${OIDC_TOKEN_FILE}"
-          gcloud iam workload-identity-pools create-cred-config \
-            "${GCP_WORKLOAD_IDENTITY_PROVIDER}" \
-            --service-account="${GCP_SERVICE_ACCOUNT}" \
-            --credential-source-file="${OIDC_TOKEN_FILE}" \
-            --credential-source-type=text \
-            --output-file="${CRED_FILE}"
-          gcloud auth login --cred-file="${CRED_FILE}" --quiet
-          gcloud config set project "${GCP_PROJECT_ID}" --quiet
-
-      - name: Run PSS Soak and Thermal Stability on Firebase Test Lab (Physical ARM64)
-        id: ftl-instrumentation
-        timeout-minutes: 30
-        env:
-          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
-          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
-          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
-          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+      - name: Stage ARM64 instrumentation APKs
         run: |
           set -euo pipefail
           APP_APK="$(find app/build/outputs/apk/debug -maxdepth 2 -type f -name '*.apk' ! -name '*androidTest*' | sort | head -n 1)"
           TEST_APK="$(find app/build/outputs/apk/androidTest/debug -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
           if [ -z "${APP_APK}" ] || [ -z "${TEST_APK}" ]; then
-            echo "::error::Expected ARM64 debug APK and androidTest APK before Firebase Test Lab submission."
+            echo "::error::Expected ARM64 debug APK and androidTest APK after Gradle build."
             exit 1
           fi
-          RESULTS_DIR="physical-lab/instrumentation/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          echo "results_dir=${RESULTS_DIR}" >> "${GITHUB_OUTPUT}"
-          gcloud firebase test android run \
-            --type instrumentation \
-            --app "${APP_APK}" \
-            --test "${TEST_APK}" \
-            --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
-            --timeout "${DEVICE_TIMEOUT}" \
-            --environment-variables "linkpoint.requireHardwareVulkan=true" \
-            --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest,class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
-            --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
-            --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
-            --results-dir "${RESULTS_DIR}"
+          rm -rf build/ftl-apks/instrumentation
+          mkdir -p build/ftl-apks/instrumentation/app build/ftl-apks/instrumentation/test
+          cp "${APP_APK}" build/ftl-apks/instrumentation/app/
+          cp "${TEST_APK}" build/ftl-apks/instrumentation/test/
 
-      - name: Download Firebase Test Lab instrumentation artifacts
-        if: ${{ !cancelled() && steps.ftl-instrumentation.outputs.results_dir != '' }}
-        env:
-          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
-          RESULTS_DIR: ${{ steps.ftl-instrumentation.outputs.results_dir }}
-        run: |
-          set -euo pipefail
-          mkdir -p build/reports/physical-lab/instrumentation
-          gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${RESULTS_DIR}/*" build/reports/physical-lab/instrumentation/
-
-      - name: Publish instrumentation JUnit, PSS soak, and thermal stability reports
-        if: ${{ !cancelled() && steps.ftl-instrumentation.outputs.results_dir != '' }}
-        env:
-          STEP_OUTCOME: ${{ steps.ftl-instrumentation.outcome }}
-        run: |
-          set -euo pipefail
-          python3 tools/ci/report_junit.py \
-            --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
-            --results-dir build/reports/physical-lab/instrumentation \
-            --step-outcome "${STEP_OUTCOME}"
-          python3 tools/ci/report_pss_soak.py \
-            --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
-            --results-dir build/reports/physical-lab/instrumentation \
-            --step-outcome "${STEP_OUTCOME}"
-          python3 tools/ci/verify_thermal_stability_report.py \
-            --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
-            --results-dir build/reports/physical-lab/instrumentation \
-            --step-outcome "${STEP_OUTCOME}"
-
-      - name: Upload physical instrumentation reports
-        if: ${{ !cancelled() }}
+      - name: Upload ARM64 instrumentation APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: physical-lab-instrumentation-reports-${{ github.run_attempt }}
-          path: build/reports/physical-lab/instrumentation/**
-          if-no-files-found: ignore
+          name: physical-lab-instrumentation-apks-${{ github.run_id }}
+          path: build/ftl-apks/instrumentation/**
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
-      - name: Save ccache (physical-instrumentation)
+      - name: Save ccache (build-instrumentation-apks)
         if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
 
-  physical-macrobenchmark:
-    name: Physical ARM64 Macrobenchmarks (Vulkan & OpenGL ES)
+  build-benchmark-apks:
+    name: Build ARM64 Benchmark APKs
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
-      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
-      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'macrobenchmark')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'macrobenchmark' || inputs.suite == 'baseline-profile')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: read
-      id-token: write
+    outputs:
+      run_baseline_profile: ${{ steps.schedule-gate.outputs.run_profile }}
     steps:
+      - name: Check weekly schedule gate for baseline profile refresh
+        id: schedule-gate
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "$(date -u +%u)" != "7" ]; then
+            echo "run_profile=false" >> "${GITHUB_OUTPUT}"
+            echo "Skipping scheduled physical baseline profile refresh on non-Sunday (runs weekly on Sundays)."
+          else
+            echo "run_profile=true" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -272,7 +240,7 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Restore shared Gradle build cache (physical-macrobenchmark)
+      - name: Restore shared Gradle build cache (build-benchmark-apks)
         id: restore-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -283,12 +251,14 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Set up and restore ccache (physical-macrobenchmark)
+      - name: Set up and restore ccache (build-benchmark-apks)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
           restore_keys: |
+            ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
 
@@ -305,6 +275,122 @@ jobs:
           --no-daemon
           --stacktrace
 
+      - name: Stage ARM64 benchmark APKs
+        run: |
+          set -euo pipefail
+          APP_APK="$(find app/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          BENCH_APK="$(find macrobenchmark/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          if [ -z "${APP_APK}" ] || [ -z "${BENCH_APK}" ]; then
+            echo "::error::Expected ARM64 benchmark app APK and macrobenchmark APK after Gradle build."
+            exit 1
+          fi
+          rm -rf build/ftl-apks/benchmark
+          mkdir -p build/ftl-apks/benchmark/app build/ftl-apks/benchmark/test
+          cp "${APP_APK}" build/ftl-apks/benchmark/app/
+          cp "${BENCH_APK}" build/ftl-apks/benchmark/test/
+
+      - name: Upload ARM64 benchmark APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-benchmark-apks-${{ github.run_id }}
+          path: build/ftl-apks/benchmark/**
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+      - name: Save ccache (build-benchmark-apks)
+        if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+
+  ftl-instrumentation:
+    name: Physical ARM64 Instrumentation Dispatch (FTL)
+    needs: [build-instrumentation-apks]
+    if: >-
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'instrumentation')
+    environment: physical-device-lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      ftl_outcome: ${{ steps.ftl-instrumentation.outcome }}
+      has_results: ${{ steps.upload-raw-results.outputs.artifact-id != '' }}
+      device_model: ${{ steps.validate-inputs.outputs.device_model }}
+      device_os_version: ${{ steps.validate-inputs.outputs.device_os_version }}
+    steps:
+      - name: Validate Firebase Test Lab inputs
+        id: validate-inputs
+        env:
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${DEVICE_MODEL}" =~ ^[a-zA-Z0-9._-]{1,64}$ ]]; then
+            echo "::error::Invalid device_model '${DEVICE_MODEL}'. Must match ^[a-zA-Z0-9._-]{1,64}$."
+            exit 1
+          fi
+          if [[ ! "${DEVICE_OS_VERSION}" =~ ^[0-9]{2,3}$ ]]; then
+            echo "::error::Invalid device_os_version '${DEVICE_OS_VERSION}'. Must match ^[0-9]{2,3}$."
+            exit 1
+          fi
+          if [[ ! "${DEVICE_TIMEOUT}" =~ ^([1-9]|[1-3][0-9]|4[0-5])m$ ]]; then
+            echo "::error::Invalid device_timeout '${DEVICE_TIMEOUT}'. Must match ^([1-9]|[1-3][0-9]|4[0-5])m$ (1m through 45m)."
+            exit 1
+          fi
+          echo "device_model=${DEVICE_MODEL}" >> "${GITHUB_OUTPUT}"
+          echo "device_os_version=${DEVICE_OS_VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download ARM64 instrumentation APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: physical-lab-instrumentation-apks-${{ github.run_id }}
+          path: ftl-apks/instrumentation
+
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Instrumentation)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
+
       - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
         id: gcp-auth
         env:
@@ -315,9 +401,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GCP_WORKLOAD_IDENTITY_PROVIDER}" ] || [ -z "${GCP_SERVICE_ACCOUNT}" ] || [ -z "${GCP_PROJECT_ID}" ] || [ -z "${FTL_RESULTS_BUCKET}" ]; then
-            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
+            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure environment physical-device-lab secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
             exit 1
           fi
+          umask 077
           OIDC_TOKEN_FILE="${RUNNER_TEMP}/github-oidc-token.txt"
           CRED_FILE="${RUNNER_TEMP}/gcp-wif-cred.json"
           AUDIENCE="https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}"
@@ -332,6 +419,320 @@ jobs:
             --credential-source-file="${OIDC_TOKEN_FILE}" \
             --credential-source-type=text \
             --output-file="${CRED_FILE}"
+          chmod 600 "${CRED_FILE}"
+          gcloud auth login --cred-file="${CRED_FILE}" --quiet
+          gcloud config set project "${GCP_PROJECT_ID}" --quiet
+
+      - name: Run PSS Soak and Thermal Stability on Firebase Test Lab (Physical ARM64)
+        id: ftl-instrumentation
+        timeout-minutes: 30
+        env:
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          APP_APK="$(find ftl-apks/instrumentation/app -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          TEST_APK="$(find ftl-apks/instrumentation/test -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          if [ -z "${APP_APK}" ] || [ -z "${TEST_APK}" ]; then
+            echo "::error::Expected ARM64 debug APK and androidTest APK before Firebase Test Lab submission."
+            exit 1
+          fi
+          RESULTS_DIR="physical-lab/instrumentation/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "results_dir=${RESULTS_DIR}" >> "${GITHUB_OUTPUT}"
+          gcloud firebase test android run \
+            --type instrumentation \
+            --app "${APP_APK}" \
+            --test "${TEST_APK}" \
+            --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
+            --timeout "${DEVICE_TIMEOUT}" \
+            --environment-variables "linkpoint.requireHardwareVulkan=true,linkpoint.enableLiveThermalSoak=true" \
+            --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest,class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
+            --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
+            --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
+            --results-dir "${RESULTS_DIR}"
+
+      - name: Download Firebase Test Lab instrumentation artifacts
+        if: ${{ !cancelled() && steps.ftl-instrumentation.outputs.results_dir != '' }}
+        env:
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          RESULTS_DIR: ${{ steps.ftl-instrumentation.outputs.results_dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports/physical-lab/instrumentation
+          gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${RESULTS_DIR}/*" build/reports/physical-lab/instrumentation/
+
+      - name: Upload raw Firebase Test Lab instrumentation results
+        id: upload-raw-results
+        if: ${{ !cancelled() && steps.ftl-instrumentation.outputs.results_dir != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-instrumentation-raw-${{ github.run_id }}
+          path: build/reports/physical-lab/instrumentation/**
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
+
+      - name: Shred and remove temporary GCP OIDC credentials
+        if: always()
+        run: |
+          set -euo pipefail
+          for TARGET in "${RUNNER_TEMP}/github-oidc-token.txt" "${RUNNER_TEMP}/gcp-wif-cred.json"; do
+            if [ -f "${TARGET}" ]; then
+              if command -v shred >/dev/null 2>&1; then
+                shred -u -z -n 3 "${TARGET}"
+              else
+                rm -f "${TARGET}"
+              fi
+            fi
+          done
+
+  report-instrumentation:
+    name: Report Physical ARM64 Instrumentation (PSS Soak & Thermal)
+    needs: [ftl-instrumentation]
+    if: >-
+      !cancelled() &&
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main' &&
+      needs.ftl-instrumentation.result != 'skipped' &&
+      needs.ftl-instrumentation.outputs.has_results == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Download raw Firebase Test Lab instrumentation results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: physical-lab-instrumentation-raw-${{ github.run_id }}
+          path: build/reports/physical-lab/instrumentation
+
+      - name: Publish instrumentation JUnit, PSS soak, and thermal stability reports
+        env:
+          STEP_OUTCOME: ${{ needs.ftl-instrumentation.outputs.ftl_outcome }}
+          REFRESH_BASELINES: ${{ inputs.refresh_baselines || false }}
+          SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '15' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
+          DEVICE_MODEL: ${{ needs.ftl-instrumentation.outputs.device_model }}
+          DEVICE_OS_VERSION: ${{ needs.ftl-instrumentation.outputs.device_os_version }}
+        run: |
+          set -euo pipefail
+          TIMESTAMP_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          DEVICE_PROFILE="${DEVICE_MODEL}-api${DEVICE_OS_VERSION}"
+          GPU_MODE="hardware_vulkan_gles"
+          PSS_SOAK_ARGS=()
+          THERMAL_ARGS=()
+          if [ -f tools/ci/pss_soak_baseline_physical.json ]; then
+            PSS_SOAK_ARGS+=(--baseline tools/ci/pss_soak_baseline_physical.json)
+          fi
+          if [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
+            THERMAL_ARGS+=(--baseline tools/ci/thermal_stability_baseline_physical.json)
+          fi
+          if [ "${REFRESH_BASELINES}" = "true" ]; then
+            if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
+              echo "::error::Missing validated physical device identity for candidate provenance."
+              exit 1
+            fi
+            PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json --no-fail-on-regression)
+            THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json --no-fail-on-regression)
+          fi
+          python3 tools/ci/report_junit.py \
+            --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
+            --results-dir build/reports/physical-lab/instrumentation \
+            --step-outcome "${STEP_OUTCOME}"
+          python3 tools/ci/report_pss_soak.py \
+            --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
+            --results-dir build/reports/physical-lab/instrumentation \
+            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
+            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --provenance-commit-sha "${GITHUB_SHA}" \
+            --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
+            --provenance-device-profile "${DEVICE_PROFILE}" \
+            --provenance-gpu-mode "${GPU_MODE}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
+            --step-outcome "${STEP_OUTCOME}" \
+            "${PSS_SOAK_ARGS[@]}"
+          if [ -f build/reports/physical-lab/pss_soak_baseline_physical_candidate.json ]; then
+            python3 tools/ci/report_pss_soak.py \
+              --validate-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json \
+              --require-run-provenance \
+              --check-refresh-workflow .github/workflows/physical-device-lab.yml
+          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate PSS soak baseline artifact in refresh_baselines=true mode."
+            exit 1
+          fi
+          python3 tools/ci/verify_thermal_stability_report.py \
+            --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
+            --results-dir build/reports/physical-lab/instrumentation \
+            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
+            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --provenance-commit-sha "${GITHUB_SHA}" \
+            --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
+            --provenance-device-profile "${DEVICE_PROFILE}" \
+            --provenance-gpu-mode "${GPU_MODE}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
+            --step-outcome "${STEP_OUTCOME}" \
+            "${THERMAL_ARGS[@]}"
+          if [ -f build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json ]; then
+            python3 tools/ci/verify_thermal_stability_report.py \
+              --validate-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json \
+              --require-run-provenance \
+              --check-refresh-workflow .github/workflows/physical-device-lab.yml
+          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate thermal stability baseline artifact in refresh_baselines=true mode."
+            exit 1
+          fi
+
+      - name: Upload physical instrumentation reports and candidate baselines
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-instrumentation-reports-${{ github.run_attempt }}
+          path: |
+            build/reports/physical-lab/pss_soak_baseline_physical_candidate.json
+            build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json
+            build/reports/physical-lab/instrumentation/**
+          if-no-files-found: ignore
+
+  ftl-macrobenchmark:
+    name: Physical ARM64 Macrobenchmarks Dispatch (FTL)
+    needs: [build-benchmark-apks]
+    if: >-
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'macrobenchmark')
+    environment: physical-device-lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      ftl_outcome: ${{ steps.ftl-macrobenchmark.outcome }}
+      has_results: ${{ steps.upload-raw-results.outputs.artifact-id != '' }}
+    steps:
+      - name: Validate Firebase Test Lab inputs
+        env:
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+          BACKEND_FILTER: ${{ inputs.backend || 'all' }}
+          WORKLOAD_FILTER: ${{ inputs.workload || 'all' }}
+          MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${DEVICE_MODEL}" =~ ^[a-zA-Z0-9._-]{1,64}$ ]]; then
+            echo "::error::Invalid device_model '${DEVICE_MODEL}'. Must match ^[a-zA-Z0-9._-]{1,64}$."
+            exit 1
+          fi
+          if [[ ! "${DEVICE_OS_VERSION}" =~ ^[0-9]{2,3}$ ]]; then
+            echo "::error::Invalid device_os_version '${DEVICE_OS_VERSION}'. Must match ^[0-9]{2,3}$."
+            exit 1
+          fi
+          if [[ ! "${DEVICE_TIMEOUT}" =~ ^([1-9]|[1-3][0-9]|4[0-5])m$ ]]; then
+            echo "::error::Invalid device_timeout '${DEVICE_TIMEOUT}'. Must match ^([1-9]|[1-3][0-9]|4[0-5])m$ (1m through 45m)."
+            exit 1
+          fi
+          case "${BACKEND_FILTER}" in
+            all|filament_vulkan|filament|opengl_es) ;;
+            *)
+              echo "::error::Invalid backend filter '${BACKEND_FILTER}'."
+              exit 1
+              ;;
+          esac
+          case "${WORKLOAD_FILTER}" in
+            all|local|sparse-baseline|dense-pbr|crowded-avatars|teleport-churn) ;;
+            *)
+              echo "::error::Invalid workload filter '${WORKLOAD_FILTER}'."
+              exit 1
+              ;;
+          esac
+          if [[ ! "${MIN_SAMPLES}" =~ ^[1-9][0-9]?$ ]]; then
+            echo "::error::Invalid min_samples '${MIN_SAMPLES}'. Must be an integer from 1 to 99."
+            exit 1
+          fi
+
+      - name: Download ARM64 benchmark APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: physical-lab-benchmark-apks-${{ github.run_id }}
+          path: ftl-apks/benchmark
+
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Macrobenchmark)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
+        id: gcp-auth
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GCP_WORKLOAD_IDENTITY_PROVIDER}" ] || [ -z "${GCP_SERVICE_ACCOUNT}" ] || [ -z "${GCP_PROJECT_ID}" ] || [ -z "${FTL_RESULTS_BUCKET}" ]; then
+            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure environment physical-device-lab secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
+            exit 1
+          fi
+          umask 077
+          OIDC_TOKEN_FILE="${RUNNER_TEMP}/github-oidc-token.txt"
+          CRED_FILE="${RUNNER_TEMP}/gcp-wif-cred.json"
+          AUDIENCE="https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+          curl -fsSL \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["value"])' > "${OIDC_TOKEN_FILE}"
+          chmod 600 "${OIDC_TOKEN_FILE}"
+          gcloud iam workload-identity-pools create-cred-config \
+            "${GCP_WORKLOAD_IDENTITY_PROVIDER}" \
+            --service-account="${GCP_SERVICE_ACCOUNT}" \
+            --credential-source-file="${OIDC_TOKEN_FILE}" \
+            --credential-source-type=text \
+            --output-file="${CRED_FILE}"
+          chmod 600 "${CRED_FILE}"
           gcloud auth login --cred-file="${CRED_FILE}" --quiet
           gcloud config set project "${GCP_PROJECT_ID}" --quiet
 
@@ -345,15 +746,16 @@ jobs:
           DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
           BACKEND_FILTER: ${{ inputs.backend || 'all' }}
           WORKLOAD_FILTER: ${{ inputs.workload || 'all' }}
+          MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
-          APP_APK="$(find app/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
-          BENCH_APK="$(find macrobenchmark/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          APP_APK="$(find ftl-apks/benchmark/app -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          BENCH_APK="$(find ftl-apks/benchmark/test -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
           if [ -z "${APP_APK}" ] || [ -z "${BENCH_APK}" ]; then
             echo "::error::Expected ARM64 benchmark app APK and macrobenchmark APK before Firebase Test Lab submission."
             exit 1
           fi
-          ENV_VARS="linkpoint.requireHardwareVulkan=true,linkpoint.benchmark.suiteTier=full,linkpoint.benchmark.iterations=5,additionalTestOutputDir=/sdcard/Download/benchmark-output"
+          ENV_VARS="linkpoint.requireHardwareVulkan=true,linkpoint.benchmark.suiteTier=full,linkpoint.benchmark.iterations=${MIN_SAMPLES},additionalTestOutputDir=/sdcard/Download/benchmark-output"
           if [ "${BACKEND_FILTER}" != "all" ]; then
             ENV_VARS="${ENV_VARS},linkpoint.benchmark.backend=${BACKEND_FILTER}"
           fi
@@ -384,12 +786,76 @@ jobs:
           mkdir -p build/reports/physical-lab/macrobenchmark
           gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${RESULTS_DIR}/*" build/reports/physical-lab/macrobenchmark/
 
-      - name: Publish macrobenchmark JUnit summary and compare against physical baseline
+      - name: Upload raw Firebase Test Lab macrobenchmark results
+        id: upload-raw-results
         if: ${{ !cancelled() && steps.ftl-macrobenchmark.outputs.results_dir != '' }}
-        env:
-          STEP_OUTCOME: ${{ steps.ftl-macrobenchmark.outcome }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-macrobenchmark-raw-${{ github.run_id }}
+          path: build/reports/physical-lab/macrobenchmark/**
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
+
+      - name: Shred and remove temporary GCP OIDC credentials
+        if: always()
         run: |
           set -euo pipefail
+          for TARGET in "${RUNNER_TEMP}/github-oidc-token.txt" "${RUNNER_TEMP}/gcp-wif-cred.json"; do
+            if [ -f "${TARGET}" ]; then
+              if command -v shred >/dev/null 2>&1; then
+                shred -u -z -n 3 "${TARGET}"
+              else
+                rm -f "${TARGET}"
+              fi
+            fi
+          done
+
+  report-macrobenchmark:
+    name: Report Physical ARM64 Macrobenchmarks (Vulkan & OpenGL ES)
+    needs: [ftl-macrobenchmark]
+    if: >-
+      !cancelled() &&
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main' &&
+      needs.ftl-macrobenchmark.result != 'skipped' &&
+      needs.ftl-macrobenchmark.outputs.has_results == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Download raw Firebase Test Lab macrobenchmark results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: physical-lab-macrobenchmark-raw-${{ github.run_id }}
+          path: build/reports/physical-lab/macrobenchmark
+
+      - name: Publish macrobenchmark JUnit summary and compare against physical baseline
+        env:
+          STEP_OUTCOME: ${{ needs.ftl-macrobenchmark.outputs.ftl_outcome }}
+          REFRESH_BASELINES: ${{ inputs.refresh_baselines || false }}
+          PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'
+          SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '15' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
+          P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '25' }}
+          P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '60' }}
+          MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
+        run: |
+          set -euo pipefail
+          BENCHMARK_ARGS=()
+          CANDIDATE_ALIGNMENT_ARGS=()
+          if [ "${REFRESH_BASELINES}" = "true" ]; then
+            CANDIDATE_ALIGNMENT_ARGS+=(--check-refresh-workflow .github/workflows/physical-device-lab.yml)
+            BENCHMARK_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}" --p95-soft-threshold-pct "${P95_SOFT_THRESHOLD_PCT}" --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" --min-samples "${MIN_SAMPLES}" --max-p95-to-median-ratio 3.0)
+          elif [ "${PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW}" = "1" ] || python3 -c 'import json, sys; d = json.load(open("tools/ci/macrobenchmark_baseline_physical.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
+            BENCHMARK_ARGS+=(--fail-on-new)
+          fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Macrobenchmarks (JUnit)" \
             --results-dir build/reports/physical-lab/macrobenchmark \
@@ -403,7 +869,20 @@ jobs:
             --write-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
-            --step-outcome "${STEP_OUTCOME}"
+            --step-outcome "${STEP_OUTCOME}" \
+            "${BENCHMARK_ARGS[@]}"
+          if [ -f build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json ]; then
+            python3 tools/ci/report_benchmarks.py \
+              --validate-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
+              --require-commit \
+              --require-run-provenance \
+              --require-max-spread \
+              --require-renderer-trace-baselines \
+              "${CANDIDATE_ALIGNMENT_ARGS[@]}"
+          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate macrobenchmark baseline artifact in refresh_baselines=true mode."
+            exit 1
+          fi
 
       - name: Upload physical macrobenchmark reports and candidate baseline
         if: ${{ !cancelled() }}
@@ -415,101 +894,86 @@ jobs:
             build/reports/physical-lab/macrobenchmark/**
           if-no-files-found: ignore
 
-      - name: Save ccache (physical-macrobenchmark)
-        if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-
-  physical-baseline-profile:
-    name: Physical ARM64 ART Baseline Profile Refresh
+  ftl-baseline-profile:
+    name: Physical ARM64 ART Baseline Profile Dispatch (FTL)
+    needs: [build-benchmark-apks]
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
-      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
-      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'baseline-profile')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'baseline-profile') &&
+      needs.build-benchmark-apks.outputs.run_baseline_profile == 'true'
+    environment: physical-device-lab
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
     steps:
-      - name: Check weekly schedule gate for baseline profile refresh
-        id: schedule-gate
+      - name: Validate Firebase Test Lab inputs
+        env:
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "$(date -u +%u)" != "7" ]; then
-            echo "run_profile=false" >> "${GITHUB_OUTPUT}"
-            echo "Skipping scheduled physical baseline profile refresh on non-Sunday (runs weekly on Sundays)."
-          else
-            echo "run_profile=true" >> "${GITHUB_OUTPUT}"
+          set -euo pipefail
+          if [[ ! "${DEVICE_MODEL}" =~ ^[a-zA-Z0-9._-]{1,64}$ ]]; then
+            echo "::error::Invalid device_model '${DEVICE_MODEL}'. Must match ^[a-zA-Z0-9._-]{1,64}$."
+            exit 1
+          fi
+          if [[ ! "${DEVICE_OS_VERSION}" =~ ^[0-9]{2,3}$ ]]; then
+            echo "::error::Invalid device_os_version '${DEVICE_OS_VERSION}'. Must match ^[0-9]{2,3}$."
+            exit 1
+          fi
+          if [[ ! "${DEVICE_TIMEOUT}" =~ ^([1-9]|[1-3][0-9]|4[0-5])m$ ]]; then
+            echo "::error::Invalid device_timeout '${DEVICE_TIMEOUT}'. Must match ^([1-9]|[1-3][0-9]|4[0-5])m$ (1m through 45m)."
+            exit 1
           fi
 
-      - name: Check out repository
-        if: steps.schedule-gate.outputs.run_profile == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download ARM64 benchmark APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          fetch-depth: 2
+          name: physical-lab-benchmark-apks-${{ github.run_id }}
+          path: ftl-apks/benchmark
 
-      - name: Set up JDK 21
-        if: steps.schedule-gate.outputs.run_profile == 'true'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Set up Android SDK 37
-        if: steps.schedule-gate.outputs.run_profile == 'true'
-        uses: ./.github/actions/setup-android-sdk
-
-      - name: Set up Filament matc
-        if: steps.schedule-gate.outputs.run_profile == 'true'
-        uses: ./.github/actions/setup-filament-matc
-
-      - name: Set up Gradle
-        if: steps.schedule-gate.outputs.run_profile == 'true'
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-          gradle-home-cache-excludes: caches/build-cache-1
-
-      - name: Restore shared Gradle build cache (physical-baseline-profile)
-        if: steps.schedule-gate.outputs.run_profile == 'true'
-        id: restore-build-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-${{ github.sha }}-${{ github.run_attempt }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
-            gradle-build-cache-v2-${{ runner.os }}-core-
-
-      - name: Set up and restore ccache (physical-baseline-profile)
-        if: steps.schedule-gate.outputs.run_profile == 'true'
-        id: restore-ccache
-        uses: ./.github/actions/setup-ccache
-        with:
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
-
-      - name: Build ARM64 benchmark APKs for baseline profile generation
-        if: steps.schedule-gate.outputs.run_profile == 'true'
-        timeout-minutes: 30
-        run: >-
-          ./gradlew
-          :app:assembleBenchmark
-          :macrobenchmark:assembleBenchmark
-          -Plinkpoint.benchmarkAbis=arm64-v8a
-          "-Plinkpoint.ccachePath=$(command -v ccache)"
-          --dependency-verification=strict
-          --build-cache
-          --no-daemon
-          --stacktrace
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Baseline Profile)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
 
       - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
-        if: steps.schedule-gate.outputs.run_profile == 'true'
         id: gcp-auth
         env:
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -519,9 +983,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GCP_WORKLOAD_IDENTITY_PROVIDER}" ] || [ -z "${GCP_SERVICE_ACCOUNT}" ] || [ -z "${GCP_PROJECT_ID}" ] || [ -z "${FTL_RESULTS_BUCKET}" ]; then
-            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
+            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure environment physical-device-lab secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
             exit 1
           fi
+          umask 077
           OIDC_TOKEN_FILE="${RUNNER_TEMP}/github-oidc-token.txt"
           CRED_FILE="${RUNNER_TEMP}/gcp-wif-cred.json"
           AUDIENCE="https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}"
@@ -536,11 +1001,11 @@ jobs:
             --credential-source-file="${OIDC_TOKEN_FILE}" \
             --credential-source-type=text \
             --output-file="${CRED_FILE}"
+          chmod 600 "${CRED_FILE}"
           gcloud auth login --cred-file="${CRED_FILE}" --quiet
           gcloud config set project "${GCP_PROJECT_ID}" --quiet
 
       - name: Run BaselineProfileGenerator on Firebase Test Lab (Physical ARM64)
-        if: steps.schedule-gate.outputs.run_profile == 'true'
         id: ftl-baseline-profile
         timeout-minutes: 30
         env:
@@ -550,8 +1015,8 @@ jobs:
           DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
         run: |
           set -euo pipefail
-          APP_APK="$(find app/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
-          BENCH_APK="$(find macrobenchmark/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          APP_APK="$(find ftl-apks/benchmark/app -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          BENCH_APK="$(find ftl-apks/benchmark/test -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
           if [ -z "${APP_APK}" ] || [ -z "${BENCH_APK}" ]; then
             echo "::error::Expected ARM64 benchmark app APK and macrobenchmark APK before Firebase Test Lab submission."
             exit 1
@@ -571,7 +1036,7 @@ jobs:
             --results-dir "${RESULTS_DIR}"
 
       - name: Download and validate physical baseline-prof.txt candidate
-        if: ${{ !cancelled() && steps.schedule-gate.outputs.run_profile == 'true' && steps.ftl-baseline-profile.outputs.results_dir != '' }}
+        if: ${{ !cancelled() && steps.ftl-baseline-profile.outputs.results_dir != '' }}
         env:
           FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
           RESULTS_DIR: ${{ steps.ftl-baseline-profile.outputs.results_dir }}
@@ -609,7 +1074,7 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload physical baseline-prof.txt candidate
-        if: ${{ !cancelled() && steps.schedule-gate.outputs.run_profile == 'true' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: physical-lab-baseline-profile-candidate-${{ github.run_attempt }}
@@ -618,3 +1083,17 @@ jobs:
             build/reports/physical-lab/baseline-profile/startup-prof.txt
             build/reports/physical-lab/baseline-profile/**/*.xml
           if-no-files-found: ignore
+
+      - name: Shred and remove temporary GCP OIDC credentials
+        if: always()
+        run: |
+          set -euo pipefail
+          for TARGET in "${RUNNER_TEMP}/github-oidc-token.txt" "${RUNNER_TEMP}/gcp-wif-cred.json"; do
+            if [ -f "${TARGET}" ]; then
+              if command -v shred >/dev/null 2>&1; then
+                shred -u -z -n 3 "${TARGET}"
+              else
+                rm -f "${TARGET}"
+              fi
+            fi
+          done

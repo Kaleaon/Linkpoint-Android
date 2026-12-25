@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.voice
 
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -25,6 +24,8 @@ class VoiceCaptionPcmRingBuffer(
     private val lock = ReentrantLock()
     private val dataAvailable = lock.newCondition()
     private val buffer = ByteArray(capacityBytes)
+    private var monoScratch = ShortArray(0)
+    private var pcmByteScratch = ByteArray(0)
     private var readPos = 0
     private var writePos = 0
     private var available = 0
@@ -40,6 +41,12 @@ class VoiceCaptionPcmRingBuffer(
     val isClosed: Boolean
         get() = lock.withLock { closed }
 
+    internal val monoScratchCapacity: Int
+        get() = lock.withLock { monoScratch.size }
+
+    internal val byteScratchCapacity: Int
+        get() = lock.withLock { pcmByteScratch.size }
+
     /**
      * Appends raw PCM bytes without blocking. If the buffer does not have enough free space,
      * the oldest unread bytes are dropped to make room. Returns the number of bytes accepted.
@@ -49,44 +56,69 @@ class VoiceCaptionPcmRingBuffer(
         require(offset >= 0 && offset + length <= src.size) {
             "Invalid slice: offset=$offset length=$length size=${src.size}"
         }
-        lock.withLock {
-            if (closed) return 0
-            val effectiveOffset: Int
-            val effectiveLength: Int
-            if (length > capacityBytes) {
-                // Keep only the most recent capacityBytes (aligned to 2-byte PCM16 frames).
-                val excess = length - capacityBytes
-                dropped += excess.toLong()
-                effectiveOffset = offset + excess
-                effectiveLength = capacityBytes
-            } else {
-                effectiveOffset = offset
-                effectiveLength = length
-            }
-
-            val overflow = (available + effectiveLength) - capacityBytes
-            if (overflow > 0) {
-                readPos = (readPos + overflow) % capacityBytes
-                available -= overflow
-                dropped += overflow.toLong()
-            }
-
-            val firstChunk = minOf(effectiveLength, capacityBytes - writePos)
-            src.copyInto(buffer, destinationOffset = writePos, startIndex = effectiveOffset, endIndex = effectiveOffset + firstChunk)
-            val remaining = effectiveLength - firstChunk
-            if (remaining > 0) {
-                src.copyInto(buffer, destinationOffset = 0, startIndex = effectiveOffset + firstChunk, endIndex = effectiveOffset + firstChunk + remaining)
-            }
-            writePos = (writePos + effectiveLength) % capacityBytes
-            available += effectiveLength
-            dataAvailable.signalAll()
-            return effectiveLength
+        return lock.withLock {
+            writeLocked(src, offset, length)
         }
+    }
+
+    private fun writeLocked(src: ByteArray, offset: Int, length: Int): Int {
+        if (closed) return 0
+        val effectiveOffset: Int
+        val effectiveLength: Int
+        if (length > capacityBytes) {
+            // Keep only the most recent capacityBytes (aligned to 2-byte PCM16 frames).
+            val excess = length - capacityBytes
+            dropped += excess.toLong()
+            effectiveOffset = offset + excess
+            effectiveLength = capacityBytes
+        } else {
+            effectiveOffset = offset
+            effectiveLength = length
+        }
+
+        val overflow = (available + effectiveLength) - capacityBytes
+        if (overflow > 0) {
+            readPos = (readPos + overflow) % capacityBytes
+            available -= overflow
+            dropped += overflow.toLong()
+        }
+
+        val firstChunk = minOf(effectiveLength, capacityBytes - writePos)
+        src.copyInto(buffer, destinationOffset = writePos, startIndex = effectiveOffset, endIndex = effectiveOffset + firstChunk)
+        val remaining = effectiveLength - firstChunk
+        if (remaining > 0) {
+            src.copyInto(buffer, destinationOffset = 0, startIndex = effectiveOffset + firstChunk, endIndex = effectiveOffset + firstChunk + remaining)
+        }
+        writePos = (writePos + effectiveLength) % capacityBytes
+        available += effectiveLength
+        dataAvailable.signalAll()
+        return effectiveLength
+    }
+
+    private fun ensureMonoScratchLocked(minSize: Int): ShortArray {
+        if (monoScratch.size < minSize) {
+            monoScratch = ShortArray(minSize)
+        }
+        return monoScratch
+    }
+
+    private fun ensurePcmByteScratchLocked(minSize: Int): ByteArray {
+        if (pcmByteScratch.size < minSize) {
+            pcmByteScratch = ByteArray(minSize)
+        }
+        return pcmByteScratch
+    }
+
+    private fun readLittleEndianShort(source: ByteBuffer, byteIndex: Int): Short {
+        val lo = source.get(byteIndex).toInt() and 0xFF
+        val hi = source.get(byteIndex + 1).toInt()
+        return ((hi shl 8) or lo).toShort()
     }
 
     /**
      * Converts decoded WebRTC PCM16 frames from [audioData] into 16 kHz mono 16-bit little-endian
-     * PCM and writes them into this ring buffer without mutating [audioData]'s position or limit.
+     * PCM and writes them into this ring buffer without mutating [audioData]'s position, limit,
+     * or byte order.
      */
     fun writePcm16(
         audioData: ByteBuffer,
@@ -99,65 +131,85 @@ class VoiceCaptionPcmRingBuffer(
         if (bitsPerSample != 16 || sampleRate <= 0 || channelCount <= 0 || numberOfFrames <= 0 || targetSampleRate <= 0) {
             return 0
         }
-        val duplicate = audioData.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-        val requiredBytes = numberOfFrames * channelCount * 2
-        if (duplicate.remaining() < requiredBytes) {
+        val requiredBytesLong = numberOfFrames.toLong() * channelCount.toLong() * 2L
+        if (requiredBytesLong <= 0L || requiredBytesLong > audioData.remaining().toLong() || requiredBytesLong > Int.MAX_VALUE.toLong()) {
             return 0
         }
+        val requiredBytes = requiredBytesLong.toInt()
+        val basePos = audioData.position()
 
-        // Fast path: already mono at target sample rate.
-        if (channelCount == 1 && sampleRate == targetSampleRate) {
-            val raw = ByteArray(requiredBytes)
-            duplicate.get(raw)
-            return write(raw, 0, raw.size)
-        }
+        return lock.withLock {
+            if (closed) return@withLock 0
 
-        // Downmix to mono 16-bit samples first.
-        val monoSamples = ShortArray(numberOfFrames)
-        if (channelCount == 1) {
-            for (i in 0 until numberOfFrames) {
-                monoSamples[i] = duplicate.short
-            }
-        } else {
-            for (i in 0 until numberOfFrames) {
-                var sum = 0
-                for (ch in 0 until channelCount) {
-                    sum += duplicate.short.toInt()
+            // Fast path: already mono at target sample rate.
+            if (channelCount == 1 && sampleRate == targetSampleRate) {
+                val raw = ensurePcmByteScratchLocked(requiredBytes)
+                if (audioData.hasArray()) {
+                    System.arraycopy(audioData.array(), audioData.arrayOffset() + basePos, raw, 0, requiredBytes)
+                } else {
+                    for (i in 0 until requiredBytes) {
+                        raw[i] = audioData.get(basePos + i)
+                    }
                 }
-                monoSamples[i] = (sum / channelCount).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                return@withLock writeLocked(raw, 0, requiredBytes)
             }
-        }
 
-        // Linear resample to targetSampleRate (typically 48 kHz -> 16 kHz).
-        val outFrames = if (sampleRate == targetSampleRate) {
-            numberOfFrames
-        } else {
-            ((numberOfFrames.toLong() * targetSampleRate.toLong()) / sampleRate.toLong()).toInt().coerceAtLeast(1)
-        }
-        val outBytes = ByteArray(outFrames * 2)
-        if (sampleRate == targetSampleRate) {
-            for (i in 0 until outFrames) {
-                val sample = monoSamples[i].toInt()
-                outBytes[i * 2] = (sample and 0xFF).toByte()
-                outBytes[i * 2 + 1] = ((sample ushr 8) and 0xFF).toByte()
+            // Downmix to mono 16-bit samples first.
+            val monoSamples = ensureMonoScratchLocked(numberOfFrames)
+            var byteOffset = basePos
+            if (channelCount == 1) {
+                for (i in 0 until numberOfFrames) {
+                    monoSamples[i] = readLittleEndianShort(audioData, byteOffset)
+                    byteOffset += 2
+                }
+            } else {
+                for (i in 0 until numberOfFrames) {
+                    var sum = 0
+                    for (ch in 0 until channelCount) {
+                        sum += readLittleEndianShort(audioData, byteOffset).toInt()
+                        byteOffset += 2
+                    }
+                    monoSamples[i] = (sum / channelCount).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                }
             }
-        } else {
-            val ratio = sampleRate.toDouble() / targetSampleRate.toDouble()
-            val lastIndex = numberOfFrames - 1
-            for (i in 0 until outFrames) {
-                val srcPos = i * ratio
-                val idx0 = srcPos.toInt().coerceIn(0, lastIndex)
-                val idx1 = (idx0 + 1).coerceAtMost(lastIndex)
-                val frac = srcPos - idx0
-                val s0 = monoSamples[idx0].toInt()
-                val s1 = monoSamples[idx1].toInt()
-                val interpolated = (s0 + (s1 - s0) * frac).toInt()
-                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                outBytes[i * 2] = (interpolated and 0xFF).toByte()
-                outBytes[i * 2 + 1] = ((interpolated ushr 8) and 0xFF).toByte()
+
+            // Linear resample to targetSampleRate (typically 48 kHz -> 16 kHz).
+            val outFramesLong = if (sampleRate == targetSampleRate) {
+                numberOfFrames.toLong()
+            } else {
+                ((numberOfFrames.toLong() * targetSampleRate.toLong()) / sampleRate.toLong()).coerceAtLeast(1L)
             }
+            val outByteCountLong = outFramesLong * 2L
+            if (outByteCountLong > Int.MAX_VALUE.toLong()) {
+                return@withLock 0
+            }
+            val outFrames = outFramesLong.toInt()
+            val outByteCount = outByteCountLong.toInt()
+            val outBytes = ensurePcmByteScratchLocked(outByteCount)
+            if (sampleRate == targetSampleRate) {
+                for (i in 0 until outFrames) {
+                    val sample = monoSamples[i].toInt()
+                    outBytes[i * 2] = (sample and 0xFF).toByte()
+                    outBytes[i * 2 + 1] = ((sample ushr 8) and 0xFF).toByte()
+                }
+            } else {
+                val ratio = sampleRate.toDouble() / targetSampleRate.toDouble()
+                val lastIndex = numberOfFrames - 1
+                for (i in 0 until outFrames) {
+                    val srcPos = i * ratio
+                    val idx0 = srcPos.toInt().coerceIn(0, lastIndex)
+                    val idx1 = (idx0 + 1).coerceAtMost(lastIndex)
+                    val frac = srcPos - idx0
+                    val s0 = monoSamples[idx0].toInt()
+                    val s1 = monoSamples[idx1].toInt()
+                    val interpolated = (s0 + (s1 - s0) * frac).toInt()
+                        .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    outBytes[i * 2] = (interpolated and 0xFF).toByte()
+                    outBytes[i * 2 + 1] = ((interpolated ushr 8) and 0xFF).toByte()
+                }
+            }
+            writeLocked(outBytes, 0, outByteCount)
         }
-        return write(outBytes, 0, outBytes.size)
     }
 
     /**

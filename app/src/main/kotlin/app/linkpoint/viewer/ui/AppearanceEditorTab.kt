@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -87,7 +87,6 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -149,7 +148,13 @@ internal fun AppearanceEditorTab(
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val pendingWearableEdit by host.pendingWearableEdit.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val loadingPreviewSlots by host.appearanceBomPreview.loadingTextureSlots.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    DisposableEffect(host) {
+        onDispose {
+            host.appearanceBomPreview.clearAll()
+        }
+    }
     val cs = MaterialTheme.colorScheme
     val isConnected = connState == ConnectionState.CONNECTED
     val isSyncActive = syncState.isActive || sessionSaveActive
@@ -196,6 +201,15 @@ internal fun AppearanceEditorTab(
     val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.first()) }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
+    var physicsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var expandedPhysicsGroups by rememberSaveable {
+        mutableStateOf(
+            setOf(
+                VisualParams.PHYSICS_CAT_BREAST_BOUNCE,
+                VisualParams.PHYSICS_CAT_BELLY_BOUNCE,
+            ),
+        )
+    }
 
     var loadRetryNonce by remember { mutableIntStateOf(0) }
     var savingWearable by remember { mutableStateOf(false) }
@@ -549,7 +563,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             ) {
                                 Text(
                                     text = if (chipHasDirty) "$slotTitle •" else slotTitle,
@@ -696,11 +710,11 @@ internal fun AppearanceEditorTab(
                                 role = ThemedSurfaceRole.TILE,
                                 shape = MaterialTheme.shapes.small,
                                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                                borderColor = cs.error.copy(alpha = 0.55f),
+                                borderColor = cs.error,
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
@@ -865,7 +879,7 @@ internal fun AppearanceEditorTab(
                                 )
                             }
                         }
-                        if (selectedSlot == WearableType.SHAPE) {
+                        if (selectedSlot == WearableType.SHAPE || selectedSlot == WearableType.PHYSICS) {
                             ThemedHudChip(
                                 label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
                                 icon = Icons.Filled.ViewInAr,
@@ -880,7 +894,13 @@ internal fun AppearanceEditorTab(
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("shape_open_live_preview"),
+                                    .testTag(
+                                        if (selectedSlot == WearableType.SHAPE) {
+                                            "shape_open_live_preview"
+                                        } else {
+                                            "physics_open_live_preview"
+                                        },
+                                    ),
                             )
                         }
                     }
@@ -1160,7 +1180,7 @@ internal fun AppearanceEditorTab(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp),
+                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
                         )
                     }
                 } else {
@@ -1172,7 +1192,7 @@ internal fun AppearanceEditorTab(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in visibleShapeSliders) {
@@ -1275,6 +1295,291 @@ internal fun AppearanceEditorTab(
                         }
                     }
                 }
+            } else if (selectedSlot == WearableType.PHYSICS) {
+                val trimmedPhysicsQuery = physicsSearchQuery.trim()
+                val filteredPhysicsGroups =
+                    if (trimmedPhysicsQuery.isEmpty()) {
+                        groupedSliders
+                    } else {
+                        groupedSliders
+                            .mapValues { (category, sliders) ->
+                                if (category.contains(trimmedPhysicsQuery, ignoreCase = true)) {
+                                    sliders
+                                } else {
+                                    sliders.filter { it.label.contains(trimmedPhysicsQuery, ignoreCase = true) }
+                                }
+                            }
+                            .filterValues { it.isNotEmpty() }
+                    }
+                val totalPhysicsSliders = shapeSliderCount
+
+                item(key = "physics_search_box") {
+                    ThemedTextField(
+                        value = physicsSearchQuery,
+                        onValueChange = { physicsSearchQuery = it },
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("appearance_physics_search"),
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.settings_outfits_appearance_physics_search_placeholder,
+                                    totalPhysicsSliders,
+                                    totalPhysicsSliders,
+                                ),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                LinkpointIcons.Action.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        trailingIcon =
+                        if (physicsSearchQuery.isNotEmpty()) {
+                            {
+                                ThemedIconButton(onClick = { physicsSearchQuery = "" }) {
+                                    Icon(
+                                        LinkpointIcons.Action.Close,
+                                        contentDescription =
+                                        stringResource(
+                                            R.string.settings_outfits_appearance_shape_search_clear_cd,
+                                        ),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+
+                item(key = "physics_header_row") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = LocalLinkpointDensity.current.listSpacing)
+                                .testTag("appearance_physics_sex_filter_caption"),
+                        )
+                        ThemedButton(
+                            onClick = {
+                                val itemId = wornItemId
+                                val current = host.appearanceDraft.state.value
+                                val previousWearable = current.activeWearableFor(WearableType.PHYSICS, itemId)
+                                val previousParams = current.params.copyOf()
+                                val wasSlotDirty = current.isSlotDirty(WearableType.PHYSICS, itemId)
+                                val resetParams = VisualParams.resetWearableSlotToDefaults(previousParams, WearableType.PHYSICS)
+                                var resetWearable = previousWearable
+                                if (resetWearable != null) {
+                                    for (spec in VisualParams.slidersFor(WearableType.PHYSICS)) {
+                                        resetWearable = resetWearable?.withSliderNormalized(
+                                            spec,
+                                            VisualParams.readSlider(resetParams, spec),
+                                        )
+                                    }
+                                }
+                                applyPreview(resetWearable, resetParams)
+                                statusMessage = ctx.getString(R.string.settings_outfits_appearance_physics_reset_status)
+                                val msg = ctx.getString(R.string.settings_outfits_appearance_physics_reset_undo)
+                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                scope.launch {
+                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                                        val restored =
+                                            host.appearanceDraft.restoreSlotSnapshot(
+                                                slot = WearableType.PHYSICS,
+                                                previousWearable = previousWearable,
+                                                previousParams = previousParams,
+                                                wasSlotDirty = wasSlotDirty,
+                                                itemId = itemId,
+                                            )
+                                        statusMessage = ctx.getString(R.string.social_outfits_status_restored_sliders)
+                                        errorMessage = null
+                                        applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+                                    }
+                                }
+                            },
+                            enabled = canEditSliders,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("physics_reset_defaults"),
+                        ) {
+                            Text(stringResource(R.string.settings_outfits_appearance_reset_neutral))
+                        }
+                    }
+                }
+
+                if (filteredPhysicsGroups.isEmpty()) {
+                    item(key = "physics_empty_search") {
+                        Text(
+                            text = stringResource(
+                                R.string.settings_outfits_appearance_physics_search_empty,
+                                trimmedPhysicsQuery,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
+                        )
+                    }
+                } else {
+                    for ((category, sliders) in filteredPhysicsGroups) {
+                        val isExpanded = trimmedPhysicsQuery.isNotEmpty() || category in expandedPhysicsGroups
+                        item(key = "appearance_physics_group_$category") {
+                            ThemedSurface(
+                                shape = MaterialTheme.shapes.small,
+                                containerColor = cs.surfaceContainer,
+                                borderColor = cs.outlineVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("appearance_physics_group_$category"),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    ThemedClickableSurface(
+                                        onClick = {
+                                            expandedPhysicsGroups = if (category in expandedPhysicsGroups) {
+                                                expandedPhysicsGroups - category
+                                            } else {
+                                                expandedPhysicsGroups + category
+                                            }
+                                        },
+                                        shape = MaterialTheme.shapes.small,
+                                        color = cs.surfaceContainer,
+                                        contentColor = cs.onSurface,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("appearance_physics_group_header_$category"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(
+                                                    horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                                ),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(
+                                                    LocalLinkpointLook.current.densityTokens.microSpacing,
+                                                ),
+                                            ) {
+                                                Text(
+                                                    text = shapeCategoryLabel(category),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = cs.onSurface,
+                                                )
+                                                Text(
+                                                    text = pluralStringResource(
+                                                        R.plurals.settings_outfits_appearance_physics_slider_count,
+                                                        sliders.size,
+                                                        sliders.size,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cs.onSurfaceVariant,
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = if (isExpanded) {
+                                                    LinkpointIcons.Nav.ChevronUp
+                                                } else {
+                                                    LinkpointIcons.Nav.ChevronDown
+                                                },
+                                                contentDescription = stringResource(
+                                                    if (isExpanded) {
+                                                        R.string.settings_outfits_appearance_physics_collapse_cd
+                                                    } else {
+                                                        R.string.settings_outfits_appearance_physics_expand_cd
+                                                    },
+                                                    shapeCategoryLabel(category),
+                                                ),
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                    if (isExpanded) {
+                                        ThemedHorizontalDivider()
+                                        Column(
+                                            modifier = Modifier.padding(
+                                                horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                            ),
+                                            verticalArrangement = Arrangement.spacedBy(
+                                                LocalLinkpointLook.current.densityTokens.listSpacing,
+                                            ),
+                                        ) {
+                                            for (spec in sliders) {
+                                                val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
+                                                val isModified = editorState.isSliderModifiedFromBaseline(spec, wornItemId)
+                                                ThemedLabeledSlider(
+                                                    label = spec.label,
+                                                    value = value,
+                                                    onValueChange = { nextVal ->
+                                                        val updatedWearable = activeWearable?.withSliderNormalized(spec, nextVal)
+                                                        val nextParams = VisualParams.writeSlider(params, spec, nextVal)
+                                                        applyPreview(updatedWearable, nextParams, editedSpec = spec)
+                                                    },
+                                                    valueRange = 0f..1f,
+                                                    enabled = canEditSliders,
+                                                    unit = SliderValueUnit.PERCENT,
+                                                    sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
+                                                    numericInputConfig = SliderNumericInputConfig(
+                                                        mode = SliderNumericInputMode.INTEGER_0_TO_100,
+                                                        worldInput = host.worldInput,
+                                                        onNumericCommit = { committedVal ->
+                                                            val updatedWearable = activeWearable?.withSliderNormalized(spec, committedVal)
+                                                            val nextParams = VisualParams.writeSlider(params, spec, committedVal)
+                                                            applyPreview(updatedWearable, nextParams, editedSpec = spec)
+                                                        },
+                                                    ),
+                                                    onResetToBaseline = if (isModified) {
+                                                        {
+                                                            val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, wornItemId)
+                                                            errorMessage = null
+                                                            statusMessage = ctx.getString(
+                                                                R.string.settings_outfits_appearance_reset_slider_status,
+                                                                spec.label,
+                                                            )
+                                                            applyShapePreviewToScene(
+                                                                host = host,
+                                                                selfId = selfId,
+                                                                nextParams = nextState.previewParams,
+                                                                editedSpec = spec,
+                                                                authoritative = false,
+                                                            )
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    valueChipTestTag = "appearance_value_chip_${spec.id}",
+                                                    numericFieldTestTag = "appearance_numeric_input_${spec.id}",
+                                                    resetButtonTestTag = "appearance_slider_reset_${spec.id}",
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 for ((category, sliders) in groupedSliders) {
                     item(key = "appearance_cat_${selectedSlot.code}_$category") {
@@ -1288,7 +1593,7 @@ internal fun AppearanceEditorTab(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in sliders) {
@@ -1345,27 +1650,21 @@ internal fun AppearanceEditorTab(
                                     Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 72.dp)
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier =
-                                        Modifier
-                                            .size(48.dp)
-                                            .background(
-                                                if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                                                MaterialTheme.shapes.extraSmall,
-                                            ).themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Inventory.Texture,
-                                            contentDescription = null,
-                                            tint = if (hasTex) cs.primary else cs.onSurfaceVariant,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
+                                    WearableTextureThumbnail(
+                                        host = host,
+                                        textureId = currentTexId,
+                                        contentDescription = null,
+                                        previewSize = 48.dp,
+                                        isLoadingComposite = slotSpec.teIndex in loadingPreviewSlots,
+                                        imageTestTag = "appearance_texture_thumbnail_image_${slotSpec.teIndex}",
+                                        placeholderTestTag = "appearance_texture_thumbnail_placeholder_${slotSpec.teIndex}",
+                                        loadingTestTag = "appearance_texture_loading_${slotSpec.teIndex}",
+                                        modifier = Modifier.testTag("appearance_texture_thumbnail_${slotSpec.teIndex}"),
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = slotSpec.label,
@@ -1483,6 +1782,7 @@ internal fun AppearanceEditorTab(
             onApplyTexture = { textureUuid ->
                 val wearable = activeWearable ?: return@AppearanceTexturePickerDialog
                 applyPreview(wearable.withTexture(activeTextureSlot.teIndex, textureUuid), params)
+                host.appearanceBomPreview.previewTextureSlotEdit(activeTextureSlot.teIndex)
                 pickingTextureSlot = null
             },
             onDismiss = { pickingTextureSlot = null },

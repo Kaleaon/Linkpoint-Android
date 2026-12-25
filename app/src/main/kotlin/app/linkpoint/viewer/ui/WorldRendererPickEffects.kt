@@ -5,12 +5,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.net.toUri
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.BuildSelectionEvaluation
+import app.linkpoint.core.scene.BuildSelectionFilterEvaluator
+import app.linkpoint.core.scene.BuildSelectionRejectReason
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -18,6 +24,68 @@ import java.util.UUID
 @Composable
 internal fun WorldScreenState.WorldRendererPickEffects() {
     LaunchedEffect(renderer) {
+        fun evaluateBuildPick(hit: PickHit): Pair<app.linkpoint.core.scene.SimObject, BuildSelectionEvaluation> {
+            val target = BuildSelectionFilterEvaluator.resolveTargetObject(
+                obj = hit.obj,
+                scene = host.session.scene,
+                editLinkedMode = buildEditLinkedMode,
+            )
+            val targetFullId = target.fullId ?: hit.fullId
+            val inspectInfo = host.session.objectPropertiesFor(target.localId, targetFullId)
+            if (inspectInfo == null) {
+                host.session.requestObjectProperties(target.localId, targetFullId)
+            }
+            val targetPos = host.session.scene.worldTransform(target)?.first ?: target.position
+            val originPos = host.session.agentPosition.value ?: renderer.currentEyePosition()
+            val isGroupMember = inspectInfo?.groupId?.let { gid ->
+                host.session.groups.value.any { it.id == gid }
+            } == true
+            val evaluation = BuildSelectionFilterEvaluator.evaluate(
+                obj = target,
+                settings = host.buildGridSettings.value,
+                selfAgentId = host.session.selfId,
+                inspectInfo = inspectInfo,
+                originPosition = originPos,
+                objectPosition = targetPos,
+                isGroupMember = isGroupMember,
+            )
+            return target to evaluation
+        }
+
+        fun rejectFilteredBuildPick(hit: PickHit, evaluation: BuildSelectionEvaluation) {
+            LinkpointHaptics.perform(
+                view = surfaceViewRef ?: hostWindowView,
+                effect = HapticEffect.REJECT,
+                enabled = host.hapticFeedbackEnabled.value,
+            )
+            val maxDistLabel = LocaleFormatters.formatTrimmedDecimal(
+                value = BuildGridSettings.sanitizeMaxSelectDistance(
+                    host.buildGridSettings.value.maxSelectDistanceMeters,
+                ).toDouble(),
+                maxDecimals = 0,
+            )
+            val notice = when (evaluation.rejectReason) {
+                BuildSelectionRejectReason.NOT_OWNED ->
+                    ctx.getString(R.string.world_build_studio_filter_rejected_not_owned)
+
+                BuildSelectionRejectReason.NOT_MOVABLE ->
+                    ctx.getString(R.string.world_build_studio_filter_rejected_not_movable)
+
+                BuildSelectionRejectReason.OUT_OF_RANGE ->
+                    ctx.getString(R.string.world_build_studio_filter_rejected_out_of_range, maxDistLabel)
+
+                null ->
+                    ctx.getString(R.string.world_build_studio_filter_rejected_generic)
+            }
+            quickTouchBanner = hit to notice
+        }
+
+        renderer.onBuildPickFilteredOut = { hit ->
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
+                val (_, evaluation) = evaluateBuildPick(hit)
+                rejectFilteredBuildPick(hit, evaluation)
+            }
+        }
         renderer.onWorldSecondaryPick = { hit ->
             val targetId = hit.fullId ?: hit.obj.fullId
             if (!hit.isAvatar) {
@@ -43,12 +111,27 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                 val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
                 val mediaEnabled = host.audioSettings.value.mediaOn
                 val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
+                val (isOwner, isGroupMember) = host.session.mediaActorRelationFor(liveObj, targetId)
                 val firstClickMedia = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
                     obj = liveObj,
                     pickedFaceIndex = hit.faceIndex,
                     mediaImpl = mediaImpl,
                     settingAllows = mediaEnabled,
+                    isOwner = isOwner,
+                    isGroupMember = isGroupMember,
                 )
+                val focusMedia = if (firstClickMedia == null) {
+                    SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(
+                        obj = liveObj,
+                        pickedFaceIndex = hit.faceIndex,
+                        mediaImpl = mediaImpl,
+                        settingAllows = mediaEnabled,
+                        isOwner = isOwner,
+                        isGroupMember = isGroupMember,
+                    )
+                } else {
+                    null
+                }
                 if (firstClickMedia != null) {
                     LinkpointHaptics.perform(
                         view = surfaceViewRef ?: hostWindowView,
@@ -60,8 +143,8 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                     quickBuyTarget = null
                     activeTool = ActiveWorldTool.NONE
                     sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
-                } else if (mediaEnabled && targetId != null && liveObj.mediaEntries.getOrNull(hit.faceIndex) != null) {
-                    host.session.focusObjectMedia(targetId, hit.faceIndex)
+                } else if (focusMedia != null && targetId != null) {
+                    host.session.focusObjectMedia(targetId, focusMedia.faceIndex)
                     LinkpointHaptics.perform(
                         view = surfaceViewRef ?: hostWindowView,
                         effect = HapticEffect.VIEWPORT_PICK,
@@ -234,35 +317,35 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                 }
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
                 host.session.clearObjectMediaFocus()
-                LinkpointHaptics.perform(
-                    view = surfaceViewRef ?: hostWindowView,
-                    effect = HapticEffect.VIEWPORT_PICK,
-                    enabled = host.hapticFeedbackEnabled.value,
-                )
-                if (buildMultiSelectMode) {
-                    val tappedId = hit.obj.localId
-                    buildMultiSelectedIds = if (tappedId in buildMultiSelectedIds) {
-                        val remaining = buildMultiSelectedIds.filterNot { it == tappedId }
-                        if (remaining.isEmpty()) listOf(tappedId) else remaining
-                    } else {
-                        buildMultiSelectedIds + tappedId
-                    }
-                    buildStudioTarget = hit to (buildStudioTarget?.second ?: BuildStudioTab.CREATE)
+                val (resolvedObj, filterEval) = evaluateBuildPick(hit)
+                if (!filterEval.allowed) {
+                    rejectFilteredBuildPick(hit, filterEval)
                 } else {
-                    val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
-                    val resolvedObj = if (buildEditLinkedMode) {
-                        liveObj
-                    } else {
-                        host.session.scene.linksetRoot(liveObj) ?: liveObj
-                    }
-                    val resolvedFace = if (resolvedObj.localId == liveObj.localId) hit.faceIndex else -1
-                    selectBuildStudioObject(
-                        nextObj = resolvedObj,
-                        faceIndex = resolvedFace,
-                        tab = buildStudioTarget?.second ?: BuildStudioTab.OBJECT,
+                    LinkpointHaptics.perform(
+                        view = surfaceViewRef ?: hostWindowView,
+                        effect = HapticEffect.VIEWPORT_PICK,
+                        enabled = host.hapticFeedbackEnabled.value,
                     )
+                    if (buildMultiSelectMode) {
+                        val tappedId = resolvedObj.localId
+                        buildMultiSelectedIds = if (tappedId in buildMultiSelectedIds) {
+                            val remaining = buildMultiSelectedIds.filterNot { it == tappedId }
+                            if (remaining.isEmpty()) listOf(tappedId) else remaining
+                        } else {
+                            buildMultiSelectedIds + tappedId
+                        }
+                        buildStudioTarget = hit to (buildStudioTarget?.second ?: BuildStudioTab.CREATE)
+                    } else {
+                        val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
+                        val resolvedFace = if (resolvedObj.localId == liveObj.localId) hit.faceIndex else -1
+                        selectBuildStudioObject(
+                            nextObj = resolvedObj,
+                            faceIndex = resolvedFace,
+                            tab = buildStudioTarget?.second ?: BuildStudioTab.OBJECT,
+                        )
+                    }
+                    quickTouchBanner = null
                 }
-                quickTouchBanner = null
             } else {
                 host.session.clearObjectMediaFocus()
                 LinkpointHaptics.perform(

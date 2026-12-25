@@ -167,4 +167,41 @@ class MaterialFetcherCacheTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `materialFetcher refuses null blank invisible and BoM sentinel material ids without fetching`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val http = FakeMaterialHttp { materialEnvelope(metallic = 0.5f) }
+            val fetcher = MaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example.test/cap/asset" },
+            )
+            val sentinels = listOf(
+                FaceAppearance.NULL_ID,
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (id in sentinels) {
+                assertNull("sentinel $id must not start a download", fetcher.request(id))
+                assertNull("sentinel $id must not peek a material", fetcher.peek(id))
+                assertNull("sentinel $id must not record a failure", fetcher.failure(id))
+            }
+            assertEquals("no sentinel may reach HTTP", 0, http.requestCount)
+            assertEquals(0, fetcher.pending)
+
+            // An ordinary material id still fetches normally.
+            val ordinary = UUID(0L, 7L)
+            assertTrue(fetcher.request(ordinary)!!.await().isSuccess)
+            assertNotNull(fetcher.peek(ordinary))
+            assertEquals(1, http.requestCount)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

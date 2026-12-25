@@ -139,6 +139,9 @@ internal class ArCoreFrameHandoffSlot<T>(
 internal class ArCoreEglFrameBridge(
     private val context: Context,
     private val frameWaitTimeoutMs: Long = DEFAULT_FRAME_WAIT_TIMEOUT_MS,
+    private val minScale: Float = ArCoreCoordinateBridge.MIN_AVATAR_SCALE,
+    private val maxScale: Float = ArCoreCoordinateBridge.MAX_AVATAR_SCALE,
+    private val defaultAnchorDistanceMeters: Float = ArCoreCoordinateBridge.DEFAULT_ANCHOR_DISTANCE_METERS,
 ) {
     private val released = AtomicBoolean(false)
     private val initialized = AtomicBoolean(false)
@@ -149,6 +152,9 @@ internal class ArCoreEglFrameBridge(
     private val frameSlot = ArCoreFrameHandoffSlot<ArCoreBridgeFramePayload> { evicted ->
         evicted.acquiredBuffer?.release()
     }
+
+    @Volatile
+    private var desiredSubjectScale: Float = Float.NaN
 
     private var workerThread: HandlerThread? = null
     private var workerHandler: Handler? = null
@@ -259,6 +265,7 @@ internal class ArCoreEglFrameBridge(
         resetAnchor: Boolean,
         tapX: Float,
         tapY: Float,
+        resetScale: Float = 1.0f,
     ): ArCoreBridgeStepResult {
         if (released.get()) {
             return ArCoreBridgeStepResult.Failed("ARCore EGL bridge has been released")
@@ -290,6 +297,7 @@ internal class ArCoreEglFrameBridge(
                         resetAnchor = resetAnchor,
                         tapX = tapX,
                         tapY = tapY,
+                        resetScale = resetScale,
                     )
                 } finally {
                     updateInFlight.set(false)
@@ -329,6 +337,13 @@ internal class ArCoreEglFrameBridge(
     fun scaleAnchor(pinchRatio: Float) {
         if (released.get() || !pinchRatio.isFinite() || pinchRatio <= 0f) return
         val _ = workerHandler?.post { arCoreSession?.scaleAnchor(pinchRatio) }
+    }
+
+    /** Set an absolute subject scale on the ARCore session on its owning EGL thread. */
+    fun setSubjectScale(scale: Float) {
+        if (released.get() || !scale.isFinite()) return
+        desiredSubjectScale = scale
+        val _ = workerHandler?.post { arCoreSession?.setSubjectScale(scale) }
     }
 
     /** Reset HDR light smoother on the owning EGL thread when Live Light Match is toggled off. */
@@ -414,7 +429,16 @@ internal class ArCoreEglFrameBridge(
                 return
             }
 
-            val session = ArCorePassthroughSession(context)
+            val session = ArCorePassthroughSession(
+                context = context,
+                minScale = minScale,
+                maxScale = maxScale,
+                defaultAnchorDistanceMeters = defaultAnchorDistanceMeters,
+            )
+            val initialScale = desiredSubjectScale
+            if (initialScale.isFinite()) {
+                session.setSubjectScale(initialScale)
+            }
             val resumeErr = session.resume(
                 cameraTextureId = oesTextureId,
                 lightEstimationEnabled = lightEstimationEnabled,
@@ -446,6 +470,7 @@ internal class ArCoreEglFrameBridge(
         resetAnchor: Boolean,
         tapX: Float,
         tapY: Float,
+        resetScale: Float = 1.0f,
     ) {
         if (released.get() || !initialized.get()) return
         val session = arCoreSession ?: return
@@ -458,7 +483,7 @@ internal class ArCoreEglFrameBridge(
             session.setDisplayGeometry(displayRotation, viewportWidth, viewportHeight)
         }
         if (resetAnchor) {
-            session.resetAnchor()
+            session.resetAnchor(defaultScale = resetScale)
         }
         if (tapX.isFinite() && tapY.isFinite()) {
             val _ = session.hitTestAndAnchor(tapX, tapY)
@@ -482,15 +507,6 @@ internal class ArCoreEglFrameBridge(
 
             is ArCoreFrameUpdateResult.Failed -> {
                 failAndTeardownOnEglThread(result.message, result.cause)
-                return
-            }
-
-            is ArCoreFrameUpdateResult.Error -> {
-                if (result.unrecoverable) {
-                    failAndTeardownOnEglThread(result.message)
-                } else {
-                    transientSkip.set(ArCoreBridgeStepResult.TransientSkip(result.message))
-                }
                 return
             }
 

@@ -1174,4 +1174,186 @@ class WorldQuickTouchSitTest {
             }
         }
     }
+
+    @Test
+    fun wornAttachmentRootAndChildWithClickActionSitFallbackToTouchAndNeverSit() {
+        val avatarId = UUID(0x9100, 1L)
+        val attachRootId = UUID(0x9100, 2L)
+        val attachChildId = UUID(0x9100, 3L)
+        val orphanAttachId = UUID(0x9100, 4L)
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                clickAction = ClickAction.SIT,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = attachRootId,
+                parentId = 100L,
+                attachmentPoint = 6,
+                clickAction = ClickAction.SIT,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = attachChildId,
+                parentId = 101L,
+                attachmentPoint = 0,
+                clickAction = ClickAction.TOUCH,
+            ),
+        )
+        // Attachment whose wearing avatar is not yet in SceneStore
+        scene.putForTest(
+            SimObject(
+                localId = 103L,
+                fullId = orphanAttachId,
+                parentId = 999L,
+                attachmentPoint = 2,
+                clickAction = ClickAction.SIT,
+            ),
+        )
+
+        for (target in listOf(scene.get(101L)!!, scene.get(102L)!!, scene.get(103L)!!)) {
+            val hit = pickHit(obj = target)
+            assertNull("resolveSitTargetId must return null for worn attachment ${target.localId}", resolveSitTargetId(hit, scene))
+
+            var sitCalled = false
+            var touchCalled = false
+            val outcome = dispatchQuickTouch(
+                hit = hit,
+                liveObj = target,
+                scene = scene,
+                label = "Worn Prop",
+                rlvaEnabled = false,
+                canSit = true,
+                isSeated = false,
+                canUnsit = true,
+                onSit = { _, _ ->
+                    sitCalled = true
+                    true
+                },
+                onTouch = {
+                    touchCalled = true
+                    true
+                },
+            )
+
+            assertFalse("onSit must never be called for worn attachment ${target.localId}", sitCalled)
+            assertTrue("onTouch must be called for worn attachment ${target.localId}", touchCalled)
+            assertTrue(outcome.performHaptic)
+        }
+    }
+
+    @Test
+    fun resolveEffectiveClickActionWalksMultiHopLinksetsAndStopsBeforeAvatarParent() {
+        val scene = SceneStore()
+        // 3-hop rezzed linkset: grandChild (TOUCH) -> mid (TOUCH) -> root (SIT)
+        scene.putForTest(SimObject(localId = 200L, fullId = UUID(0x9200, 1L), clickAction = ClickAction.SIT))
+        scene.putForTest(SimObject(localId = 201L, fullId = UUID(0x9200, 2L), parentId = 200L, clickAction = ClickAction.TOUCH))
+        scene.putForTest(SimObject(localId = 202L, fullId = UUID(0x9200, 3L), parentId = 201L, clickAction = ClickAction.TOUCH))
+
+        assertEquals(ClickAction.SIT, resolveEffectiveClickAction(scene.get(202L)!!, scene))
+
+        // Attachment worn by an avatar seated on a chair with ClickAction.SIT:
+        // attachChild (TOUCH) -> attachRoot (TOUCH) -> seatedAvatar (PAY) -> chair (SIT)
+        scene.putForTest(SimObject(localId = 210L, fullId = UUID(0x9200, 10L), parentId = 200L, pcode = PCode.AVATAR, clickAction = ClickAction.PAY))
+        scene.putForTest(SimObject(localId = 211L, fullId = UUID(0x9200, 11L), parentId = 210L, attachmentPoint = 2, clickAction = ClickAction.TOUCH))
+        scene.putForTest(SimObject(localId = 212L, fullId = UUID(0x9200, 12L), parentId = 211L, clickAction = ClickAction.TOUCH))
+
+        assertEquals(
+            "Attachment root must stop before wearing avatar and not inherit avatar or chair clickAction",
+            ClickAction.TOUCH,
+            resolveEffectiveClickAction(scene.get(211L)!!, scene),
+        )
+        assertEquals(
+            "Attachment child must stop before wearing avatar and not inherit avatar or chair clickAction",
+            ClickAction.TOUCH,
+            resolveEffectiveClickAction(scene.get(212L)!!, scene),
+        )
+    }
+
+    @Test
+    fun quickTouchRayPassThroughHitsVendorBehindIgnorePrimWhileDisabledStillBlocks() {
+        val frontIgnore = SimObject(
+            localId = 310L,
+            fullId = UUID(0x9300, 1L),
+            position = Vec3(0f, 5f, 10f),
+            scale = Vec3(2f, 0.5f, 2f),
+            clickAction = ClickAction.IGNORE,
+        )
+        val rearVendor = SimObject(
+            localId = 311L,
+            fullId = UUID(0x9300, 2L),
+            position = Vec3(0f, 8f, 10f),
+            scale = Vec3(2f, 0.5f, 2f),
+            clickAction = ClickAction.TOUCH,
+        )
+        val ignoreScene = SceneStore().apply {
+            putForTest(frontIgnore)
+            putForTest(rearVendor)
+        }
+        val ray = app.linkpoint.core.scene.Ray3(origin = Vec3(0f, 0f, 10f), dir = Vec3(0f, 1f, 0f))
+
+        val pickedThroughIgnore = WorldPicker.pick(ray, ignoreScene, ignoreClickActionIgnore = true)
+        assertNotNull(pickedThroughIgnore)
+        assertEquals(311L, pickedThroughIgnore!!.obj.localId)
+
+        var vendorTouched = false
+        val vendorOutcome = dispatchQuickTouch(
+            hit = pickedThroughIgnore,
+            liveObj = pickedThroughIgnore.obj,
+            scene = ignoreScene,
+            label = "Vendor",
+            rlvaEnabled = false,
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> error("sitOn must not be called") },
+            onTouch = {
+                vendorTouched = true
+                true
+            },
+        )
+        assertTrue("Vendor behind IGNORE prim must be touched", vendorTouched)
+        assertTrue(vendorOutcome.performHaptic)
+
+        val frontDisabled = frontIgnore.copy(
+            localId = 312L,
+            fullId = UUID(0x9300, 3L),
+            clickAction = ClickAction.DISABLED,
+        )
+        val disabledScene = SceneStore().apply {
+            putForTest(frontDisabled)
+            putForTest(rearVendor)
+        }
+        val pickedDisabled = WorldPicker.pick(ray, disabledScene, ignoreClickActionIgnore = true)
+        assertNotNull(pickedDisabled)
+        assertEquals(312L, pickedDisabled!!.obj.localId)
+
+        var disabledTouchCalled = false
+        val disabledOutcome = dispatchQuickTouch(
+            hit = pickedDisabled,
+            liveObj = pickedDisabled.obj,
+            scene = disabledScene,
+            label = "Disabled Barrier",
+            rlvaEnabled = false,
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> error("sitOn must not be called") },
+            onTouch = {
+                disabledTouchCalled = true
+                true
+            },
+        )
+        assertFalse("Front DISABLED prim must block touch as a silent no-op", disabledTouchCalled)
+        assertFalse(disabledOutcome.performHaptic)
+        assertNull(disabledOutcome.bannerMessage)
+    }
 }

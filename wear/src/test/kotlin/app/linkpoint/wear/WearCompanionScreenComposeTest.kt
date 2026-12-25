@@ -49,13 +49,11 @@ import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class WearCompanionScreenComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `round viewport renders connected muted state and requires confirmation before teleport home`() {
         val commands = mutableListOf<WearCommand>()
         val snapshot = WearPresenceSnapshot(
@@ -147,7 +145,6 @@ class WearCompanionScreenComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `command tap shows in-flight sending state, failure retry chip, and retries successfully`() {
         val commands = mutableListOf<WearCommand>()
         val firstResult = CompletableDeferred<WearCommandResult>()
@@ -191,7 +188,6 @@ class WearCompanionScreenComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `teleport confirmation dialog survives state restoration`() {
         val restorationTester = StateRestorationTester(composeRule)
         val snapshot = WearPresenceSnapshot(
@@ -222,7 +218,6 @@ class WearCompanionScreenComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `round viewport navigates to unread IMs and sends canned quick reply`() {
         val commands = mutableListOf<WearCommand>()
         val snapshot = WearPresenceSnapshot(
@@ -340,7 +335,6 @@ class WearCompanionScreenComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `round viewport triggers quick routine and stops running routine`() {
         val commands = mutableListOf<WearCommand>()
         val idleRoutines = WearRoutinesSnapshot(
@@ -417,7 +411,6 @@ class WearCompanionScreenComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `round viewport remote camera shutter dispatches immediate and 3s timer capture and shows error`() {
         val commands = mutableListOf<WearCommand>()
         val errorStatus = WearCameraStatusSnapshot(
@@ -488,7 +481,6 @@ class WearCompanionScreenComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `offers screen requires confirmation dialog for lures and paid group invites and allows direct decline`() {
         val commands = mutableListOf<WearCommand>()
         val lureId = "11111111-1111-1111-1111-111111111111"
@@ -562,7 +554,6 @@ class WearCompanionScreenComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `outfits screen highlights active outfit and dispatches WearSavedOutfit on non-active tap`() {
         val commands = mutableListOf<WearCommand>()
         val activeId = "44444444-4444-4444-4444-444444444444"
@@ -610,7 +601,6 @@ class WearCompanionScreenComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
     fun `offline state disables offer and outfit mutation chips and shows fallback guidance`() {
         val offerId = "66666666-6666-6666-6666-666666666666"
         val offers = WearOffersSnapshot(

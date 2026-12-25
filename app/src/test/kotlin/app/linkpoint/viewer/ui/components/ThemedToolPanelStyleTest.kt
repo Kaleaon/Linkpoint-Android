@@ -1,10 +1,18 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
@@ -21,6 +29,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
 import app.linkpoint.viewer.ui.resolveFrutigerAeroChromeBase
+import app.linkpoint.viewer.ui.resolveLoginCardShellChamferSize
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
@@ -626,6 +635,105 @@ class ThemedToolPanelStyleTest {
                 colorScheme = cs,
             )
             assertEquals(cs.primary, frostedActiveBg)
+
+            // When glassEnabled = false or inFrostedBackdropHost = true, inactive frosted chips
+            // skip the shader backdrop, restore tonal fills with 0.38f disabled dimming, and
+            // preserve modifierBorder instead of delegating to the shader rim.
+            val expectedEnabledFallbackBg = look.chipInactiveContainer.copy(alpha = look.hudChipInactiveAlpha)
+            val expectedDisabledFallbackBg = expectedEnabledFallbackBg.copy(alpha = expectedEnabledFallbackBg.alpha * 0.38f)
+            val testBorder = BorderStroke(1.dp, cs.outlineVariant)
+
+            assertFalse(
+                "${frostedPack.key} inactive chip must skip frosted shader when glassEnabled = false",
+                hudChipUsesShaderBackdrop(frostedPack, isActive = false, glassEnabled = false),
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must restore tonal fill when glassEnabled = false",
+                expectedEnabledFallbackBg,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = true,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                ),
+            )
+            assertEquals(
+                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming when glassEnabled = false",
+                expectedDisabledFallbackBg,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = false,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                ),
+            )
+            val glassOffBorderPolicy = resolveHudChipBorderPolicy(
+                pack = frostedPack,
+                isActive = false,
+                effectiveBorder = testBorder,
+                glassEnabled = false,
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must retain modifierBorder when glassEnabled = false",
+                testBorder,
+                glassOffBorderPolicy.modifierBorder,
+            )
+            assertNull(
+                "${frostedPack.key} inactive chip must clear rimBorderColor when glassEnabled = false",
+                glassOffBorderPolicy.rimBorderColor,
+            )
+
+            assertFalse(
+                "${frostedPack.key} inactive chip must skip frosted shader inside a frosted backdrop host",
+                hudChipUsesShaderBackdrop(frostedPack, isActive = false, inFrostedBackdropHost = true),
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must restore tonal fill inside a frosted backdrop host",
+                expectedEnabledFallbackBg,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = true,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    inFrostedBackdropHost = true,
+                ),
+            )
+            assertEquals(
+                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming inside a frosted backdrop host",
+                expectedDisabledFallbackBg,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = false,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    inFrostedBackdropHost = true,
+                ),
+            )
+            val nestedHostBorderPolicy = resolveHudChipBorderPolicy(
+                pack = frostedPack,
+                isActive = false,
+                effectiveBorder = testBorder,
+                inFrostedBackdropHost = true,
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must retain modifierBorder inside a frosted backdrop host",
+                testBorder,
+                nestedHostBorderPolicy.modifierBorder,
+            )
+            assertNull(
+                "${frostedPack.key} inactive chip must clear rimBorderColor inside a frosted backdrop host",
+                nestedHostBorderPolicy.rimBorderColor,
+            )
         }
         assertEquals(0.74f, hudChipFrostedGlassAlpha(enabled = true), 0.001f)
         assertEquals(0.74f * 0.38f, hudChipFrostedGlassAlpha(enabled = false), 0.001f)
@@ -835,16 +943,35 @@ class ThemedToolPanelStyleTest {
                 chipBorderColor = chipBorderColor,
                 activeCueColor = activeCueColor,
             )
-            val expectedActiveBorder = if (pack.navChrome == NavChrome.TOP_PIVOT) {
-                BorderStroke(1.dp, chipBorderColor)
-            } else {
-                BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor)
+            when {
+                pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+                    pack.navChrome == NavChrome.WIN95_CLASSIC -> {
+                    assertNull(
+                        "${pack.key} active retro bevel HUD chip must not stack a flat border",
+                        activeBorder,
+                    )
+                    assertNull(
+                        "${pack.key} active retro bevel HUD chip border policy must suppress modifierBorder",
+                        resolveHudChipBorderPolicy(
+                            pack = pack,
+                            isActive = true,
+                            effectiveBorder = activeBorder,
+                        ).modifierBorder,
+                    )
+                }
+
+                pack.navChrome == NavChrome.TOP_PIVOT -> assertEquals(
+                    "${pack.key} stateful active HUD chip must preserve its active cue border",
+                    BorderStroke(1.dp, chipBorderColor),
+                    activeBorder,
+                )
+
+                else -> assertEquals(
+                    "${pack.key} stateful active HUD chip must preserve its active cue border",
+                    BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor),
+                    activeBorder,
+                )
             }
-            assertEquals(
-                "${pack.key} stateful active HUD chip must preserve its active cue border",
-                expectedActiveBorder,
-                activeBorder,
-            )
             assertEquals(
                 "${pack.key} hudChipActiveCueThickness must stay synchronized with ResolvedLook.hudChipActiveBorderWidth",
                 resolved.hudChipActiveBorderWidth,
@@ -871,6 +998,99 @@ class ThemedToolPanelStyleTest {
                 "M3_EXPRESSIVE floating button border (active=$active) contrast ${"%.2f".format(ratio)}:1 < 3.0:1",
                 ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
             )
+        }
+    }
+
+    @Test
+    fun retroBevelChromeResolvesCanonicalTokensAndBorderlessActiveHudChips() {
+        val palette = Palettes.ALL.first()
+
+        fun extractBevelElement(modifier: Modifier): Bevel3DFrameElement? = modifier.foldIn<Bevel3DFrameElement?>(null) { acc, element ->
+            acc ?: (element as? Bevel3DFrameElement)
+        }
+
+        val winampCs = buildLinkpointColorScheme(palette, LayoutPacks.WINAMP)
+        val winampLook = LookResolver.resolve(
+            LayoutPacks.WINAMP,
+            winampCs,
+            buildLinkpointExtraColors(palette, LayoutPacks.WINAMP, winampCs),
+        )
+        val winampRaised = extractBevelElement(Modifier.retroBevelChrome(look = winampLook))
+        assertNotNull("Winamp Classic must produce a Bevel3DFrameElement", winampRaised)
+        assertEquals(1.25.dp, winampRaised!!.strokeWidth)
+        assertFalse("Winamp Classic must render a single bevel ring", winampRaised.doubleBevel)
+        assertFalse("Default polarity must be raised", winampRaised.sunken)
+
+        val winampSunken = extractBevelElement(
+            Modifier.retroBevelChrome(look = winampLook, polarity = RetroBevelPolarity.SUNKEN),
+        )
+        assertNotNull("Winamp Classic sunken bevel must be present", winampSunken)
+        assertEquals(1.25.dp, winampSunken!!.strokeWidth)
+        assertFalse("Winamp Classic sunken bevel must stay single-ring", winampSunken.doubleBevel)
+        assertTrue("SUNKEN polarity must set sunken = true", winampSunken.sunken)
+
+        val winampPressed = extractBevelElement(
+            Modifier.retroBevelChrome(look = winampLook, polarity = RetroBevelPolarity.PRESSED),
+        )
+        assertNotNull("Winamp Classic pressed bevel must be present", winampPressed)
+        assertTrue("PRESSED polarity must set sunken = true", winampPressed!!.sunken)
+        assertFalse("Winamp Classic pressed bevel must stay single-ring", winampPressed.doubleBevel)
+
+        val win95Cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val win95Look = LookResolver.resolve(
+            LayoutPacks.WIN95,
+            win95Cs,
+            buildLinkpointExtraColors(palette, LayoutPacks.WIN95, win95Cs),
+        )
+        val win95Raised = extractBevelElement(Modifier.retroBevelChrome(look = win95Look))
+        assertNotNull("Win95 Classic must produce a Bevel3DFrameElement", win95Raised)
+        assertEquals(2.dp, win95Raised!!.strokeWidth)
+        assertTrue("Win95 Classic must preserve 2-ring double bevel", win95Raised.doubleBevel)
+        assertFalse("Default Win95 polarity must be raised", win95Raised.sunken)
+
+        val win95Sunken = extractBevelElement(
+            Modifier.retroBevelChrome(look = win95Look, polarity = RetroBevelPolarity.SUNKEN),
+        )
+        assertNotNull("Win95 Classic sunken bevel must be present", win95Sunken)
+        assertEquals(2.dp, win95Sunken!!.strokeWidth)
+        assertTrue("Win95 Classic sunken bevel must preserve double bevel", win95Sunken.doubleBevel)
+        assertTrue("Win95 SUNKEN polarity must set sunken = true", win95Sunken.sunken)
+
+        val nonRetroPacks = listOf(
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.POLISHED,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.METRO,
+            LayoutPacks.LCARS,
+            LayoutPacks.M3_EXPRESSIVE,
+        )
+        for (pack in nonRetroPacks) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val look = LookResolver.resolve(pack, cs, buildLinkpointExtraColors(palette, pack, cs))
+            assertNull(
+                "${pack.key} must not attach a Bevel3DFrameElement via retroBevelChrome",
+                extractBevelElement(Modifier.retroBevelChrome(look = look)),
+            )
+        }
+
+        for (pack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val syntheticBorder = BorderStroke(2.dp, cs.primary)
+            for (active in listOf(false, true)) {
+                val policy = resolveHudChipBorderPolicy(
+                    pack = pack,
+                    isActive = active,
+                    effectiveBorder = syntheticBorder,
+                )
+                assertNull(
+                    "${pack.key} (active=$active) must suppress flat modifierBorder on retro bevel HUD chips",
+                    policy.modifierBorder,
+                )
+                assertNull(
+                    "${pack.key} (active=$active) must not emit frosted rimBorderColor",
+                    policy.rimBorderColor,
+                )
+            }
         }
     }
 
@@ -1939,8 +2159,9 @@ class ThemedToolPanelStyleTest {
                     callerBorder,
                     policy.surfaceBorder,
                 )
-                val expectedTonal = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
-                val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 8.dp
+                val suppressElevation = look.shadowPolicy == ShadowPolicy.NONE || callerColor == Color.Transparent
+                val expectedTonal = if (suppressElevation) 0.dp else 6.dp
+                val expectedShadow = if (suppressElevation) 0.dp else 8.dp
                 assertEquals(
                     "${pack.key} (glass=$glassEnabled) must preserve tonalElevation",
                     expectedTonal,
@@ -2072,5 +2293,505 @@ class ThemedToolPanelStyleTest {
             6.dp,
             hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB.copy(cornerSmall = 4.dp)),
         )
+    }
+
+    @Test
+    fun resolveHudChipFrostedCornerRadiiHonorsCustomShapesAndFallsBackToPackDefault() {
+        assertEquals(
+            "RectangleShape must resolve to zero corner radii",
+            SurfaceCornerRadii.Zero,
+            resolveHudChipFrostedCornerRadii(LayoutPacks.LIQUID_GLASS, RectangleShape),
+        )
+        assertEquals(
+            "Uniform RoundedCornerShape override must preserve exact corner radius",
+            SurfaceCornerRadii.all(10.dp),
+            resolveHudChipFrostedCornerRadii(LayoutPacks.LIQUID_GLASS, RoundedCornerShape(10.dp)),
+        )
+        assertEquals(
+            "Asymmetric RoundedCornerShape override must preserve all four corner radii",
+            SurfaceCornerRadii(
+                topStart = 12.dp,
+                topEnd = 6.dp,
+                bottomEnd = 4.dp,
+                bottomStart = 2.dp,
+            ),
+            resolveHudChipFrostedCornerRadii(
+                LayoutPacks.ORBITAL,
+                RoundedCornerShape(topStart = 12.dp, topEnd = 6.dp, bottomEnd = 4.dp, bottomStart = 2.dp),
+            ),
+        )
+        assertEquals(
+            "CircleShape pill override must resolve to capsule-sized radii",
+            SurfaceCornerRadii.all(500.dp),
+            resolveHudChipFrostedCornerRadii(LayoutPacks.LIQUID_GLASS, CircleShape),
+        )
+        val nonCornerShape = GenericShape { _, _ -> }
+        assertEquals(
+            "Non-corner custom shapes on pill frosted pack must fall back to hudChipFrostedCornerRadius",
+            SurfaceCornerRadii.all(hudChipFrostedCornerRadius(LayoutPacks.LIQUID_GLASS)),
+            resolveHudChipFrostedCornerRadii(LayoutPacks.LIQUID_GLASS, nonCornerShape),
+        )
+        assertEquals(
+            "Non-corner custom shapes on PSP_XMB must fall back to hudChipFrostedCornerRadius",
+            SurfaceCornerRadii.all(hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB)),
+            resolveHudChipFrostedCornerRadii(LayoutPacks.PSP_XMB, nonCornerShape),
+        )
+    }
+
+    @Test
+    fun resolveStargateCornerChamfersHonorsPerCornerRadiiRtlMirroringAndZeroFlatCorners() {
+        val density = Density(2f)
+
+        // Default null cornerRadii applies uniform chamferSize to all four corners in LTR and RTL
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val uniform = resolveStargateCornerChamfers(
+                chamferSize = 7.dp,
+                cornerRadii = null,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertEquals(14f, uniform.topLeftPx, 0.001f)
+            assertEquals(14f, uniform.topRightPx, 0.001f)
+            assertEquals(14f, uniform.bottomLeftPx, 0.001f)
+            assertEquals(14f, uniform.bottomRightPx, 0.001f)
+        }
+
+        // Docked bottom sheet (sheetTopShapeFor): top corners chamfered (8dp), bottom edges flat (0dp)
+        val topSheetRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.STARGATE,
+            shape = sheetTopShapeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(SurfaceCornerRadii(8.dp, 8.dp, 0.dp, 0.dp), topSheetRadii)
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val topOnly = resolveStargateCornerChamfers(
+                chamferSize = 8.dp,
+                cornerRadii = topSheetRadii,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertEquals(16f, topOnly.topLeftPx, 0.001f)
+            assertEquals(16f, topOnly.topRightPx, 0.001f)
+            assertEquals(0f, topOnly.bottomLeftPx, 0.001f)
+            assertEquals(0f, topOnly.bottomRightPx, 0.001f)
+        }
+
+        // Trailing side sheet (sheetLeadingEdgeShapeFor): start corners in LTR, mirrored to right corners in RTL
+        val leadingEdgeRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.STARGATE,
+            shape = sheetLeadingEdgeShapeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(SurfaceCornerRadii(8.dp, 0.dp, 0.dp, 8.dp), leadingEdgeRadii)
+
+        val ltrSide = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(16f, ltrSide.topLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.topRightPx, 0.001f)
+        assertEquals(16f, ltrSide.bottomLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.bottomRightPx, 0.001f)
+
+        val rtlSide = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, rtlSide.topLeftPx, 0.001f)
+        assertEquals(16f, rtlSide.topRightPx, 0.001f)
+        assertEquals(0f, rtlSide.bottomLeftPx, 0.001f)
+        assertEquals(16f, rtlSide.bottomRightPx, 0.001f)
+
+        // Zero radii and degenerate bounds produce zero chamfers
+        val zeroRadii = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = SurfaceCornerRadii.Zero,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(ResolvedStargateCornerChamfers(0f, 0f, 0f, 0f), zeroRadii)
+
+        val degenerate = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = null,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 0f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(ResolvedStargateCornerChamfers(0f, 0f, 0f, 0f), degenerate)
+    }
+
+    @Test
+    fun resolveStargateChromeCornerRadiiForwardsExplicitRadiiAndConstructsTopBottomFallback() {
+        val explicit = SurfaceCornerRadii(topStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp)
+        assertEquals(
+            explicit,
+            resolveStargateChromeCornerRadii(
+                cornerRadii = explicit,
+                cornerRadius = 12.dp,
+                bottomCornerRadius = 4.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 10.dp, bottom = 0.dp),
+            resolveStargateChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = 10.dp,
+                bottomCornerRadius = 0.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 6.dp, bottom = 6.dp),
+            resolveStargateChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = 6.dp,
+                bottomCornerRadius = null,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 0.dp),
+            resolveStargateChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = 0.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 8.dp),
+            resolveStargateChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = null,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveCyberpunkCornerCutsHonorsPerCornerRadiiRtlMirroringClampingAndZeroFlatCorners() {
+        val density = Density(2f)
+
+        // Default null cornerRadii applies uniform cutSize to all four corners in LTR and RTL
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val uniform = resolveCyberpunkCornerCuts(
+                cutSize = 6.dp,
+                cornerRadii = null,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertEquals(12f, uniform.topLeftPx, 0.001f)
+            assertEquals(12f, uniform.topRightPx, 0.001f)
+            assertEquals(12f, uniform.bottomLeftPx, 0.001f)
+            assertEquals(12f, uniform.bottomRightPx, 0.001f)
+        }
+
+        // Positive cuts are clamped to 20% of the shortest side
+        val clamped = resolveCyberpunkCornerCuts(
+            cutSize = 30.dp,
+            cornerRadii = null,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 100f,
+            density = density,
+        )
+        assertEquals(20f, clamped.topLeftPx, 0.001f)
+        assertEquals(20f, clamped.topRightPx, 0.001f)
+        assertEquals(20f, clamped.bottomLeftPx, 0.001f)
+        assertEquals(20f, clamped.bottomRightPx, 0.001f)
+
+        // Docked bottom sheet (sheetTopShapeFor): top corners cut, bottom 0.dp edges omitted
+        val topSheetRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.CYBERPUNK,
+            shape = sheetTopShapeFor(LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(0.dp, topSheetRadii.bottomStart)
+        assertEquals(0.dp, topSheetRadii.bottomEnd)
+        assertTrue(topSheetRadii.topStart > 0.dp && topSheetRadii.topEnd > 0.dp)
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val topOnly = resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = topSheetRadii,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertTrue(topOnly.topLeftPx > 0f)
+            assertTrue(topOnly.topRightPx > 0f)
+            assertEquals(0f, topOnly.bottomLeftPx, 0.001f)
+            assertEquals(0f, topOnly.bottomRightPx, 0.001f)
+        }
+
+        // Trailing side sheet (sheetLeadingEdgeShapeFor): start corners in LTR, mirrored to right corners in RTL
+        val leadingEdgeRadii = SurfaceCornerRadii(
+            topStart = 8.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 6.dp,
+        )
+        val ltrSide = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(16f, ltrSide.topLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.topRightPx, 0.001f)
+        assertEquals(12f, ltrSide.bottomLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.bottomRightPx, 0.001f)
+
+        val rtlSide = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, rtlSide.topLeftPx, 0.001f)
+        assertEquals(16f, rtlSide.topRightPx, 0.001f)
+        assertEquals(0f, rtlSide.bottomLeftPx, 0.001f)
+        assertEquals(12f, rtlSide.bottomRightPx, 0.001f)
+
+        // Rectangular edge chrome (SurfaceCornerRadii.Zero), zero cutSize, and degenerate bounds omit all corners
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = SurfaceCornerRadii.Zero,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 0.dp,
+                cornerRadii = null,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = null,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 0f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveCyberpunkChromeCornerRadiiAndSurfaceCutSizesAlignWithClippedShapes() {
+        val explicit = SurfaceCornerRadii(topStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp)
+        assertEquals(
+            explicit,
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = explicit,
+                cornerRadius = 12.dp,
+                bottomCornerRadius = 4.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 0.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = 0.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 6.dp, bottom = 6.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = 6.dp,
+                bottomCornerRadius = null,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 8.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = null,
+            ),
+        )
+
+        // Login card (6.dp) and chat bar (4.dp) chamfer alignment
+        assertEquals(6.dp, resolveLoginCardShellChamferSize(LayoutPacks.CYBERPUNK))
+        assertEquals(4.dp, LayoutPacks.CYBERPUNK.cornerSmall.coerceAtLeast(4.dp))
+
+        // CutCornerShape corner extraction for Cyberpunk dropdowns
+        assertEquals(6.dp, resolveThemedSurfaceUniformCornerRadius(CutCornerShape(6.dp)))
+        assertEquals(
+            SurfaceCornerRadii(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            resolveThemedSurfaceCornerRadii(
+                CutCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            ),
+        )
+    }
+
+    @Test
+    fun resolveHudSurfaceBorderPolicySuppressesBorderOverrideForStargateAndPreservesOtherPacks() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val overrideBorder = BorderStroke(1.5.dp, stargateCs.tertiary)
+        val styleBorder = BorderStroke(1.25.dp, stargateCs.primary)
+        val fallbackBorder = BorderStroke(1.dp, stargateCs.outlineVariant)
+
+        for (glassEnabled in listOf(true, false)) {
+            for (hasContainerColorOverride in listOf(true, false)) {
+                val policy = resolveHudSurfaceBorderPolicy(
+                    pack = LayoutPacks.STARGATE,
+                    styleBorder = styleBorder,
+                    fallbackBorder = fallbackBorder,
+                    borderOverride = overrideBorder,
+                    hasContainerColorOverride = hasContainerColorOverride,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull(
+                    "STARGATE_COMMAND HUD surface must suppress surfaceBorder even with borderOverride (glass=$glassEnabled, overrideBg=$hasContainerColorOverride)",
+                    policy.surfaceBorder,
+                )
+                assertNull(policy.rimBorderColor)
+            }
+        }
+
+        // Non-Stargate packs must keep their existing borderOverride behavior
+        for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.LCARS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.DEFAULT)) {
+            val policy = resolveHudSurfaceBorderPolicy(
+                pack = pack,
+                styleBorder = styleBorder,
+                fallbackBorder = fallbackBorder,
+                borderOverride = overrideBorder,
+            )
+            assertEquals(
+                "${pack.key} must preserve explicit borderOverride on HUD surfaces",
+                overrideBorder,
+                policy.surfaceBorder,
+            )
+        }
+    }
+
+    @Test
+    fun panelChromeStyleAndChromeElevationHonorCardStyleTonalSuppression() {
+        val palette = Palettes.byKey("material_design")
+        val typo = Typography()
+        for (layout in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val style = panelChromeStyle(
+                pack = layout,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${layout.key} suppressTonalElevation must match CardStyle.TONAL",
+                layout.look.card == CardStyle.TONAL,
+                style.suppressTonalElevation,
+            )
+        }
+
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Style = panelChromeStyle(
+            pack = LayoutPacks.M3_EXPRESSIVE,
+            accentColor = m3Cs.primary,
+            colorScheme = m3Cs,
+            typography = typo,
+            extra = m3Extra,
+        )
+        assertTrue("M3_EXPRESSIVE must set suppressTonalElevation = true", m3Style.suppressTonalElevation)
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 8.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 10.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 12.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = true,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertFalse("${pack.key} must keep suppressTonalElevation = false", style.suppressTonalElevation)
+            assertEquals(
+                "${pack.key} panel/HUD elevation must preserve 6.dp tonal and 8.dp shadow",
+                ChromeElevation(tonal = 6.dp, shadow = 8.dp),
+                chromeElevationFor(
+                    shadowPolicy = style.shadowPolicy,
+                    elevatedShadow = 8.dp,
+                    bevelShadow = 2.dp,
+                    flatOverlayChrome = style.flatOverlayChrome,
+                    suppressTonalElevation = style.suppressTonalElevation,
+                ),
+            )
+        }
     }
 }

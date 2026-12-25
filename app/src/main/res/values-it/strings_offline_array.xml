@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">Serie lineare</string>
-    <string name="offline_array_hint">Sposta ogni copia dei gruppi collegati lungo gli assi globali.</string>
-    <string name="offline_array_count">Copie aggiuntive (1–64)</string>
-    <string name="offline_array_step">Passo %1$s (m)</string>
     <string name="offline_array_add">Aggiungi parti (%1$d)</string>
+    <string name="offline_array_count">Copie aggiuntive (1–64)</string>
+    <string name="offline_array_hint">Sposta ogni copia dei gruppi collegati lungo gli assi globali.</string>
     <string name="offline_array_invalid">Verifica quantità, limiti della regione e passo (minimo 1 mm). Fino a 512 parti in base allo spazio disponibile.</string>
+    <string name="offline_array_step">Passo %1$s (m)</string>
+    <string name="offline_array_title">Serie lineare</string>
 </resources>

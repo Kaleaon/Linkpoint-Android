@@ -16,7 +16,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -30,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -67,13 +67,14 @@ import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
-import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -309,7 +310,7 @@ fun GridSplashPanel(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -347,7 +348,7 @@ fun GridSplashPanel(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -370,7 +371,7 @@ fun GridSplashPanel(
                                     .testTag("grid_splash_open_button"),
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_splash_page))
                             }
                         }
@@ -393,7 +394,7 @@ fun GridSplashPanel(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -416,7 +417,7 @@ fun GridSplashPanel(
                                     .testTag("grid_destinations_open_button"),
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_destinations_guide))
                             }
                         }
@@ -461,78 +462,79 @@ fun GridSplashPanel(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
             overlayTestTag = "grid_splash_web_dialog_overlay",
+            scrimTestTag = "grid_splash_web_dialog_scrim",
         ) { headerFocusRequester, dismissOverlay ->
-            HingeSafeModalFrame(
-                paneContentAlignment = Alignment.Center,
-                fillWindowWhenUnconstrained = false,
-                paneTestTag = "hinge_safe_grid_splash_web_dialog_pane",
-            ) { activePane ->
-                val bounds = resolveTabletModalBounds(
-                    windowWidthDp = windowWidthDp,
-                    windowHeightDp = windowHeightDp,
-                    safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
-                    safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
-                    tabletMaxWidthDp = 720.dp,
-                    desktopMaxWidthDp = 840.dp,
-                    tabletMaxHeightDp = tabletMaxHeightDp,
-                    phoneMaxHeightDp = Dp.Unspecified,
-                )
-                Box(
+            val activePane = LocalHingeSafeModalPaneMetrics.current
+            val bounds = resolveTabletModalBounds(
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
+                safePaneWidthDp = if (activePane?.isConstrained == true) activePane.paneWidthDp else Dp.Unspecified,
+                safePaneHeightDp = if (activePane?.isConstrained == true) activePane.paneHeightDp else Dp.Unspecified,
+                tabletMaxWidthDp = 720.dp,
+                desktopMaxWidthDp = 840.dp,
+                tabletMaxHeightDp = tabletMaxHeightDp,
+                phoneMaxHeightDp = Dp.Unspecified,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeAreaChromePadding()
+                    .padding(if (bounds.isBoundedTabletModal) LocalLinkpointDensity.current.controlHorizontalPadding else LocalLinkpointDensity.current.cardPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                ThemedToolPanel(
+                    title = dialogTitle,
+                    subtitle = stringResource(R.string.shell_grid_splash_web_dialog_subtitle),
+                    onClose = dismissOverlay,
+                    headerFocusRequester = headerFocusRequester,
+                    fillHeight = true,
+                    applyReadingMeasure = false,
+                    headerActions = {
+                        ThemedIconButton(
+                            onClick = { webController.goBack() },
+                            enabled = webController.canGoBack,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("grid_splash_webview_back"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.Back,
+                                contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                            )
+                        }
+                    },
                     modifier = Modifier
+                        .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
+                        .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
                         .fillMaxSize()
-                        .safeAreaChromePadding()
-                        .padding(if (bounds.isBoundedTabletModal) 24.dp else 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ThemedToolPanel(
-                        title = dialogTitle,
-                        subtitle = stringResource(R.string.shell_grid_splash_web_dialog_subtitle),
-                        onClose = dismissOverlay,
-                        headerFocusRequester = headerFocusRequester,
-                        fillHeight = true,
-                        headerActions = {
-                            ThemedIconButton(
-                                onClick = { webController.goBack() },
-                                enabled = webController.canGoBack,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("grid_splash_webview_back"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.Back,
-                                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
-                                )
+                        .semantics { isTraversalGroup = true }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+                                }
                             }
+                        }
+                        .testTag("grid_splash_web_dialog"),
+                ) {
+                    SlurlWebView(
+                        url = targetUrl,
+                        reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
+                        gridCacheKey = GridCacheKey.fromGrid(grid),
+                        webViewStorage = host.webViewStorage,
+                        audioFocusCoordinator = host.audioFocusCoordinator,
+                        controller = webController,
+                        contentDescription = webViewDescription,
+                        appLanguageTag = appLanguageTag,
+                        onSlurlSelected = { dest ->
+                            onSelectDestination(dest)
+                            dismissOverlay()
                         },
                         modifier = Modifier
-                            .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
-                            .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
-                            .fillMaxSize()
-                            .semantics { isTraversalGroup = true }
-                            .pointerInput(Unit) {
-                                detectTapGestures {}
-                            }
-                            .testTag("grid_splash_web_dialog"),
-                    ) {
-                        SlurlWebView(
-                            url = targetUrl,
-                            reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
-                            gridCacheKey = GridCacheKey.fromGrid(grid),
-                            webViewStorage = host.webViewStorage,
-                            audioFocusCoordinator = host.audioFocusCoordinator,
-                            controller = webController,
-                            contentDescription = webViewDescription,
-                            appLanguageTag = appLanguageTag,
-                            onSlurlSelected = { dest ->
-                                onSelectDestination(dest)
-                                dismissOverlay()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .testTag(webTag),
-                        )
-                    }
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag(webTag),
+                    )
                 }
             }
         }
@@ -565,11 +567,10 @@ internal fun GridInfoDetails(
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.6f),
             borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+            Column(Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Text(
                     text = info?.gridName ?: grid.label,
                     style = MaterialTheme.typography.titleSmall,
@@ -604,14 +605,14 @@ internal fun GridInfoDetails(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.45f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
                     .testTag("grid_info_error"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -639,7 +640,7 @@ internal fun GridInfoDetails(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.action_retry))
                     }
                 }
@@ -659,7 +660,7 @@ internal fun GridInfoDetails(
                         text = incident,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurface,
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }
@@ -717,7 +718,7 @@ internal fun GridInfoDetails(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_grid_splash_refresh_live_grid_info))
         }
     }
@@ -875,14 +876,13 @@ internal fun SlurlWebViewErrorFallback(
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.PANEL,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
         borderColor = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -894,7 +894,7 @@ internal fun SlurlWebViewErrorFallback(
                     .linkpointAssertiveAlert()
                     .testTag("slurl_webview_error_alert"),
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
             ) {
@@ -937,18 +937,18 @@ internal fun SlurlWebViewErrorFallback(
                 }
             }
             browserLaunchError?.let { errMsg ->
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
-                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                    borderColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
                         .testTag("slurl_webview_browser_error"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(10.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -1099,7 +1099,7 @@ internal fun SlurlWebView(
                 layout = LinkpointLoadingLayout.Inline,
                 label = loadingLabel,
                 boundedAnimation = true,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("slurl_webview_loading_banner"),

@@ -24,8 +24,10 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -134,6 +136,7 @@ class LiveSessionBuildBackendTest {
                 ),
             )
             assertFalse(backend.updateObjectShape(101L, PrimParams(), recordError))
+            assertFalse(backend.updateObjectSculpt(101L, SculptInfo(UUID.randomUUID(), 1), recordError))
             assertFalse(backend.updateObjectTextureEntry(101L, TextureEntry(default = defaultFace, faces = emptyMap()), recordError))
             assertNull(backend.applyPlanarTextureAlign(listOf(101L, 102L), faceIndex = 0, onError = recordError))
             assertFalse(backend.applyBaseMaterial(101L, objId, listOf(0), UUID.randomUUID(), recordError))
@@ -159,6 +162,7 @@ class LiveSessionBuildBackendTest {
                 ),
             )
             assertFalse(backend.updateObjectClickAction(101L, clickAction = 0, onError = recordError))
+            assertFalse(backend.updateObjectMaterial(101L, material = PhysicalMaterial.STONE, onError = recordError))
             assertFalse(backend.updateObjectSale(101L, saleType = 1, salePrice = 10, onError = recordError))
             assertFalse(backend.renameObject(101L, "Test", "Desc", recordError))
             assertFalse(
@@ -194,7 +198,7 @@ class LiveSessionBuildBackendTest {
                 ),
             )
 
-            assertEquals(35, errors.size)
+            assertEquals(37, errors.size)
             assertTrue(
                 "Expected every error to match disconnectedMessage, got: $errors",
                 errors.all { it == disconnectedMsg },
@@ -378,6 +382,49 @@ class LiveSessionBuildBackendTest {
                 errors.all { it.isNotBlank() && it != backend.disconnectedMessage },
             )
             assertTrue(pendingPacketBytes(circuit).isEmpty())
+        } finally {
+            circuit.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun updateObjectSculptSendsObjectExtraParamsAndProtectsMeshObjects() {
+        val (session, scope) = createDisconnectedSession()
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val circuit = configureConnectedSession(session, scope, agentId = agentId, sessionId = sessionId)
+        try {
+            val primObj = SimObject(localId = 401L, fullId = UUID.randomUUID())
+            val meshObj = SimObject(
+                localId = 402L,
+                fullId = UUID.randomUUID(),
+                sculpt = SculptInfo(UUID.randomUUID(), 5),
+            )
+            session.scene.putObject(primObj)
+            session.scene.putObject(meshObj)
+
+            val backend = LiveSessionBuildBackend(session = session)
+            val sculptAssetId = UUID.randomUUID()
+            val sculpt = SculptInfo(assetId = sculptAssetId, type = 2 or 0x80)
+            assertTrue(backend.updateObjectSculpt(401L, sculpt))
+            assertEquals(sculpt, session.scene.get(401L)?.sculpt)
+
+            val packets = pendingPacketBytes(circuit)
+            assertEquals(1, packets.size)
+            val decoded = PacketCodec.decode(packets.single())
+            assertEquals(Msg.ObjectExtraParams, decoded.messageId)
+
+            // Mesh objects cannot be mutated by shape or sculpt writes, and mesh sculpt payloads are rejected.
+            assertFalse(backend.updateObjectShape(402L, PrimParams(profileHollow = 0.5f)))
+            assertFalse(backend.updateObjectSculpt(402L, sculpt))
+            assertFalse(backend.updateObjectSculpt(401L, SculptInfo(UUID.randomUUID(), 5)))
+            assertEquals(1, pendingPacketBytes(circuit).size)
+
+            // Clearing sculpt on a non-mesh prim sends ObjectExtraParams and clears local scene state.
+            assertTrue(backend.updateObjectSculpt(401L, null))
+            assertNull(session.scene.get(401L)?.sculpt)
+            assertEquals(2, pendingPacketBytes(circuit).size)
         } finally {
             circuit.close()
             scope.cancel()

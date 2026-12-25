@@ -197,7 +197,9 @@ data class ParticleParams(
                 val count = c.u8()
                 val av = Vec3(c.fixed(true, 8, 7), c.fixed(true, 8, 7), c.fixed(true, 8, 7))
                 val acc = Vec3(c.fixed(true, 8, 7), c.fixed(true, 8, 7), c.fixed(true, 8, 7))
-                val tex = c.uuid()
+                val rawTex = c.uuid()
+                // BoM sentinel = no particle texture, masked like nil.
+                val tex = if (AvatarTextureSlots.isBomSentinel(rawTex)) UUID(0, 0) else rawTex
                 val target = c.uuid()
                 if (size > LEGACY_SIZE) c.u32() // size of the legacy data block
                 val dataFlags = c.u32()
@@ -697,7 +699,13 @@ class ParticleBatchSet(initialBatchCapacity: Int = DEFAULT_INITIAL_BATCH_CAPACIT
  * emission, expiry (O(1) swap-with-last for billboards, single-pass chronological compaction for
  * ribbons), and sprite packing perform zero per-particle heap allocations.
  */
-class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime(), private val maxLive: Int = 400) {
+class ParticleEmitter(
+    params: ParticleParams,
+    seed: Long = System.nanoTime(),
+    private val maxLive: Int = 400,
+) {
+    var params: ParticleParams = params
+        private set
     private val rnd = java.util.Random(seed)
     private val capacity = maxLive.coerceAtLeast(0)
     private val px = FloatArray(capacity)
@@ -721,6 +729,21 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
     val count: Int get() = liveCount
 
     private fun rand() = rnd.nextFloat()
+
+    /**
+     * Update emitter parameters in place without discarding live particles, burst cadence,
+     * origin tracking, or accumulated spin.
+     *
+     * Matches `LLViewerPartSourceScript::unpackPSS`: for finite emitters (`newParams.maxAge > 0f`),
+     * resets local elapsed `systemAge` only when `maxAge` or `startAge` changes.
+     */
+    fun updateParams(newParams: ParticleParams) {
+        val prevParams = params
+        params = newParams
+        if (newParams.maxAge > 0f && (newParams.maxAge != prevParams.maxAge || newParams.startAge != prevParams.startAge)) {
+            systemAge = 0f
+        }
+    }
 
     /**
      * Advance by [dt] seconds; the emitter sits at [origin] with orientation [rot], optional
@@ -781,7 +804,7 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
         val effQw = rot.w * spinW - rot.x * spinX - rot.y * spinY - rot.z * spinZ
 
         systemAge += dt
-        val active = systemAge >= params.startAge && (params.maxAge <= 0f || systemAge <= params.maxAge + params.startAge)
+        val active = params.maxAge <= 0f || params.startAge.coerceAtLeast(0f) + systemAge <= params.maxAge
         if (active) {
             sinceBurst += dt
             val rate = params.burstRate.coerceAtLeast(0.01f)
@@ -966,7 +989,7 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
         var dirY: Float
         var dirZ: Float
         when (params.pattern) {
-            ParticleParams.PATTERN_EXPLODE, ParticleParams.PATTERN_ANGLE_CONE_EMPTY -> {
+            ParticleParams.PATTERN_EXPLODE -> {
                 val z = rand() * 2f - 1f
                 val a = rand() * 2f * PI.toFloat()
                 val r = sqrt(1f - z * z)
@@ -975,16 +998,59 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
                 dirZ = z
             }
 
-            ParticleParams.PATTERN_ANGLE, ParticleParams.PATTERN_ANGLE_CONE -> {
+            ParticleParams.PATTERN_ANGLE -> {
                 val maxPi = PI.toFloat()
-                val minAngle = minOf(params.innerAngle, params.outerAngle).coerceIn(0f, maxPi)
-                val maxAngle = maxOf(params.innerAngle, params.outerAngle).coerceIn(0f, maxPi)
+                val rawInner = if (params.innerAngle.isNaN()) 0f else params.innerAngle
+                val rawOuter = if (params.outerAngle.isNaN()) 0f else params.outerAngle
+                val minAngle = minOf(rawInner, rawOuter).coerceIn(0f, maxPi)
+                val maxAngle = maxOf(rawInner, rawOuter).coerceIn(0f, maxPi)
+                val theta = minAngle + rand() * (maxAngle - minAngle)
+                val sign = if (rand() < 0.5f) -1f else 1f
+                dirX = sign * sin(theta)
+                dirY = 0f
+                dirZ = cos(theta)
+            }
+
+            ParticleParams.PATTERN_ANGLE_CONE -> {
+                val maxPi = PI.toFloat()
+                val rawInner = if (params.innerAngle.isNaN()) 0f else params.innerAngle
+                val rawOuter = if (params.outerAngle.isNaN()) 0f else params.outerAngle
+                val minAngle = minOf(rawInner, rawOuter).coerceIn(0f, maxPi)
+                val maxAngle = maxOf(rawInner, rawOuter).coerceIn(0f, maxPi)
                 val theta = minAngle + rand() * (maxAngle - minAngle)
                 val phi = rand() * 2f * maxPi
                 val sinTheta = sin(theta)
                 dirX = sinTheta * cos(phi)
                 dirY = sinTheta * sin(phi)
                 dirZ = cos(theta)
+            }
+
+            ParticleParams.PATTERN_ANGLE_CONE_EMPTY -> {
+                val maxPi = PI.toFloat()
+                val rawInner = if (params.innerAngle.isNaN()) 0f else params.innerAngle
+                val rawOuter = if (params.outerAngle.isNaN()) 0f else params.outerAngle
+                val minAngle = minOf(rawInner, rawOuter).coerceIn(0f, maxPi)
+                val maxAngle = maxOf(rawInner, rawOuter).coerceIn(0f, maxPi)
+                val lowerSpan = minAngle
+                val upperSpan = maxPi - maxAngle
+                val totalSpan = lowerSpan + upperSpan
+                if (totalSpan <= 0f) {
+                    dirX = 0f
+                    dirY = 0f
+                    dirZ = 0f
+                } else {
+                    val sample = rand() * totalSpan
+                    val theta = if (upperSpan <= 0f || sample < lowerSpan) {
+                        sample.coerceIn(0f, minAngle)
+                    } else {
+                        (maxAngle + (sample - lowerSpan)).coerceIn(maxAngle, maxPi)
+                    }
+                    val phi = rand() * 2f * maxPi
+                    val sinTheta = sin(theta)
+                    dirX = sinTheta * cos(phi)
+                    dirY = sinTheta * sin(phi)
+                    dirZ = cos(theta)
+                }
             }
 
             else -> {
@@ -1057,22 +1123,20 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
             val g: Float
             val b: Float
             val a: Float
-            val rawGlow: Float
             if (interpColor) {
                 r = sr + dr * t
                 g = sg + dg * t
                 b = sb + db * t
                 a = sa + da * t
-                rawGlow = startGlow + dGlow * t
             } else {
                 r = sr
                 g = sg
                 b = sb
                 a = sa
-                rawGlow = startGlow
             }
             val sizeX = if (interpScale) ssx + dsx * t else ssx
             val sizeY = if (interpScale) ssy + dsy * t else ssy
+            val rawGlow = startGlow + dGlow * t
             val glow = if (rawGlow.isFinite()) rawGlow.coerceIn(0f, 1f) else 0f
             out.addWithPackedFlags(
                 x = px[i],

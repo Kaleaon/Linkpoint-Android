@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -678,7 +679,7 @@ private fun ContactsDirectoryHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
@@ -824,7 +825,7 @@ private fun AddContactDialog(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+                            borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -839,7 +840,7 @@ private fun AddContactDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
@@ -1006,7 +1007,10 @@ private fun ContactEditor(
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) { Text(stringResource(R.string.shell_more_add_link)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+        ThemedFlowActionRow(
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        ) {
             ThemedButton(
                 onClick = {
                     onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis()))

@@ -3,9 +3,12 @@ package app.linkpoint.viewer.world
 import android.content.SharedPreferences
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
+import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
@@ -40,6 +43,68 @@ class HudOverlayLayoutSettingsTest {
         val cleared = raw.withClearedClusterPositions()
         assertTrue(cleared.isDefault)
         assertFalse(cleared.hasCustomClusterPositions)
+    }
+
+    @Test
+    fun orientationFromViewportResolvesPortraitLandscapeSquareAndNonFinite() {
+        assertEquals(Hud2dLayoutOrientation.PORTRAIT, Hud2dLayoutOrientation.fromViewport(360f, 800f))
+        assertEquals(Hud2dLayoutOrientation.PORTRAIT, Hud2dLayoutOrientation.fromViewport(600f, 600f))
+        assertEquals(Hud2dLayoutOrientation.LANDSCAPE, Hud2dLayoutOrientation.fromViewport(800f, 360f))
+        assertEquals(Hud2dLayoutOrientation.PORTRAIT, Hud2dLayoutOrientation.fromViewport(800f, Float.NaN))
+        assertEquals(Hud2dLayoutOrientation.PORTRAIT, Hud2dLayoutOrientation.fromViewport(Float.POSITIVE_INFINITY, 360f))
+        assertEquals(Hud2dLayoutOrientation.LANDSCAPE, Hud2dLayoutOrientation.fromKey("landscape"))
+        assertEquals(Hud2dLayoutOrientation.PORTRAIT, Hud2dLayoutOrientation.fromKey("unknown"))
+    }
+
+    @Test
+    fun portraitAndLandscapeClusterProfilesAreIndependentAndPreservedAcrossOneHandedMode() {
+        val portraitPos = Hud2dClusterPosition(0f, 0.5f)
+        val landscapePos = Hud2dClusterPosition(1f, 0.25f)
+
+        val landscapeOnly = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            clusterId = Hud2dClusterId.MINIMAP,
+            position = landscapePos,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+        )
+        assertFalse(landscapeOnly.isDefault)
+        assertTrue(landscapeOnly.hasCustomClusterPositions)
+        assertFalse(landscapeOnly.hasCustomClusterPositions(Hud2dLayoutOrientation.PORTRAIT))
+        assertTrue(landscapeOnly.hasCustomClusterPositions(Hud2dLayoutOrientation.LANDSCAPE))
+        assertNull(landscapeOnly.clusterPositionFor(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.PORTRAIT))
+        assertEquals(landscapePos, landscapeOnly.clusterPositionFor(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.LANDSCAPE))
+
+        val both = landscapeOnly.withClusterPosition(
+            clusterId = Hud2dClusterId.MINIMAP,
+            position = portraitPos,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+        )
+        assertEquals(portraitPos, both.clusterPositionFor(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.PORTRAIT))
+        assertEquals(landscapePos, both.clusterPositionFor(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.LANDSCAPE))
+
+        // Toggling one-handed mode on, swapping hands, and turning it off preserves both profiles.
+        val oneHandedRight = both.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+        val oneHandedLeft = oneHandedRight.withSwappedOneHandedHand()
+        val oneHandedOff = oneHandedLeft.withOneHandedMode(OneHandedHudMode.OFF)
+        assertEquals(both.clusterPositions, oneHandedOff.clusterPositions)
+        assertEquals(both.landscapeClusterPositions, oneHandedOff.landscapeClusterPositions)
+
+        // Clearing landscape leaves portrait intact.
+        val clearedLandscape = both.withClearedClusterPositions(Hud2dLayoutOrientation.LANDSCAPE)
+        assertEquals(portraitPos, clearedLandscape.clusterPositionFor(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.PORTRAIT))
+        assertTrue(clearedLandscape.clusterPositionsFor(Hud2dLayoutOrientation.LANDSCAPE).isEmpty())
+        assertFalse(clearedLandscape.isDefault)
+
+        // Removing single portrait cluster returns to default.
+        val fullyCleared = clearedLandscape.withoutClusterPosition(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.PORTRAIT)
+        assertTrue(fullyCleared.isDefault)
+        assertFalse(fullyCleared.hasCustomClusterPositions)
+
+        // Verify landscape Prefs key is registered in PrefsKeyRegistry.
+        assertFalse(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE))
+        val spec = PrefsKeyRegistry.resolve(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE)
+        assertNotNull(spec)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, spec?.category)
+        assertEquals(PrefValueType.STRING, spec?.valueType)
     }
 
     @Test

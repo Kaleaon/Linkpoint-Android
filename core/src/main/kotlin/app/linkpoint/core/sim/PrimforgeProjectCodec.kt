@@ -1,11 +1,19 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleParams
@@ -16,6 +24,9 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -137,7 +148,7 @@ interface PfsSchemaMigration {
  * - `assets/<uuid>.<ext>`: embedded textures, sculpts, meshes, and glTF 2.0 PBR materials.
  */
 object PrimforgeProjectCodec {
-    const val CURRENT_SCHEMA_VERSION = 1
+    const val CURRENT_SCHEMA_VERSION = 3
     const val DEFAULT_GENERATOR_VERSION = "Linkpoint-Android/1.0"
     const val MANIFEST_ENTRY = "manifest.json"
     const val SCENE_ENTRY = "scene.json"
@@ -148,12 +159,51 @@ object PrimforgeProjectCodec {
     const val MAX_TOTAL_UNCOMPRESSED_BYTES = 64L * 1024L * 1024L
     const val MAX_PRIMS = 16_384
 
-    val DEFAULT_MIGRATIONS: List<PfsSchemaMigration> = emptyList()
+    /**
+     * Built-in forward migration from schema v1 to v2.
+     *
+     * Schema v2 adds optional per-prim `mediaEntries`, `inspectInfo`, `taskInventory`, and
+     * `faceMaterialOverrides` fields that default to empty/null on v1 scene documents.
+     */
+    private object V1ToV2SchemaMigration : PfsSchemaMigration {
+        override val fromVersion: Int = 1
+        override val toVersion: Int = 2
+        override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> = manifest to scene
+    }
+
+    /**
+     * Built-in forward migration from schema v2 to v3.
+     *
+     * Schema v3 adds optional per-prim `faceLegacyMaterials` maps that default to empty on v2
+     * scene documents.
+     */
+    private object V2ToV3SchemaMigration : PfsSchemaMigration {
+        override val fromVersion: Int = 2
+        override val toVersion: Int = 3
+        override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> = manifest to scene
+    }
+
+    val DEFAULT_MIGRATIONS: List<PfsSchemaMigration> = listOf(
+        V1ToV2SchemaMigration,
+        V2ToV3SchemaMigration,
+    )
 
     internal val json: Json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
         explicitNulls = false
+    }
+
+    /** Serializes a single [LocalScenePrim] to JSON for companion journal entries. */
+    fun encodePrimJson(prim: LocalScenePrim): String = json.encodeToString(primToDto(prim))
+
+    /** Deserializes a single [LocalScenePrim] JSON payload written by [encodePrimJson], or returns `null`. */
+    fun decodePrimJson(rawJson: String): LocalScenePrim? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            dtoToPrim(json.decodeFromString<PfsPrimDto>(trimmed))
+        }.getOrNull()
     }
 
     private val DRIVE_PREFIX_REGEX = Regex("^[A-Za-z]:")
@@ -503,6 +553,15 @@ object PrimforgeProjectCodec {
             for (matId in prim.materialIds) {
                 addIfExternal(matId)
             }
+            for (override in prim.faceMaterialOverrides.values) {
+                for (texId in override.textures) {
+                    addIfExternal(texId)
+                }
+            }
+            for (legacyMaterial in prim.faceLegacyMaterials.values) {
+                addIfExternal(legacyMaterial.normMap)
+                addIfExternal(legacyMaterial.specMap)
+            }
             addIfExternal(prim.sculpt?.assetId)
             addIfExternal(prim.lightImage?.texture)
             addIfExternal(prim.particles?.textureId)
@@ -658,6 +717,15 @@ object PrimforgeProjectCodec {
         updateFlags = prim.updateFlags,
         text = prim.text,
         textColor = prim.textColor,
+        mediaEntries = prim.mediaEntries.map { entry -> entry?.let(::mediaEntryToDto) },
+        inspectInfo = prim.inspectInfo?.let(::inspectInfoToDto),
+        taskInventory = prim.taskInventory.map(::taskInventoryItemToDto),
+        faceMaterialOverrides = prim.faceMaterialOverrides.entries
+            .sortedBy { it.key }
+            .associate { (faceIdx, override) -> faceIdx.toString() to materialOverrideToDto(override) },
+        faceLegacyMaterials = prim.faceLegacyMaterials.entries
+            .sortedBy { it.key }
+            .associate { (faceIdx, material) -> faceIdx.toString() to legacyMaterialToDto(material) },
     )
 
     private fun dtoToPrim(dto: PfsPrimDto): LocalScenePrim = LocalScenePrim(
@@ -801,6 +869,222 @@ object PrimforgeProjectCodec {
         updateFlags = dto.updateFlags,
         text = dto.text,
         textColor = dto.textColor,
+        mediaEntries = dto.mediaEntries.map { entry -> entry?.let(::dtoToMediaEntry) },
+        inspectInfo = dto.inspectInfo?.let(::dtoToInspectInfo),
+        taskInventory = dto.taskInventory.map(::dtoToTaskInventoryItem),
+        faceMaterialOverrides = dto.faceMaterialOverrides.entries.mapNotNull { (k, v) ->
+            k.toIntOrNull()?.let { faceIdx -> faceIdx to dtoToMaterialOverride(v) }
+        }.toMap(),
+        faceLegacyMaterials = dto.faceLegacyMaterials.entries.mapNotNull { (k, v) ->
+            k.toIntOrNull()?.let { faceIdx -> faceIdx to dtoToLegacyMaterial(v) }
+        }.toMap(),
+    )
+
+    private fun mediaEntryToDto(entry: MediaEntry): PfsMediaEntryDto = PfsMediaEntryDto(
+        homeUrl = entry.homeUrl,
+        currentUrl = entry.currentUrl,
+        autoLoop = entry.autoLoop,
+        autoPlay = entry.autoPlay,
+        autoScale = entry.autoScale,
+        autoZoom = entry.autoZoom,
+        controls = entry.controls,
+        widthPx = entry.widthPx,
+        heightPx = entry.heightPx,
+        altImageEnable = entry.altImageEnable,
+        firstClickInteract = entry.firstClickInteract,
+        whitelistEnable = entry.whitelistEnable,
+        whitelist = entry.whitelist,
+        permsInteract = entry.permsInteract,
+        permsControl = entry.permsControl,
+    )
+
+    private fun dtoToMediaEntry(dto: PfsMediaEntryDto): MediaEntry = MediaEntry(
+        homeUrl = dto.homeUrl,
+        currentUrl = dto.currentUrl,
+        autoLoop = dto.autoLoop,
+        autoPlay = dto.autoPlay,
+        autoScale = dto.autoScale,
+        autoZoom = dto.autoZoom,
+        controls = dto.controls,
+        widthPx = dto.widthPx,
+        heightPx = dto.heightPx,
+        altImageEnable = dto.altImageEnable,
+        firstClickInteract = dto.firstClickInteract,
+        whitelistEnable = dto.whitelistEnable,
+        whitelist = dto.whitelist,
+        permsInteract = dto.permsInteract,
+        permsControl = dto.permsControl,
+    )
+
+    private fun inspectInfoToDto(info: ObjectInspectInfo): PfsObjectInspectInfoDto = PfsObjectInspectInfoDto(
+        objectId = info.objectId.toString(),
+        creatorId = info.creatorId?.toString(),
+        ownerId = info.ownerId?.toString(),
+        groupId = info.groupId?.toString(),
+        lastOwnerId = info.lastOwnerId?.toString(),
+        baseMask = info.baseMask,
+        ownerMask = info.ownerMask,
+        groupMask = info.groupMask,
+        everyoneMask = info.everyoneMask,
+        nextOwnerMask = info.nextOwnerMask,
+        saleType = info.saleType,
+        salePrice = info.salePrice,
+        name = info.name,
+        description = info.description,
+        touchName = info.touchName,
+        sitName = info.sitName,
+    )
+
+    private fun dtoToInspectInfo(dto: PfsObjectInspectInfoDto): ObjectInspectInfo = ObjectInspectInfo(
+        objectId = parseUuidOrThrow(dto.objectId, "prim.inspectInfo.objectId"),
+        creatorId = dto.creatorId?.let { parseUuidOrThrow(it, "prim.inspectInfo.creatorId") },
+        ownerId = dto.ownerId?.let { parseUuidOrThrow(it, "prim.inspectInfo.ownerId") },
+        groupId = dto.groupId?.let { parseUuidOrThrow(it, "prim.inspectInfo.groupId") },
+        lastOwnerId = dto.lastOwnerId?.let { parseUuidOrThrow(it, "prim.inspectInfo.lastOwnerId") },
+        baseMask = dto.baseMask,
+        ownerMask = dto.ownerMask,
+        groupMask = dto.groupMask,
+        everyoneMask = dto.everyoneMask,
+        nextOwnerMask = dto.nextOwnerMask,
+        saleType = dto.saleType,
+        salePrice = dto.salePrice,
+        name = dto.name,
+        description = dto.description,
+        touchName = dto.touchName,
+        sitName = dto.sitName,
+    )
+
+    private fun taskInventoryItemToDto(item: TaskInventoryItem): PfsTaskInventoryItemDto = PfsTaskInventoryItemDto(
+        itemId = item.itemId.toString(),
+        parentId = item.parentId.toString(),
+        assetId = item.assetId?.toString(),
+        name = item.name,
+        description = item.description,
+        assetType = item.assetType,
+        invType = item.invType,
+        flags = item.flags,
+        ownerMask = item.ownerMask,
+        nextOwnerMask = item.nextOwnerMask,
+        ownerId = item.ownerId?.toString(),
+        baseMask = item.baseMask,
+        groupMask = item.groupMask,
+        everyoneMask = item.everyoneMask,
+        groupId = item.groupId?.toString(),
+    )
+
+    private fun dtoToTaskInventoryItem(dto: PfsTaskInventoryItemDto): TaskInventoryItem = TaskInventoryItem(
+        itemId = parseUuidOrThrow(dto.itemId, "prim.taskInventory.itemId"),
+        parentId = parseUuidOrThrow(dto.parentId, "prim.taskInventory.parentId"),
+        assetId = dto.assetId?.let { parseUuidOrThrow(it, "prim.taskInventory.assetId") },
+        name = dto.name,
+        description = dto.description,
+        assetType = dto.assetType,
+        invType = dto.invType,
+        flags = dto.flags,
+        ownerMask = dto.ownerMask,
+        nextOwnerMask = dto.nextOwnerMask,
+        ownerId = dto.ownerId?.let { parseUuidOrThrow(it, "prim.taskInventory.ownerId") },
+        baseMask = dto.baseMask,
+        groupMask = dto.groupMask,
+        everyoneMask = dto.everyoneMask,
+        groupId = dto.groupId?.let { parseUuidOrThrow(it, "prim.taskInventory.groupId") },
+    )
+
+    private fun materialOverrideToDto(override: MaterialOverride): PfsMaterialOverrideDto = PfsMaterialOverrideDto(
+        baseColor = override.baseColor?.toList(),
+        emissive = override.emissive?.toList(),
+        metallicFactor = override.metallicFactor,
+        roughnessFactor = override.roughnessFactor,
+        alphaMode = override.alphaMode?.name,
+        alphaCutoff = override.alphaCutoff,
+        doubleSided = override.doubleSided,
+        textures = override.textures.map { it?.toString() },
+        transforms = override.transforms.entries
+            .sortedBy { it.key.ordinal }
+            .associate { (slot, xf) ->
+                slot.name to PfsTextureTransformOverrideDto(
+                    offsetU = xf.offsetU,
+                    offsetV = xf.offsetV,
+                    scaleU = xf.scaleU,
+                    scaleV = xf.scaleV,
+                    rotation = xf.rotation,
+                )
+            },
+        ior = override.ior,
+        specularFactor = override.specularFactor,
+        specularColorFactor = override.specularColorFactor?.toList(),
+    )
+
+    private fun dtoToMaterialOverride(dto: PfsMaterialOverrideDto): MaterialOverride = MaterialOverride(
+        baseColor = dto.baseColor?.let { floatArrayOfSize(it, 4, 1f) },
+        emissive = dto.emissive?.let { floatArrayOfSize(it, 3, 0f) },
+        metallicFactor = dto.metallicFactor,
+        roughnessFactor = dto.roughnessFactor,
+        alphaMode = dto.alphaMode?.let { raw -> runCatching { AlphaMode.valueOf(raw) }.getOrNull() },
+        alphaCutoff = dto.alphaCutoff,
+        doubleSided = dto.doubleSided,
+        textures = dto.textures.map { raw ->
+            raw?.let { parseUuidOrThrow(it, "prim.faceMaterialOverrides.textures") }
+        },
+        transforms = dto.transforms.entries.mapNotNull { (slotName, xf) ->
+            val slot = runCatching { TextureSlot.valueOf(slotName) }.getOrNull() ?: return@mapNotNull null
+            slot to TextureTransformOverride(
+                offsetU = xf.offsetU,
+                offsetV = xf.offsetV,
+                scaleU = xf.scaleU,
+                scaleV = xf.scaleV,
+                rotation = xf.rotation,
+            )
+        }.toMap(),
+        ior = dto.ior,
+        specularFactor = dto.specularFactor,
+        specularColorFactor = dto.specularColorFactor?.let { floatArrayOfSize(it, 3, 1f) },
+    )
+
+    private fun textureTransformToDto(transform: TextureTransform): PfsTextureTransformDto = PfsTextureTransformDto(
+        offsetU = transform.offsetU,
+        offsetV = transform.offsetV,
+        scaleU = transform.scaleU,
+        scaleV = transform.scaleV,
+        rotation = transform.rotation,
+    )
+
+    private fun dtoToTextureTransform(dto: PfsTextureTransformDto): TextureTransform = TextureTransform(
+        offsetU = dto.offsetU,
+        offsetV = dto.offsetV,
+        scaleU = dto.scaleU,
+        scaleV = dto.scaleV,
+        rotation = dto.rotation,
+    )
+
+    private fun legacyMaterialToDto(material: LegacyMaterial): PfsLegacyMaterialDto = PfsLegacyMaterialDto(
+        diffuseAlphaMode = material.diffuseAlphaMode.name,
+        alphaMaskCutoff = material.alphaMaskCutoff,
+        normMap = material.normMap?.toString(),
+        normTransform = textureTransformToDto(material.normTransform),
+        specMap = material.specMap?.toString(),
+        specTransform = textureTransformToDto(material.specTransform),
+        specColorR = material.specColorR,
+        specColorG = material.specColorG,
+        specColorB = material.specColorB,
+        specColorA = material.specColorA,
+        specExp = material.specExp,
+        envIntensity = material.envIntensity,
+    )
+
+    private fun dtoToLegacyMaterial(dto: PfsLegacyMaterialDto): LegacyMaterial = LegacyMaterial(
+        diffuseAlphaMode = LegacyAlphaMode.fromLlsd(dto.diffuseAlphaMode) ?: LegacyAlphaMode.BLEND,
+        alphaMaskCutoff = dto.alphaMaskCutoff.coerceIn(0, 255),
+        normMap = dto.normMap?.let { parseUuidOrThrow(it, "prim.faceLegacyMaterials.normMap") },
+        normTransform = dtoToTextureTransform(dto.normTransform),
+        specMap = dto.specMap?.let { parseUuidOrThrow(it, "prim.faceLegacyMaterials.specMap") },
+        specTransform = dtoToTextureTransform(dto.specTransform),
+        specColorR = if (dto.specColorR.isFinite()) dto.specColorR.coerceIn(0f, 1f) else 1f,
+        specColorG = if (dto.specColorG.isFinite()) dto.specColorG.coerceIn(0f, 1f) else 1f,
+        specColorB = if (dto.specColorB.isFinite()) dto.specColorB.coerceIn(0f, 1f) else 1f,
+        specColorA = if (dto.specColorA.isFinite()) dto.specColorA.coerceIn(0f, 1f) else 1f,
+        specExp = dto.specExp.coerceIn(0, 255),
+        envIntensity = dto.envIntensity.coerceIn(0, 255),
     )
 
     private fun faceToDto(face: FaceAppearance): PfsFaceAppearanceDto = PfsFaceAppearanceDto(
@@ -1020,6 +1304,114 @@ internal data class PfsParticleParamsDto(
 )
 
 @Serializable
+internal data class PfsMediaEntryDto(
+    val homeUrl: String = "",
+    val currentUrl: String = "",
+    val autoLoop: Boolean = false,
+    val autoPlay: Boolean = false,
+    val autoScale: Boolean = false,
+    val autoZoom: Boolean = false,
+    val controls: Int = 0,
+    val widthPx: Int = 0,
+    val heightPx: Int = 0,
+    val altImageEnable: Boolean = false,
+    val firstClickInteract: Boolean = false,
+    val whitelistEnable: Boolean = false,
+    val whitelist: List<String> = emptyList(),
+    val permsInteract: Int = ObjectMediaPlayback.PERM_ALL,
+    val permsControl: Int = ObjectMediaPlayback.PERM_ALL,
+)
+
+@Serializable
+internal data class PfsObjectInspectInfoDto(
+    val objectId: String,
+    val creatorId: String? = null,
+    val ownerId: String? = null,
+    val groupId: String? = null,
+    val lastOwnerId: String? = null,
+    val baseMask: Long = 0L,
+    val ownerMask: Long = 0L,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val nextOwnerMask: Long = 0L,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+    val name: String = "",
+    val description: String = "",
+    val touchName: String = "",
+    val sitName: String = "",
+)
+
+@Serializable
+internal data class PfsTaskInventoryItemDto(
+    val itemId: String,
+    val parentId: String,
+    val assetId: String? = null,
+    val name: String,
+    val description: String = "",
+    val assetType: Int,
+    val invType: Int,
+    val flags: Long = 0L,
+    val ownerMask: Long = 0L,
+    val nextOwnerMask: Long = 0L,
+    val ownerId: String? = null,
+    val baseMask: Long = 0L,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val groupId: String? = null,
+)
+
+@Serializable
+internal data class PfsTextureTransformOverrideDto(
+    val offsetU: Float? = null,
+    val offsetV: Float? = null,
+    val scaleU: Float? = null,
+    val scaleV: Float? = null,
+    val rotation: Float? = null,
+)
+
+@Serializable
+internal data class PfsMaterialOverrideDto(
+    val baseColor: List<Float>? = null,
+    val emissive: List<Float>? = null,
+    val metallicFactor: Float? = null,
+    val roughnessFactor: Float? = null,
+    val alphaMode: String? = null,
+    val alphaCutoff: Float? = null,
+    val doubleSided: Boolean? = null,
+    val textures: List<String?> = emptyList(),
+    val transforms: Map<String, PfsTextureTransformOverrideDto> = emptyMap(),
+    val ior: Float? = null,
+    val specularFactor: Float? = null,
+    val specularColorFactor: List<Float>? = null,
+)
+
+@Serializable
+internal data class PfsTextureTransformDto(
+    val offsetU: Float = 0f,
+    val offsetV: Float = 0f,
+    val scaleU: Float = 1f,
+    val scaleV: Float = 1f,
+    val rotation: Float = 0f,
+)
+
+@Serializable
+internal data class PfsLegacyMaterialDto(
+    val diffuseAlphaMode: String = LegacyAlphaMode.BLEND.name,
+    val alphaMaskCutoff: Int = 0,
+    val normMap: String? = null,
+    val normTransform: PfsTextureTransformDto = PfsTextureTransformDto(),
+    val specMap: String? = null,
+    val specTransform: PfsTextureTransformDto = PfsTextureTransformDto(),
+    val specColorR: Float = 1f,
+    val specColorG: Float = 1f,
+    val specColorB: Float = 1f,
+    val specColorA: Float = 1f,
+    val specExp: Int = LegacyMaterial.DEFAULT_SPEC_EXP,
+    val envIntensity: Int = LegacyMaterial.DEFAULT_ENV_INTENSITY,
+)
+
+@Serializable
 internal data class PfsPrimDto(
     val localId: Long,
     val fullId: String? = null,
@@ -1046,4 +1438,9 @@ internal data class PfsPrimDto(
     val updateFlags: Long = 0L,
     val text: String? = null,
     val textColor: Int = SimObject.DEFAULT_TEXT_COLOR,
+    val mediaEntries: List<PfsMediaEntryDto?> = emptyList(),
+    val inspectInfo: PfsObjectInspectInfoDto? = null,
+    val taskInventory: List<PfsTaskInventoryItemDto> = emptyList(),
+    val faceMaterialOverrides: Map<String, PfsMaterialOverrideDto> = emptyMap(),
+    val faceLegacyMaterials: Map<String, PfsLegacyMaterialDto> = emptyMap(),
 )

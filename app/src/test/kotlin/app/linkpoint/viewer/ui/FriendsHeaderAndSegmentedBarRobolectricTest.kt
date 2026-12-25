@@ -41,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral regression tests for GitHub issue #853:
@@ -100,6 +101,30 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
                 windowWidthDp = 840.dp,
                 panelWidthDp = 420.dp,
                 fontScale = 1.0f,
+            ),
+        )
+        // Wide-tracked SegStyle.TEXT (Art Deco / RULE_RAIL) scrolls even on wide panels with <= 3 tabs,
+        // while SegStyle.FILL ignores wideTrackedText.
+        assertTrue(
+            shouldScrollSegmentedSubViewBar(
+                entryCount = 3,
+                explicitScrollable = false,
+                segStyle = SegStyle.TEXT,
+                windowWidthDp = 840.dp,
+                panelWidthDp = 420.dp,
+                fontScale = 1.0f,
+                wideTrackedText = true,
+            ),
+        )
+        assertFalse(
+            shouldScrollSegmentedSubViewBar(
+                entryCount = 3,
+                explicitScrollable = false,
+                segStyle = SegStyle.FILL,
+                windowWidthDp = 840.dp,
+                panelWidthDp = 420.dp,
+                fontScale = 1.0f,
+                wideTrackedText = true,
             ),
         )
     }
@@ -215,7 +240,7 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
             ),
         )
         // Uppercase SegStyle.TEXT with 0.0f headerLetterSpacing (Brutalist) resolves 0.sp;
-        // positive headerLetterSpacing uppercase SegStyle.TEXT (Rule Rail) keeps 0.8.sp.
+        // positive headerLetterSpacing uppercase SegStyle.TEXT (Rule Rail) honors 1.4.sp directly.
         assertEquals(
             0.sp,
             segmentedSubViewLetterSpacing(
@@ -225,7 +250,7 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
             ),
         )
         assertEquals(
-            0.8.sp,
+            1.4.sp,
             segmentedSubViewLetterSpacing(
                 segStyle = LayoutPacks.RULE_RAIL.look.seg,
                 uppercaseLabels = LayoutPacks.RULE_RAIL.uppercaseHeaders,
@@ -309,5 +334,58 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
         assertTrue(brutalistAction.action?.invoke(brutalistLayouts) == true)
         assertTrue(brutalistLayouts.isNotEmpty())
         assertEquals(0.sp, brutalistLayouts.first().layoutInput.style.letterSpacing)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun artDecoSegmentedSubViewBarHonorsWideTrackingAndScrollsWithoutEllipsizingOnWidePanel() {
+        val entries = listOf(
+            SubViewEntry(id = "all", label = "All Friends", shortLabel = "ALL"),
+            SubViewEntry(id = "online", label = "Online", shortLabel = "ON"),
+            SubViewEntry(id = "offline", label = "Offline", shortLabel = "OFF"),
+        )
+        var selected by mutableStateOf("all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.RULE_RAIL) {
+                Box(Modifier.width(420.dp)) {
+                    ThemedSegmentedSubViewBar(
+                        entries = entries,
+                        selectedId = selected,
+                        onSelect = { selected = it },
+                        scrollable = false,
+                    )
+                }
+            }
+        }
+
+        val horizontalScrollMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+        val _ = composeRule.onAllNodes(horizontalScrollMatcher).assertCountEquals(1)
+
+        for (expectedLabel in listOf("ALL FRIENDS", "ONLINE", "OFFLINE")) {
+            val labelNode = composeRule.onNodeWithText(expectedLabel, useUnmergedTree = true)
+            val _ = labelNode.assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val action = labelNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            assertTrue(action.action?.invoke(layouts) == true)
+            assertTrue(layouts.isNotEmpty())
+            val layout = layouts.first()
+            assertEquals(1.4.sp, layout.layoutInput.style.letterSpacing)
+            assertEquals(1, layout.lineCount)
+            assertFalse(
+                "Art Deco segmented tab '$expectedLabel' must not ellipsize",
+                layout.isLineEllipsized(0),
+            )
+            assertFalse(
+                "Art Deco segmented tab '$expectedLabel' must not overflow vertically",
+                layout.didOverflowHeight,
+            )
+            assertEquals(
+                "Art Deco segmented tab '$expectedLabel' must render all characters without clipping",
+                expectedLabel.length,
+                layout.getLineEnd(0, visibleEnd = true),
+            )
+        }
     }
 }

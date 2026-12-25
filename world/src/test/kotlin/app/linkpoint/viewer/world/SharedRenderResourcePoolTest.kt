@@ -6,6 +6,8 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
@@ -67,7 +69,24 @@ class SharedRenderResourcePoolTest {
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     private fun sampleTexture(
@@ -95,6 +114,190 @@ class SharedRenderResourcePoolTest {
         skinJoints = intArrayOf(0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0),
         skinWeights = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f),
     )
+
+    @Test
+    fun nullUuidFailsClosedAcrossPoolTextureAndGeometryCaches() {
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 256 * 1024L,
+                maxGeometryPoolBytes = 256 * 1024L,
+            )
+        val nullId = UUID(0L, 0L)
+        val data = sampleTexture(dim = 8, fill = 0x33)
+
+        // Put returns an unstored candidate; nothing is pooled or served.
+        val candidate = pool.putTexture(nullId, data)
+        assertSame(data, candidate.data)
+        assertEquals(0, pool.textureCount)
+        assertEquals(0L, pool.texturePoolBytes)
+        assertNull(pool.getTexture(nullId))
+        assertNull(pool.peekTexture(nullId))
+        assertEquals(0L, pool.textureHits)
+        assertEquals(0L, pool.textureMisses)
+        assertNull(
+            pool.putTextureIfEpochMatches(nullId, data, pool.currentTextureEpoch()),
+        )
+        assertEquals(0, pool.textureCount)
+        assertFalse(
+            pool.enqueueReadyForGpuIfPooled(
+                nullId,
+                PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                1f,
+            ),
+        )
+        assertNull(pool.streamState(nullId))
+
+        // Null-asset geometry keys (mesh/sculpt/rigged) likewise never pool.
+        val faces = listOf(sampleTriangleFace())
+        val keys =
+            listOf(
+                SharedGeometryKey.Mesh(nullId, "high_lod", mirrorMask = 0),
+                SharedGeometryKey.Sculpt(nullId, type = 1, mirrorMask = 0),
+                SharedGeometryKey.RiggedMesh(nullId, "high_lod", maxBoneIndex = 31),
+            )
+        for (key in keys) {
+            val entry = pool.putGeometry(key, faces)
+            assertSame(faces, entry.faces)
+            assertNull(pool.getGeometry(key))
+        }
+        assertEquals(0, pool.geometryCount)
+        assertEquals(0L, pool.geometryPoolBytes)
+        assertEquals(0L, pool.geometryHits)
+        assertEquals(0L, pool.geometryMisses)
+        // getOrPutFaces still builds, but the result is not retained.
+        var builds = 0
+        val built =
+            pool.getOrPutFaces(keys[0]) {
+                builds++
+                faces
+            }
+        assertSame(faces, built)
+        assertEquals(1, builds)
+        assertEquals(0, pool.geometryCount)
+    }
+
+    @Test
+    fun bomSentinelFailsClosedAcrossPoolStreamingAndFetcherPeeks() {
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 256 * 1024L,
+                maxGeometryPoolBytes = 256 * 1024L,
+            )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+        val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
+        try {
+            val data = sampleTexture(dim = 8, fill = 0x33)
+            for (bomId in listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER)) {
+                // Put returns an unstored candidate; nothing is pooled or served.
+                val candidate = pool.putTexture(bomId, data)
+                assertSame(data, candidate.data)
+                assertNull(pool.getTexture(bomId))
+                assertNull(pool.peekTexture(bomId))
+                assertNull(pool.putTextureIfEpochMatches(bomId, data, pool.currentTextureEpoch()))
+                // Streaming requests refuse without creating a track or queue entry.
+                assertNull(
+                    pool.requestTextureAsync(
+                        fetcher = fetcher,
+                        id = bomId,
+                        priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        distanceSq = 1f,
+                    ),
+                )
+                assertFalse(pool.prefetchTextureMipAsync(fetcher, bomId, targetMaxDimension = 32))
+                assertFalse(
+                    pool.enqueueReadyForGpuIfPooled(
+                        bomId,
+                        PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        1f,
+                    ),
+                )
+                assertNull(pool.streamState(bomId))
+                // Direct streamer reads/requeue fail closed too, not just
+                // the pool wrapper: no track, no ready-for-GPU entry.
+                assertNull(pool.textureStreamer.streamState(bomId))
+                assertFalse(pool.textureStreamer.isVisibleTrack(bomId))
+                assertNull(pool.textureStreamer.peekReadyEntry(bomId))
+                pool.textureStreamer.requeueReadyForGpu(
+                    PriorityTextureLoadQueue.Request(
+                        id = bomId,
+                        priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        distanceSq = 1f,
+                        targetMaxDimension = 128,
+                        highPriority = false,
+                        generation = 1L,
+                    ),
+                )
+                assertNull(pool.textureStreamer.pollNextReadyForGpu())
+                assertEquals(0L, pool.textureStreamer.readyForGpuBytes)
+                assertEquals(0, pool.stats().readyForGpuCount)
+                // The load queue itself refuses sentinel ids too, not
+                // just its guarded callers; a real id still queues.
+                val loadQueue = PriorityTextureLoadQueue()
+                loadQueue.enqueue(bomId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                loadQueue.enqueue(FaceAppearance.NULL_ID, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                assertEquals(0, loadQueue.pendingCount)
+                assertNull(loadQueue.pollNext())
+                val realId = java.util.UUID.fromString("11111111-2222-3333-4444-555555555555")
+                loadQueue.enqueue(realId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                assertEquals(1, loadQueue.pendingCount)
+                assertEquals(realId, loadQueue.pollNext()?.id)
+                // Fetcher peeks fail closed for sentinel ids too.
+                assertNull(fetcher.peek(bomId))
+                assertNull(fetcher.peekMip(bomId))
+                assertFalse(fetcher.hasAny(bomId))
+                assertNull(fetcher.failure(bomId))
+                assertNull(fetcher.requestedTargetDimension(bomId))
+            }
+            assertEquals(0, pool.textureCount)
+            assertEquals(0, pool.stats().streamingQueued)
+            // BoM-asset geometry keys likewise never pool or serve.
+            val faces = listOf(sampleTriangleFace())
+            val geometryKeys =
+                listOf(
+                    SharedGeometryKey.Mesh(AvatarTextureSlots.BOM_HEAD, "high_lod", mirrorMask = 0),
+                    SharedGeometryKey.Sculpt(AvatarTextureSlots.BOM_UPPER, type = 1, mirrorMask = 0),
+                    SharedGeometryKey.RiggedMesh(AvatarTextureSlots.BOM_LOWER, "high_lod", maxBoneIndex = 31),
+                )
+            for (key in geometryKeys) {
+                val entry = pool.putGeometry(key, faces)
+                assertSame(faces, entry.faces)
+                assertNull(pool.getGeometry(key))
+            }
+            var builds = 0
+            val built =
+                pool.getOrPutFaces(geometryKeys[0]) {
+                    builds++
+                    faces
+                }
+            assertSame(faces, built)
+            assertEquals(1, builds)
+            assertEquals(0, pool.geometryCount)
+            assertEquals(0L, pool.geometryPoolBytes)
+            assertEquals(0L, pool.geometryHits)
+            assertEquals(0L, pool.geometryMisses)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 
     @Test
     fun texturePoolProtectsFullResFromPreviewDowngradeAndEvictsAfterGpuUpload() {

@@ -478,4 +478,224 @@ class MapTileLoaderTest {
         assertEquals(2, MapTileLoader.computeInSampleSize(1024, 1024, 512))
         assertEquals(4, MapTileLoader.computeInSampleSize(2048, 512, 512))
     }
+
+    @Test
+    fun updateCacheLimitsEvictsExcessLruEntriesImmediatelyAndSkipsOversizeTiles() = runBlocking {
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, url.toByteArray())
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        val observedDimensions = mutableListOf<Int>()
+        val loader = MapTileLoader(
+            http = http,
+            maxMemoryEntries = 8,
+            maxMemoryBytes = 1024L,
+            maxTileDimensionPx = 512,
+            preferRgb565 = false,
+            bitmapDecoder = { _, maxDim ->
+                observedDimensions += maxDim
+                DecodedMapTile(fakeBitmap(), byteSize = 100L)
+            },
+        )
+        val u1 = "https://map.secondlife.com/t1.jpg"
+        val u2 = "https://map.secondlife.com/t2.jpg"
+        val u3 = "https://map.secondlife.com/t3.jpg"
+        val u4 = "https://map.secondlife.com/t4.jpg"
+
+        assertNotNull(loader.loadBitmap(u1))
+        assertNotNull(loader.loadBitmap(u2))
+        assertNotNull(loader.loadBitmap(u3))
+        assertNotNull(loader.loadBitmap(u4))
+        // Touch u1 so LRU order becomes u2 (oldest), u3, u4, u1 (newest).
+        assertNotNull(loader.peekMemory(u1))
+        assertEquals(4, loader.memoryEntryCount())
+        assertEquals(400L, loader.memoryBytesUsed())
+
+        // Reducing maxMemoryEntries immediately evicts oldest entries (u2, u3).
+        loader.updateCacheLimits(maxMemoryEntries = 2)
+        assertEquals(2, loader.maxMemoryEntries)
+        assertEquals(2, loader.memoryEntryCount())
+        assertEquals(200L, loader.memoryBytesUsed())
+        assertNull(loader.peekMemory(u2))
+        assertNull(loader.peekMemory(u3))
+        assertNotNull(loader.peekMemory(u4))
+        assertNotNull(loader.peekMemory(u1))
+
+        // Reducing maxMemoryBytes immediately evicts oldest remaining entry (u4).
+        loader.updateCacheLimits(
+            maxMemoryBytes = 150L,
+            maxTileDimensionPx = MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX,
+            preferRgb565 = true,
+        )
+        assertEquals(150L, loader.maxMemoryBytes)
+        assertEquals(MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX, loader.maxTileDimensionPx)
+        assertTrue(loader.preferRgb565)
+        assertEquals(1, loader.memoryEntryCount())
+        assertEquals(100L, loader.memoryBytesUsed())
+        assertNull(loader.peekMemory(u4))
+        assertNotNull(loader.peekMemory(u1))
+
+        // Oversize tile exceeding the reduced maxMemoryBytes is skipped without throwing.
+        val oversizeUrl = "https://map.secondlife.com/oversize.jpg"
+        loader.putMemory(
+            url = oversizeUrl,
+            tile = DecodedMapTile(fakeBitmap(), byteSize = 200L),
+            expectedGeneration = loader.currentCacheGeneration(),
+        )
+        assertNull(loader.peekMemory(oversizeUrl))
+        assertEquals(1, loader.memoryEntryCount())
+        assertEquals(100L, loader.memoryBytesUsed())
+
+        // Subsequent decode uses the updated maxTileDimensionPx.
+        val u5 = "https://map.secondlife.com/t5.jpg"
+        assertNotNull(loader.loadBitmap(u5))
+        assertEquals(MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX, observedDimensions.last())
+
+        // Invalid non-positive limits are rejected without mutating existing state.
+        for (invalidUpdate in listOf<() -> Unit>(
+            { loader.updateCacheLimits(maxMemoryEntries = 0) },
+            { loader.updateCacheLimits(maxMemoryBytes = 0L) },
+            { loader.updateCacheLimits(maxTileDimensionPx = -1) },
+        )) {
+            var threw = false
+            try {
+                invalidUpdate()
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("Expected IllegalArgumentException for non-positive cache limit", threw)
+        }
+        assertEquals(2, loader.maxMemoryEntries)
+        assertEquals(150L, loader.maxMemoryBytes)
+        assertEquals(MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX, loader.maxTileDimensionPx)
+    }
+
+    @Test
+    fun decodeAndroidMapTileUsesRgb565ByteAccountingForOpaqueTilesAndPreservesAlphaPng() {
+        val opaqueBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(0xFF3A5A46.toInt())
+        }
+        val opaqueJpeg = java.io.ByteArrayOutputStream().use { out ->
+            assertTrue(opaqueBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out))
+            out.toByteArray()
+        }
+
+        val argbDecoded = MapTileLoader.decodeAndroidMapTile(
+            bytes = opaqueJpeg,
+            maxDimensionPx = 512,
+            preferRgb565 = false,
+        )
+        assertNotNull(argbDecoded)
+        assertEquals(Bitmap.Config.ARGB_8888, argbDecoded!!.bitmap.config)
+        assertEquals(16L * 16L * 4L, argbDecoded.byteSize)
+
+        val rgb565Decoded = MapTileLoader.decodeAndroidMapTile(
+            bytes = opaqueJpeg,
+            maxDimensionPx = 512,
+            preferRgb565 = true,
+        )
+        assertNotNull(rgb565Decoded)
+        assertEquals(Bitmap.Config.RGB_565, rgb565Decoded!!.bitmap.config)
+        assertEquals(16L * 16L * 2L, rgb565Decoded.byteSize)
+        assertEquals(argbDecoded.byteSize / 2L, rgb565Decoded.byteSize)
+
+        // Config-driven byte accounting inspects bitmap.config (so transparent PNGs that Android
+        // preserves as ARGB_8888 under preferRgb565=true are accounted at 4 Bpp, not 2 Bpp).
+        assertEquals(1L, MapTileLoader.bytesPerPixel(Bitmap.Config.ALPHA_8))
+        assertEquals(2L, MapTileLoader.bytesPerPixel(Bitmap.Config.RGB_565))
+        assertEquals(4L, MapTileLoader.bytesPerPixel(Bitmap.Config.ARGB_8888))
+        assertEquals(8L, MapTileLoader.bytesPerPixel(Bitmap.Config.RGBA_F16))
+        assertEquals(4L, MapTileLoader.bytesPerPixel(null))
+
+        val alphaBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(0x803A5A46.toInt())
+        }
+        val alphaPng = java.io.ByteArrayOutputStream().use { out ->
+            assertTrue(alphaBitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+            out.toByteArray()
+        }
+        val alphaDecoded = MapTileLoader.decodeAndroidMapTile(
+            bytes = alphaPng,
+            maxDimensionPx = 512,
+            preferRgb565 = true,
+        )
+        assertNotNull(alphaDecoded)
+        val expectedAlphaBytes = alphaDecoded!!.bitmap.width.toLong() *
+            alphaDecoded.bitmap.height.toLong() *
+            MapTileLoader.bytesPerPixel(alphaDecoded.bitmap.config)
+        assertEquals(expectedAlphaBytes, alphaDecoded.byteSize)
+    }
+
+    @Test
+    fun loadTileDistinguishesLoadedNotFoundAndUnavailableWithoutNegativeCaching() = runBlocking {
+        val tileBytes = testPngBytes()
+        val requestCounts = mutableMapOf<String, Int>()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                requestCounts[url] = (requestCounts[url] ?: 0) + 1
+                return when {
+                    url.endsWith("/ok.jpg") -> HttpResponse(200, tileBytes)
+                    url.endsWith("/water.jpg") -> HttpResponse(404, ByteArray(0))
+                    url.endsWith("/server-error.jpg") -> HttpResponse(503, ByteArray(0))
+                    url.endsWith("/io-error.jpg") -> throw java.io.IOException("simulated network outage")
+                    else -> HttpResponse(500, ByteArray(0))
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        val cacheBaseRoot = File(tempRoot, "typed-result-cache").apply { val _ = mkdirs() }
+        val manager = AssetCacheManager(
+            initialRootDir = cacheBaseRoot,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = "grid-typed",
+        )
+        val loader = MapTileLoader(
+            http = http,
+            diskCacheProvider = manager::activeMapTileDiskCache,
+            bitmapDecoder = { _, _ -> DecodedMapTile(fakeBitmap(), byteSize = 512L) },
+        )
+
+        val loaded = loader.loadTile("https://map.secondlife.com/ok.jpg")
+        assertTrue("Expected HTTP 200 to map to Loaded", loaded is MapTileLoadResult.Loaded)
+        assertSame((loaded as MapTileLoadResult.Loaded).bitmap, loader.peekMemory("https://map.secondlife.com/ok.jpg"))
+
+        val notFound = loader.loadTile("https://map.secondlife.com/water.jpg")
+        assertEquals(MapTileLoadResult.NotFound, notFound)
+        // 404 water tiles must not be negatively cached and remain retryable.
+        assertEquals(MapTileLoadResult.NotFound, loader.loadTile("https://map.secondlife.com/water.jpg"))
+        assertEquals(2, requestCounts["https://map.secondlife.com/water.jpg"])
+
+        assertEquals(
+            MapTileLoadResult.Unavailable,
+            loader.loadTile("https://map.secondlife.com/server-error.jpg"),
+        )
+        assertEquals(
+            MapTileLoadResult.Unavailable,
+            loader.loadTile("https://map.secondlife.com/io-error.jpg"),
+        )
+        assertEquals(MapTileLoadResult.Unavailable, loader.loadTile(""))
+    }
 }

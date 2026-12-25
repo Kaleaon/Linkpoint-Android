@@ -339,4 +339,93 @@ class ShellCompactHeightPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun pipBoySubViewDockingPredicates_alignAcrossPortraitLandscapeBookSplitTabletAndKeypad() {
+        val portraitPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = false,
+            windowWidthDp = 360.dp,
+        )
+        assertFalse(portraitPolicy.useStartRail)
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = portraitPolicy.useStartRail))
+        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = portraitPolicy.useStartRail))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = portraitPolicy.useStartRail))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = portraitPolicy.useStartRail))
+        assertTrue(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = portraitPolicy.useStartRail))
+        assertTrue(shouldDockInventoryThumbTabsAtBottom(useStartRail = portraitPolicy.useStartRail))
+
+        // Narrow landscape (640x360dp): start rail active, bottom sub-view docking disabled everywhere.
+        val narrowLandscapePolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 640.dp,
+        )
+        assertTrue(narrowLandscapePolicy.useStartRail)
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = narrowLandscapePolicy.useStartRail))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = narrowLandscapePolicy.useStartRail))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = narrowLandscapePolicy.useStartRail))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = narrowLandscapePolicy.useStartRail))
+        assertFalse(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = narrowLandscapePolicy.useStartRail))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = narrowLandscapePolicy.useStartRail))
+
+        // Wide landscape (800x360dp): start rail + merged header active, bottom sub-view docking disabled.
+        val wideLandscapePolicy = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = true,
+            windowWidthDp = 800.dp,
+        )
+        assertTrue(wideLandscapePolicy.useStartRail)
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = wideLandscapePolicy.useStartRail))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = wideLandscapePolicy.useStartRail))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = wideLandscapePolicy.useStartRail))
+        assertFalse(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = wideLandscapePolicy.useStartRail))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = wideLandscapePolicy.useStartRail))
+
+        // Book-posture split pane (760x720dp): outer shell has useStartRail = false, but inSplitPane = true docks all sub-views at top.
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 370, top = 0, right = 390, bottom = 720),
+            isSeparating = true,
+        )
+        val bookIsWide = shouldUseWideNavChrome(availWidthDp = 760f, posture = bookPosture)
+        assertFalse(bookIsWide)
+        val bookPolicy = resolveShellCompactHeightPolicy(
+            isWide = bookIsWide,
+            isCompactHeight = false,
+            windowWidthDp = 760.dp,
+        )
+        assertFalse(bookPolicy.useStartRail)
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = bookPolicy.useStartRail, inSplitPane = true))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = bookPolicy.useStartRail, inSplitPane = true))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = bookPolicy.useStartRail, inSplitPane = true))
+        assertFalse(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = bookPolicy.useStartRail, inSplitPane = true))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = bookPolicy.useStartRail, inSplitPane = true))
+
+        // Tablet (1024x768dp): start rail active, bottom sub-view docking disabled.
+        val tabletPolicy = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = false,
+            windowWidthDp = 1024.dp,
+        )
+        assertTrue(tabletPolicy.useStartRail)
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = tabletPolicy.useStartRail))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = tabletPolicy.useStartRail))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = tabletPolicy.useStartRail))
+        assertFalse(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = tabletPolicy.useStartRail))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = tabletPolicy.useStartRail))
+
+        // Keypad flip-phone mode: start rail suppressed, bottom sub-view docking preserved.
+        val keypadPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 640.dp,
+            keypadActive = true,
+        )
+        assertFalse(keypadPolicy.useStartRail)
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = keypadPolicy.useStartRail))
+        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = keypadPolicy.useStartRail))
+        assertTrue(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = keypadPolicy.useStartRail))
+        assertTrue(shouldDockInventoryThumbTabsAtBottom(useStartRail = keypadPolicy.useStartRail))
+    }
 }

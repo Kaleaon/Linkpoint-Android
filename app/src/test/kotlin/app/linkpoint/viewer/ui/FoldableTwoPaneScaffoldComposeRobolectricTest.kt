@@ -3,14 +3,18 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -29,13 +34,20 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1085,7 +1097,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun foldableTwoPaneScaffold_preservesNonCompactHeightOnFlatTabletEvenWhenContainerHeightShrinks() {
-        var containerHeightPx by mutableStateOf(768f)
+        var containerHeightPx by mutableFloatStateOf(768f)
         var observedPrimaryClass: WindowLayoutClass? = null
         var observedSecondaryClass: WindowLayoutClass? = null
 
@@ -1193,5 +1205,430 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
             "Expected no redundant non_world_detail_summary in compact TABLETOP RADAR pane",
             composeRule.onAllNodesWithTag("non_world_detail_summary").fetchSemanticsNodes().isEmpty(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun foldableTwoPaneScaffold_portraitStackedPropagatesPaneHeightsAndPreventsThreePaneNesting() {
+        var showSecondary by mutableStateOf(true)
+        var containerHeightPx by mutableFloatStateOf(1024f)
+        var observedPrimaryClass: WindowLayoutClass? = null
+        var observedSecondaryClass: WindowLayoutClass? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides classifyWindowLayout(768f, 1024f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 768f,
+                        containerHeightPx = containerHeightPx,
+                        showSecondary = showSecondary,
+                        primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+                        secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+                        trailingTabletopBar = { Box(Modifier.fillMaxWidth().height(48.dp).testTag("stub_toggle_bar")) },
+                        primaryContent = { paneModifier ->
+                            observedPrimaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("portrait_stacked_height_primary"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            observedSecondaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("portrait_stacked_height_secondary"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expandedPrimary = requireNotNull(observedPrimaryClass)
+        val expandedSecondary = requireNotNull(observedSecondaryClass)
+        val expectedAvailable = 1024f - TRAILING_TABLETOP_BAR_HEIGHT_DP - 1f
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, expandedPrimary.heightDp, 1f)
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, expandedSecondary.heightDp, 1f)
+        assertEquals(768f, expandedPrimary.widthDp, 1f)
+        assertEquals(768f, expandedSecondary.widthDp, 1f)
+        assertFalse(expandedPrimary.isCompactHeight)
+        assertTrue("Expected lower PORTRAIT_STACKED pane (< 480dp) to report isCompactHeight", expandedSecondary.isCompactHeight)
+
+        // Simulating IME shrinking live containerHeightPx must not alter structural pane height classification.
+        composeRule.runOnIdle { containerHeightPx = 500f }
+        composeRule.waitForIdle()
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, requireNotNull(observedPrimaryClass).heightDp, 1f)
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, requireNotNull(observedSecondaryClass).heightDp, 1f)
+
+        // Collapsing secondary restores full structural window height in primary pane.
+        composeRule.runOnIdle { showSecondary = false }
+        composeRule.waitForIdle()
+        val collapsedPrimary = requireNotNull(observedPrimaryClass)
+        assertEquals(1024f, collapsedPrimary.heightDp, 1f)
+        assertFalse(collapsedPrimary.isCompactHeight)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun nonWorldSplitHost_portraitStackedMapScreenPreventsLShapedThreePaneNesting() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(
+                name = "Ahern",
+                access = 13,
+                handle = (1000L * 256L shl 32) or (1000L * 256L),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides classifyWindowLayout(768f, 1024f, WindowPostureState.FLAT),
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = NavDestination.MAP,
+                        splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 768f,
+                        containerHeightPx = 1024f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                        selectionState = selectionState,
+                    ) {
+                        MapScreen(host = host)
+                    }
+                }
+            }
+        }
+        pumpFrames(6)
+
+        assertTrue(selectionState.isSplitSecondaryPaneVisible)
+        assertFalse(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("map_portrait_footer").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_inspector_scroll").assertDoesNotExist()
+
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        pumpFrames(6)
+
+        assertFalse(selectionState.isSplitSecondaryPaneVisible)
+        composeRule.onNodeWithTag("map_portrait_footer").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("map_inspector_scroll").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun placesDrawer_enablesCompactHeightHandlingInTabletopAndPortraitStackedPanes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
+        var posture by mutableStateOf(tabletopPosture)
+        var showSecondary by mutableStateOf(true)
+        var windowClass by mutableStateOf(classifyWindowLayout(600f, 800f, tabletopPosture))
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalWindowLayoutClass provides windowClass,
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = windowClass.widthDp,
+                        containerHeightPx = windowClass.heightDp,
+                        showSecondary = showSecondary,
+                        primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+                        secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+                        trailingTabletopBar = if (showSecondary) null else ({ Box(Modifier.fillMaxWidth().height(48.dp)) }),
+                        primaryContent = { paneModifier ->
+                            Box(paneModifier) {
+                                PlacesDrawer(
+                                    host = host,
+                                    onDismiss = {},
+                                    embeddedInSheet = true,
+                                )
+                            }
+                        },
+                        secondaryContent = { paneModifier ->
+                            Box(paneModifier.testTag("places_compact_secondary_stub"))
+                        },
+                    )
+                }
+            }
+        }
+        pumpFrames(6)
+
+        // In TABLETOP (390dp pane height -> isCompactHeight = true), Destinations hides headerContent (including reconnecting banner).
+        val _ = composeRule.onNodeWithTag("places_destinations_pane").assertExists()
+        assertTrue(
+            "Expected PlacesDrawer Destinations header to collapse when TABLETOP pane isCompactHeight=true",
+            composeRule.onAllNodesWithTag("places_reconnecting_banner").fetchSemanticsNodes().isEmpty(),
+        )
+
+        // In PORTRAIT_STACKED (800dp * 0.56 = 447dp -> isCompactHeight = true), PlacesDrawer also stays compact.
+        composeRule.runOnUiThread {
+            posture = WindowPostureState.FLAT
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED
+            windowClass = classifyWindowLayout(600f, 800f, WindowPostureState.FLAT)
+        }
+        pumpFrames(6)
+        assertTrue(
+            "Expected PlacesDrawer Destinations header to collapse when PORTRAIT_STACKED pane isCompactHeight=true",
+            composeRule.onAllNodesWithTag("places_reconnecting_banner").fetchSemanticsNodes().isEmpty(),
+        )
+
+        // Collapsing secondary restores full 800dp non-compact height and shows the Destinations header banner.
+        composeRule.runOnUiThread { showSecondary = false }
+        pumpFrames(6)
+        val _ = composeRule.onNodeWithTag("places_reconnecting_banner").assertExists()
+        host.closePlacesDrawer()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun foldableTwoPaneScaffold_rtlBookWithStartRailAlignsHingeSpacerAndPrimaryPane() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 416, top = 0, right = 424, bottom = 768),
+            isSeparating = true,
+        )
+        var observedLeadingSpanDp: Dp? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalWindowPosture provides bookPosture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    // Simulate 840dp window with 80dp start rail (physical right [760, 840]) and
+                    // 760dp split container at physical left (origin.x == 0f).
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .width(80.dp)
+                                .fillMaxHeight()
+                                .testTag("rtl_start_rail"),
+                        )
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.BOOK,
+                            posture = bookPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 760f,
+                            containerHeightPx = 768f,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            primaryContent = { paneModifier ->
+                                observedLeadingSpanDp = LocalFoldableLeadingPaneSpanDp.current
+                                Box(paneModifier.testTag("rtl_rail_primary_pane"))
+                            },
+                            secondaryContent = { paneModifier ->
+                                Box(paneModifier.testTag("rtl_rail_secondary_pane"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("rtl_start_rail").getUnclippedBoundsInRoot()
+        val primaryBounds = composeRule.onNodeWithTag("rtl_rail_primary_pane").getUnclippedBoundsInRoot()
+        val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val secondaryBounds = composeRule.onNodeWithTag("rtl_rail_secondary_pane").getUnclippedBoundsInRoot()
+
+        assertEquals(760f, railBounds.left.value, 1f)
+        assertEquals(840f, railBounds.right.value, 1f)
+        assertEquals(424f, primaryBounds.left.value, 1f)
+        assertEquals(760f, primaryBounds.right.value, 1f)
+        assertEquals(336f, primaryBounds.width.value, 1f)
+        assertEquals(416f, spacerBounds.left.value, 1f)
+        assertEquals(424f, spacerBounds.right.value, 1f)
+        assertEquals(0f, secondaryBounds.left.value, 1f)
+        assertEquals(416f, secondaryBounds.right.value, 1f)
+        assertEquals(416f, secondaryBounds.width.value, 1f)
+        assertNotNull(observedLeadingSpanDp)
+        assertEquals(primaryBounds.width.value, observedLeadingSpanDp!!.value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun foldableTwoPaneScaffold_rtlBookOffCenterHingeAlignsSpacerLeadingSpanAndPreservesSlots() {
+        val offCenterBookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 280, top = 0, right = 300, bottom = 768),
+            isSeparating = true,
+        )
+        var layoutDirection by mutableStateOf(LayoutDirection.Rtl)
+        var observedLeadingSpanDp: Dp? = null
+        var primaryDisposals = 0
+        var secondaryDisposals = 0
+        val primaryTokens = mutableListOf<Any>()
+        val secondaryTokens = mutableListOf<Any>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDirection,
+                LocalWindowPosture provides offCenterBookPosture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = offCenterBookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 840f,
+                        containerHeightPx = 768f,
+                        primaryContent = { paneModifier ->
+                            primaryTokens += remember { Any() }
+                            DisposableEffect(Unit) {
+                                onDispose { primaryDisposals++ }
+                            }
+                            observedLeadingSpanDp = LocalFoldableLeadingPaneSpanDp.current
+                            Box(paneModifier.testTag("offcenter_primary_pane"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            secondaryTokens += remember { Any() }
+                            DisposableEffect(Unit) {
+                                onDispose { secondaryDisposals++ }
+                            }
+                            Box(paneModifier.testTag("offcenter_secondary_pane"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialPrimaryToken = primaryTokens.first()
+        val initialSecondaryToken = secondaryTokens.first()
+
+        // In RTL with hinge [280, 300], primary occupies physical right [300, 840] (540dp wide),
+        // hinge spacer covers [280, 300], and secondary occupies physical left [0, 280] (280dp wide).
+        val rtlPrimary = composeRule.onNodeWithTag("offcenter_primary_pane").getUnclippedBoundsInRoot()
+        val rtlSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val rtlSecondary = composeRule.onNodeWithTag("offcenter_secondary_pane").getUnclippedBoundsInRoot()
+        assertEquals(280f, rtlSpacer.left.value, 1f)
+        assertEquals(300f, rtlSpacer.right.value, 1f)
+        assertEquals(300f, rtlPrimary.left.value, 1f)
+        assertEquals(840f, rtlPrimary.right.value, 1f)
+        assertEquals(540f, rtlPrimary.width.value, 1f)
+        assertEquals(0f, rtlSecondary.left.value, 1f)
+        assertEquals(280f, rtlSecondary.right.value, 1f)
+        assertEquals(280f, rtlSecondary.width.value, 1f)
+        assertNotNull(observedLeadingSpanDp)
+        assertEquals(rtlPrimary.width.value, observedLeadingSpanDp!!.value, 1f)
+
+        // Switching to LTR aligns primary to physical left [0, 280] while keeping hinge spacer at [280, 300]
+        // and preserving movable slot identity.
+        composeRule.runOnIdle {
+            layoutDirection = LayoutDirection.Ltr
+        }
+        composeRule.waitForIdle()
+
+        val ltrPrimary = composeRule.onNodeWithTag("offcenter_primary_pane").getUnclippedBoundsInRoot()
+        val ltrSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val ltrSecondary = composeRule.onNodeWithTag("offcenter_secondary_pane").getUnclippedBoundsInRoot()
+        assertEquals(280f, ltrSpacer.left.value, 1f)
+        assertEquals(300f, ltrSpacer.right.value, 1f)
+        assertEquals(0f, ltrPrimary.left.value, 1f)
+        assertEquals(280f, ltrPrimary.right.value, 1f)
+        assertEquals(300f, ltrSecondary.left.value, 1f)
+        assertEquals(840f, ltrSecondary.right.value, 1f)
+        assertEquals(ltrPrimary.width.value, observedLeadingSpanDp!!.value, 1f)
+        assertEquals(0, primaryDisposals)
+        assertEquals(0, secondaryDisposals)
+        for (token in primaryTokens) {
+            assertSame(initialPrimaryToken, token)
+        }
+        for (token in secondaryTokens) {
+            assertSame(initialSecondaryToken, token)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTwoPaneScaffold_narrowTabletopExcludesBottomChromeAndStaysStableOnImeShrinkage() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var containerHeightPx by mutableFloatStateOf(720f)
+        var observedPrimaryClass: WindowLayoutClass? = null
+        var observedSecondaryClass: WindowLayoutClass? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = containerHeightPx,
+                        bottomChromeHeightDp = 80.dp,
+                        primaryContent = { paneModifier ->
+                            observedPrimaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("narrow_tabletop_primary"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            observedSecondaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("narrow_tabletop_secondary"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialPrimary = requireNotNull(observedPrimaryClass)
+        val initialSecondary = requireNotNull(observedSecondaryClass)
+        assertEquals(390f, initialPrimary.heightDp, 1f)
+        assertEquals(310f, initialSecondary.heightDp, 1f)
+        assertTrue(initialPrimary.isCompactHeight)
+        assertTrue(initialSecondary.isCompactHeight)
+
+        // Simulate IME shrinking live containerHeightPx: structural bottomLayoutClass.heightDp stays stable.
+        composeRule.runOnIdle { containerHeightPx = 460f }
+        composeRule.waitForIdle()
+        val imePrimary = requireNotNull(observedPrimaryClass)
+        val imeSecondary = requireNotNull(observedSecondaryClass)
+        assertEquals(390f, imePrimary.heightDp, 1f)
+        assertEquals(310f, imeSecondary.heightDp, 1f)
     }
 }

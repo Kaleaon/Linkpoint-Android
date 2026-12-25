@@ -14,11 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +45,7 @@ import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
@@ -211,7 +208,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(text = stringResource(R.string.more_mcp_agent_label))
                     }
                 }
@@ -372,7 +369,7 @@ internal fun DeveloperSettingsScreen(
                     )
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f)),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -463,8 +460,8 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_settings_export_session_log_button"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
-                        Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Icon(LinkpointIcons.Inventory.Notecard, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.settings_developer_settings_export_session_telemetry_log_to))
                     }
                     ThemedButton(
@@ -481,8 +478,8 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_settings_export_all_reports_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.settings_developer_settings_export_all_bug_reports_to, reports.size))
                     }
                     ThemedButton(
@@ -497,7 +494,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.settings_developer_settings_open_full_bug_reports_filamat))
                     }
                     ThemedButton(
@@ -511,8 +508,8 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_open_offline_grid_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Dns, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Icon(LinkpointIcons.System.Database, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.dev_open_offline_grid))
                     }
                     ThemedButton(
@@ -527,7 +524,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.System.DebugConsole, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.dev_open_grid_console))
                     }
 
@@ -546,7 +543,7 @@ internal fun DeveloperSettingsScreen(
                             Text(
                                 text = statusMsg,
                                 style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                             )
                         }
                     }
@@ -556,7 +553,7 @@ internal fun DeveloperSettingsScreen(
             item(key = "dev_settings_perf_hint_footer") {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f), width = 0.75.dp),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp),
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -566,7 +563,7 @@ internal fun DeveloperSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Speed,
+                            imageVector = LinkpointIcons.System.PerformanceFps,
                             contentDescription = null,
                             tint = perfAccent,
                             modifier = Modifier.size(20.dp),

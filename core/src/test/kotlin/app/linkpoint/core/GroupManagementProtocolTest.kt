@@ -21,6 +21,8 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -378,6 +380,56 @@ class GroupManagementProtocolTest {
         assertEquals(ownerRoleId, profileReply.profile.ownerRole)
         assertEquals(142, profileReply.profile.memberCount)
         assertEquals(4, profileReply.profile.roleCount)
+    }
+
+    @Test
+    fun bomSentinelInsigniaMaskedLikeNullBlankKept() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // UpdateGroupInfo: BoM insignia goes on the wire as the null UUID.
+        val update = Messages.updateGroupInfo(
+            agentId,
+            sessionId,
+            groupId,
+            "charter",
+            true,
+            insigniaId = AvatarTextureSlots.BOM_HEAD,
+        )
+        val ur = WireReader(update.body)
+        ur.uuid()
+        ur.uuid()
+        ur.uuid() // agent, session, group
+        ur.str2()
+        ur.bool()
+        assertEquals(Messages.NULL_UUID, ur.uuid())
+
+        // CreateGroupRequest: same masking; blank stays a real insignia.
+        val create = Messages.createGroupRequest(
+            agentId,
+            sessionId,
+            "Builders",
+            insigniaId = FaceAppearance.BLANK_ID,
+        )
+        val cr = WireReader(create.body)
+        cr.uuid()
+        cr.uuid() // agent, session
+        cr.str1()
+        cr.str2()
+        cr.bool()
+        assertEquals(FaceAppearance.BLANK_ID, cr.uuid())
+
+        // GroupProfileReply: inbound BoM insignia parses as null.
+        val profileBody = WireWriter()
+            .uuid(agentId).uuid(groupId).str1("Builders").str2("Build")
+            .bool(true).str1("Officer").u64(0L)
+            .uuid(AvatarTextureSlots.BOM_UPPER)
+            .uuid(UUID.randomUUID()).s32(0).bool(true).s32(0).s32(1).s32(1)
+            .bool(true).bool(false)
+            .toByteArray()
+        val reply = Messages.parse(Msg.GroupProfileReply, profileBody) as Incoming.GroupProfileReply
+        assertEquals(Messages.NULL_UUID, reply.profile.insigniaId)
     }
 
     @Test

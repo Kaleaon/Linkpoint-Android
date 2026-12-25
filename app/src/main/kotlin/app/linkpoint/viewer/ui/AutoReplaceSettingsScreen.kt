@@ -260,7 +260,6 @@ internal fun AutoReplaceSettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = densityTokens.screenContentPadding,
-            verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
         ) {
             // 1. Master Toggle Card
             item(key = "master_toggle_card") {
@@ -301,7 +300,15 @@ internal fun AutoReplaceSettingsScreen(
             // 2. Import List / Export List Action Row
             item(key = "import_export_row") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(vertical = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     ThemedButton(
@@ -322,7 +329,7 @@ internal fun AutoReplaceSettingsScreen(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(densityTokens.itemSpacing))
                         Text(stringResource(R.string.settings_auto_replace_import_list))
                     }
                     ThemedButton(
@@ -343,7 +350,7 @@ internal fun AutoReplaceSettingsScreen(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(densityTokens.itemSpacing))
                         Text(stringResource(R.string.settings_auto_replace_export_list))
                     }
                 }
@@ -359,6 +366,13 @@ internal fun AutoReplaceSettingsScreen(
                         useDefaultBorder = false,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (look.cardStackSpacing == 0.dp) {
+                                    Modifier.padding(bottom = look.listSpacing)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .testTag("auto_replace_status_banner")
                             .then(
                                 if (statusIsError) {
@@ -371,7 +385,10 @@ internal fun AutoReplaceSettingsScreen(
                         Text(
                             text = bannerText,
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(
+                                horizontal = densityTokens.menuItemHorizontalPadding,
+                                vertical = densityTokens.rowVerticalPadding,
+                            ),
                         )
                     }
                 }
@@ -380,7 +397,15 @@ internal fun AutoReplaceSettingsScreen(
             // 3. Replacement Lists Section Header
             item(key = "lists_section_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -395,7 +420,7 @@ internal fun AutoReplaceSettingsScreen(
                     ThemedButton(
                         onClick = { showNewListDialog = true },
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("auto_replace_new_list_button"),
@@ -465,7 +490,7 @@ internal fun AutoReplaceSettingsScreen(
                                 entryEditorRequest = EntryEditorRequest(listName = selectedList.name)
                             },
                             variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("auto_replace_add_entry_button"),
@@ -575,7 +600,12 @@ private fun AutoReplaceListCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = densityTokens.cardPadding, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                .padding(
+                    start = densityTokens.cardPadding,
+                    top = densityTokens.cardPadding,
+                    bottom = densityTokens.cardPadding,
+                    end = 4.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
@@ -678,7 +708,7 @@ private fun AutoReplaceEntriesCard(
                             .audioClickable(role = Role.Button) {
                                 onEditEntry(keyword, replacement)
                             }
-                            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                            .padding(start = densityTokens.sectionSpacing, end = 4.dp, top = 4.dp, bottom = 4.dp)
                             .testTag("auto_replace_entry_row_$keyword"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -898,7 +928,7 @@ private fun AutoReplaceEntryEditorDialog(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.itemSpacing))
                         Text(stringResource(R.string.settings_auto_replace_delete_entry))
                     }
                 }

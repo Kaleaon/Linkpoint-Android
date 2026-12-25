@@ -1,5 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Clear temporary</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">Restore %1$d temporarily derendered item? You can undo this immediately afterward.</item>
+        <item quantity="other">Restore %1$d temporarily derendered items? You can undo this immediately afterward.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Clear temporary derenders?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">Cleared %1$d temporary derender</item>
+        <item quantity="other">Cleared %1$d temporary derenders</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Copy UUID for %1$s</string>
     <string name="blacklist_empty">No objects, avatars, or assets are blacklisted.</string>
     <string name="blacklist_empty_filtered">No blacklisted entries match the current filter.</string>
     <string name="blacklist_filter_all">All</string>
@@ -7,6 +17,9 @@
     <string name="blacklist_filter_temporary">Temporary</string>
     <string name="blacklist_play_sound">Play Sound</string>
     <string name="blacklist_restore">Restore</string>
+    <string name="blacklist_restore_permanent_confirm_message">Remove %1$s from the permanent blacklist? It will render again immediately.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Restore permanently blacklisted asset?</string>
+    <string name="blacklist_restored_snackbar">Restored %1$s</string>
     <string name="blacklist_scope_permanent">Permanent</string>
     <string name="blacklist_scope_temporary">Temporary</string>
     <string name="blacklist_search_label">Search by name, UUID, or region</string>
@@ -21,6 +34,7 @@
         <item quantity="other">%1$d temporary</item>
     </plurals>
     <string name="blacklist_type_all">All types</string>
+    <string name="blacklist_unnamed_entry">Unnamed %1$s</string>
     <string name="calendar_duration_custom_label">Custom (min)</string>
     <string name="calendar_duration_label">Duration</string>
     <string name="calendar_duration_minutes_chip">%1$d min</string>
@@ -130,6 +144,9 @@
     <string name="dest_offline_grid_cache_location">Cache storage: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">Storage location and cache settings</string>
     <string name="dest_offline_grid_cache_title">Local Grid Cache</string>
+    <string name="dest_offline_grid_iar_body">Browse .iar folder trees offline and import selected folders into LocalGridServer. Remote grid upload is not performed.</string>
+    <string name="dest_offline_grid_iar_subtitle">Inspect OpenSim creator kits and import folders into the local sandbox</string>
+    <string name="dest_offline_grid_iar_title">Inventory Archive (.iar)</string>
     <string name="dest_offline_grid_oar_body">Import or export OpenSim Archive (.oar) snapshots for the local sandbox region.</string>
     <string name="dest_offline_grid_oar_runtime_status">Simulator status: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Bundled single-region sandbox layout</string>
@@ -202,6 +219,34 @@
     <string name="event_planner_reminder_meta">%1$s · Alert %2$d min before</string>
     <string name="event_planner_upcoming_empty">No scheduled event reminders yet. Save a reminder from Grid Search or a group notice to see it here.</string>
     <string name="event_planner_upcoming_title">Upcoming Events</string>
+    <string name="event_ready_kit_accordion_title">Ready Kit (Optional)</string>
+    <string name="event_ready_kit_clear_none">None</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="one">%1$s friend</item>
+        <item quantity="other">%1$s friends</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">No friends available</string>
+    <string name="event_ready_kit_friends_label">Friends to Invite</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selected</string>
+    <string name="event_ready_kit_friends_picker_title">Select Friends to Invite</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="one">%1$s friend selected</item>
+        <item quantity="other">%1$s friends selected</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">Join me at this event</string>
+    <string name="event_ready_kit_invite_message_with_title">Join me at %1$s</string>
+    <string name="event_ready_kit_look_empty">No saved look presets</string>
+    <string name="event_ready_kit_look_label">Look Preset</string>
+    <string name="event_ready_kit_look_picker_title">Select Look Preset</string>
+    <string name="event_ready_kit_missing_look_notice">Look preset \"%1$s\" is no longer saved; continuing Ready Kit.</string>
+    <string name="event_ready_kit_missing_outfit_notice">Outfit \"%1$s\" is unavailable; continuing Ready Kit.</string>
+    <string name="event_ready_kit_offline_slurl_toggle">Send SLURL IM to offline friends</string>
+    <string name="event_ready_kit_outfit_empty">No saved outfits available</string>
+    <string name="event_ready_kit_outfit_label">Outfit</string>
+    <string name="event_ready_kit_outfit_picker_title">Select Outfit</string>
+    <string name="event_ready_kit_picker_done">Done</string>
+    <string name="event_reminder_action_edit_kit">Edit Kit</string>
+    <string name="event_reminder_action_launch_ready_kit">Launch Ready Kit</string>
     <string name="event_reminder_action_snooze_10_min">Snooze 10 min</string>
     <string name="event_reminder_action_teleport_now">Teleport Now</string>
     <string name="event_reminder_cancel_action">Cancel Reminder</string>
@@ -226,6 +271,7 @@
     <string name="event_reminder_notification_body">Starts at %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Notifications are disabled in Android settings. Reminder saved, but alerts will not appear until notifications are allowed.</string>
     <string name="event_reminder_picker_title">Schedule Teleport Reminder</string>
+    <string name="event_reminder_save_action">Save Reminder</string>
     <string name="event_reminder_scheduled_approximate_feedback">Teleport reminder saved with approximate timing. Allow Alarms &amp; reminders in Android settings for exact alerts.</string>
     <string name="event_reminder_scheduled_feedback">Teleport reminder scheduled.</string>
     <string name="event_reminder_starts_at">Starts: %1$s</string>
@@ -269,10 +315,28 @@
     <string name="experiences_refresh_cd">Refresh Experiences list</string>
     <string name="experiences_retry">Retry</string>
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
-    <string name="experiences_unsupported_body">This grid does not advertise AgentExperiences or UpdateAgentExperiences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
+    <string name="experiences_unsupported_body">This grid does not advertise GetExperiences or ExperiencePreferences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
     <string name="experiences_view_allowed">Show allowed</string>
     <string name="experiences_view_blocked">Show blocked</string>
+    <string name="hypergrid_hop_copied_notice">Copied eligible items to My Suitcase: %1$s</string>
+    <string name="hypergrid_hop_copy_eligible">Copy eligible to My Suitcase (%1$s)</string>
+    <string name="hypergrid_hop_issue_both">Outside My Suitcase · Missing export permission</string>
+    <string name="hypergrid_hop_issue_no_export">Missing export permission</string>
+    <string name="hypergrid_hop_issue_outside_suitcase">Outside My Suitcase</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Unresolved outfit link (target not loaded)</string>
+    <string name="hypergrid_hop_more_items">More flagged items: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Could not move items to My Suitcase: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">Moved %1$s to My Suitcase; %2$s failed or locked</string>
+    <string name="hypergrid_hop_teleport_anyway">Teleport anyway</string>
+    <string name="hypergrid_hop_warning_body">Some worn items may not travel to %1$s because they are outside My Suitcase or lack export permission.</string>
+    <string name="hypergrid_hop_warning_title">Hypergrid outfit check</string>
+    <string name="inventory_copied_to_suitcase_notice">Copied %1$s to My Suitcase</string>
+    <string name="inventory_copy_to_suitcase">Copy to My Suitcase</string>
+    <string name="inventory_move_to_suitcase">Move to My Suitcase</string>
+    <string name="inventory_moved_to_suitcase_notice">Moved %1$s to My Suitcase</string>
+    <string name="inventory_suitcase_badge">Suitcase</string>
+    <string name="inventory_suitcase_badge_cd">Hypergrid Suitcase folder</string>
     <string name="local_grid_error_no_lan_address">No private Wi-Fi/LAN address found. Connect to Wi-Fi or choose device-only mode.</string>
     <string name="local_grid_error_no_network_interface">No network interface is available</string>
     <string name="local_grid_error_start_failed">Could not start the local region</string>
@@ -378,6 +442,8 @@
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
+    <string name="more_performance_deck_label">Performance Deck</string>
+    <string name="more_performance_deck_subtitle">DJ announcer, tip jar, host cues &amp; venue stream</string>
     <string name="more_report_abuse_label">Report Abuse</string>
     <string name="more_report_abuse_subtitle">Report harassment, griefing &amp; TOS violations</string>
     <string name="more_section_social_and_grid">Social and Grid</string>
@@ -422,11 +488,14 @@
         <item quantity="one">Exported %1$d prim to LOD + physics .zip · files: %2$d</item>
         <item quantity="other">Exported %1$d prims to LOD + physics .zip · files: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Exporting COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s exceeds the %3$d-face limit (face count: %2$d). Choose Split meshes or Remap excess to export.</string>
     <string name="offline_build_collada_face_policy_title">8-face limit policy</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + Physics .zip</string>
     <string name="offline_build_collada_format_single_dae">Single .dae</string>
     <string name="offline_build_collada_format_title">Format</string>
+    <string name="offline_build_collada_inspecting_faces">Checking prim face limits…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Not enough free storage to export COLLADA (needs at least %1$s free, %2$s available). Free up device space or clear app caches and try again.</string>
     <string name="offline_build_collada_policy_fail">Fail (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Remap excess</string>
     <string name="offline_build_collada_policy_split">Split meshes</string>
@@ -461,25 +530,32 @@
     <string name="offline_build_li_download">Download: %1$s</string>
     <string name="offline_build_li_physics">Physics: %1$s</string>
     <string name="offline_build_li_server">Server: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">Overwrite Remote</string>
+    <string name="offline_build_outbox_conflict_pause">Pause on Conflict</string>
+    <string name="offline_build_outbox_conflict_policy_label">Conflict resolution on sync</string>
+    <string name="offline_build_outbox_conflict_skip">Skip Conflicts</string>
+    <string name="offline_build_outbox_dialog_subtitle">Package the active scene into a .pfs archive for your next grid login</string>
+    <string name="offline_build_outbox_dialog_title">Queue Build to Offline Outbox</string>
+    <string name="offline_build_outbox_error_empty_scene">Add at least one prim before queueing to the Offline Outbox.</string>
+    <string name="offline_build_outbox_error_project_name_required">Enter a project name before queueing.</string>
+    <string name="offline_build_outbox_no_account_notice">Select a saved account in Offline Companion Hub before queueing builds to the Outbox.</string>
+    <string name="offline_build_outbox_preflight_note">Parcel eligibility, permissions, and upload fees will be verified on reconnect before rezzing.</string>
+    <string name="offline_build_outbox_project_name_label">Project name</string>
+    <string name="offline_build_outbox_target_region_label">Target region (optional)</string>
     <string name="offline_build_shape_box">Box</string>
     <string name="offline_build_shape_cylinder">Cylinder</string>
     <string name="offline_build_shape_prism">Prism</string>
     <string name="offline_build_shape_sphere">Sphere</string>
     <string name="offline_build_shape_torus">Torus</string>
-    <string name="offline_build_studio_alpha">Alpha</string>
-    <string name="offline_build_studio_blank_texture">Blank</string>
-    <string name="offline_build_studio_clear_texture">Clear</string>
     <string name="offline_build_studio_create_prim">Create Prim</string>
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
-    <string name="offline_build_studio_position_section">Position (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d selected</item>
         <item quantity="other">%1$d prims · %2$d selected</item>
     </plurals>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
-    <string name="offline_build_studio_texture_label">Texture: %1$s</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_build_studio_viewport_cd">Offline Build Studio 3D viewport</string>
     <string name="offline_build_studio_viewport_fallback_body">3D preview is paused or unavailable on this device. Numeric Object, Texture, and Align controls remain fully active.</string>
@@ -524,10 +600,36 @@
     <string name="offline_dressing_room_save_portrait">Save Portrait</string>
     <string name="offline_dressing_room_show_2d" translatable="false">2D</string>
     <string name="offline_dressing_room_show_3d" translatable="false">3D</string>
+    <string name="offline_grid_iar_creator">Creator: %1$s</string>
+    <string name="offline_grid_iar_empty">No folders or items found in this .iar archive.</string>
+    <string name="offline_grid_iar_import_btn">Import selected</string>
+    <string name="offline_grid_iar_import_failed">IAR import failed: %1$s</string>
+    <string name="offline_grid_iar_imported">Imported into Local Grid · Folders: %1$s · Items: %2$s · Assets: %3$s</string>
+    <string name="offline_grid_iar_inspect_btn">Inspect .iar</string>
+    <string name="offline_grid_iar_limit_entries">Archive exceeds entry limit (%1$s)</string>
+    <string name="offline_grid_iar_limit_entry_size">Archive entry exceeds size limit (%1$s)</string>
+    <string name="offline_grid_iar_limit_folders">Archive exceeds folder limit (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Local asset store byte capacity reached (%1$s); existing assets preserved</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Local asset store entry capacity reached (%1$s); existing assets preserved</string>
+    <string name="offline_grid_iar_limit_items">Archive exceeds item limit (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">Archive exceeds total decompressed size limit (%1$s)</string>
+    <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
+    <string name="offline_grid_iar_open_failed">Unable to open the selected .iar archive.</string>
+    <string name="offline_grid_iar_select_folders">Select folders to import</string>
+    <string name="offline_grid_iar_server_required">Start the local grid server before importing an .iar archive.</string>
+    <string name="offline_grid_iar_summary">Version %1$s · Folders: %2$s · Items: %3$s · Assets: %4$s</string>
+    <string name="offline_grid_iar_working">Reading .iar archive…</string>
     <string name="offline_grid_pfs_open_btn">Open .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Open &amp; Replace</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Recover &amp; Replace</string>
+    <string name="offline_grid_pfs_overwrite_open_message">Opening a .pfs project replaces the current scene, clears undo history, and overwrites your autosave.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Replace current scene?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Recovering from autosave replaces the current scene, clears undo history, and overwrites uncommitted edits.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Recover saved project?</string>
     <string name="offline_grid_pfs_recover_btn">Recover autosave</string>
     <string name="offline_grid_pfs_recovery_available">Uncommitted autosave or undo journal detected.</string>
     <string name="offline_grid_pfs_save_btn">Save .pfs</string>
+    <string name="offline_grid_pfs_working_status">Working on .pfs project…</string>
     <string name="offline_hub_accounts_label">Account</string>
     <string name="offline_hub_chat_all_channel">All (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">All Channels</string>
@@ -909,6 +1011,10 @@
     <string name="service_live_update_rally_content_short" tools:ignore="PluralsCandidate">Rally · %1$d/%2$d arrived</string>
     <string name="service_region_restart_content">Region restarting</string>
     <string name="service_status_audio_muted">World audio muted</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="one">%1$d alt online</item>
+        <item quantity="other">%1$d alts online</item>
+    </plurals>
     <string name="service_status_connected">Connected</string>
     <string name="service_status_connecting_grid">Connecting to grid…</string>
     <string name="service_status_connecting_region">Connecting to %1$s…</string>
@@ -1228,6 +1334,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Loading</string>
     <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d FPS</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Offline</string>
+    <string name="shell_cyberpunk_telemetry_status_online">Online</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Reconnecting</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulator lagging</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulator healthy</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Simulator warning</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Connecting</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Frame rate: %1$s, Status: %2$s, Region: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Unavailable</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // LOCKED</string>
     <string name="shell_design_pack_link">LINK</string>
@@ -1516,6 +1632,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">too many attempts. Wait a moment, or enter your password manually.</string>
     <string name="shell_login_biometric_failed_timeout">the prompt timed out. Try again, or enter your password manually.</string>
     <string name="shell_login_biometric_not_found">No saved password was found for this account. Enter your password manually.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Biometric unlock not enrolled</string>
+    <string name="shell_login_biometric_readiness_off">Biometric unlock off</string>
+    <string name="shell_login_biometric_readiness_ready">Biometric unlock ready</string>
+    <string name="shell_login_biometric_readiness_security_update">Biometric security update required</string>
+    <string name="shell_login_biometric_readiness_unavailable">Biometric unlock unavailable</string>
     <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>
     <string name="shell_login_biometric_title">Unlock Saved Account</string>
     <string name="shell_login_biometric_unavailable">Biometric unlock is unavailable. Enter your password manually.</string>
@@ -1561,6 +1682,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_home">Home</string>
     <string name="shell_login_http_grid_example_org_8002" translatable="false">https://grid.example.org:8002/</string>
+    <string name="shell_login_idle_status_last_session">Last: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Enter a valid http:// or https:// login URI</string>
     <string name="shell_login_language_cd">Language: %1$s</string>
     <string name="shell_login_last_location">Last location</string>
@@ -1609,6 +1731,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Remove</string>
     <string name="shell_login_reset_password">Reset password</string>
     <string name="shell_login_save_password_encrypted">Save password (encrypted)</string>
+    <string name="shell_login_save_profile">Save Profile</string>
+    <string name="shell_login_save_profile_name_required">Enter a resident name before saving a profile.</string>
+    <string name="shell_login_save_profile_saved">Saved profile for %1$s on %2$s.</string>
     <string name="shell_login_saved_accounts">Saved Accounts</string>
     <string name="shell_login_send_bug_report_cd">Send bug report to GitHub or view saved crash reports</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1719,6 +1844,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_where_region_slurl">Where (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s nearby</item>
+        <item quantity="other">%1$s nearby</item>
+    </plurals>
     <string name="shell_notification_badge_new">NEW</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
@@ -1916,6 +2045,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">OFF</string>
     <string name="shell_subview_people_online_short">ONL</string>
     <string name="shell_subview_search_classifieds_short">ADS</string>
+    <string name="shell_subview_search_destinations_short">DEST</string>
     <string name="shell_subview_search_events_short">EVT</string>
     <string name="shell_subview_search_people_short">PPL</string>
     <string name="shell_subview_search_places_short">PLC</string>

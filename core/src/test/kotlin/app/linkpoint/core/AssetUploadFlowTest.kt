@@ -9,13 +9,14 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshUploadEncoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -133,11 +134,13 @@ class AssetUploadFlowTest {
     }
 
     @Test
-    fun twoStepMeshQuoteAndConfirmUpdatesInventoryAndRefreshesBalance() = runBlocking {
+    fun twoStepMeshQuoteAndConfirmUpdatesInventoryAndRefreshesBalance(): Unit = runBlocking {
         val objectsFolderId = UUID.randomUUID()
         val rootFolderId = UUID.randomUUID()
         val mintedAssetId = UUID.randomUUID()
         val mintedItemId = UUID.randomUUID()
+        val mintedItemId2 = UUID.randomUUID()
+        val mintedAssetId3 = UUID.randomUUID()
 
         val step1Requests = CopyOnWriteArrayList<Map<String, Any?>>()
         val step2Payloads = CopyOnWriteArrayList<ByteArray>()
@@ -228,15 +231,25 @@ class AssetUploadFlowTest {
                 }
 
                 uploaderUrl -> {
-                    step2Calls.incrementAndGet()
+                    val call = step2Calls.incrementAndGet()
                     step2Payloads += body.copyOf()
                     HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
                                 "state" to "complete",
-                                "new_asset" to mintedAssetId,
-                                "new_inventory_item" to mintedItemId,
+                                "new_asset" to when (call) {
+                                    2 -> FaceAppearance.BLANK_ID
+                                    3 -> mintedAssetId3
+                                    4 -> AvatarTextureSlots.BOM_HEAD
+                                    else -> mintedAssetId
+                                },
+                                "new_inventory_item" to when (call) {
+                                    2 -> mintedItemId2
+                                    3 -> AvatarTextureSlots.BOM_HEAD
+                                    4 -> FaceAppearance.BLANK_ID
+                                    else -> mintedItemId
+                                },
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
@@ -275,11 +288,10 @@ class AssetUploadFlowTest {
                 session.connect(login)
 
                 // Wait until seed capability is fetched
-                var waited = 0
-                while (!session.hasUploadCapability() && waited < 40) {
-                    delay(50)
-                    waited++
-                }
+                val _ =
+                    session.capabilities.awaitState(what = "upload capability loaded") {
+                        session.hasUploadCapability()
+                    }
                 assertTrue("NewFileAgentInventory capability should be loaded", session.hasUploadCapability())
 
                 val model = buildGridMesh(cells = 4)
@@ -322,16 +334,36 @@ class AssetUploadFlowTest {
                 assertEquals("Cyber Helmet v2", added!!.name)
                 assertEquals(mintedAssetId, added.assetId)
 
-                // Wait briefly for UDP MoneyBalanceRequest to arrive at FakeSim
-                var balWait = 0
-                while (sim.received.count { it == Msg.MoneyBalanceRequest } <= balanceReqsBefore && balWait < 20) {
-                    delay(25)
-                    balWait++
-                }
+                // Wait for UDP MoneyBalanceRequest to arrive at FakeSim
+                val _ =
+                    sim.awaitState(what = "MoneyBalanceRequest after upload") { fakeSim ->
+                        fakeSim.received.count { it == Msg.MoneyBalanceRequest }.takeIf { it > balanceReqsBefore }
+                    }
                 assertTrue(
                     "Confirmed upload must trigger refreshBalance() (MoneyBalanceRequest)",
                     sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
                 )
+
+                // Sentinel completion ids are masked like the null UUID: a
+                // blank new_asset on a mesh upload falls back to the real
+                // item id, and a BoM new_inventory_item falls back to the
+                // real asset id; neither sentinel reaches inventory.
+                val sentinelAssetResult = session.confirmAssetUpload(quote, pkg.llMeshBytes)
+                assertEquals(mintedItemId2, sentinelAssetResult.assetId)
+                assertEquals(mintedItemId2, sentinelAssetResult.inventoryItemId)
+                val sentinelItemResult = session.confirmAssetUpload(quote, pkg.llMeshBytes)
+                assertEquals(mintedAssetId3, sentinelItemResult.assetId)
+                assertEquals(mintedAssetId3, sentinelItemResult.inventoryItemId)
+                val allItems = session.inventory.value.items.values.flatten()
+                assertTrue(allItems.none { it.id == FaceAppearance.BLANK_ID })
+                assertTrue(allItems.none { it.id == AvatarTextureSlots.BOM_HEAD })
+                assertTrue(allItems.none { it.assetId == AvatarTextureSlots.BOM_HEAD })
+
+                // Both ids sentinel: no minted asset/item, so it fails
+                // like a completion that returned neither id.
+                val _ = assertThrows(java.io.IOException::class.java) {
+                    runBlocking { session.confirmAssetUpload(quote, pkg.llMeshBytes) }
+                }
             } finally {
                 try {
                     session.logout()
@@ -343,12 +375,13 @@ class AssetUploadFlowTest {
     }
 
     @Test
-    fun snapshotQuoteTargetsPhotoAlbumAndSendsSnapshotInventoryType() = runBlocking {
+    fun snapshotQuoteTargetsPhotoAlbumAndSendsSnapshotInventoryType(): Unit = runBlocking {
         val rootFolderId = UUID.randomUUID()
         val texturesFolderId = UUID.randomUUID()
         val photoAlbumFolderId = UUID.randomUUID()
         val mintedAssetId = UUID.randomUUID()
         val mintedItemId = UUID.randomUUID()
+        val mintedItemId2 = UUID.randomUUID()
 
         val step1Requests = CopyOnWriteArrayList<Map<String, Any?>>()
         val step2Payloads = CopyOnWriteArrayList<ByteArray>()
@@ -435,15 +468,15 @@ class AssetUploadFlowTest {
                 }
 
                 uploaderUrl -> {
-                    step2Calls.incrementAndGet()
+                    val call = step2Calls.incrementAndGet()
                     step2Payloads += body.copyOf()
                     HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
                                 "state" to "complete",
-                                "new_asset" to mintedAssetId,
-                                "new_inventory_item" to mintedItemId,
+                                "new_asset" to if (call == 2) FaceAppearance.BLANK_ID else mintedAssetId,
+                                "new_inventory_item" to if (call == 2) mintedItemId2 else mintedItemId,
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
@@ -482,11 +515,10 @@ class AssetUploadFlowTest {
                 )
                 session.connect(login)
 
-                var waited = 0
-                while (!session.hasUploadCapability() && waited < 40) {
-                    delay(50)
-                    waited++
-                }
+                val _ =
+                    session.capabilities.awaitState(what = "upload capability loaded") {
+                        session.hasUploadCapability()
+                    }
                 assertTrue("NewFileAgentInventory capability should be loaded", session.hasUploadCapability())
 
                 // Step 1: Request snapshot quote ONLY — must not call step 2 uploader
@@ -523,6 +555,12 @@ class AssetUploadFlowTest {
                 assertEquals(0, added!!.assetType)
                 assertEquals(15, added.invType)
                 assertEquals("Sunset Harbor 2026", added.name)
+
+                // Blank is a real texture asset: a texture upload whose
+                // new_asset is the blank id keeps it, with the real item.
+                val blankResult = session.confirmAssetUpload(quote, j2cPayload)
+                assertEquals(FaceAppearance.BLANK_ID, blankResult.assetId)
+                assertEquals(mintedItemId2, blankResult.inventoryItemId)
             } finally {
                 try {
                     session.logout()

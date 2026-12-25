@@ -3,9 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,8 +40,9 @@ class DestructiveActionGuardsTest {
         return file.readText()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun undoSnackbarTimeoutIsFiveSecondsAndInvokesOnUndoWhenActionPerformed() = runBlocking {
+    fun undoSnackbarTimeoutIsFiveSecondsAndInvokesOnUndoWhenActionPerformed() = runTest {
         assertEquals(5_000L, UNDO_SNACKBAR_TIMEOUT_MS)
         val hostState = SnackbarHostState()
         var undone = false
@@ -56,12 +59,7 @@ class DestructiveActionGuardsTest {
                 assertTrue("showUndoSnackbar must return true when Undo is tapped", result)
             }
 
-        // Wait until snackbar becomes active, then perform the Undo action.
-        var attempts = 0
-        while (hostState.currentSnackbarData == null && attempts < 100) {
-            delay(10)
-            attempts++
-        }
+        runCurrent()
         val current = hostState.currentSnackbarData
         assertTrue("Snackbar should be visible", current != null)
         current!!.performAction()
@@ -249,10 +247,22 @@ class DestructiveActionGuardsTest {
             updatePropsFn.contains("_parcel.value ="),
         )
 
+        // updateParcelAccessList is a one-line delegate on ViewerSession; the
+        // canManageParcel guard lives in the extracted handler body.
+        val updateAccessDelegatePattern =
+            Regex(
+                """fun\s+updateParcelAccessList\(\s*isBanList:\s*Boolean,\s*entries:\s*List<ParcelAccessEntry>\s*\):\s*Boolean\s*=\s*""" +
+                    """mapLandmarkHandler\.updateParcelAccessList\(\s*isBanList,\s*entries\s*\)""",
+            )
+        assertTrue(
+            "ViewerSession.updateParcelAccessList must delegate to mapLandmarkHandler",
+            updateAccessDelegatePattern.find(session) != null,
+        )
+        val handler = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt")
         val updateAccessFn =
-            session
+            handler
                 .substringAfter("fun updateParcelAccessList(")
-                .substringBefore("fun returnParcelObjects(")
+                .substringBefore("fun requestParcelExperienceLists(")
         assertTrue("updateParcelAccessList must check canManageParcel", updateAccessFn.contains("canManageParcel("))
         assertFalse(
             "updateParcelAccessList must not optimistically mutate _parcelBannedList.value",
@@ -285,5 +295,49 @@ class DestructiveActionGuardsTest {
             UNDO_SNACKBAR_TIMEOUT_MS,
             app.linkpoint.viewer.ui.components.UndoSnackbarTimeoutRegistry.resolve(hostState, UNDO_SNACKBAR_TIMEOUT_MS),
         )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun undoSnackbarRestoresClearedBlacklistSnapshotAndRevokesSessionExemption() = runTest {
+        val store = app.linkpoint.core.scene.AssetBlacklistStore()
+        var nowMs = 10_000L
+        val coordinator = app.linkpoint.core.scene.GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+        )
+        val emitterId = java.util.UUID.randomUUID()
+        val _ = coordinator.recordParticleEmission(emitterId, null, spriteCount = 320, maxParticles = 400)
+        nowMs += 1_200L
+        val _ = coordinator.recordParticleEmission(emitterId, null, spriteCount = 320, maxParticles = 400)
+        val snapshotEntry = store.state.value.temporaryEntries.single { it.id == emitterId }
+
+        assertTrue(store.remove(emitterId))
+        coordinator.markSessionExempt(emitterId)
+        assertTrue(coordinator.isSessionExempt(emitterId))
+
+        val hostState = SnackbarHostState()
+        val job = launch {
+            val undone = showUndoSnackbar(
+                hostState = hostState,
+                message = "Restored emitter",
+                undoLabel = "Undo",
+                timeoutMs = 2_000L,
+            ) {
+                val _ = store.restoreTemporary(listOf(snapshotEntry))
+                val _ = coordinator.revokeSessionExempt(emitterId)
+            }
+            assertTrue(undone)
+        }
+
+        runCurrent()
+        val current = hostState.currentSnackbarData
+        assertTrue("Snackbar should be visible", current != null)
+        current!!.performAction()
+        job.join()
+
+        assertTrue(store.state.value.isTemporary(emitterId))
+        assertEquals(snapshotEntry, store.state.value.temporaryEntries.single { it.id == emitterId })
+        assertFalse(coordinator.isSessionExempt(emitterId))
     }
 }

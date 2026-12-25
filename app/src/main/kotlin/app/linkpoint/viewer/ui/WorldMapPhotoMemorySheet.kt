@@ -61,6 +61,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -260,7 +261,7 @@ internal fun WorldMapPhotoMemorySheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -388,7 +389,7 @@ internal fun WorldMapPhotoMemorySheet(
                     ThemedButton(
                         onClick = { onCopySlurl(slurl) },
                         variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -410,7 +411,7 @@ internal fun WorldMapPhotoMemorySheet(
                 ThemedButton(
                     onClick = { onTeleport(activeEntry) },
                     variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -438,7 +439,7 @@ internal fun WorldMapPhotoMemorySheet(
             ThemedButton(
                 onClick = { pendingRemoveEntry = activeEntry },
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -453,7 +454,7 @@ internal fun WorldMapPhotoMemorySheet(
                 Text(stringResource(R.string.world_map_photo_memory_remove))
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
         }
     }
 

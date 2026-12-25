@@ -396,12 +396,16 @@ class SharedParticleStepCoordinatorTest {
     }
 
     @Test
-    fun `replaces cached emitter when startColor or endColor changes`() {
+    fun `updates cached emitter in place when startColor or endColor changes`() {
         val scene = SceneStore()
         val redParams = testParams(startColor = floatArrayOf(1f, 0f, 0f, 1f))
         scene.putForTest(testPrim(localId = 30L, position = Vec3(0f, 5f, 0f), particles = redParams))
 
-        val coordinator = newCoordinator()
+        var factoryCalls = 0
+        val coordinator = SharedParticleStepCoordinator {
+            factoryCalls++
+            ParticleEmitter(it, seed = 1L)
+        }
         val first = coordinator.step(
             dt = 0.25f,
             scene = scene,
@@ -415,11 +419,12 @@ class SharedParticleStepCoordinatorTest {
             particleStepDivisor = 1,
             frustumCuller = null,
         )
+        assertEquals(1, factoryCalls)
         assertEquals(2, first.totalSprites)
         // At dt = 0.25f with partMaxAge = 5f (t = 0.05f), red interpolates from 1f -> 0f to 0.95f.
         assertEquals(0.95f, first.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!.r(0), 1e-4f)
 
-        // Update only startColor contents on the same localId.
+        // Update only startColor contents on the same localId -> reuses cached emitter in place.
         val greenParams = redParams.copy(startColor = floatArrayOf(0f, 1f, 0f, 1f))
         scene.putForTest(testPrim(localId = 30L, position = Vec3(0f, 5f, 0f), particles = greenParams))
 
@@ -436,13 +441,16 @@ class SharedParticleStepCoordinatorTest {
             particleStepDivisor = 1,
             frustumCuller = null,
         )
-        // Fresh emitter has only 2 sprites (not 4 accumulated from old emitter) and uses green color.
-        assertEquals(2, second.totalSprites)
+        assertEquals(1, factoryCalls)
+        // Reused emitter preserves the 2 existing particles (t = 0.10f) and emits 2 new ones (t = 0.05f).
+        assertEquals(4, second.totalSprites)
         val sprite = second.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
         assertEquals(0f, sprite.r(0), 1e-4f)
-        assertEquals(0.95f, sprite.g(0), 1e-4f)
+        assertEquals(0.90f, sprite.g(0), 1e-4f)
+        assertEquals(0f, sprite.r(2), 1e-4f)
+        assertEquals(0.95f, sprite.g(2), 1e-4f)
 
-        // Update only endColor contents on the same localId -> must also replace cached emitter.
+        // Update only endColor contents on the same localId -> still reuses cached emitter in place.
         val endColorParams = greenParams.copy(endColor = floatArrayOf(1f, 0f, 0f, 0f))
         scene.putForTest(testPrim(localId = 30L, position = Vec3(0f, 5f, 0f), particles = endColorParams))
 
@@ -459,10 +467,111 @@ class SharedParticleStepCoordinatorTest {
             particleStepDivisor = 1,
             frustumCuller = null,
         )
-        assertEquals(2, third.totalSprites)
+        assertEquals(1, factoryCalls)
+        assertEquals(6, third.totalSprites)
         val thirdSprite = third.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
-        assertEquals(0.05f, thirdSprite.r(0), 1e-4f)
-        assertEquals(0.95f, thirdSprite.g(0), 1e-4f)
+        assertEquals(0.15f, thirdSprite.r(0), 1e-4f)
+        assertEquals(0.85f, thirdSprite.g(0), 1e-4f)
+        assertEquals(0.05f, thirdSprite.r(4), 1e-4f)
+        assertEquals(0.95f, thirdSprite.g(4), 1e-4f)
+    }
+
+    @Test
+    fun `reuses cached emitter across startAge updates and respects finite expiry`() {
+        val scene = SceneStore()
+        val infiniteParams = testParams(burstRate = 0.25f, burstPartCount = 2, partMaxAge = 5f).copy(
+            maxAge = 0f,
+            startAge = 45f,
+        )
+        scene.putForTest(testPrim(localId = 31L, position = Vec3(0f, 5f, 0f), particles = infiniteParams))
+
+        var factoryCalls = 0
+        val coordinator = SharedParticleStepCoordinator {
+            factoryCalls++
+            ParticleEmitter(it, seed = 1L)
+        }
+
+        // Pre-existing infinite emitter with non-zero startAge emits immediately.
+        val step1 = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+        )
+        assertEquals(1, factoryCalls)
+        assertEquals(2, step1.totalSprites)
+
+        // Advancing startAge on object update reuses the emitter and keeps existing particles alive.
+        scene.putForTest(
+            testPrim(
+                localId = 31L,
+                position = Vec3(0f, 5f, 0f),
+                particles = infiniteParams.copy(startAge = 60f),
+            ),
+        )
+        val step2 = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+        )
+        assertEquals(1, factoryCalls)
+        assertEquals(4, step2.totalSprites)
+
+        // Switching to a finite emitter whose startAge is near maxAge emits only the remaining burst
+        // without discarding the 4 already-live sprites, then stops emitting once expired.
+        scene.putForTest(
+            testPrim(
+                localId = 31L,
+                position = Vec3(0f, 5f, 0f),
+                particles = infiniteParams.copy(maxAge = 2f, startAge = 1.75f),
+            ),
+        )
+        val step3 = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+        )
+        assertEquals(1, factoryCalls)
+        assertEquals(6, step3.totalSprites)
+
+        val step4 = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+        )
+        assertEquals(1, factoryCalls)
+        assertEquals(6, step4.totalSprites)
     }
 
     @Test
@@ -775,6 +884,125 @@ class SharedParticleStepCoordinatorTest {
         assertTrue(
             "Other avatar rigged-head particles must continue emitting",
             result.batches.contains(otherHeadTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertEquals(2, coordinator.activeEmitterCount)
+    }
+
+    @Test
+    fun `emits particles for non-head worn Animesh linksets in HIDE_HEAD_ONLY mouselook while suppressing head-slot Animesh and avatar rigged heads`() {
+        val scene = SceneStore()
+        val selfAv = testAvatar(localId = 100L, position = Vec3(0f, 5f, 0f))
+        val headMeshId = UUID(0x7002L, 1L)
+        val avatarHeadTex = UUID(0x8002L, 1L)
+        val animeshRootTex = UUID(0x8002L, 2L)
+        val animeshChildTex = UUID(0x8002L, 3L)
+        val headSlotAnimeshTex = UUID(0x8002L, 4L)
+
+        // Avatar-bound rigged head on Avatar Center (slot 40) -> suppressed.
+        val avatarHead = SimObject(
+            localId = 101L,
+            fullId = UUID(0L, 101L),
+            pcode = PCode.PRIM,
+            parentId = selfAv.localId,
+            attachmentPoint = 40,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = avatarHeadTex),
+        )
+        // Non-head worn Animesh companion on Right Shoulder (slot 9): root carries isAnimesh = true,
+        // child prim carries head-weighted mesh (isAnimesh = false). Both must emit.
+        val animeshRoot = SimObject(
+            localId = 102L,
+            fullId = UUID(0L, 102L),
+            pcode = PCode.PRIM,
+            parentId = selfAv.localId,
+            attachmentPoint = 9,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = animeshRootTex),
+            isAnimesh = true,
+        )
+        val animeshChild = SimObject(
+            localId = 103L,
+            fullId = UUID(0L, 103L),
+            pcode = PCode.PRIM,
+            parentId = animeshRoot.localId,
+            attachmentPoint = 0,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.2f, 0.2f, 0.2f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = animeshChildTex),
+            isAnimesh = false,
+        )
+        // Head-slot worn Animesh on Skull (slot 2) -> suppressed by AttachmentPoint.isHeadRegion.
+        val headSlotAnimesh = SimObject(
+            localId = 104L,
+            fullId = UUID(0L, 104L),
+            pcode = PCode.PRIM,
+            parentId = selfAv.localId,
+            attachmentPoint = 2,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = headSlotAnimeshTex),
+            isAnimesh = true,
+        )
+
+        scene.putForTest(selfAv)
+        scene.putForTest(avatarHead)
+        scene.putForTest(animeshRoot)
+        scene.putForTest(animeshChild)
+        scene.putForTest(headSlotAnimesh)
+
+        val filter = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val snapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = selfAv.localId,
+            selfAvatarId = selfAv.fullId,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = filter,
+            isMouselook = true,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            ownLocalId = selfAv.localId,
+            selfUuid = selfAv.fullId,
+            mouselookSelfVisibility = snapshot,
+        )
+
+        assertTrue(
+            "Avatar-bound rigged head particles must remain suppressed in HIDE_HEAD_ONLY mouselook",
+            !result.batches.contains(avatarHeadTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Non-head worn Animesh root particles must emit in HIDE_HEAD_ONLY mouselook",
+            result.batches.contains(animeshRootTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Non-head worn Animesh child particles must emit in HIDE_HEAD_ONLY mouselook",
+            result.batches.contains(animeshChildTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Head-slot worn Animesh particles must remain suppressed in HIDE_HEAD_ONLY mouselook",
+            !result.batches.contains(headSlotAnimeshTex, ParticleParams.DEFAULT_BLEND_MODE),
         )
         assertEquals(2, coordinator.activeEmitterCount)
     }

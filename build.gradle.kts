@@ -1,5 +1,9 @@
 import app.linkpoint.buildlogic.InstallGitHooksTask
+import app.linkpoint.buildlogic.ResolveVerificationDependenciesTask
+import app.linkpoint.buildlogic.SHARED_ROBOLECTRIC_DEPS_TASK_NAME
+import app.linkpoint.buildlogic.isImportBuild
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     id("linkpoint.build-logic")
@@ -13,17 +17,42 @@ plugins {
     alias(libs.plugins.spotless) apply false
 }
 
-val hasLocalTestSuites =
-    layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("mockgrid").asFile.isDirectory
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
-        !hasLocalTestSuites
+val isImportBuild = isImportBuild(project)
+val isJvmOnly =
+    providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() == true
+
+if (!isImportBuild && !isJvmOnly) {
+    val sharedRobolectricSdk =
+        configurations.create("sharedRobolectricSdk") {
+            isCanBeConsumed = false
+            isCanBeResolved = true
+        }
+    dependencies {
+        sharedRobolectricSdk(libs.robolectric.android.all)
+    }
+    tasks.register<Sync>(SHARED_ROBOLECTRIC_DEPS_TASK_NAME) {
+        group = "verification"
+        description = "Stages shared Robolectric offline Android SDK dependencies once for all Android modules."
+        from(sharedRobolectricSdk)
+        into(layout.buildDirectory.dir("robolectric-deps"))
+    }
+    tasks.register<ResolveVerificationDependenciesTask>("resolveVerificationDependencies") {
+        group = "verification"
+        description =
+            "Resolves shared root external verification dependencies (including Robolectric SDK) " +
+            "for Gradle dependency verification."
+        configurationNames.set(listOf(sharedRobolectricSdk.name))
+        resolvedArtifacts.from(
+            sharedRobolectricSdk.incoming
+                .artifactView {
+                    componentFilter { id ->
+                        id is ModuleComponentIdentifier
+                    }
+                }.files,
+        )
+        outputs.upToDateWhen { false }
+    }
+}
 
 if (!isImportBuild) {
     apply(plugin = libs.plugins.spotless.get().pluginId)

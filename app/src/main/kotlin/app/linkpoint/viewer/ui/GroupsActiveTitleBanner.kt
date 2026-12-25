@@ -5,14 +5,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -26,6 +22,7 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -76,7 +73,7 @@ internal fun GroupsActiveTitleBanner(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Shield,
+                    imageVector = LinkpointIcons.System.PermissionsShield,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(22.dp),
@@ -161,26 +158,28 @@ internal fun GroupListCard(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
         containerColor = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        borderColor = if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = if (isTagActive) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onSelectGroup() }
             .testTag("group_row_${group.id}"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .audioClickable(role = Role.Button) { onSelectGroup() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Groups,
+                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
                     contentDescription = null,
                     tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
                 )

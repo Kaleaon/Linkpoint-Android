@@ -15,8 +15,9 @@ import kotlin.math.sin
  * Pure-Kotlin fixed-rate avatar physics step module for [LocalGridServer].
  *
  * Integrates walk, run, strafe, fly, turn-rate yaw, jump, crouch, continuous gravity,
- * sit/stand state, axis-sliding AABB prim collisions, and region boundary clamping
- * using a fixed tick interval [FIXED_DT] so avatar motion is independent of UDP packet rate.
+ * sit/stand state, oriented bounding box (OBB) prim collisions with rotated AABB broadphase,
+ * and region boundary clamping using a fixed tick interval [FIXED_DT] so avatar motion
+ * is independent of UDP packet rate.
  */
 object LocalSimPhysics {
     const val TICK_HZ: Int = 20
@@ -46,6 +47,27 @@ object LocalSimPhysics {
     const val MAX_ALTITUDE: Float = 4096.0f
 
     private const val VERTICAL_OVERLAP_EPSILON: Float = 0.05f
+    private const val MAX_RAMP_STEP_HEIGHT: Float = 0.35f
+    private const val MIN_WALKABLE_NORMAL_Z: Float = 0.65f
+    private const val FLAT_NORMAL_Z_THRESHOLD: Float = 0.999f
+    private const val SEPARATION_SLOP: Float = 1e-5f
+    private const val FOOTPRINT_INSET: Float = 1e-5f
+    private const val HORIZONTAL_SOLVER_ITERATIONS: Int = 3
+
+    data class SurfaceSample(
+        val bottomZ: Float,
+        val topZ: Float,
+        val bottomNormalZ: Float,
+        val topNormalZ: Float,
+    )
+
+    data class FootprintSurface(
+        val highestTopZ: Float,
+        val lowestBottomZ: Float,
+        val hasWalkableTop: Boolean,
+        val highestWalkableTopZ: Float,
+        val walkableTopNormalZ: Float,
+    )
 
     data class PrimCollider(
         val localId: Long,
@@ -57,12 +79,363 @@ object LocalSimPhysics {
         val sz: Float,
         val rotation: Quat = Quat.IDENTITY,
     ) {
-        val minX: Float get() = x - sx * 0.5f
-        val maxX: Float get() = x + sx * 0.5f
-        val minY: Float get() = y - sy * 0.5f
-        val maxY: Float get() = y + sy * 0.5f
-        val minZ: Float get() = z - sz * 0.5f
-        val maxZ: Float get() = z + sz * 0.5f
+        val normalizedRotation: Quat = if (
+            rotation.x.isFinite() &&
+            rotation.y.isFinite() &&
+            rotation.z.isFinite() &&
+            rotation.w.isFinite()
+        ) {
+            rotation.normalized()
+        } else {
+            Quat.IDENTITY
+        }
+        val inverseRotation: Quat = normalizedRotation.inverse()
+
+        val halfSx: Float = abs(sx) * 0.5f
+        val halfSy: Float = abs(sy) * 0.5f
+        val halfSz: Float = abs(sz) * 0.5f
+
+        val axisX: Vec3 = normalizedRotation.rotate(Vec3(1f, 0f, 0f))
+        val axisY: Vec3 = normalizedRotation.rotate(Vec3(0f, 1f, 0f))
+        val axisZ: Vec3 = normalizedRotation.rotate(Vec3(0f, 0f, 1f))
+
+        val aabbHalfX: Float = abs(axisX.x) * halfSx + abs(axisY.x) * halfSy + abs(axisZ.x) * halfSz
+        val aabbHalfY: Float = abs(axisX.y) * halfSx + abs(axisY.y) * halfSy + abs(axisZ.y) * halfSz
+        val aabbHalfZ: Float = abs(axisX.z) * halfSx + abs(axisY.z) * halfSy + abs(axisZ.z) * halfSz
+
+        val minX: Float = x - aabbHalfX
+        val maxX: Float = x + aabbHalfX
+        val minY: Float = y - aabbHalfY
+        val maxY: Float = y + aabbHalfY
+        val minZ: Float = z - aabbHalfZ
+        val maxZ: Float = z + aabbHalfZ
+
+        private val topVertexOffsetX: Float = (if (axisX.z >= 0f) axisX.x else -axisX.x) * halfSx +
+            (if (axisY.z >= 0f) axisY.x else -axisY.x) * halfSy +
+            (if (axisZ.z >= 0f) axisZ.x else -axisZ.x) * halfSz
+        private val topVertexOffsetY: Float = (if (axisX.z >= 0f) axisX.y else -axisX.y) * halfSx +
+            (if (axisY.z >= 0f) axisY.y else -axisY.y) * halfSy +
+            (if (axisZ.z >= 0f) axisZ.y else -axisZ.y) * halfSz
+
+        /** Transform a world-space point into this prim's local coordinate frame. */
+        fun worldToLocal(px: Float, py: Float, pz: Float): Vec3 = inverseRotation.rotate(Vec3(px - x, py - y, pz - z))
+
+        /** Transform a prim-local point into world coordinates. */
+        fun localToWorld(lx: Float, ly: Float, lz: Float): Vec3 {
+            val rotated = normalizedRotation.rotate(Vec3(lx, ly, lz))
+            return Vec3(x + rotated.x, y + rotated.y, z + rotated.z)
+        }
+
+        /** Broadphase rotated-AABB overlap test against an avatar AABB centered at ([ax], [ay], [az]). */
+        fun intersectsAabb(ax: Float, ay: Float, az: Float, halfHeight: Float = STANDING_HALF_HEIGHT): Boolean = (ax + AVATAR_RADIUS) > minX &&
+            (ax - AVATAR_RADIUS) < maxX &&
+            (ay + AVATAR_RADIUS) > minY &&
+            (ay - AVATAR_RADIUS) < maxY &&
+            (az + halfHeight) > minZ &&
+            (az - halfHeight) < maxZ
+
+        /** Broadphase horizontal AABB overlap test against an avatar footprint centered at ([ax], [ay]). */
+        fun intersectsHorizontalAabb(ax: Float, ay: Float): Boolean = (ax + AVATAR_RADIUS) > minX &&
+            (ax - AVATAR_RADIUS) < maxX &&
+            (ay + AVATAR_RADIUS) > minY &&
+            (ay - AVATAR_RADIUS) < maxY
+
+        /**
+         * Exact OBB vs avatar AABB intersection test using rotated AABB broadphase followed by
+         * 15-axis 3D Separating Axis Theorem (SAT).
+         */
+        fun intersectsAvatar(ax: Float, ay: Float, az: Float, halfHeight: Float = STANDING_HALF_HEIGHT): Boolean {
+            if (!intersectsAabb(ax, ay, az, halfHeight)) return false
+            val dx = ax - x
+            val dy = ay - y
+            val dz = az - z
+
+            // 3 OBB local axes.
+            if (isSeparatedOnAxis(dx, dy, dz, axisX.x, axisX.y, axisX.z, halfHeight, halfSx)) return false
+            if (isSeparatedOnAxis(dx, dy, dz, axisY.x, axisY.y, axisY.z, halfHeight, halfSy)) return false
+            if (isSeparatedOnAxis(dx, dy, dz, axisZ.x, axisZ.y, axisZ.z, halfHeight, halfSz)) return false
+
+            // 9 cross-product axes (world axes x OBB axes).
+            if (isSeparatedOnCrossAxis(dx, dy, dz, 0f, -axisX.z, axisX.y, halfHeight)) return false
+            if (isSeparatedOnCrossAxis(dx, dy, dz, 0f, -axisY.z, axisY.y, halfHeight)) return false
+            if (isSeparatedOnCrossAxis(dx, dy, dz, 0f, -axisZ.z, axisZ.y, halfHeight)) return false
+
+            if (isSeparatedOnCrossAxis(dx, dy, dz, axisX.z, 0f, -axisX.x, halfHeight)) return false
+            if (isSeparatedOnCrossAxis(dx, dy, dz, axisY.z, 0f, -axisY.x, halfHeight)) return false
+            if (isSeparatedOnCrossAxis(dx, dy, dz, axisZ.z, 0f, -axisZ.x, halfHeight)) return false
+
+            if (isSeparatedOnCrossAxis(dx, dy, dz, -axisX.y, axisX.x, 0f, halfHeight)) return false
+            if (isSeparatedOnCrossAxis(dx, dy, dz, -axisY.y, axisY.x, 0f, halfHeight)) return false
+            if (isSeparatedOnCrossAxis(dx, dy, dz, -axisZ.y, axisZ.x, 0f, halfHeight)) return false
+
+            return true
+        }
+
+        /**
+         * Compute the minimum horizontal translation vector `(pushX, pushY, 0)` that separates an
+         * intersecting avatar AABB at ([ax], [ay], [az]) from this OBB, or `null` if not intersecting.
+         *
+         * When [travelVx]/[travelVy] are supplied and the avatar already overlapped on a separating
+         * axis at `(prevX, prevY)`, resolution pushes opposite to the travel velocity (to the entry
+         * face) rather than snapping forward into adjacent colliders. When [accumPushX]/[accumPushY]
+         * are non-zero from earlier colliders in the same tick, axes that do not oppose the
+         * accumulated push are preferred to avoid oscillation in pinched corners.
+         */
+        fun horizontalMtv(
+            ax: Float,
+            ay: Float,
+            prevX: Float,
+            prevY: Float,
+            az: Float,
+            halfHeight: Float,
+            travelVx: Float = 0f,
+            travelVy: Float = 0f,
+            accumPushX: Float = 0f,
+            accumPushY: Float = 0f,
+        ): Vec3? {
+            if (!intersectsAabb(ax, ay, az, halfHeight)) return null
+            val dx = ax - x
+            val dy = ay - y
+            val dz = az - z
+            val prevDx = prevX - x
+            val prevDy = prevY - y
+
+            var bestPushDist = Float.POSITIVE_INFINITY
+            var bestPushDirX = 0f
+            var bestPushDirY = 0f
+            var bestOpposesAccum = true
+            val hasAccumPush = accumPushX * accumPushX + accumPushY * accumPushY > 1e-8f
+
+            fun testAxis(lx: Float, ly: Float, lz: Float, fixedRb: Float? = null): Boolean {
+                val lenSq = lx * lx + ly * ly + lz * lz
+                if (lenSq < 1e-8f) return true
+                val invLen = 1f / kotlin.math.sqrt(lenSq)
+                val nx = lx * invLen
+                val ny = ly * invLen
+                val nz = lz * invLen
+                val s = dx * nx + dy * ny + dz * nz
+                val ra = AVATAR_RADIUS * abs(nx) + AVATAR_RADIUS * abs(ny) + halfHeight * abs(nz)
+                val rb = fixedRb ?: (
+                    halfSx * abs(axisX.x * nx + axisX.y * ny + axisX.z * nz) +
+                        halfSy * abs(axisY.x * nx + axisY.y * ny + axisY.z * nz) +
+                        halfSz * abs(axisZ.x * nx + axisZ.y * ny + axisZ.z * nz)
+                    )
+                val pen = (ra + rb) - abs(s)
+                if (pen <= 0f) return false
+
+                val horizLen = hypot(nx, ny)
+                if (horizLen > 1e-4f) {
+                    val prevS = prevDx * nx + prevDy * ny + dz * nz
+                    val velDot = travelVx * nx + travelVy * ny
+                    val sign = when {
+                        abs(prevS) >= ra + rb - 1e-4f -> if (prevS >= 0f) 1f else -1f
+                        abs(velDot) > 1e-4f -> if (velDot > 0f) -1f else 1f
+                        abs(s) >= 1e-6f -> if (s >= 0f) 1f else -1f
+                        else -> if (prevS >= 0f) 1f else -1f
+                    }
+                    val pushDist = ((ra + rb) - sign * s) / horizLen
+                    val dirX = sign * (nx / horizLen)
+                    val dirY = sign * (ny / horizLen)
+                    val opposesAccum = hasAccumPush && (dirX * accumPushX + dirY * accumPushY < -1e-4f)
+                    val isBetter = when {
+                        !opposesAccum && bestOpposesAccum -> true
+                        opposesAccum && !bestOpposesAccum -> false
+                        else -> pushDist < bestPushDist
+                    }
+                    if (isBetter) {
+                        bestPushDist = pushDist
+                        bestPushDirX = dirX
+                        bestPushDirY = dirY
+                        bestOpposesAccum = opposesAccum
+                    }
+                }
+                return true
+            }
+
+            // 3 world axes.
+            if (!testAxis(1f, 0f, 0f, aabbHalfX)) return null
+            if (!testAxis(0f, 1f, 0f, aabbHalfY)) return null
+            if (!testAxis(0f, 0f, 1f, aabbHalfZ)) return null
+
+            // 3 OBB local axes.
+            if (!testAxis(axisX.x, axisX.y, axisX.z, halfSx)) return null
+            if (!testAxis(axisY.x, axisY.y, axisY.z, halfSy)) return null
+            if (!testAxis(axisZ.x, axisZ.y, axisZ.z, halfSz)) return null
+
+            // 9 cross-product axes.
+            if (!testAxis(0f, -axisX.z, axisX.y)) return null
+            if (!testAxis(0f, -axisY.z, axisY.y)) return null
+            if (!testAxis(0f, -axisZ.z, axisZ.y)) return null
+
+            if (!testAxis(axisX.z, 0f, -axisX.x)) return null
+            if (!testAxis(axisY.z, 0f, -axisY.x)) return null
+            if (!testAxis(axisZ.z, 0f, -axisZ.x)) return null
+
+            if (!testAxis(-axisX.y, axisX.x, 0f)) return null
+            if (!testAxis(-axisY.y, axisY.x, 0f)) return null
+            if (!testAxis(-axisZ.y, axisZ.x, 0f)) return null
+
+            if (!bestPushDist.isFinite()) return null
+            val mag = bestPushDist + SEPARATION_SLOP
+            return Vec3(bestPushDirX * mag, bestPushDirY * mag, 0f)
+        }
+
+        /**
+         * Intersect a vertical line at world `(px, py)` with this OBB using the slab method.
+         * Returns the bottom and top surface Z coordinates along with the Z component of each face's
+         * outward world normal, or `null` if the vertical line misses the OBB.
+         */
+        fun verticalSurfaceAt(px: Float, py: Float): SurfaceSample? {
+            val relX = px - x
+            val relY = py - y
+            // Local coordinates of (px, py, z) - center = (relX, relY, 0) + t * (0, 0, 1) where t = z - center.z.
+            val p0x = relX * axisX.x + relY * axisX.y
+            val p0y = relX * axisY.x + relY * axisY.y
+            val p0z = relX * axisZ.x + relY * axisZ.y
+            val dx = axisX.z
+            val dy = axisY.z
+            val dz = axisZ.z
+
+            var tMin = Float.NEGATIVE_INFINITY
+            var tMax = Float.POSITIVE_INFINITY
+            var bottomNormalZ = -1f
+            var topNormalZ = 1f
+
+            fun clipSlab(p0: Float, d: Float, halfExtent: Float): Boolean {
+                if (abs(d) < 1e-6f) {
+                    return abs(p0) <= halfExtent + 1e-6f
+                }
+                val invD = 1f / d
+                var t1 = (-halfExtent - p0) * invD
+                var t2 = (halfExtent - p0) * invD
+                if (t1 > t2) {
+                    val tmp = t1
+                    t1 = t2
+                    t2 = tmp
+                }
+                if (t1 > tMin + 1e-4f || (abs(t1 - tMin) <= 1e-4f && -abs(d) < bottomNormalZ)) {
+                    tMin = t1
+                    bottomNormalZ = -abs(d)
+                }
+                if (t2 < tMax - 1e-4f || (abs(t2 - tMax) <= 1e-4f && abs(d) > topNormalZ)) {
+                    tMax = t2
+                    topNormalZ = abs(d)
+                }
+                return tMin <= tMax + 1e-6f
+            }
+
+            if (!clipSlab(p0x, dx, halfSx)) return null
+            if (!clipSlab(p0y, dy, halfSy)) return null
+            if (!clipSlab(p0z, dz, halfSz)) return null
+            if (!tMin.isFinite() || !tMax.isFinite()) return null
+            val clampedMin = min(tMin, tMax)
+            val clampedMax = max(tMin, tMax)
+            return SurfaceSample(
+                bottomZ = z + clampedMin,
+                topZ = z + clampedMax,
+                bottomNormalZ = bottomNormalZ,
+                topNormalZ = topNormalZ,
+            )
+        }
+
+        /**
+         * Sample this OBB's top and bottom surfaces across the avatar's horizontal footprint
+         * centered at ([ax], [ay]). Returns `null` if the footprint does not overlap the OBB horizontally.
+         */
+        fun footprintSurfaceBounds(ax: Float, ay: Float): FootprintSurface? {
+            if (!intersectsHorizontalAabb(ax, ay)) return null
+            val r = max(0f, AVATAR_RADIUS - FOOTPRINT_INSET)
+            var hitAny = false
+            var highestTopZ = Float.NEGATIVE_INFINITY
+            var lowestBottomZ = Float.POSITIVE_INFINITY
+            var hasWalkableTop = false
+            var highestWalkableTopZ = Float.NEGATIVE_INFINITY
+            var walkableTopNormalZ = 0f
+            var lowestBottomNormalZ = -1f
+
+            fun sample(sx: Float, sy: Float) {
+                val s = verticalSurfaceAt(sx, sy) ?: return
+                hitAny = true
+                if (s.topZ > highestTopZ) highestTopZ = s.topZ
+                if (s.bottomZ < lowestBottomZ) {
+                    lowestBottomZ = s.bottomZ
+                    lowestBottomNormalZ = s.bottomNormalZ
+                }
+                if (s.topNormalZ >= MIN_WALKABLE_NORMAL_Z && s.topZ > highestWalkableTopZ) {
+                    hasWalkableTop = true
+                    highestWalkableTopZ = s.topZ
+                    walkableTopNormalZ = s.topNormalZ
+                }
+            }
+
+            sample(ax, ay)
+            sample(ax - r, ay - r)
+            sample(ax + r, ay - r)
+            sample(ax - r, ay + r)
+            sample(ax + r, ay + r)
+            sample(ax - r, ay)
+            sample(ax + r, ay)
+            sample(ax, ay - r)
+            sample(ax, ay + r)
+            // Clamped prim center and top/bottom ridge vertices ensure thin prims and ramp peaks inside
+            // the footprint are never missed.
+            sample(x.coerceIn(ax - r, ax + r), y.coerceIn(ay - r, ay + r))
+            sample((x + topVertexOffsetX).coerceIn(ax - r, ax + r), (y + topVertexOffsetY).coerceIn(ay - r, ay + r))
+            sample((x - topVertexOffsetX).coerceIn(ax - r, ax + r), (y - topVertexOffsetY).coerceIn(ay - r, ay + r))
+
+            if (!hitAny) return null
+            val adjustedWalkableTopZ = if (hasWalkableTop && walkableTopNormalZ < FLAT_NORMAL_Z_THRESHOLD) {
+                highestWalkableTopZ + SEPARATION_SLOP * 2f
+            } else {
+                highestWalkableTopZ
+            }
+            val adjustedBottomZ = if (abs(lowestBottomNormalZ) < FLAT_NORMAL_Z_THRESHOLD) {
+                lowestBottomZ - SEPARATION_SLOP * 2f
+            } else {
+                lowestBottomZ
+            }
+            return FootprintSurface(
+                highestTopZ = highestTopZ,
+                lowestBottomZ = adjustedBottomZ,
+                hasWalkableTop = hasWalkableTop,
+                highestWalkableTopZ = adjustedWalkableTopZ,
+                walkableTopNormalZ = walkableTopNormalZ,
+            )
+        }
+
+        private fun isSeparatedOnAxis(
+            dx: Float,
+            dy: Float,
+            dz: Float,
+            nx: Float,
+            ny: Float,
+            nz: Float,
+            halfHeight: Float,
+            rb: Float,
+        ): Boolean {
+            val s = abs(dx * nx + dy * ny + dz * nz)
+            val ra = AVATAR_RADIUS * abs(nx) + AVATAR_RADIUS * abs(ny) + halfHeight * abs(nz)
+            return s >= ra + rb
+        }
+
+        private fun isSeparatedOnCrossAxis(
+            dx: Float,
+            dy: Float,
+            dz: Float,
+            lx: Float,
+            ly: Float,
+            lz: Float,
+            halfHeight: Float,
+        ): Boolean {
+            val lenSq = lx * lx + ly * ly + lz * lz
+            if (lenSq < 1e-8f) return false
+            val s = abs(dx * lx + dy * ly + dz * lz)
+            val ra = AVATAR_RADIUS * abs(lx) + AVATAR_RADIUS * abs(ly) + halfHeight * abs(lz)
+            val rb = halfSx * abs(axisX.x * lx + axisX.y * ly + axisX.z * lz) +
+                halfSy * abs(axisY.x * lx + axisY.y * ly + axisY.z * lz) +
+                halfSz * abs(axisZ.x * lx + axisZ.y * ly + axisZ.z * lz)
+            return s >= ra + rb + 1e-6f
+        }
     }
 
     data class AvatarPhysicsState(
@@ -102,25 +475,43 @@ object LocalSimPhysics {
         val alwaysRun: Boolean = false,
     )
 
-    /** Returns true if an avatar AABB centered at ([x], [y], [z]) intersects any [PrimCollider]. */
+    /** Returns true if an avatar AABB centered at ([x], [y], [z]) intersects any [PrimCollider] OBB. */
     fun intersectsAnyCollider(
         x: Float,
         y: Float,
         z: Float,
         halfHeight: Float = STANDING_HALF_HEIGHT,
         colliders: List<PrimCollider>,
-    ): Boolean {
-        val aMinX = x - AVATAR_RADIUS
-        val aMaxX = x + AVATAR_RADIUS
-        val aMinY = y - AVATAR_RADIUS
-        val aMaxY = y + AVATAR_RADIUS
-        val aMinZ = z - halfHeight
-        val aMaxZ = z + halfHeight
-        return colliders.any { c ->
-            aMaxX > c.minX && aMinX < c.maxX &&
-                aMaxY > c.minY && aMinY < c.maxY &&
-                aMaxZ > c.minZ && aMinZ < c.maxZ
+    ): Boolean = firstIntersectingCollider(x, y, z, halfHeight, colliders) != null
+
+    /** Returns the first [PrimCollider] whose OBB intersects an avatar AABB centered at ([x], [y], [z]), or `null`. */
+    fun firstIntersectingCollider(
+        x: Float,
+        y: Float,
+        z: Float,
+        halfHeight: Float = STANDING_HALF_HEIGHT,
+        colliders: List<PrimCollider>,
+    ): PrimCollider? {
+        for (i in colliders.indices) {
+            val c = colliders[i]
+            if (c.intersectsAvatar(x, y, z, halfHeight)) return c
         }
+        return null
+    }
+
+    /** Highest OBB top surface Z overlapping the avatar's horizontal footprint at ([x], [y]), or [terrainHeight]. */
+    fun highestTopSurface(
+        x: Float,
+        y: Float,
+        terrainHeight: Float,
+        colliders: List<PrimCollider>,
+    ): Float {
+        var highest = terrainHeight
+        for (i in colliders.indices) {
+            val surface = colliders[i].footprintSurfaceBounds(x, y) ?: continue
+            highest = max(highest, surface.highestTopZ)
+        }
+        return highest
     }
 
     /** Default parent-local Z offset placing a seated avatar on top of [prim]. */
@@ -145,16 +536,20 @@ object LocalSimPhysics {
         val localX = if (hasCustomOffset) offsetX else 0f
         val localY = if (hasCustomOffset) offsetY else 0f
         val localZ = if (hasCustomOffset) offsetZ else defaultSitOffsetZ(prim)
-        val primRot = prim.rotation.normalized()
+        val primRot = prim.normalizedRotation
         val worldOffset = primRot.rotate(Vec3(localX, localY, localZ))
         val sitLocalRotation = sitLocalRotationFor(primRot, state.yaw)
         val savedStandX = if (state.isSeated) state.standX else state.x
         val savedStandY = if (state.isSeated) state.standY else state.y
         val savedStandZ = if (state.isSeated) state.standZ else state.z
+        val sitWorldX = prim.x + worldOffset.x
+        val sitWorldY = prim.y + worldOffset.y
+        val sitWorldZ = prim.z + worldOffset.z
+        val sitSupportHeight = prim.verticalSurfaceAt(sitWorldX, sitWorldY)?.topZ ?: prim.maxZ
         return state.copy(
-            x = prim.x + worldOffset.x,
-            y = prim.y + worldOffset.y,
-            z = prim.z + worldOffset.z,
+            x = sitWorldX,
+            y = sitWorldY,
+            z = sitWorldZ,
             vx = 0f,
             vy = 0f,
             vz = 0f,
@@ -171,7 +566,7 @@ object LocalSimPhysics {
             sitLocalY = localY,
             sitLocalZ = localZ,
             sitLocalRotation = sitLocalRotation,
-            supportHeight = prim.maxZ,
+            supportHeight = sitSupportHeight,
         )
     }
 
@@ -357,42 +752,65 @@ object LocalSimPhysics {
         var halfH = if (crouching) CROUCH_HALF_HEIGHT else STANDING_HALF_HEIGHT
         val collisionZ = if (state.grounded) state.z + (halfH - prevHalfH) else state.z
 
-        // 6. Horizontal integration with axis-sliding AABB prim collision resolution.
-        var x = state.x + vx * dt
-        var y = state.y
-
-        // Resolve X axis first.
+        // 6. Horizontal integration with iterative OBB horizontal MTV collision resolution.
         val travelVx = vx
-        var hitX = false
-        for (c in colliders) {
-            if (!verticalOverlaps(collisionZ, halfH, c)) continue
-            if (horizontalOverlaps(x, y, c)) {
-                x = resolveAxis(state.x, x, travelVx, c.minX, c.maxX)
-                hitX = true
+        val travelVy = vy
+        var x = state.x + vx * dt
+        var y = state.y + vy * dt
+        val effectiveHalfH = max(0f, halfH - VERTICAL_OVERLAP_EPSILON)
+        val feetZ = state.z - prevHalfH
+        var accumPushX = 0f
+        var accumPushY = 0f
+        for (iteration in 0 until HORIZONTAL_SOLVER_ITERATIONS) {
+            var resolvedAny = false
+            for (i in colliders.indices) {
+                val c = colliders[i]
+                if (!c.intersectsAabb(x, y, collisionZ, effectiveHalfH)) continue
+                val surface = c.footprintSurfaceBounds(x, y)
+                if (surface != null && surface.hasWalkableTop) {
+                    val stepAllowance = if (!flying && surface.walkableTopNormalZ < FLAT_NORMAL_Z_THRESHOLD) {
+                        MAX_RAMP_STEP_HEIGHT
+                    } else {
+                        VERTICAL_OVERLAP_EPSILON
+                    }
+                    if (feetZ >= surface.highestWalkableTopZ - stepAllowance) {
+                        continue
+                    }
+                }
+                val mtv = c.horizontalMtv(
+                    x,
+                    y,
+                    state.x,
+                    state.y,
+                    collisionZ,
+                    effectiveHalfH,
+                    travelVx = travelVx,
+                    travelVy = travelVy,
+                    accumPushX = accumPushX,
+                    accumPushY = accumPushY,
+                ) ?: continue
+                x += mtv.x
+                y += mtv.y
+                accumPushX += mtv.x
+                accumPushY += mtv.y
+                val mtvLen = hypot(mtv.x, mtv.y)
+                if (mtvLen > 1e-6f) {
+                    val nx = mtv.x / mtvLen
+                    val ny = mtv.y / mtvLen
+                    val vn = vx * nx + vy * ny
+                    if (vn < 0f) {
+                        vx -= vn * nx
+                        vy -= vn * ny
+                    }
+                }
+                resolvedAny = true
             }
-        }
-        if (hitX) {
-            vx = 0f
+            if (!resolvedAny) break
         }
         val clampedX = x.coerceIn(REGION_MIN, REGION_MAX)
         if (clampedX != x) {
             x = clampedX
             vx = 0f
-        }
-
-        // Resolve Y axis second (allows sliding along X-blocked faces and vice versa).
-        y = state.y + vy * dt
-        val travelVy = vy
-        var hitY = false
-        for (c in colliders) {
-            if (!verticalOverlaps(collisionZ, halfH, c)) continue
-            if (horizontalOverlaps(x, y, c)) {
-                y = resolveAxis(state.y, y, travelVy, c.minY, c.maxY)
-                hitY = true
-            }
-        }
-        if (hitY) {
-            vy = 0f
         }
         val clampedY = y.coerceIn(REGION_MIN, REGION_MAX)
         if (clampedY != y) {
@@ -401,7 +819,8 @@ object LocalSimPhysics {
         }
 
         // 7. Vertical integration, prim-top support, ceiling clamping, and terrain landing.
-        val supportHeight = computeSupportHeight(x, y, state.z, prevHalfH, terrainHeight, colliders)
+        val supportSurface = computeSupportSurface(x, y, state.z, prevHalfH, terrainHeight, colliders, allowRampStepUp = !flying)
+        val supportHeight = supportSurface.height
         val ceilingHeight = computeCeilingHeight(x, y, state.z, prevHalfH, colliders)
         if (!flying && grounded && !wantCrouch && (state.crouching || crouching)) {
             crouching = supportHeight + 2f * STANDING_HALF_HEIGHT > ceilingHeight
@@ -421,7 +840,28 @@ object LocalSimPhysics {
             grounded = false
         } else if (grounded) {
             // Check if the avatar walked off an elevated prim top.
-            if (state.z - prevHalfH > floorZ - halfH + 0.05f) {
+            val dropDistance = (state.z - prevHalfH) - (floorZ - halfH)
+            val stepDownAllowance = if (supportSurface.normalZ < FLAT_NORMAL_Z_THRESHOLD) {
+                MAX_RAMP_STEP_HEIGHT
+            } else if (dropDistance > VERTICAL_OVERLAP_EPSILON) {
+                val prevSupport = computeSupportSurface(
+                    state.x,
+                    state.y,
+                    state.z,
+                    prevHalfH,
+                    terrainHeight,
+                    colliders,
+                    allowRampStepUp = false,
+                )
+                if (prevSupport.normalZ < FLAT_NORMAL_Z_THRESHOLD) {
+                    MAX_RAMP_STEP_HEIGHT
+                } else {
+                    VERTICAL_OVERLAP_EPSILON
+                }
+            } else {
+                VERTICAL_OVERLAP_EPSILON
+            }
+            if (dropDistance > stepDownAllowance) {
                 grounded = false
                 vz = (-GRAVITY * dt).coerceAtLeast(-MAX_FALL_SPEED)
                 z = max(state.z + vz * dt, floorZ)
@@ -472,49 +912,61 @@ object LocalSimPhysics {
         )
     }
 
-    private fun verticalOverlaps(z: Float, halfH: Float, c: PrimCollider): Boolean {
-        val aMinZ = z - halfH
-        val aMaxZ = z + halfH
-        return aMaxZ > c.minZ + VERTICAL_OVERLAP_EPSILON && aMinZ < c.maxZ - VERTICAL_OVERLAP_EPSILON
-    }
+    private data class SupportSurface(
+        val height: Float,
+        val normalZ: Float,
+    )
 
-    private fun horizontalOverlaps(x: Float, y: Float, c: PrimCollider): Boolean = (x + AVATAR_RADIUS) > c.minX && (x - AVATAR_RADIUS) < c.maxX &&
-        (y + AVATAR_RADIUS) > c.minY && (y - AVATAR_RADIUS) < c.maxY
-
-    private fun resolveAxis(oldPos: Float, newPos: Float, vel: Float, cMin: Float, cMax: Float): Float = when {
-        vel > 0f -> min(newPos, cMin - AVATAR_RADIUS)
-
-        vel < 0f -> max(newPos, cMax + AVATAR_RADIUS)
-
-        else -> {
-            val pushNeg = abs(oldPos - (cMin - AVATAR_RADIUS))
-            val pushPos = abs(oldPos - (cMax + AVATAR_RADIUS))
-            if (pushNeg <= pushPos) cMin - AVATAR_RADIUS else cMax + AVATAR_RADIUS
-        }
-    }
-
-    /** Highest walkable floor surface (terrain or top face of any prim currently under the avatar's feet). */
-    private fun computeSupportHeight(
+    private fun computeSupportSurface(
         x: Float,
         y: Float,
         currentZ: Float,
         currentHalfH: Float,
         terrainHeight: Float,
         colliders: List<PrimCollider>,
-    ): Float {
+        allowRampStepUp: Boolean = true,
+    ): SupportSurface {
         var support = terrainHeight
+        var normalZ = 1f
         val feetZ = currentZ - currentHalfH
         for (i in colliders.indices) {
             val c = colliders[i]
-            if (horizontalOverlaps(x, y, c) && feetZ >= c.maxZ - VERTICAL_OVERLAP_EPSILON) {
-                support = max(support, c.maxZ)
+            val surface = c.footprintSurfaceBounds(x, y) ?: continue
+            if (!surface.hasWalkableTop) continue
+            val stepAllowance = if (allowRampStepUp && surface.walkableTopNormalZ < FLAT_NORMAL_Z_THRESHOLD) {
+                MAX_RAMP_STEP_HEIGHT
+            } else {
+                VERTICAL_OVERLAP_EPSILON
+            }
+            if (feetZ >= surface.highestWalkableTopZ - stepAllowance && surface.highestWalkableTopZ > support) {
+                support = surface.highestWalkableTopZ
+                normalZ = surface.walkableTopNormalZ
             }
         }
-        return support
+        return SupportSurface(height = support, normalZ = normalZ)
     }
 
+    /** Highest walkable floor surface (terrain or walkable top face of any prim currently under the avatar's feet). */
+    fun computeSupportHeight(
+        x: Float,
+        y: Float,
+        currentZ: Float,
+        currentHalfH: Float,
+        terrainHeight: Float,
+        colliders: List<PrimCollider>,
+        allowRampStepUp: Boolean = true,
+    ): Float = computeSupportSurface(
+        x = x,
+        y = y,
+        currentZ = currentZ,
+        currentHalfH = currentHalfH,
+        terrainHeight = terrainHeight,
+        colliders = colliders,
+        allowRampStepUp = allowRampStepUp,
+    ).height
+
     /** Lowest overhead ceiling surface (bottom face of any prim currently above the avatar's head), or [MAX_ALTITUDE]. */
-    private fun computeCeilingHeight(
+    fun computeCeilingHeight(
         x: Float,
         y: Float,
         currentZ: Float,
@@ -525,8 +977,9 @@ object LocalSimPhysics {
         val headZ = currentZ + currentHalfH
         for (i in colliders.indices) {
             val c = colliders[i]
-            if (horizontalOverlaps(x, y, c) && headZ <= c.minZ + VERTICAL_OVERLAP_EPSILON) {
-                ceiling = min(ceiling, c.minZ)
+            val surface = c.footprintSurfaceBounds(x, y) ?: continue
+            if (headZ <= surface.lowestBottomZ + VERTICAL_OVERLAP_EPSILON) {
+                ceiling = min(ceiling, surface.lowestBottomZ)
             }
         }
         return ceiling

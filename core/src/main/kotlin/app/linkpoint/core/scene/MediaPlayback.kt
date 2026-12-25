@@ -236,6 +236,132 @@ object ObjectMediaPlayback {
      */
     fun firstClickShouldInteract(focused: Boolean, firstClickInteract: Boolean, settingAllows: Boolean): Boolean = focused || (firstClickInteract && settingAllows)
 
+    /** Resolved media face metadata returned by shared-media tap evaluation. */
+    data class ResolvedMediaFace(
+        val faceIndex: Int,
+        val entry: MediaEntry,
+        val isPickedFace: Boolean,
+    )
+
+    /** Outcome of evaluating a user tap on a prim face for Shared Media interaction. */
+    sealed interface MediaTapDecision {
+        /** Open the Shared Media sheet immediately for [face]. */
+        data class OpenSheet(val face: ResolvedMediaFace) : MediaTapDecision
+
+        /** Focus the unfocused `firstClickInteract = false` media face and consume the tap. */
+        data class FocusFace(val faceIndex: Int, val entry: MediaEntry) : MediaTapDecision
+
+        /** Do not handle as Shared Media; clear media focus and fall through to normal click/touch. */
+        data object Fallthrough : MediaTapDecision
+    }
+
+    /**
+     * Evaluates whether a tap on [pickedFaceIndex] should open Shared Media immediately via
+     * [firstClickShouldInteract]. Gated on [settingAllows] and [permitsInteract] for the actor
+     * relation ([isOwner], [isGroupMember]).
+     */
+    fun shouldOpenSharedMediaOnFirstClick(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        settingAllows: Boolean = true,
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): ResolvedMediaFace? {
+        if (!settingAllows) return null
+        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
+        if (!permitsInteract(entry.permsInteract, isOwner, isGroupMember)) return null
+        val shouldInteract = firstClickShouldInteract(
+            focused = mediaImpl?.focused == true,
+            firstClickInteract = entry.firstClickInteract,
+            settingAllows = settingAllows,
+        )
+        return if (shouldInteract) {
+            ResolvedMediaFace(
+                faceIndex = pickedFaceIndex,
+                entry = entry,
+                isPickedFace = true,
+            )
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Evaluates whether a tap on [pickedFaceIndex] should focus an unfocused
+     * `firstClickInteract = false` Shared Media face instead of opening immediately or falling
+     * through to LSL touch. Gated on [settingAllows] and [permitsInteract] for the actor relation
+     * ([isOwner], [isGroupMember]).
+     */
+    fun shouldFocusSharedMediaOnFirstClick(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        settingAllows: Boolean = true,
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): ResolvedMediaFace? {
+        if (!settingAllows) return null
+        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
+        if (!permitsInteract(entry.permsInteract, isOwner, isGroupMember)) return null
+        val shouldInteract = firstClickShouldInteract(
+            focused = mediaImpl?.focused == true,
+            firstClickInteract = entry.firstClickInteract,
+            settingAllows = settingAllows,
+        )
+        return if (!shouldInteract) {
+            ResolvedMediaFace(
+                faceIndex = pickedFaceIndex,
+                entry = entry,
+                isPickedFace = true,
+            )
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Evaluates a two-tap Shared Media interaction on [pickedFaceIndex]:
+     * - When [mediaEnabled] is false, always returns [MediaTapDecision.Fallthrough].
+     * - When the face has no [MediaEntry] or [permitsInteract] denies the actor relation
+     *   ([isOwner], [isGroupMember]), returns [MediaTapDecision.Fallthrough].
+     * - When the face qualifies for immediate interaction (`firstClickInteract = true` or already
+     *   focused), returns [MediaTapDecision.OpenSheet].
+     * - Otherwise returns [MediaTapDecision.FocusFace].
+     */
+    fun evaluateMediaTap(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        mediaEnabled: Boolean,
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): MediaTapDecision {
+        if (!mediaEnabled) return MediaTapDecision.Fallthrough
+        val resolved = shouldOpenSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = pickedFaceIndex,
+            mediaImpl = mediaImpl,
+            settingAllows = true,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
+        )
+        if (resolved != null) return MediaTapDecision.OpenSheet(resolved)
+        val focusFace = shouldFocusSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = pickedFaceIndex,
+            mediaImpl = mediaImpl,
+            settingAllows = true,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
+        )
+        return if (focusFace != null) {
+            MediaTapDecision.FocusFace(focusFace.faceIndex, focusFace.entry)
+        } else {
+            MediaTapDecision.Fallthrough
+        }
+    }
+
     /** One media impl: the playback state of one (object, face). */
     data class MediaImplState(
         val objectId: UUID,
@@ -364,6 +490,24 @@ object ObjectMediaPlayback {
 
     /** Mark this media face as focused after the first click on an unfocused face. */
     fun focus(state: MediaImplState): MediaImplState = if (state.focused) state else state.copy(focused = true)
+
+    /**
+     * Focus this media face and start loading its effective URL locally when the impl is
+     * [MediaPlaybackState.IDLE] or [MediaPlaybackState.STOPPED] and [entry] provides a non-blank
+     * [effectiveUrl]. Leaves impls already in [MediaPlaybackState.LOADING],
+     * [MediaPlaybackState.PLAYING], or [MediaPlaybackState.PAUSED] focused without disturbing
+     * playback.
+     */
+    fun focusAndLoad(state: MediaImplState, entry: MediaEntry?): MediaImplState {
+        val focused = focus(state)
+        if (focused.state != MediaPlaybackState.IDLE && focused.state != MediaPlaybackState.STOPPED) {
+            return focused
+        }
+        val url = entry?.let(::effectiveUrl)?.trim().orEmpty()
+        if (url.isEmpty()) return focused
+        val plugin = resolvePlugin(url, contentType = null)
+        return navigateTo(focused, url, plugin)
+    }
 
     /** Clear first-click focus on this media face. */
     fun unfocus(state: MediaImplState): MediaImplState = if (!state.focused) state else state.copy(focused = false)

@@ -1,6 +1,12 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.jvm.tasks.Jar
@@ -13,17 +19,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val hasLocalTestSuites =
-    rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
-        !hasLocalTestSuites
+val isImportBuild = isImportBuild(project)
 val hasTestFixtures =
     !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 val hasUnitTestSources =
@@ -70,6 +66,11 @@ if (hasTestFixtures) {
     sourceSets.named("testFixtures") {
         compileClasspath += mcpSchema.output
         runtimeClasspath += mcpSchema.output
+    }
+    tasks.named<Copy>("processTestFixturesResources") {
+        from(rootProject.layout.projectDirectory.file("tools/ci/canonical_workloads.json")) {
+            into("app/linkpoint/core/benchmark")
+        }
     }
 }
 
@@ -209,6 +210,13 @@ dependencies {
 val coreTestDefaultMaxForksCap = 2
 val configuredCoreTestMaxParallelForks =
     resolveConfiguredMaxTestForks(providers, "linkpoint.coreTestMaxParallelForks")
+val configuredCoreTestForkEvery =
+    resolveConfiguredTestForkEvery(
+        providers = providers,
+        moduleProp = "linkpoint.coreTestForkEvery",
+        defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
+    )
+val coreUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 15L)
 val coreTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.coreTestMaxHeapSize")
@@ -218,10 +226,10 @@ val coreTestMaxHeapSize =
         ?: "1024m"
 
 tasks.withType<Test>().configureEach {
-    jvmArgs(
-        "-XX:MaxMetaspaceSize=512m",
-        "-XX:+UseG1GC",
-        "-XX:SoftRefLRUPolicyMSPerMB=50",
+    configureTestWorkerIsolation(
+        test = this,
+        forkEvery = configuredCoreTestForkEvery,
+        maxMetaspaceSize = DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE,
     )
 }
 
@@ -230,7 +238,7 @@ tasks.test {
     useJUnit()
     maxHeapSize = coreTestMaxHeapSize
     configureAdaptiveMaxParallelForks(this, configuredCoreTestMaxParallelForks, coreTestDefaultMaxForksCap)
-    timeout.set(Duration.ofMinutes(10))
+    timeout.set(Duration.ofMinutes(coreUnitTestTimeoutMinutes))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
         exceptionFormat = TestExceptionFormat.FULL

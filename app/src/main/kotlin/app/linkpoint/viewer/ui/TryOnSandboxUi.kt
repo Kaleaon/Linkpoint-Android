@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,10 +46,12 @@ import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TryOnPostSessionHandoff
 import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -58,13 +61,16 @@ import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
@@ -81,51 +87,38 @@ internal fun TryOnSandboxBannerHost(
     modifier: Modifier = Modifier,
     maxWidth: Dp = 560.dp,
 ) {
+    val recompositionObserver = LocalOutfitsRecompositionObserver.current
+    recompositionObserver?.onTryOnSandboxBannerHostComposed()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
-    val session = tryOnSession ?: return
-    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
-    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val selfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
-    val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
+    val undoExecutor = remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     var diffSheetExpanded by remember { mutableStateOf(false) }
+    var handoffBusy by remember { mutableStateOf(false) }
 
-    LaunchedEffect(wornWearables, wornAttachmentIds, structuralRevision, selfComplexity) {
-        host.refreshTryOnDiff()
-    }
+    val session = tryOnSession
+    if (session != null) {
+        val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+        val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+        val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+        val selfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
+        val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
 
-    TryOnFloatingBar(
-        state = session,
-        onExpandDiff = { diffSheetExpanded = true },
-        onRevert = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            scope.launch {
-                val _ = host.revertTryOnSession()
-            }
-        },
-        onKeep = {
-            performHaptic(HapticEffect.CONFIRM)
-            diffSheetExpanded = false
-            host.keepTryOnSession()
-        },
-        maxWidth = maxWidth,
-        modifier = modifier,
-    )
+        LaunchedEffect(wornWearables, wornAttachmentIds, selfAttachmentRevision, selfComplexity) {
+            recompositionObserver?.onTryOnDiffRefreshed()
+            host.refreshTryOnDiff()
+        }
 
-    if (diffSheetExpanded) {
-        TryOnDiffBottomSheet(
+        TryOnFloatingBar(
             state = session,
-            maxAvatarComplexity = maxComplexity,
-            onDismiss = { diffSheetExpanded = false },
+            onExpandDiff = { diffSheetExpanded = true },
             onRevert = {
                 performHaptic(HapticEffect.CHIP_TAP)
                 scope.launch {
-                    val result = host.revertTryOnSession()
-                    if (result.isFullRevert) {
-                        diffSheetExpanded = false
-                    }
+                    val _ = host.revertTryOnSession()
                 }
             },
             onKeep = {
@@ -133,20 +126,202 @@ internal fun TryOnSandboxBannerHost(
                 diffSheetExpanded = false
                 host.keepTryOnSession()
             },
-            onToggleAttachment = { entry ->
-                performHaptic(HapticEffect.CHIP_TAP)
-                scope.launch {
-                    val _ = host.toggleTryOnAttachmentDiff(entry)
-                }
+            onKeepAndFile = {
+                performHaptic(HapticEffect.CONFIRM)
+                diffSheetExpanded = false
+                host.keepAndFileTryOnSession()
             },
-            onToggleWearable = { entry ->
-                performHaptic(HapticEffect.CHIP_TAP)
-                scope.launch {
-                    val _ = host.toggleTryOnWearableDiff(entry)
-                }
-            },
-            onDismissNotice = host::dismissTryOnNotice,
+            maxWidth = maxWidth,
+            modifier = modifier,
         )
+
+        if (diffSheetExpanded) {
+            TryOnDiffBottomSheet(
+                state = session,
+                maxAvatarComplexity = maxComplexity,
+                onDismiss = { diffSheetExpanded = false },
+                onRevert = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    scope.launch {
+                        val result = host.revertTryOnSession()
+                        if (result.isFullRevert) {
+                            diffSheetExpanded = false
+                        }
+                    }
+                },
+                onKeep = {
+                    performHaptic(HapticEffect.CONFIRM)
+                    diffSheetExpanded = false
+                    host.keepTryOnSession()
+                },
+                onKeepAndFile = {
+                    performHaptic(HapticEffect.CONFIRM)
+                    diffSheetExpanded = false
+                    host.keepAndFileTryOnSession()
+                },
+                onToggleAttachment = { entry ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    scope.launch {
+                        val _ = host.toggleTryOnAttachmentDiff(entry)
+                    }
+                },
+                onToggleWearable = { entry ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    scope.launch {
+                        val _ = host.toggleTryOnWearableDiff(entry)
+                    }
+                },
+                onDismissNotice = host::dismissTryOnNotice,
+            )
+        }
+        return
+    }
+
+    when (val handoff = tryOnHandoff) {
+        is TryOnPostSessionHandoff.KeepAndFile -> {
+            val locales = LocalConfiguration.current.locales
+            val activeLocaleTags = locales.toLanguageTags()
+            val activeLocale = locales.get(0) ?: Locale.getDefault()
+            val candidateFolders = remember(inv, handoff.folderIds, activeLocaleTags, activeLocale) {
+                PostUnpackTriageLogic.eligibleWardrobeMoveTargets(
+                    inv = inv,
+                    movingFolderIds = handoff.folderIds,
+                    locale = activeLocale,
+                )
+            }
+            InventoryDestinationFolderPickerDialog(
+                title = stringResource(R.string.try_on_keep_and_file_picker_title),
+                inv = inv,
+                worldInput = host.worldInput,
+                candidateFolders = candidateFolders,
+                filterTestTag = "try_on_keep_file_folder_filter",
+                dialogTestTag = "try_on_keep_file_folder_picker",
+                onSelectFolder = { dest ->
+                    if (handoffBusy) return@InventoryDestinationFolderPickerDialog
+                    performHaptic(HapticEffect.CONFIRM)
+                    scope.launch {
+                        handoffBusy = true
+                        try {
+                            val result = PostUnpackTriageLogic.executeTryOnFolderMoveBatch(
+                                inv = host.session.inventory.value,
+                                folderIds = handoff.folderIds,
+                                destinationFolderId = dest.id,
+                                executor = undoExecutor,
+                                undoCoordinator = host.inventoryUndoCoordinator,
+                            )
+                            if (result.movedFolderCount > 0) {
+                                host.reportTryOnHandoffResult(
+                                    demoName = handoff.demoName,
+                                    folderIds = handoff.folderIds,
+                                    summary = UiText.PluralResource(
+                                        R.plurals.try_on_handoff_filed_summary,
+                                        result.movedFolderCount,
+                                        result.movedFolderCount,
+                                        dest.name,
+                                    ),
+                                    canUndo = result.recordedUndoCommand != null,
+                                )
+                            } else {
+                                host.dismissTryOnHandoff()
+                            }
+                        } catch (err: CancellationException) {
+                            throw err
+                        } catch (_: Exception) {
+                            host.dismissTryOnHandoff()
+                        } finally {
+                            handoffBusy = false
+                        }
+                    }
+                },
+                onDismiss = host::dismissTryOnHandoff,
+            )
+        }
+
+        is TryOnPostSessionHandoff.RevertTrashPrompt -> {
+            TryOnHandoffPromptBar(
+                title = stringResource(R.string.try_on_revert_trash_prompt_title, handoff.demoName),
+                subtitle = pluralStringResource(
+                    R.plurals.try_on_revert_trash_prompt_subtitle,
+                    handoff.folderIds.size,
+                    handoff.folderIds.size,
+                ),
+                primaryLabel = stringResource(R.string.try_on_action_trash_demo_folders),
+                primaryEnabled = !handoffBusy,
+                primaryTestTag = "try_on_revert_trash_button",
+                dismissTestTag = "try_on_revert_trash_dismiss",
+                onPrimaryAction = {
+                    if (handoffBusy) return@TryOnHandoffPromptBar
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    scope.launch {
+                        handoffBusy = true
+                        try {
+                            val result = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
+                                inv = host.session.inventory.value,
+                                folderIds = handoff.folderIds,
+                                executor = undoExecutor,
+                                undoCoordinator = host.inventoryUndoCoordinator,
+                            )
+                            if (result.trashedCount > 0) {
+                                host.reportTryOnHandoffResult(
+                                    demoName = handoff.demoName,
+                                    folderIds = handoff.folderIds,
+                                    summary = UiText.PluralResource(
+                                        R.plurals.try_on_handoff_trashed_summary,
+                                        result.trashedCount,
+                                        result.trashedCount,
+                                    ),
+                                    canUndo = result.recordedUndoCommand != null,
+                                )
+                            } else {
+                                host.dismissTryOnHandoff()
+                            }
+                        } catch (err: CancellationException) {
+                            throw err
+                        } catch (_: Exception) {
+                            host.dismissTryOnHandoff()
+                        } finally {
+                            handoffBusy = false
+                        }
+                    }
+                },
+                onDismiss = host::dismissTryOnHandoff,
+                maxWidth = maxWidth,
+                modifier = modifier,
+            )
+        }
+
+        is TryOnPostSessionHandoff.ActionCompleted -> {
+            TryOnHandoffPromptBar(
+                title = handoff.demoName,
+                subtitle = handoff.summary.asString(),
+                primaryLabel = if (handoff.canUndo && undoState.canUndo) {
+                    stringResource(R.string.action_undo)
+                } else {
+                    null
+                },
+                primaryEnabled = !handoffBusy,
+                primaryTestTag = "try_on_handoff_undo_button",
+                dismissTestTag = "try_on_handoff_dismiss",
+                onPrimaryAction = {
+                    if (handoffBusy) return@TryOnHandoffPromptBar
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    scope.launch {
+                        handoffBusy = true
+                        try {
+                            val _ = host.inventoryUndoCoordinator.undo(undoExecutor)
+                        } finally {
+                            handoffBusy = false
+                            host.dismissTryOnHandoff()
+                        }
+                    }
+                },
+                onDismiss = host::dismissTryOnHandoff,
+                maxWidth = maxWidth,
+                modifier = modifier,
+            )
+        }
+
+        null -> return
     }
 }
 
@@ -162,12 +337,15 @@ internal fun TryOnFloatingBar(
     onRevert: () -> Unit,
     onKeep: () -> Unit,
     modifier: Modifier = Modifier,
+    onKeepAndFile: (() -> Unit)? = null,
     maxWidth: Dp = 560.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val numberFormat = remember(activeLocale) { NumberFormat.getIntegerInstance(activeLocale) }
+    val noticeText = state.lastNotice?.asString()
     val slotsLabel = pluralStringResource(
         R.plurals.try_on_slots_changed,
         state.diff.changedSlotCount,
@@ -193,7 +371,7 @@ internal fun TryOnFloatingBar(
                     .defaultMinSize(minHeight = 56.dp)
                     .audioClickable(role = Role.Button, onClick = onExpandDiff)
                     .semantics { contentDescription = expandCd }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
@@ -236,15 +414,17 @@ internal fun TryOnFloatingBar(
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = false,
                 ) {
                     ThemedButton(
                         onClick = onRevert,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_bar_revert_button"),
@@ -262,7 +442,7 @@ internal fun TryOnFloatingBar(
                         onClick = onKeep,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.PRIMARY,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_bar_keep_button"),
@@ -274,10 +454,28 @@ internal fun TryOnFloatingBar(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (onKeepAndFile != null && state.triedFolderIds.isNotEmpty()) {
+                        ThemedButton(
+                            onClick = onKeepAndFile,
+                            enabled = !state.isReverting,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("try_on_bar_keep_and_file_button"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.try_on_action_keep_and_file),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
 
-            if (!state.lastNotice.isNullOrBlank()) {
+            if (!noticeText.isNullOrBlank()) {
                 val errorNoticeColors = if (state.lastNoticeIsError) {
                     cs.opaqueContainerColors(ContainerTone.ERROR)
                 } else {
@@ -287,7 +485,7 @@ internal fun TryOnFloatingBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(errorNoticeColors?.container ?: cs.surfaceContainerHigh)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                         .linkpointAssertiveAlert()
                         .testTag("try_on_bar_notice"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -300,7 +498,7 @@ internal fun TryOnFloatingBar(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = state.lastNotice,
+                        text = noticeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = errorNoticeColors?.content ?: cs.onSurfaceVariant,
                         maxLines = 2,
@@ -325,13 +523,16 @@ internal fun TryOnDiffBottomSheet(
     onDismiss: () -> Unit,
     onRevert: () -> Unit,
     onKeep: () -> Unit,
+    onKeepAndFile: (() -> Unit)? = null,
     onToggleAttachment: (TryOnAttachmentDiffEntry) -> Unit,
     onToggleWearable: (TryOnWearableDiffEntry) -> Unit,
     onDismissNotice: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val numberFormat = remember(activeLocale) { NumberFormat.getIntegerInstance(activeLocale) }
+    val noticeText = state.lastNotice?.asString()
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -342,13 +543,13 @@ internal fun TryOnDiffBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 20.dp)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("try_on_diff_sheet"),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -381,10 +582,10 @@ internal fun TryOnDiffBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
-                if (!state.lastNotice.isNullOrBlank()) {
+                if (!noticeText.isNullOrBlank()) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         modifier = Modifier
@@ -395,7 +596,7 @@ internal fun TryOnDiffBottomSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
@@ -406,7 +607,7 @@ internal fun TryOnDiffBottomSheet(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = state.lastNotice,
+                                text = noticeText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 modifier = Modifier.weight(1f),
@@ -532,6 +733,19 @@ internal fun TryOnDiffBottomSheet(
                         Text(stringResource(R.string.try_on_action_keep))
                     }
                 }
+                if (onKeepAndFile != null && state.triedFolderIds.isNotEmpty()) {
+                    ThemedButton(
+                        onClick = onKeepAndFile,
+                        enabled = !state.isReverting,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("try_on_diff_keep_and_file_button"),
+                    ) {
+                        Text(stringResource(R.string.try_on_action_keep_and_file))
+                    }
+                }
             }
         }
     }
@@ -545,6 +759,7 @@ private fun TryOnAttachmentDiffRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val localizedPointLabel = attachmentPointLabelUiText(entry.pointId).asString()
     val descriptionText = when (entry.kind) {
         TryOnAttachmentDiffKind.DISPLACED -> stringResource(
             R.string.try_on_diff_attachment_replaced,
@@ -562,7 +777,7 @@ private fun TryOnAttachmentDiffRow(
             entry.displacedName ?: "—",
         )
     }
-    val actionTargetName = entry.addedName ?: entry.displacedName ?: entry.pointLabel
+    val actionTargetName = entry.addedName ?: entry.displacedName ?: localizedPointLabel
     val isRemoveAction = entry.kind == TryOnAttachmentDiffKind.ADDED
     val toggleCd = stringResource(
         if (isRemoveAction) R.string.try_on_action_remove_item_cd else R.string.try_on_action_restore_item_cd,
@@ -574,7 +789,7 @@ private fun TryOnAttachmentDiffRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("try_on_diff_attachment_row_${entry.pointId}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -585,7 +800,7 @@ private fun TryOnAttachmentDiffRow(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
-                text = entry.pointLabel,
+                text = localizedPointLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
@@ -664,7 +879,7 @@ private fun TryOnWearableDiffRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("try_on_diff_wearable_row_${entry.slot.code}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -748,7 +963,7 @@ private fun TryOnComplexityImpactSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Row(
@@ -766,7 +981,7 @@ private fun TryOnComplexityImpactSection(
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.size(8.dp))
+                    Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                     Text(
                         text = percentText,
                         style = MaterialTheme.typography.labelMedium,
@@ -784,6 +999,100 @@ private fun TryOnComplexityImpactSection(
                     criticalThreshold = ceiling * 0.9f,
                     height = 6.dp,
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TryOnHandoffPromptBar(
+    title: String,
+    subtitle: String,
+    primaryLabel: String?,
+    primaryEnabled: Boolean,
+    primaryTestTag: String,
+    dismissTestTag: String,
+    onPrimaryAction: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 560.dp,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        modifier = modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+            .linkpointPoliteStatus()
+            .testTag("try_on_handoff_bar"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp)
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!primaryLabel.isNullOrBlank()) {
+                ThemedButton(
+                    onClick = onPrimaryAction,
+                    enabled = primaryEnabled,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                        vertical = 6.dp,
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(primaryTestTag),
+                ) {
+                    Text(
+                        text = primaryLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            ThemedIconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(dismissTestTag),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = cs.onSurfaceVariant,
                 )
             }
         }

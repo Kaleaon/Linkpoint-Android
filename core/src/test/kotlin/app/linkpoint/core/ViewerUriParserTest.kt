@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.tools.LocalCoordinates
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerAgentVerb
@@ -291,5 +292,41 @@ class ViewerUriParserTest {
         assertTrue(links[1].action is ViewerUriAction.Group)
         assertEquals("https://en.wikipedia.org/wiki/Second_Life_(game)", links[2].rawUri)
         assertTrue(links[2].action is ViewerUriAction.WebUrl)
+    }
+
+    @Test
+    fun parsesLocalCoordinatesTuplesClampsRangesAndRejectsRegionSlurls() {
+        // Supported 3-value formats
+        assertEquals(LocalCoordinates(112, 44, 51), SlurlParser.parseLocalCoordinates("<112, 44, 51>"))
+        assertEquals(LocalCoordinates(112, 44, 51), SlurlParser.parseLocalCoordinates("112, 44, 51"))
+        assertEquals(LocalCoordinates(112, 44, 51), SlurlParser.parseLocalCoordinates("112/44/51"))
+        assertEquals(LocalCoordinates(112, 44, 51), SlurlParser.parseLocalCoordinates(" < 112 , 44 , 51 > "))
+
+        // Supported 2-value formats default Z to 20
+        assertEquals(LocalCoordinates(112, 44, 20), SlurlParser.parseLocalCoordinates("<112, 44>"))
+        assertEquals(LocalCoordinates(112, 44, 20), SlurlParser.parseLocalCoordinates("112, 44"))
+        assertEquals(LocalCoordinates(112, 44, 20), SlurlParser.parseLocalCoordinates("112/44"))
+
+        // Out-of-range clamping and decimal rounding
+        assertEquals(LocalCoordinates(0, 255, 4096), SlurlParser.parseLocalCoordinates("<-5, 300, 5000>"))
+        assertEquals(LocalCoordinates(0, 0, 0), SlurlParser.parseLocalCoordinates("-10, -20, -30"))
+        assertEquals(LocalCoordinates(112, 45, 51), SlurlParser.parseLocalCoordinates("112.4, 44.6, 51.2"))
+
+        // Reject region-prefixed SLurls, URIs, single numbers, mixed separators, and unbalanced brackets
+        assertNull(SlurlParser.parseLocalCoordinates(""))
+        assertNull(SlurlParser.parseLocalCoordinates("112"))
+        assertNull(SlurlParser.parseLocalCoordinates("Da Boom"))
+        assertNull(SlurlParser.parseLocalCoordinates("Da Boom/112/44/51"))
+        assertNull(SlurlParser.parseLocalCoordinates("Ahern/128/128/30"))
+        assertNull(SlurlParser.parseLocalCoordinates("secondlife://Ahern/128/128/30"))
+        assertNull(SlurlParser.parseLocalCoordinates("112, 44/51"))
+        assertNull(SlurlParser.parseLocalCoordinates("<112, 44, 51"))
+        assertNull(SlurlParser.parseLocalCoordinates("112, 44, 51>"))
+        assertNull(SlurlParser.parseLocalCoordinates("1/2/3/4"))
+
+        // Strict parseUrl remains unchanged for bare coordinate tuples
+        assertNull(SlurlParser.parseUrl("<112, 44, 51>"))
+        assertNull(SlurlParser.parseUrl("112, 44, 51"))
+        assertNull(SlurlParser.parseUrl("112/44/51"))
     }
 }

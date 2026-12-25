@@ -16,6 +16,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.isSevereAdaptiveFrameBudget
 import app.linkpoint.viewer.ui.labelRes
 import app.linkpoint.viewer.ui.resolveCameraPassthroughNoticeRes
+import app.linkpoint.viewer.ui.resolvePassthroughSnapshotMaxLongEdgePx
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.SwapChainFlags
 import org.junit.Assert.assertEquals
@@ -677,6 +678,8 @@ class CameraPassthroughPolicyTest {
             R.string.enum_studio_backdrop_mode_camera_passthrough,
             R.string.world_phototools_passthrough_camera_error,
             R.string.world_phototools_passthrough_hint,
+            R.string.world_phototools_passthrough_paused_battery_saver,
+            R.string.world_phototools_passthrough_paused_memory,
             R.string.world_phototools_passthrough_paused_thermal,
             R.string.world_phototools_passthrough_recenter,
             R.string.world_phototools_passthrough_switch_camera_front,
@@ -852,5 +855,108 @@ class CameraPassthroughPolicyTest {
             assertEquals(CameraPassthroughUnavailableReason.THERMAL_THROTTLED, severeThermalState.unavailableReason)
             assertFalse(severeThermalState.liveLightMatchEnabled)
         }
+    }
+
+    @Test
+    fun cameraX2dPausesOnBatterySaverModerateThermalAndMemoryTrimWithoutRevertingBackdrop() {
+        val batteryPaused = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.UNSUPPORTED,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaver = true,
+        )
+        assertTrue(batteryPaused.requested)
+        assertFalse(batteryPaused.active)
+        assertFalse(batteryPaused.isCameraXActive)
+        assertFalse(batteryPaused.shouldRevertBackdrop)
+        assertEquals(CameraPassthroughBackend.NONE, batteryPaused.backend)
+        assertEquals(CameraPassthroughUnavailableReason.BATTERY_SAVER, batteryPaused.unavailableReason)
+        assertEquals(
+            R.string.world_phototools_passthrough_paused_battery_saver,
+            resolveCameraPassthroughNoticeRes(
+                unavailableReason = batteryPaused.unavailableReason,
+                arCoreFallbackReason = batteryPaused.arCoreFallbackReason,
+            ),
+        )
+
+        val moderateThermalPaused = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.UNSUPPORTED,
+            deviceTier = DeviceTier.CONSTRAINED,
+            isThermalThrottling = true,
+        )
+        assertTrue(moderateThermalPaused.requested)
+        assertFalse(moderateThermalPaused.active)
+        assertFalse(moderateThermalPaused.shouldRevertBackdrop)
+        assertEquals(CameraPassthroughBackend.NONE, moderateThermalPaused.backend)
+        assertEquals(CameraPassthroughUnavailableReason.THERMAL_THROTTLED, moderateThermalPaused.unavailableReason)
+
+        val memoryTrimPaused = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.UNSUPPORTED,
+            deviceTier = DeviceTier.CONSTRAINED,
+            memoryTrimPaused = true,
+        )
+        assertTrue(memoryTrimPaused.requested)
+        assertFalse(memoryTrimPaused.active)
+        assertFalse(memoryTrimPaused.shouldRevertBackdrop)
+        assertEquals(CameraPassthroughBackend.NONE, memoryTrimPaused.backend)
+        assertEquals(CameraPassthroughUnavailableReason.MEMORY_TRIMMED, memoryTrimPaused.unavailableReason)
+        assertEquals(
+            R.string.world_phototools_passthrough_paused_memory,
+            resolveCameraPassthroughNoticeRes(
+                unavailableReason = memoryTrimPaused.unavailableReason,
+                arCoreFallbackReason = memoryTrimPaused.arCoreFallbackReason,
+            ),
+        )
+
+        val resumedAfterTrimClear = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.UNSUPPORTED,
+            deviceTier = DeviceTier.CONSTRAINED,
+            memoryTrimPaused = false,
+        )
+        assertTrue(resumedAfterTrimClear.isCameraXActive)
+        assertEquals(CameraPassthroughUnavailableReason.NONE, resumedAfterTrimClear.unavailableReason)
+
+        assertEquals(1280, resolvePassthroughSnapshotMaxLongEdgePx(DeviceTier.CONSTRAINED))
+        assertEquals(1920, resolvePassthroughSnapshotMaxLongEdgePx(DeviceTier.STANDARD))
+        assertEquals(1920, resolvePassthroughSnapshotMaxLongEdgePx(DeviceTier.HIGH_END))
     }
 }

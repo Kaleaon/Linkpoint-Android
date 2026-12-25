@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.voice
 
 import android.speech.SpeechRecognizer
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
@@ -669,5 +670,173 @@ class VoiceLiveCaptionControllerTest {
         assertEquals("[$usExpectedTime] Alice Linden [IT->TR]: Merhaba (Ciao)", usTranscript)
         assertEquals("[$arEgExpectedTime] Alice Linden [IT->TR]: Merhaba (Ciao)", arEgTranscript)
         assertEquals("[$trExpectedTime] Alice Linden [İT->TR]: Merhaba (Ciao)", trTranscript)
+    }
+
+    @Test
+    fun verticalOffsetFractionInitializesUpdatesAndSanitizesOutOfRangeValues() {
+        val recognizer = FakeRecognizerClient()
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { null },
+            initialVerticalOffsetFraction = -0.45f,
+        )
+        assertEquals(-0.45f, controller.state.value.verticalOffsetFraction, 0.0001f)
+
+        controller.setVerticalOffsetFraction(-1f)
+        assertEquals(-1f, controller.state.value.verticalOffsetFraction, 0.0001f)
+
+        controller.setVerticalOffsetFraction(Float.NaN)
+        assertEquals(0f, controller.state.value.verticalOffsetFraction, 0.0001f)
+
+        controller.setVerticalOffsetFraction(2.5f)
+        assertEquals(0f, controller.state.value.verticalOffsetFraction, 0.0001f)
+
+        controller.setVerticalOffsetFraction(-1.5f)
+        assertEquals(0f, controller.state.value.verticalOffsetFraction, 0.0001f)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateMaxStoredSegmentsBoundsRetainedHistoryCancelsEvictedTranslationsAndKeepsPartial() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val recognizer = FakeRecognizerClient()
+        val gates = mutableMapOf<String, CompletableDeferred<AdHocTranslationOutcome>>()
+        val cancelledTexts = mutableListOf<String>()
+
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { "Alice Linden" },
+            initialEnabled = true,
+            maxStoredSegments = 6,
+            initialTranslationEnabled = true,
+            translationScope = this,
+            translationDispatcher = dispatcher,
+            translateAdHoc = { text, _ ->
+                val gate = gates.getOrPut(text) { CompletableDeferred() }
+                try {
+                    gate.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelledTexts += text
+                    throw e
+                }
+            },
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        for (idx in 1..5) {
+            recognizer.callback?.onFinalCaption("Line $idx")
+        }
+        recognizer.callback?.onPartialCaption("Live partial")
+        advanceUntilIdle()
+
+        assertEquals(5, controller.state.value.segments.size)
+        assertEquals("Live partial", controller.state.value.partialSegment?.text)
+
+        controller.updateMaxStoredSegments(2)
+        advanceUntilIdle()
+
+        assertEquals(2, controller.maxStoredSegments)
+        assertEquals(listOf("Line 4", "Line 5"), controller.state.value.segments.map { it.text })
+        assertEquals("Live partial", controller.state.value.partialSegment?.text)
+        assertEquals(setOf("Line 1", "Line 2", "Line 3"), cancelledTexts.toSet())
+
+        // Retained segment translations still complete cleanly.
+        gates.getValue("Line 5").complete(
+            AdHocTranslationOutcome(
+                result = TranslationResult.Translated(
+                    translatedText = "Translated 5",
+                    sourceLanguage = "es",
+                    targetLanguage = "en",
+                ),
+                isMeteredConnection = false,
+                wifiOnlyEnabled = false,
+                isLowStorage = false,
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals("Translated 5", controller.state.value.segments.last().translatedText)
+
+        // Subsequent finalized captions enforce the updated cap and cancel evicted jobs.
+        recognizer.callback?.onFinalCaption("Line 6")
+        advanceUntilIdle()
+        assertEquals(listOf("Line 5", "Line 6"), controller.state.value.segments.map { it.text })
+        assertTrue("Line 4" in cancelledTexts)
+
+        controller.release()
+        advanceUntilIdle()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun trimMemoryBoundsHistoryPreservesActivePartialAndClearsInactiveTranscriptOnAggressive() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val recognizer = FakeRecognizerClient()
+        val cancelledTexts = mutableListOf<String>()
+
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { "Alice Linden" },
+            initialEnabled = true,
+            maxStoredSegments = 8,
+            initialTranslationEnabled = true,
+            translationScope = this,
+            translationDispatcher = dispatcher,
+            translateAdHoc = { text, _ ->
+                try {
+                    CompletableDeferred<AdHocTranslationOutcome>().await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelledTexts += text
+                    throw e
+                }
+            },
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        for (idx in 1..8) {
+            recognizer.callback?.onFinalCaption("Line $idx")
+        }
+        recognizer.callback?.onPartialCaption("Still speaking")
+        advanceUntilIdle()
+
+        // MODERATE leaves active caption history and partial intact.
+        controller.trimMemory(MemoryTrimTier.MODERATE)
+        advanceUntilIdle()
+        assertEquals(8, controller.state.value.segments.size)
+        assertEquals("Still speaking", controller.state.value.partialSegment?.text)
+        assertTrue(cancelledTexts.isEmpty())
+
+        // NORMAL trims retained history to half of maxStoredSegments while preserving active partial.
+        controller.trimMemory(MemoryTrimTier.NORMAL)
+        advanceUntilIdle()
+        assertEquals(listOf("Line 5", "Line 6", "Line 7", "Line 8"), controller.state.value.segments.map { it.text })
+        assertEquals("Still speaking", controller.state.value.partialSegment?.text)
+        assertEquals(setOf("Line 1", "Line 2", "Line 3", "Line 4"), cancelledTexts.toSet())
+
+        // AGGRESSIVE while active trims further but preserves active partial.
+        controller.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        advanceUntilIdle()
+        assertEquals(listOf("Line 7", "Line 8"), controller.state.value.segments.map { it.text })
+        assertEquals("Still speaking", controller.state.value.partialSegment?.text)
+        assertTrue("Line 5" in cancelledTexts && "Line 6" in cancelledTexts)
+
+        // Disconnect voice (pipeline becomes inactive, finalized segments remain until trim).
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CLOSED)
+        assertFalse(controller.state.value.active)
+        assertEquals(2, controller.state.value.segments.size)
+
+        // AGGRESSIVE when inactive clears retained transcripts and cancels remaining translations.
+        controller.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        advanceUntilIdle()
+        assertTrue(controller.state.value.segments.isEmpty())
+        assertNull(controller.state.value.partialSegment)
+        assertTrue(controller.state.value.activeCaptionsBySpeaker.isEmpty())
+        assertEquals(0, controller.ringBuffer.availableBytes)
+        assertTrue("Line 7" in cancelledTexts && "Line 8" in cancelledTexts)
     }
 }

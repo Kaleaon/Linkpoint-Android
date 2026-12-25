@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.tools.Ics
@@ -27,12 +28,14 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -63,6 +66,9 @@ internal fun GroupNoticeCard(
 ) {
     val ctx = LocalContext.current
     val hostSnack = LocalSnackbarHostState.current
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
     var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
     val formattedTime = remember(notice.timestampMs) {
@@ -93,7 +99,7 @@ internal fun GroupNoticeCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = formattedTime,
                     style = MaterialTheme.typography.labelSmall,
@@ -142,7 +148,7 @@ internal fun GroupNoticeCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
@@ -177,9 +183,24 @@ internal fun GroupNoticeCard(
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
                             val onSecondaryContainer = MaterialTheme.colorScheme.onSecondaryContainer
-                            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                            ThemedFlowActionRow(
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            ) {
                                 ThemedButton(
-                                    onClick = { host.session.acceptGroupNoticeAttachment(notice) },
+                                    onClick = {
+                                        val _ = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { msg ->
+                                                val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
+                                            },
+                                        ) {
+                                            host.session.acceptGroupNoticeAttachment(notice)
+                                            host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.ACCEPTED)
+                                        }
+                                    },
+                                    enabled = isConnected,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("notice_accept_attachment_${notice.id}"),
@@ -187,7 +208,19 @@ internal fun GroupNoticeCard(
                                     Text(stringResource(R.string.social_info_save_attachment))
                                 }
                                 ThemedButton(
-                                    onClick = { host.session.declineGroupNoticeAttachment(notice) },
+                                    onClick = {
+                                        val _ = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { msg ->
+                                                val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
+                                            },
+                                        ) {
+                                            host.session.declineGroupNoticeAttachment(notice)
+                                            host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.DECLINED)
+                                        }
+                                    },
+                                    enabled = isConnected,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("notice_decline_attachment_${notice.id}"),
@@ -369,11 +402,30 @@ internal fun GroupNoticeCard(
             }
 
             noticeReminderDraft?.let { draft ->
+                val readyKitSources = rememberReadyKitPickerSources(host)
                 EventReminderPickerDialog(
                     draft = draft,
                     existingReminder = existingNoticeReminder,
                     onSelectLeadTime = { lead ->
-                        val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                        val reminder = ScheduledEventReminder.fromDraft(
+                            draft = draft,
+                            leadTime = lead,
+                            readyKit = existingNoticeReminder?.readyKit,
+                        )
+                        val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                        val feedback = resolveReminderScheduleFeedback(
+                            usedExactAlarm = usedExact,
+                            hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                            exactScheduledMessage = reminderScheduledMsg,
+                            approximateScheduledMessage = reminderApproximateMsg,
+                            permissionDeniedMessage = reminderPermDeniedMsg,
+                        )
+                        noticeReminderFeedback = feedback.message
+                        showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
+                        noticeReminderDraft = null
+                    },
+                    onSaveReminder = { lead, kit ->
+                        val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
                         val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                         val feedback = resolveReminderScheduleFeedback(
                             usedExactAlarm = usedExact,
@@ -393,6 +445,8 @@ internal fun GroupNoticeCard(
                         noticeReminderDraft = null
                     },
                     onDismiss = { noticeReminderDraft = null },
+                    readyKitSources = readyKitSources,
+                    initialReadyKitExpanded = existingNoticeReminder?.hasReadyKit == true,
                 )
             }
         }

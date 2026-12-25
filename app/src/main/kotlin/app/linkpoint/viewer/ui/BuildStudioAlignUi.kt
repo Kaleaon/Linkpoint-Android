@@ -44,6 +44,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -54,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
 data class BuildBatchPositionTransition(
@@ -151,7 +153,7 @@ internal fun BuildStudioAlignTab(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth().testTag("build_align_single_guidance"),
             ) {
                 Row(
@@ -177,7 +179,7 @@ internal fun BuildStudioAlignTab(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth().testTag("build_align_distribute_hint"),
             ) {
                 Row(
@@ -342,7 +344,7 @@ internal fun BuildStudioAlignTab(
                 onCheckedChange = { anchorToRoot = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_align_anchor_switch"),
             )
         }
@@ -361,7 +363,7 @@ private fun AlignModeChip(
     val chipShape = look.badgeShape
     val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh
     val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
-    val borderColor = if (selected) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.35f)
+    val borderColor = if (selected) cs.primaryContainer else cs.outlineVariant
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         containerColor = containerColor,
@@ -380,7 +382,7 @@ private fun AlignModeChip(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         ) {
             Text(
                 text = label,
@@ -403,7 +405,7 @@ private fun AlignAxisButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val borderColor = if (selected) dotColor else cs.outlineVariant.copy(alpha = 0.35f)
+    val borderColor = if (selected) dotColor else cs.outlineVariant
     val borderWidth = if (selected) 2.dp else 1.dp
     val contentColor = if (selected) cs.onSurface else cs.onSurfaceVariant
     ThemedSurface(
@@ -424,7 +426,7 @@ private fun AlignAxisButton(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         ) {
             Box(
                 modifier = Modifier
@@ -454,20 +456,27 @@ private fun AlignEdgeActionButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
     val containerColor = when {
-        !enabled -> cs.surfaceContainerHigh.copy(alpha = 0.45f)
+        !enabled -> stateTokens.chipDisabledContainerColor
         highlighted -> cs.primaryContainer
         else -> cs.surfaceContainerHigh
     }
     val contentColor = when {
-        !enabled -> cs.onSurfaceVariant.copy(alpha = 0.45f)
+        !enabled -> stateTokens.chipDisabledContentColor
         highlighted -> cs.onPrimaryContainer
         else -> cs.onSurfaceVariant
     }
-    val border = if (highlighted && enabled) {
-        null
-    } else {
-        look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f), width = 1.dp)
+    val border = when {
+        !enabled -> look.borderStroke(
+            color = stateTokens.chipDisabledBorderColor,
+            width = 1.dp,
+            enforceContrast = false,
+        )
+
+        highlighted -> null
+
+        else -> look.borderStroke(color = cs.outlineVariant, width = 1.dp)
     }
     ThemedClickableSurface(
         onClick = onClick,
@@ -483,7 +492,7 @@ private fun AlignEdgeActionButton(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterVertically),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         ) {
             Icon(
                 imageVector = icon,

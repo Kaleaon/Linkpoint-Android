@@ -176,6 +176,7 @@ class VoiceTelecomCoordinator internal constructor(
     private val lock = Any()
     private var activeSession: ActiveSession? = null
     private var pendingIncomingSession: ActiveSession? = null
+    private val disconnectingSessions = LinkedHashSet<ActiveSession>()
 
     @Volatile
     private var latestEndpoints: List<TelecomCallEndpoint> = emptyList()
@@ -728,7 +729,7 @@ class VoiceTelecomCoordinator internal constructor(
                             }
                             return@addCall
                         }
-                        setTelecomOwnership(true)
+                        acquireTelecomOwnershipIfActive(session)
                         if (markActiveImmediately) {
                             val _ = runCatching { handle.setActive() }
                         }
@@ -794,22 +795,53 @@ class VoiceTelecomCoordinator internal constructor(
                 false
             } else {
                 session.disconnectCauseCode = causeCode
-                session.disconnected.compareAndSet(false, true)
+                val marked = session.disconnected.compareAndSet(false, true)
+                if (marked) {
+                    val _ = disconnectingSessions.add(session)
+                }
+                marked
             }
         }
         if (!shouldDisconnect) return
         clearSessionIfCurrent(session)
-        scope.launch {
-            val handle = withTimeoutOrNull(PRE_READY_DISCONNECT_TIMEOUT_MS) {
-                awaitHandleOrNull(session)
+        val bodyStarted = AtomicBoolean(false)
+        val disconnectJob = scope.launch {
+            bodyStarted.set(true)
+            try {
+                val handle = withTimeoutOrNull(PRE_READY_DISCONNECT_TIMEOUT_MS) {
+                    awaitHandleOrNull(session)
+                }
+                if (handle != null && session.disconnectSent.compareAndSet(false, true)) {
+                    withContext(NonCancellable) {
+                        val _ = runCatching { handle.disconnect(session.disconnectCauseCode) }
+                    }
+                }
+            } finally {
+                finishDisconnectingSession(session)
             }
-            if (handle != null && session.disconnectSent.compareAndSet(false, true)) {
-                withContext(NonCancellable) {
-                    val _ = runCatching { handle.disconnect(session.disconnectCauseCode) }
+        }
+        val _ = disconnectJob.invokeOnCompletion {
+            if (!bodyStarted.get()) {
+                val sessionJob = session.job
+                if (sessionJob != null && !sessionJob.isCompleted) {
+                    sessionJob.cancel()
+                    val _ = sessionJob.invokeOnCompletion {
+                        finishDisconnectingSession(session)
+                    }
+                } else {
+                    finishDisconnectingSession(session)
                 }
             }
-            session.job?.cancel()
         }
+    }
+
+    private fun finishDisconnectingSession(session: ActiveSession) {
+        val removed = synchronized(lock) {
+            disconnectingSessions.remove(session)
+        }
+        if (!removed) return
+        session.job?.cancel()
+        releaseTelecomOwnershipIfIdle()
     }
 
     private suspend fun awaitHandleOrNull(session: ActiveSession): TelecomCallSessionHandle? = runCatching {
@@ -842,7 +874,7 @@ class VoiceTelecomCoordinator internal constructor(
             _isCallOnHold.value = false
             _activeCallDisplayName.value = null
             _telecomRoutingState.value = VoiceAudioRoutingState()
-            setTelecomOwnership(false)
+            releaseTelecomOwnershipIfIdle()
         } else if (clearedActive) {
             _activeCallDisplayName.value = remaining.displayName
             _hasActiveTelecomCall.value = true
@@ -861,10 +893,39 @@ class VoiceTelecomCoordinator internal constructor(
         }
     }
 
-    private fun setTelecomOwnership(owned: Boolean) {
-        if (telecomOwned == owned) return
-        telecomOwned = owned
-        onTelecomOwnershipChanged(owned)
+    private fun acquireTelecomOwnershipIfActive(session: ActiveSession) {
+        val acquired = synchronized(lock) {
+            if (session.disconnected.get() ||
+                (activeSession !== session && pendingIncomingSession !== session) ||
+                telecomOwned
+            ) {
+                false
+            } else {
+                telecomOwned = true
+                true
+            }
+        }
+        if (acquired) {
+            onTelecomOwnershipChanged(true)
+        }
+    }
+
+    private fun releaseTelecomOwnershipIfIdle() {
+        val released = synchronized(lock) {
+            if (activeSession == null &&
+                pendingIncomingSession == null &&
+                disconnectingSessions.isEmpty() &&
+                telecomOwned
+            ) {
+                telecomOwned = false
+                true
+            } else {
+                false
+            }
+        }
+        if (released) {
+            onTelecomOwnershipChanged(false)
+        }
     }
 
     private fun publishProjectedRouting() {

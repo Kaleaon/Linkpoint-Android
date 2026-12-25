@@ -2138,13 +2138,20 @@ class McpSessionBridgeImpl(
     private fun buildRenderStatsJson(): String {
         val stats = host.latestWorldStats.value
         val backend = host.renderBackendStatus.value
+        val avatarComplexity = host.avatarComplexitySummarySnapshot()
         val liveSnapshot = host.currentActiveWorldRenderEngine()?.let { renderer ->
             runCatching {
                 renderer.captureSceneDiagnostics(
                     includeMeshIntegrityCheck = false,
                     includeAllRegionObjects = false,
                 )
-            }.getOrNull()
+            }.getOrNull()?.let { snap ->
+                if (snap.avatarComplexity == null && avatarComplexity != null) {
+                    snap.copy(avatarComplexity = avatarComplexity)
+                } else {
+                    snap
+                }
+            }
         }
         val diagnosticsSnapshot = liveSnapshot ?: run {
             val region = host.session.region.value
@@ -2237,6 +2244,7 @@ class McpSessionBridgeImpl(
                 streamerStats = host.textureStreamerTelemetrySnapshot(),
                 simTelemetry = sim.takeIf { it.hasLiveSample },
                 thermalGovernor = thermalGovernor,
+                avatarComplexity = avatarComplexity,
                 gpuTextureEvictions = stats.gpuTextureEvictions,
                 gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
             )

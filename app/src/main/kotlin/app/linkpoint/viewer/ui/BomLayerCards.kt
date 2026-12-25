@@ -30,8 +30,10 @@ import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -48,11 +50,10 @@ internal fun BomChannelInspectorCard(
     val context = LocalContext.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.7f),
-        borderColor = cs.primary.copy(alpha = 0.45f),
+        borderColor = cs.primary,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
@@ -61,7 +62,7 @@ internal fun BomChannelInspectorCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = diag.spec.label,
+                    text = stringResource(diag.spec.labelRes()),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -108,13 +109,17 @@ internal fun BomChannelInspectorCard(
                 color = cs.onSurface,
             )
             if (onSketchChannel != null || (diag.hasLocalPreview && onClearLocalPreview != null)) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 ) {
                     if (onSketchChannel != null) {
                         ThemedHudChip(
-                            label = stringResource(R.string.bom_layer_sketch_channel_action, diag.spec.shortLabel),
+                            label = stringResource(
+                                R.string.bom_layer_sketch_channel_action,
+                                stringResource(diag.spec.shortLabelRes()),
+                            ),
                             icon = Icons.Filled.Brush,
                             onClick = onSketchChannel,
                             modifier = Modifier.testTag("bom_channel_sketch_button"),
@@ -165,10 +170,10 @@ internal fun WearableSlotStackCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        borderColor = cs.outlineVariant,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -241,10 +246,10 @@ internal fun WearableSlotStackCard(
                     role = ThemedSurfaceRole.TILE,
                     shape = MaterialTheme.shapes.extraSmall,
                     containerColor = cs.surfaceContainer,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.35f),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -331,20 +336,27 @@ internal fun AttachmentSummaryRow(
     detachEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val subtitle = buildString {
-        append(if (summary.isHud) "${summary.attachmentPointLabel} · HUD" else summary.attachmentPointLabel)
-        if (summary.bomChannelsBound.isNotEmpty()) {
-            append(" · BoM: ")
-            append(summary.bomChannelsBound.joinToString(", "))
-        }
+    val baseSubtitle = if (summary.isHud) {
+        stringResource(R.string.bom_layer_attachment_subtitle_hud, summary.attachmentPointLabel)
+    } else {
+        summary.attachmentPointLabel
+    }
+    val subtitle = if (summary.bomChannelsBound.isNotEmpty()) {
+        stringResource(
+            R.string.bom_layer_attachment_subtitle_bom,
+            baseSubtitle,
+            summary.bomChannelsBound.joinToString(", "),
+        )
+    } else {
+        baseSubtitle
     }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

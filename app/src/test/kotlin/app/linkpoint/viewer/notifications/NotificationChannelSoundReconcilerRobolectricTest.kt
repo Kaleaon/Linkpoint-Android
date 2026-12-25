@@ -351,16 +351,10 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         prefs.incomingVoiceCallRingtoneUri = Prefs.NOTIFICATION_TONE_SILENT
         prefs.missedVoiceCallToneUri = Prefs.NOTIFICATION_TONE_SILENT
 
-        var incomingCallbackRev: Int? = null
-        var missedCallbackRev: Int? = null
         VoiceCallNotifications.ensureChannels(
             context = app,
             nm = nm,
-            onIncomingRevisionUpdated = { incomingCallbackRev = it },
-            onMissedRevisionUpdated = { missedCallbackRev = it },
         )
-        assertNull(incomingCallbackRev)
-        assertNull(missedCallbackRev)
         assertEquals(2, prefs.incomingVoiceCallChannelRevision)
         assertEquals(1, prefs.missedVoiceCallChannelRevision)
         val incomingV2 = nm.getNotificationChannel("voice_incoming_call_v2")

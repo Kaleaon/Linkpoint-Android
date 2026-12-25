@@ -35,6 +35,13 @@ object AvatarBodyMesh {
         AvatarTextureSlots.EYES_BAKED,
     )
 
+    /**
+     * Returns `true` when [faceIndex] is deformed by [ClassicVertexMorphWeights]
+     * ([FACE_HEAD_LOWER], [FACE_HEAD_UPPER], [FACE_EYES]), and `false` for unmorphed torso/leg
+     * faces ([FACE_UPPER], [FACE_LOWER]) that can be shared across all classic avatars.
+     */
+    fun isMorphableFaceIndex(faceIndex: Int): Boolean = faceIndex == FACE_HEAD_LOWER || faceIndex == FACE_HEAD_UPPER || faceIndex == FACE_EYES
+
     private val SKIN_JOINT_NAMES: List<String> = AvatarRig.JOINTS.map { it.name }
 
     /** Bind-pose skin matching [AvatarRig.REST_POSITIONS]: identity bindShape + inverse-bind translations. */
@@ -48,13 +55,13 @@ object AvatarBodyMesh {
 
     /** The five bind-pose system avatar faces (`HEAD_LOWER`, `HEAD_UPPER`, `UPPER`, `LOWER`, `EYES`). */
     val FACES: List<MeshFace> by lazy {
-        val (headLower, headUpper) = buildHeadFaces()
+        val headTemplate = HEAD_TEMPLATE
         listOf(
-            headLower,
-            headUpper,
+            headTemplate.lowerFace,
+            headTemplate.upperFace,
             buildUpperFace(),
             buildLowerFace(),
-            buildEyesFace(),
+            EYES_TEMPLATE.face,
         )
     }
 
@@ -79,11 +86,292 @@ object AvatarBodyMesh {
         MeshSkinner.remapJointBounds(JOINT_BOUNDS, COMPACTED_MESH.activeJointIndices)
     }
 
-    /** Skin the system avatar body faces for [pose]. */
-    fun skinFor(pose: AvatarPose): List<MeshFace> = skinFor(pose, MeshSkinner.CpuSkinScratch())
+    /**
+     * Precomputed static GPU morph target payload for one [ClassicVertexMorphWeights] slider,
+     * aligned vertex-for-vertex with the consolidated [COMPACTED_MESH] vertex buffer.
+     */
+    class MorphTargetData(
+        val targetIndex: Int,
+        val name: String,
+        /** Position displacement deltas (`totalVertices * 3` floats) added to neutral positions. */
+        val positionDeltas: FloatArray,
+        /** Target tangent-frame quaternions (`totalVertices * 4` SNORM16 shorts) at weight `1.0`. */
+        val morphedTangents: ShortArray,
+    )
 
-    internal fun skinFor(pose: AvatarPose, scratch: MeshSkinner.CpuSkinScratch): List<MeshFace> {
-        val compacted = COMPACTED_MESH
+    /**
+     * Consolidated 7-target morph table aligned to [COMPACTED_MESH], shared across all GPU-skinned
+     * Filament classic avatars via one `MorphTargetBuffer`.
+     */
+    class MorphTargetTable(
+        val totalVertices: Int,
+        val faceVertexOffsets: IntArray,
+        val faceVertexCounts: IntArray,
+        val targets: List<MorphTargetData>,
+    ) {
+        val targetCount: Int get() = targets.size
+    }
+
+    /**
+     * Precomputed static morph target position deltas and morphed tangent-frame quaternions for all
+     * 7 weights in [ClassicVertexMorphWeights], aligned to [COMPACTED_MESH].
+     *
+     * `FACE_UPPER` and `FACE_LOWER` carry strictly zero position deltas and neutral tangent frames
+     * across all 7 targets.
+     */
+    val MORPH_TARGETS: MorphTargetTable by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildMorphTargetTable()
+    }
+
+    private fun buildMorphTargetTable(): MorphTargetTable {
+        val baseCompactedFaces = COMPACTED_MESH.faces
+        val baseBindFaces = FACES
+        val faceCount = baseCompactedFaces.size
+        val faceVertexOffsets = IntArray(faceCount)
+        val faceVertexCounts = IntArray(faceCount)
+        var totalVertices = 0
+        for (i in 0 until faceCount) {
+            faceVertexOffsets[i] = totalVertices
+            val count = baseCompactedFaces[i].vertexCount
+            faceVertexCounts[i] = count
+            totalVertices += count
+        }
+
+        val neutralFaceTangents = Array(faceCount) { i ->
+            ShortArray(faceVertexCounts[i] * 4).also { out ->
+                MeshTangentFrames.packFaceTangentsShort4Into(baseCompactedFaces[i], out)
+            }
+        }
+
+        val targetSpecs = listOf(
+            Triple(ClassicVertexMorphWeights.TARGET_EYELASH_LENGTH, "eyelashLength", ClassicVertexMorphWeights(eyelashLength = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_EYE_POP, "eyePop", ClassicVertexMorphWeights(eyePop = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_EAR_ANGLE, "earAngle", ClassicVertexMorphWeights(earAngle = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_ATTACHED_EARLOBES, "attachedEarlobes", ClassicVertexMorphWeights(attachedEarlobes = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_CHIN_CLEFT, "chinCleft", ClassicVertexMorphWeights(chinCleft = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_JOWLS, "jowls", ClassicVertexMorphWeights(jowls = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_UPPER_CHIN_CLEFT, "upperChinCleft", ClassicVertexMorphWeights(upperChinCleft = 1f)),
+        )
+
+        val targets = targetSpecs.map { (targetIndex, name, unitWeights) ->
+            val morphedFaces = bindFacesFor(unitWeights)
+            val positionDeltas = FloatArray(totalVertices * 3)
+            val morphedTangents = ShortArray(totalVertices * 4)
+            for (faceIdx in 0 until faceCount) {
+                val baseVert = faceVertexOffsets[faceIdx]
+                val vCount = faceVertexCounts[faceIdx]
+                val morphedFace = morphedFaces[faceIdx]
+                val baseFace = baseCompactedFaces[faceIdx]
+                if (!isMorphableFaceIndex(faceIdx) || morphedFace === baseBindFaces[faceIdx]) {
+                    neutralFaceTangents[faceIdx].copyInto(
+                        destination = morphedTangents,
+                        destinationOffset = baseVert * 4,
+                    )
+                } else {
+                    val basePos = baseFace.positions
+                    val morphPos = morphedFace.positions
+                    val dstPosBase = baseVert * 3
+                    val floatCount = vCount * 3
+                    for (k in 0 until floatCount) {
+                        positionDeltas[dstPosBase + k] = morphPos[k] - basePos[k]
+                    }
+                    MeshTangentFrames.packFaceTangentsShort4Into(
+                        face = morphedFace,
+                        out = morphedTangents,
+                        outOffset = baseVert * 4,
+                    )
+                }
+            }
+            MorphTargetData(
+                targetIndex = targetIndex,
+                name = name,
+                positionDeltas = positionDeltas,
+                morphedTangents = morphedTangents,
+            )
+        }
+
+        return MorphTargetTable(
+            totalVertices = totalVertices,
+            faceVertexOffsets = faceVertexOffsets,
+            faceVertexCounts = faceVertexCounts,
+            targets = targets,
+        )
+    }
+
+    /**
+     * Return the five bind-pose system avatar faces with [vertexMorphs] applied to
+     * [FACE_HEAD_LOWER], [FACE_HEAD_UPPER], and [FACE_EYES], recomputing smooth normals across
+     * the shared head split ring (`splitRingIdx = 6`) so lower and upper head faces stay seamless.
+     *
+     * Fast path: returns [FACES] with zero allocations when [vertexMorphs] is neutral.
+     */
+    fun bindFacesFor(
+        vertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
+    ): List<MeshFace> {
+        if (vertexMorphs.isNeutral) return FACES
+
+        val baseFaces = FACES
+        val eps = ClassicVertexMorphWeights.EPSILON
+        val hasHeadMorph = abs(vertexMorphs.chinCleft) > eps ||
+            abs(vertexMorphs.jowls) > eps ||
+            abs(vertexMorphs.upperChinCleft) > eps ||
+            abs(vertexMorphs.earAngle) > eps ||
+            abs(vertexMorphs.attachedEarlobes) > eps ||
+            abs(vertexMorphs.eyelashLength) > eps ||
+            abs(vertexMorphs.eyePop) > eps
+
+        val headLower: MeshFace
+        val headUpper: MeshFace
+        if (hasHeadMorph) {
+            val tpl = HEAD_TEMPLATE
+            val morphedUnifiedPos = tpl.unifiedPositions.copyOf()
+            if (abs(vertexMorphs.chinCleft) > eps) {
+                addScaledDeltas(morphedUnifiedPos, tpl.chinCleftDeltas, vertexMorphs.chinCleft)
+            }
+            if (abs(vertexMorphs.jowls) > eps) {
+                addScaledDeltas(morphedUnifiedPos, tpl.jowlsDeltas, vertexMorphs.jowls)
+            }
+            if (abs(vertexMorphs.upperChinCleft) > eps) {
+                addScaledDeltas(morphedUnifiedPos, tpl.upperChinCleftDeltas, vertexMorphs.upperChinCleft)
+            }
+            if (abs(vertexMorphs.earAngle) > eps) {
+                addScaledDeltas(morphedUnifiedPos, tpl.earAngleDeltas, vertexMorphs.earAngle)
+            }
+            if (abs(vertexMorphs.attachedEarlobes) > eps) {
+                addScaledDeltas(morphedUnifiedPos, tpl.attachedEarlobesDeltas, vertexMorphs.attachedEarlobes)
+            }
+            if (abs(vertexMorphs.eyelashLength) > eps) {
+                addScaledDeltas(morphedUnifiedPos, tpl.eyelashLengthDeltas, vertexMorphs.eyelashLength)
+            }
+            if (abs(vertexMorphs.eyePop) > eps) {
+                addScaledDeltas(morphedUnifiedPos, tpl.eyePopHeadDeltas, vertexMorphs.eyePop)
+            }
+
+            val morphedUnifiedNormals = computeSmoothNormals(morphedUnifiedPos, tpl.unifiedIndices, eps = 1e-8f)
+            val lowerFloatCount = tpl.lowerVertexCount * 3
+            val upperStartFloat = tpl.upperStartVertex * 3
+            val upperFloatCount = tpl.upperVertexCount * 3
+
+            val lowerPos = morphedUnifiedPos.copyOfRange(0, lowerFloatCount)
+            val lowerNrm = morphedUnifiedNormals.copyOfRange(0, lowerFloatCount)
+            val upperPos = morphedUnifiedPos.copyOfRange(upperStartFloat, upperStartFloat + upperFloatCount)
+            val upperNrm = morphedUnifiedNormals.copyOfRange(upperStartFloat, upperStartFloat + upperFloatCount)
+
+            val baseLower = tpl.lowerFace
+            val baseUpper = tpl.upperFace
+            headLower = MeshFace(
+                faceIndex = baseLower.faceIndex,
+                positions = lowerPos,
+                normals = lowerNrm,
+                uvs = baseLower.uvs,
+                indices = baseLower.indices,
+                skinJoints = baseLower.skinJoints,
+                skinWeights = baseLower.skinWeights,
+            )
+            headUpper = MeshFace(
+                faceIndex = baseUpper.faceIndex,
+                positions = upperPos,
+                normals = upperNrm,
+                uvs = baseUpper.uvs,
+                indices = baseUpper.indices,
+                skinJoints = baseUpper.skinJoints,
+                skinWeights = baseUpper.skinWeights,
+            )
+        } else {
+            headLower = baseFaces[FACE_HEAD_LOWER]
+            headUpper = baseFaces[FACE_HEAD_UPPER]
+        }
+
+        val eyesFace = if (abs(vertexMorphs.eyePop) > eps) {
+            val eyesTpl = EYES_TEMPLATE
+            val baseEyes = eyesTpl.face
+            val morphedEyePos = baseEyes.positions.copyOf()
+            addScaledDeltas(morphedEyePos, eyesTpl.eyePopDeltas, vertexMorphs.eyePop)
+            val morphedEyeNormals = computeSmoothNormals(morphedEyePos, baseEyes.indices, eps = 1e-8f)
+            MeshFace(
+                faceIndex = baseEyes.faceIndex,
+                positions = morphedEyePos,
+                normals = morphedEyeNormals,
+                uvs = baseEyes.uvs,
+                indices = baseEyes.indices,
+                skinJoints = baseEyes.skinJoints,
+                skinWeights = baseEyes.skinWeights,
+            )
+        } else {
+            baseFaces[FACE_EYES]
+        }
+
+        return listOf(
+            headLower,
+            headUpper,
+            baseFaces[FACE_UPPER],
+            baseFaces[FACE_LOWER],
+            eyesFace,
+        )
+    }
+
+    /**
+     * Return a mesh-level compacted bind-pose [MeshSkinner.CompactedRiggedMesh] with [vertexMorphs]
+     * applied, sharing [COMPACTED_MESH]'s exact active joint palette and per-face skinning weights.
+     *
+     * Fast path: returns [COMPACTED_MESH] with zero allocations when [vertexMorphs] is neutral.
+     */
+    fun compactedMeshFor(
+        vertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
+    ): MeshSkinner.CompactedRiggedMesh {
+        if (vertexMorphs.isNeutral) return COMPACTED_MESH
+        val baseCompacted = COMPACTED_MESH
+        val morphedBindFaces = bindFacesFor(vertexMorphs)
+        val baseFaces = FACES
+        val compactedFaces = List(baseCompacted.faces.size) { i ->
+            val morphed = morphedBindFaces[i]
+            val compactedBase = baseCompacted.faces[i]
+            if (morphed === baseFaces[i]) {
+                compactedBase
+            } else {
+                MeshFace(
+                    faceIndex = compactedBase.faceIndex,
+                    positions = morphed.positions,
+                    normals = morphed.normals,
+                    uvs = compactedBase.uvs,
+                    indices = compactedBase.indices,
+                    skinJoints = compactedBase.skinJoints,
+                    skinWeights = compactedBase.skinWeights,
+                )
+            }
+        }
+        return MeshSkinner.CompactedRiggedMesh(
+            faces = compactedFaces,
+            activeJointIndices = baseCompacted.activeJointIndices,
+        )
+    }
+
+    private fun addScaledDeltas(
+        outPositions: FloatArray,
+        deltas: FloatArray,
+        weight: Float,
+    ) {
+        val count = minOf(outPositions.size, deltas.size)
+        for (i in 0 until count) {
+            val d = deltas[i]
+            if (d != 0f) {
+                outPositions[i] += d * weight
+            }
+        }
+    }
+
+    /** Skin the system avatar body faces for [pose] with optional classic [vertexMorphs]. */
+    fun skinFor(
+        pose: AvatarPose,
+        vertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
+    ): List<MeshFace> = skinFor(pose, MeshSkinner.CpuSkinScratch(), vertexMorphs)
+
+    internal fun skinFor(
+        pose: AvatarPose,
+        scratch: MeshSkinner.CpuSkinScratch,
+        vertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
+    ): List<MeshFace> {
+        val compacted = compactedMeshFor(vertexMorphs)
         val flatPal = MeshSkinner.paletteCompactedInto(SKIN, pose, compacted.activeJointIndices)
         val jointCount = compacted.boneCount
         val _ = MeshSkinner.prepareNormalMatrices(flatPal, scratch, jointCount)
@@ -317,7 +605,32 @@ object AvatarBodyMesh {
 
     // ---- Faces 0 & 1: Lower Head & Upper Head (TEX_HEAD_BAKED) --------------------------------
 
-    private fun buildHeadFaces(): Pair<MeshFace, MeshFace> {
+    private class HeadTemplate(
+        val lowerFace: MeshFace,
+        val upperFace: MeshFace,
+        val unifiedPositions: FloatArray,
+        val unifiedIndices: IntArray,
+        val lowerVertexCount: Int,
+        val upperStartVertex: Int,
+        val upperVertexCount: Int,
+        val chinCleftDeltas: FloatArray,
+        val jowlsDeltas: FloatArray,
+        val upperChinCleftDeltas: FloatArray,
+        val earAngleDeltas: FloatArray,
+        val attachedEarlobesDeltas: FloatArray,
+        val eyelashLengthDeltas: FloatArray,
+        val eyePopHeadDeltas: FloatArray,
+    )
+
+    private class EyesTemplate(
+        val face: MeshFace,
+        val eyePopDeltas: FloatArray,
+    )
+
+    private val HEAD_TEMPLATE: HeadTemplate by lazy(LazyThreadSafetyMode.PUBLICATION) { buildHeadTemplate() }
+    private val EYES_TEMPLATE: EyesTemplate by lazy(LazyThreadSafetyMode.PUBLICATION) { buildEyesTemplate() }
+
+    private fun buildHeadTemplate(): HeadTemplate {
         val neck = jIdx("mNeck")
         val head = jIdx("mHead")
         val skull = jIdx("mSkull")
@@ -438,7 +751,105 @@ object AvatarBodyMesh {
             unifiedIdx += topRow + s
             unifiedIdx += topRow + s + 1
         }
-        val unifiedNormals = computeSmoothNormals(unifiedPos, unifiedIdx.toIntArray(), eps = 1e-8f)
+        val unifiedIndicesArr = unifiedIdx.toIntArray()
+        val unifiedNormals = computeSmoothNormals(unifiedPos, unifiedIndicesArr, eps = 1e-8f)
+
+        // Precompute procedural vertex morph target delta tables in unified head vertex space so
+        // morphing and smooth normal recomputation stay seamless across splitRingIdx = 6.
+        val chinCleftDeltas = FloatArray(unifiedPos.size)
+        val jowlsDeltas = FloatArray(unifiedPos.size)
+        val upperChinCleftDeltas = FloatArray(unifiedPos.size)
+        val earAngleDeltas = FloatArray(unifiedPos.size)
+        val attachedEarlobesDeltas = FloatArray(unifiedPos.size)
+        val eyelashLengthDeltas = FloatArray(unifiedPos.size)
+        val eyePopHeadDeltas = FloatArray(unifiedPos.size)
+
+        for (rIdx in rings.indices) {
+            for (s in 0..segs) {
+                val theta = ringThetas[s]
+                val front = cos(theta)
+                val sideY = sin(theta)
+                val absSide = abs(sideY)
+                val sideSign = if (sideY >= 0f) 1f else -1f
+                val v3 = (rIdx * ringStride + s) * 3
+
+                // 1. Chin Cleft (id = 5, FACE_HEAD_LOWER): inward dimple at chin midline (rings 2..3),
+                //    subtle outward puff on immediately flanking chin lobes.
+                if (rIdx == 2 || rIdx == 3) {
+                    val ringScale = if (rIdx == 3) 1.0f else 0.45f
+                    if (front > 0.96f) {
+                        val centerWeight = ((front - 0.96f) / 0.04f).coerceIn(0f, 1f)
+                        chinCleftDeltas[v3] = -0.0085f * centerWeight * ringScale
+                        chinCleftDeltas[v3 + 2] = -0.0015f * centerWeight * ringScale
+                    } else if (front > 0.86f) {
+                        val lobeWeight = sin(((front - 0.86f) / 0.10f) * PI.toFloat()).coerceAtLeast(0f)
+                        chinCleftDeltas[v3] = 0.0030f * lobeWeight * ringScale
+                    }
+                }
+
+                // 2. Upper Chin Cleft (id = 13, FACE_HEAD_LOWER): upper chin / labiomental crease
+                //    midline indentation (rings 3..4).
+                if (rIdx == 3 || rIdx == 4) {
+                    val ringScale = if (rIdx == 4) 1.0f else 0.55f
+                    if (front > 0.92f) {
+                        val centerWeight = ((front - 0.92f) / 0.08f).coerceIn(0f, 1f)
+                        upperChinCleftDeltas[v3] = -0.0065f * centerWeight * ringScale
+                        upperChinCleftDeltas[v3 + 2] = -0.0018f * centerWeight * ringScale
+                    }
+                }
+
+                // 3. Jowls (id = 12, FACE_HEAD_LOWER): lateral-lower jawline fullness (rings 2..4).
+                if (rIdx in 2..4 && front in 0.10f..0.90f && absSide > 0.30f) {
+                    val ringScale = when (rIdx) {
+                        2 -> 0.70f
+                        3 -> 1.00f
+                        else -> 0.55f
+                    }
+                    val frontBell = sin(((front - 0.10f) / 0.80f) * PI.toFloat()).coerceAtLeast(0f)
+                    val sideScale = ((absSide - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                    val w = ringScale * frontBell * sideScale
+                    jowlsDeltas[v3] = 0.0030f * w
+                    jowlsDeltas[v3 + 1] = sideSign * 0.0085f * w
+                    jowlsDeltas[v3 + 2] = -0.0045f * w
+                }
+
+                // 4. Ear Angle (id = 15, FACE_HEAD_UPPER): lateral flare of ear vertices (rings 7..8).
+                if ((rIdx == 7 || rIdx == 8) && absSide > 0.78f && front in -0.45f..0.38f) {
+                    val ringScale = if (rIdx == 8) 1.0f else 0.60f
+                    val sideScale = ((absSide - 0.78f) / 0.22f).coerceIn(0f, 1f)
+                    val w = ringScale * sideScale
+                    earAngleDeltas[v3] = 0.0030f * w
+                    earAngleDeltas[v3 + 1] = sideSign * 0.0110f * w
+                    earAngleDeltas[v3 + 2] = if (rIdx == 8) 0.0020f * w else 0f
+                }
+
+                // 5. Attached Earlobes (id = 22, FACE_HEAD_UPPER): pulls lower ear base (ring 7)
+                //    inward toward the cheek/jaw and slightly downward.
+                if (rIdx == 7 && absSide > 0.78f && front in -0.38f..0.32f) {
+                    val sideScale = ((absSide - 0.78f) / 0.22f).coerceIn(0f, 1f)
+                    attachedEarlobesDeltas[v3] = 0.0035f * sideScale
+                    attachedEarlobesDeltas[v3 + 1] = -sideSign * 0.0080f * sideScale
+                    attachedEarlobesDeltas[v3 + 2] = -0.0055f * sideScale
+                }
+
+                // 6. Eyelash Length (id = 518, FACE_HEAD_UPPER): extends upper eyelid / lash rim
+                //    forward and slightly upward around both eye sockets (rings 7..8).
+                if ((rIdx == 7 || rIdx == 8) && front in 0.62f..0.96f && absSide in 0.22f..0.78f) {
+                    val ringScale = if (rIdx == 8) 1.0f else 0.35f
+                    val eyeArc = sin(((absSide - 0.22f) / 0.56f) * PI.toFloat()).coerceAtLeast(0f)
+                    val w = ringScale * eyeArc
+                    eyelashLengthDeltas[v3] = 0.0065f * w
+                    eyelashLengthDeltas[v3 + 2] = if (rIdx == 8) 0.0028f * w else 0.0008f * w
+                }
+
+                // 7. Eye Pop eyelid follow (id = 664, FACE_HEAD_UPPER): subtle forward/recessed socket
+                //    follow matching eyeball protrusion on FACE_EYES.
+                if ((rIdx == 7 || rIdx == 8) && front in 0.62f..0.96f && absSide in 0.22f..0.78f) {
+                    val eyeArc = sin(((absSide - 0.22f) / 0.56f) * PI.toFloat()).coerceAtLeast(0f)
+                    eyePopHeadDeltas[v3] = 0.0032f * eyeArc
+                }
+            }
+        }
 
         fun weightsFor(rIdx: Int, theta: Float, ring: Ring): SkinWeights {
             val front = cos(theta)
@@ -608,7 +1019,22 @@ object AvatarBodyMesh {
             upperBuilder.tri(upperCapCenter, upperGrid[upperTop][s], upperGrid[upperTop][s + 1])
         }
 
-        return lowerBuilder.build(lowerNormals.toFloatArray()) to upperBuilder.build(upperNormals.toFloatArray())
+        return HeadTemplate(
+            lowerFace = lowerBuilder.build(lowerNormals.toFloatArray()),
+            upperFace = upperBuilder.build(upperNormals.toFloatArray()),
+            unifiedPositions = unifiedPos,
+            unifiedIndices = unifiedIndicesArr,
+            lowerVertexCount = (splitRingIdx + 1) * ringStride,
+            upperStartVertex = splitRingIdx * ringStride,
+            upperVertexCount = upperRingCount * ringStride + 1,
+            chinCleftDeltas = chinCleftDeltas,
+            jowlsDeltas = jowlsDeltas,
+            upperChinCleftDeltas = upperChinCleftDeltas,
+            earAngleDeltas = earAngleDeltas,
+            attachedEarlobesDeltas = attachedEarlobesDeltas,
+            eyelashLengthDeltas = eyelashLengthDeltas,
+            eyePopHeadDeltas = eyePopHeadDeltas,
+        )
     }
 
     // ---- Face 1: Upper Body & Arms (TEX_UPPER_BAKED) ------------------------------------------
@@ -878,10 +1304,11 @@ object AvatarBodyMesh {
 
     // ---- Face 3: Eyes (TEX_EYES_BAKED) --------------------------------------------------------
 
-    private fun buildEyesFace(): MeshFace {
+    private fun buildEyesTemplate(): EyesTemplate {
         val b = Builder(FACE_EYES)
         val eyeL = jIdx("mEyeLeft")
         val eyeR = jIdx("mEyeRight")
+        val eyePopDeltaList = ArrayList<Float>()
 
         fun addEye(jointIdx: Int) {
             val center = AvatarRig.REST_POSITIONS[jointIdx]
@@ -896,6 +1323,7 @@ object AvatarBodyMesh {
                 val ca = cos(alpha)
                 val sa = sin(alpha)
                 val uvRadius = (alpha / PI.toFloat()) * 0.46f
+                val frontBulge = ca.coerceAtLeast(0f) * 0.0018f
                 for (sl in 0..slices) {
                     val beta = (2.0 * PI * sl / slices).toFloat()
                     val cb = cos(beta)
@@ -914,6 +1342,10 @@ object AvatarBodyMesh {
                         jointIdx,
                         1f,
                     )
+                    // Eye Pop (id = 664): forward (+X) eyeball protrusion with slight front radial bulge.
+                    eyePopDeltaList += (0.0065f + frontBulge * nx)
+                    eyePopDeltaList += (frontBulge * ny)
+                    eyePopDeltaList += (frontBulge * nz)
                 }
             }
             for (st in 0 until stacks) {
@@ -925,6 +1357,9 @@ object AvatarBodyMesh {
 
         addEye(eyeL)
         addEye(eyeR)
-        return b.build()
+        return EyesTemplate(
+            face = b.build(),
+            eyePopDeltas = eyePopDeltaList.toFloatArray(),
+        )
     }
 }

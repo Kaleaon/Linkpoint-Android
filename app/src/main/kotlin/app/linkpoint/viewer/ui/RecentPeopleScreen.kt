@@ -24,10 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +65,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -397,7 +396,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                         modifier = Modifier
                             .weight(0.95f)
                             .fillMaxHeight()
-                            .padding(10.dp),
+                            .padding(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         RecentPersonDetailPanel(
                             host = host,
@@ -453,7 +452,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                         nowMs = nowMs,
                         onClose = { selectedPersonId = null },
                         onOpenProfile = { id, name -> host.openProfile(id, name) },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }
@@ -478,7 +477,7 @@ private fun RecentPeopleControlsHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         val searchPlaceholder = stringResource(R.string.social_recent_search_placeholder)
@@ -567,7 +566,7 @@ private fun RecentPeopleControlsHeader(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(option.labelRes)) },
                             leadingIcon = if (sortOrder == option) {
-                                { Icon(Icons.Filled.Check, contentDescription = null) }
+                                { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
                             } else {
                                 null
                             },
@@ -615,8 +614,8 @@ private fun RecentPersonRow(
         else -> cs.surfaceContainerHigh
     }
     val avatarBorder = when {
-        isBlocked -> cs.error.copy(alpha = 0.45f)
-        isSelected || isFriend -> cs.primary.copy(alpha = 0.45f)
+        isBlocked -> cs.error
+        isSelected || isFriend -> cs.primary
         else -> cs.outlineVariant
     }
     val avatarTextColor = when {
@@ -636,8 +635,8 @@ private fun RecentPersonRow(
         else -> cs.surfaceContainerHigh
     }
     val statusBorder = when {
-        isBlocked -> cs.error.copy(alpha = 0.4f)
-        isFriend -> cs.primary.copy(alpha = 0.4f)
+        isBlocked -> cs.error
+        isFriend -> cs.primary
         else -> cs.outlineVariant
     }
     val statusContentColor = when {
@@ -1014,7 +1013,7 @@ internal fun PeopleSearchResultRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("grid_search_people_row_${person.agentId}"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1065,7 +1064,7 @@ internal fun PeopleSearchResultRow(
                     PeopleSearchRelationship.FRIEND -> {
                         ThemedStatusBadge(
                             label = friendBadgeLabel,
-                            icon = Icons.Filled.Check,
+                            icon = LinkpointIcons.Status.Confirm,
                             tone = StatusBadgeTone.POSITIVE,
                             stateDescriptionText = friendBadgeLabel,
                             modifier = Modifier.testTag("grid_search_people_relationship_${person.agentId}"),
@@ -1075,7 +1074,7 @@ internal fun PeopleSearchResultRow(
                     PeopleSearchRelationship.OFFERED -> {
                         ThemedStatusBadge(
                             label = offeredBadgeLabel,
-                            icon = Icons.Filled.Schedule,
+                            icon = LinkpointIcons.Status.PresenceAway,
                             tone = StatusBadgeTone.NEUTRAL,
                             stateDescriptionText = offeredBadgeLabel,
                             modifier = Modifier.testTag("grid_search_people_relationship_${person.agentId}"),

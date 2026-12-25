@@ -32,10 +32,12 @@ internal object AvatarSilhouetteLifecycle {
         appliedJellyDoll: Boolean,
         hasLoadingSilhouetteMaterial: Boolean,
         pbrFp: IntArray,
+        forceRebind: Boolean = false,
         crossinline bindAllJellyDollFaces: () -> Unit,
         crossinline destroySilhouetteResources: () -> Unit,
     ): Boolean {
-        val needsRebind = !appliedJellyDoll ||
+        val needsRebind = forceRebind ||
+            !appliedJellyDoll ||
             hasLoadingSilhouetteMaterial ||
             pbrFp.any { it == LOADING_SILHOUETTE_PBR_FP }
         if (needsRebind) {
@@ -161,5 +163,19 @@ internal object AvatarSilhouetteLifecycle {
             return drawnPoseRevision
         }
         return overlayPoseRevision
+    }
+
+    /** Upload per-instance weights only for a morph-bound overlay whose body revision changed. */
+    inline fun syncOverlayMorphWeights(
+        hasMorphBuffer: Boolean,
+        overlayMorphRevision: Long,
+        drawnMorphRevision: Long,
+        crossinline uploadWeights: () -> Unit,
+    ): Long {
+        if (hasMorphBuffer && overlayMorphRevision != drawnMorphRevision) {
+            uploadWeights()
+            return drawnMorphRevision
+        }
+        return overlayMorphRevision
     }
 }

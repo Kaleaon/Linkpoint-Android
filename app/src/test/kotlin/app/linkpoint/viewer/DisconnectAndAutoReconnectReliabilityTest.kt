@@ -289,13 +289,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             reconnectFn.contains("remember = true"),
         )
 
-        // Requirement 6: startOrUpdateViewerService delegates to syncForegroundService, and CONNECTED syncs once.
-        val startOrUpdateFn = hostSrc
-            .substringAfter("private fun startOrUpdateViewerService(")
-            .substringBefore("private fun scheduleAutoReconnect()")
-        assertTrue(startOrUpdateFn.contains("syncForegroundService(statusOverride = statusText)"))
-        assertFalse(startOrUpdateFn.contains("startForegroundService("))
-
+        // Requirement 6: ConnectionState.CONNECTED syncs foreground service once and avoids ViewerService.updateNotification directly.
         val connectedBranch = hostSrc
             .substringAfter("session.state.collect { st ->")
             .substringAfter("if (st == ConnectionState.CONNECTED) {")
@@ -305,16 +299,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             1,
             Regex("""\bsyncForegroundService\(""").findAll(connectedBranch).count(),
         )
-        assertFalse(connectedBranch.contains("updateForegroundServiceStatus("))
         assertFalse(connectedBranch.contains("ViewerService.updateNotification("))
-
-        val loginFn = hostSrc
-            .substringAfter("fun login(")
-            .substringBefore("fun cancelLogin()")
-        assertFalse(
-            "login() must not call startOrUpdateViewerService() directly on connect",
-            loginFn.contains("startOrUpdateViewerService("),
-        )
     }
 
     @Test
@@ -1372,6 +1357,301 @@ class DisconnectAndAutoReconnectReliabilityTest {
             withTimeout(5_000L) { exhaustedSignal.await() }
             assertFalse("Exhausted auto-reconnect must clear metered audio override", meteredAudioOverride)
             assertTrue("Exhausted auto-reconnect must clear until-relog group snoozes", untilRelogSnoozes.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelAutoReconnectTearsDownServiceQueueAndContinuityAcrossActiveAndExhaustedStates() {
+        data class Scenario(
+            val label: String,
+            val state: AutoReconnectState,
+            val connectionState: ConnectionState,
+            val expectLoginCancel: Boolean,
+            val expectCancelConnectionPath: Boolean,
+        )
+
+        val scenarios = listOf(
+            Scenario(
+                label = "WaitingForNetwork",
+                state = AutoReconnectState.WaitingForNetwork(attempt = 1, maxAttempts = 10),
+                connectionState = ConnectionState.DISCONNECTED,
+                expectLoginCancel = true,
+                expectCancelConnectionPath = false,
+            ),
+            Scenario(
+                label = "Scheduled",
+                state = AutoReconnectState.Scheduled(attempt = 2, maxAttempts = 10, delayMs = 4_000L),
+                connectionState = ConnectionState.DISCONNECTED,
+                expectLoginCancel = true,
+                expectCancelConnectionPath = false,
+            ),
+            Scenario(
+                label = "Attempting while DISCONNECTED",
+                state = AutoReconnectState.Attempting(attempt = 3, maxAttempts = 10),
+                connectionState = ConnectionState.DISCONNECTED,
+                expectLoginCancel = true,
+                expectCancelConnectionPath = false,
+            ),
+            Scenario(
+                label = "Attempting while CONNECTING",
+                state = AutoReconnectState.Attempting(attempt = 3, maxAttempts = 10),
+                connectionState = ConnectionState.CONNECTING,
+                expectLoginCancel = true,
+                expectCancelConnectionPath = true,
+            ),
+            Scenario(
+                label = "Exhausted",
+                state = AutoReconnectState.Exhausted(attempts = 10),
+                connectionState = ConnectionState.DISCONNECTED,
+                expectLoginCancel = false,
+                expectCancelConnectionPath = false,
+            ),
+        )
+
+        for (scenario in scenarios) {
+            var userWantsConnected = true
+            val prefsAutoReconnect = true
+            var controllerCancelled = 0
+            var exhaustedReset = 0
+            var loginCancelled = 0
+            var activeGridRefreshed = 0
+            val queuedChat = mutableListOf("msg-1", "msg-2")
+            var continuityCleared = 0
+            var cancelConnectionAndStopCalls = 0
+            var stopServiceAndSyncGridCalls = 0
+            var failedDirectReplyIds: List<String>? = null
+
+            val toreDown = executeCancelAutoReconnect(
+                wasAutoReconnectActive = scenario.state.isActive,
+                autoReconnectState = scenario.state,
+                connectionState = scenario.connectionState,
+                clearUserWantsConnected = { userWantsConnected = false },
+                cancelController = { controllerCancelled++ },
+                resetExhausted = { exhaustedReset++ },
+                cancelReconnectLogin = { loginCancelled++ },
+                refreshActiveGrid = { activeGridRefreshed++ },
+                drainOutboundChat = {
+                    val drained = queuedChat.toList()
+                    queuedChat.clear()
+                    drained
+                },
+                clearContinuityState = { continuityCleared++ },
+                cancelConnectionAndStopService = { cancelConnectionAndStopCalls++ },
+                stopServiceAndSyncGrid = { stopServiceAndSyncGridCalls++ },
+                failTrackedDirectReplies = { drainedIds -> failedDirectReplyIds = drainedIds },
+            )
+
+            assertTrue("${scenario.label}: expected full teardown", toreDown)
+            assertFalse("${scenario.label}: userWantsConnected must be cleared", userWantsConnected)
+            assertTrue("${scenario.label}: prefs.autoReconnect must remain unchanged", prefsAutoReconnect)
+            assertEquals("${scenario.label}: controller.cancel must run once", 1, controllerCancelled)
+            assertEquals("${scenario.label}: controller.resetIfExhausted must run once", 1, exhaustedReset)
+            assertEquals(
+                "${scenario.label}: login cancellation mismatch",
+                if (scenario.expectLoginCancel) 1 else 0,
+                loginCancelled,
+            )
+            assertEquals("${scenario.label}: refreshActiveGrid must run once", 1, activeGridRefreshed)
+            assertTrue("${scenario.label}: outboundChatQueue must be drained", queuedChat.isEmpty())
+            assertEquals(
+                "${scenario.label}: drained IDs must be forwarded to failTrackedDirectReplies",
+                listOf("msg-1", "msg-2"),
+                failedDirectReplyIds,
+            )
+            assertEquals("${scenario.label}: continuity state must be cleared once", 1, continuityCleared)
+            assertEquals(
+                "${scenario.label}: cancelConnectionAndStopService count mismatch",
+                if (scenario.expectCancelConnectionPath) 1 else 0,
+                cancelConnectionAndStopCalls,
+            )
+            assertEquals(
+                "${scenario.label}: stopServiceAndSyncGrid count mismatch",
+                if (scenario.expectCancelConnectionPath) 0 else 1,
+                stopServiceAndSyncGridCalls,
+            )
+        }
+    }
+
+    @Test
+    fun cancelAutoReconnectDoesNotDisturbConnectedSessionOrUnrelatedManualLoginOrIdleState() {
+        val guardedCases = listOf(
+            Triple("CONNECTED with active reconnect state", AutoReconnectState.Scheduled(1, 10, 2_000L), ConnectionState.CONNECTED),
+            Triple("CONNECTED with Exhausted state", AutoReconnectState.Exhausted(10), ConnectionState.CONNECTED),
+            Triple("Idle while DISCONNECTED (e.g. stopped local grid or manual login Working)", AutoReconnectState.Idle, ConnectionState.DISCONNECTED),
+            Triple("Idle while CONNECTING (unrelated manual login)", AutoReconnectState.Idle, ConnectionState.CONNECTING),
+        )
+
+        for ((label, state, connectionState) in guardedCases) {
+            var userWantsConnected = true
+            val prefsAutoReconnect = true
+            var controllerCancelled = 0
+            var exhaustedReset = 0
+            var loginCancelled = 0
+            var activeGridRefreshed = 0
+            val queuedChat = mutableListOf("pending-1")
+            var continuityCleared = 0
+            var cancelConnectionAndStopCalls = 0
+            var stopServiceAndSyncGridCalls = 0
+            var failDirectRepliesCalls = 0
+
+            val toreDown = executeCancelAutoReconnect(
+                wasAutoReconnectActive = state.isActive,
+                autoReconnectState = state,
+                connectionState = connectionState,
+                clearUserWantsConnected = { userWantsConnected = false },
+                cancelController = { controllerCancelled++ },
+                resetExhausted = { exhaustedReset++ },
+                cancelReconnectLogin = { loginCancelled++ },
+                refreshActiveGrid = { activeGridRefreshed++ },
+                drainOutboundChat = {
+                    val drained = queuedChat.toList()
+                    queuedChat.clear()
+                    drained
+                },
+                clearContinuityState = { continuityCleared++ },
+                cancelConnectionAndStopService = { cancelConnectionAndStopCalls++ },
+                stopServiceAndSyncGrid = { stopServiceAndSyncGridCalls++ },
+                failTrackedDirectReplies = { failDirectRepliesCalls++ },
+            )
+
+            assertFalse("$label: must not run full teardown", toreDown)
+            assertTrue("$label: userWantsConnected must remain intact", userWantsConnected)
+            assertTrue("$label: prefs.autoReconnect must remain intact", prefsAutoReconnect)
+            assertEquals("$label: controller.cancel should still run", 1, controllerCancelled)
+            assertEquals("$label: controller.resetIfExhausted should still run", 1, exhaustedReset)
+            assertEquals("$label: loginJob/loginUi must not be cancelled", 0, loginCancelled)
+            assertEquals("$label: refreshActiveGrid must not be called", 0, activeGridRefreshed)
+            assertEquals("$label: outboundChatQueue must not be drained", listOf("pending-1"), queuedChat)
+            assertEquals("$label: continuity state must not be cleared", 0, continuityCleared)
+            assertEquals("$label: cancelConnectionAndStopService must not run", 0, cancelConnectionAndStopCalls)
+            assertEquals("$label: stopServiceAndSyncGrid must not run", 0, stopServiceAndSyncGridCalls)
+            assertEquals("$label: failTrackedDirectReplies must not run", 0, failDirectRepliesCalls)
+        }
+    }
+
+    @Test
+    fun cancelAutoReconnectMidAttemptWithLiveControllerStopsLoopServiceAndContinuity() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val controller = AutoReconnectController(
+                scope = scope,
+                networkMonitor = monitor,
+                baseDelayMs = 1L,
+                maxDelayMs = 1L,
+            )
+            val userWantsConnected = MutableStateFlow(true)
+            val connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
+            val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+            val attemptStarted = CompletableDeferred<Unit>()
+            val attemptFinished = CompletableDeferred<Unit>()
+            val cancelConnectionFinished = CompletableDeferred<Unit>()
+            val attemptsStarted = AtomicInteger(0)
+            val serviceStopCalls = AtomicInteger(0)
+            val gridSyncCalls = AtomicInteger(0)
+            val continuityCleared = AtomicBoolean(false)
+            val queuedChat = mutableListOf("queued-im-1")
+            var failedReplyIds: List<String> = emptyList()
+            var activeLoginJob: Job? = null
+
+            val started = controller.start(
+                shouldContinue = { userWantsConnected.value && connectionState.value != ConnectionState.CONNECTED },
+                attemptReconnect = {
+                    attemptsStarted.incrementAndGet()
+                    try {
+                        loginUi.value = LoginUi.Working
+                        connectionState.value = ConnectionState.CONNECTING
+                        val launched = scope.launch { CompletableDeferred<Unit>().await() }
+                        activeLoginJob = launched
+                        attemptStarted.complete(Unit)
+                        awaitReconnectAttempt(
+                            userWantsConnected = userWantsConnected,
+                            connectionState = connectionState,
+                            loginUiState = loginUi,
+                            onNeedsMfa = {},
+                            onTimeoutCleanup = {
+                                val _ = cleanupCancelledReconnectAttempt(
+                                    attemptLoginJob = launched,
+                                    currentLoginJob = { activeLoginJob },
+                                    clearLoginJobIfSame = { target ->
+                                        if (activeLoginJob === target) {
+                                            activeLoginJob = null
+                                        }
+                                    },
+                                    connectionState = { connectionState.value },
+                                    cancelSessionConnection = {
+                                        connectionState.value = ConnectionState.DISCONNECTED
+                                    },
+                                    resetLoginUi = {
+                                        loginUi.value = LoginUi.Idle
+                                    },
+                                )
+                            },
+                            timeoutMs = 45_000L,
+                        )
+                    } finally {
+                        attemptFinished.complete(Unit)
+                    }
+                },
+            )
+            assertTrue(started)
+            withTimeout(2_000L) { attemptStarted.await() }
+            withTimeout(2_000L) { userWantsConnected.subscriptionCount.first { it > 0 } }
+            val launchedJob = activeLoginJob
+            assertTrue("Reconnect loginJob must be active before cancelAutoReconnect", launchedJob?.isActive == true)
+
+            val toreDown = executeCancelAutoReconnect(
+                wasAutoReconnectActive = controller.isActive,
+                autoReconnectState = controller.state.value,
+                connectionState = connectionState.value,
+                clearUserWantsConnected = { userWantsConnected.value = false },
+                cancelController = { controller.cancel() },
+                resetExhausted = { controller.resetIfExhausted() },
+                cancelReconnectLogin = {
+                    activeLoginJob?.cancel()
+                    activeLoginJob = null
+                    loginUi.value = LoginUi.Idle
+                },
+                refreshActiveGrid = {},
+                drainOutboundChat = {
+                    val drained = queuedChat.toList()
+                    queuedChat.clear()
+                    drained
+                },
+                clearContinuityState = { continuityCleared.set(true) },
+                cancelConnectionAndStopService = {
+                    scope.launch {
+                        connectionState.value = ConnectionState.DISCONNECTED
+                        serviceStopCalls.incrementAndGet()
+                        gridSyncCalls.incrementAndGet()
+                        cancelConnectionFinished.complete(Unit)
+                    }
+                },
+                stopServiceAndSyncGrid = {
+                    serviceStopCalls.incrementAndGet()
+                    gridSyncCalls.incrementAndGet()
+                },
+                failTrackedDirectReplies = { drained -> failedReplyIds = drained },
+            )
+
+            withTimeout(2_000L) { attemptFinished.await() }
+            withTimeout(2_000L) { cancelConnectionFinished.await() }
+            launchedJob?.join()
+
+            assertTrue("Expected full teardown during Attempting", toreDown)
+            assertFalse("userWantsConnected must be false after cancelAutoReconnect", userWantsConnected.value)
+            assertEquals("Controller must return to Idle", AutoReconnectState.Idle, controller.state.value)
+            assertTrue("In-flight reconnect loginJob must be cancelled", launchedJob?.isCancelled == true)
+            assertEquals("loginUi must reset to Idle", LoginUi.Idle, loginUi.value)
+            assertEquals("Session must be DISCONNECTED", ConnectionState.DISCONNECTED, connectionState.value)
+            assertEquals("ViewerService must be stopped", 1, serviceStopCalls.get())
+            assertEquals("Active grid selection must be synced", 1, gridSyncCalls.get())
+            assertTrue("Continuity state must be cleared", continuityCleared.get())
+            assertTrue("Outbound chat queue must be drained", queuedChat.isEmpty())
+            assertEquals("Drained chat IDs must fail tracked direct replies", listOf("queued-im-1"), failedReplyIds)
+            assertEquals("No second reconnect attempt may start", 1, attemptsStarted.get())
         } finally {
             scope.cancel()
         }

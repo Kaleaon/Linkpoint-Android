@@ -371,8 +371,14 @@ class FormDiscardGuardsAndSaveableComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
 
-        // Enter custom amount and payment note, then emulate recreation.
-        composeRule.onNodeWithTag("payment_custom_amount_input").performScrollTo().performTextInput("75")
+        // Enter custom amount via the in-app L$ keypad and payment note, then emulate recreation.
+        composeRule.onNodeWithTag("payment_custom_amount_input").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("block_keypad_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("block_keypad_digit_7").performClick()
+        composeRule.onNodeWithTag("block_keypad_digit_5").performClick()
+        composeRule.onNodeWithTag("block_keypad_confirm").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("payment_description_input").performScrollTo().performTextInput("Rent contribution")
         composeRule.waitForIdle()
 

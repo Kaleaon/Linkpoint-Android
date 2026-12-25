@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -44,6 +43,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
@@ -330,7 +330,7 @@ fun SellLandModal(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.6f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
@@ -339,7 +339,7 @@ fun SellLandModal(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -412,7 +412,7 @@ fun SellLandModal(
                                                     uuidText = ""
                                                 },
                                             )
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
                                             .testTag("sell_land_resident_suggestion_${suggestion.agentId}"),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -589,7 +589,7 @@ private fun BuyerScopeChip(
     val chipShape = MaterialTheme.shapes.medium
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(chipShape)
             .background(containerColor)
             .themedBorder(color = borderColor, shape = chipShape)
@@ -598,14 +598,16 @@ private fun BuyerScopeChip(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(
+                horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = textColor,
-            textAlign = TextAlign.Center,
         )
     }
 }

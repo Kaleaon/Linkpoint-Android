@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">Линейный массив</string>
-    <string name="offline_array_hint">Сдвигайте каждую копию связанной группы по мировым осям.</string>
-    <string name="offline_array_count">Дополнительные копии (1–64)</string>
-    <string name="offline_array_step">Шаг %1$s (м)</string>
     <string name="offline_array_add">Добавить (%1$d)</string>
+    <string name="offline_array_count">Дополнительные копии (1–64)</string>
+    <string name="offline_array_hint">Сдвигайте каждую копию связанной группы по мировым осям.</string>
     <string name="offline_array_invalid">Проверьте количество, границы региона и шаг (от 1 мм). До 512 новых частей в пределах ёмкости проекта.</string>
+    <string name="offline_array_step">Шаг %1$s (м)</string>
+    <string name="offline_array_title">Линейный массив</string>
 </resources>

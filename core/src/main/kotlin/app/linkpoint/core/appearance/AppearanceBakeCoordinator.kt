@@ -297,7 +297,7 @@ class AppearanceBakeCoordinator(
     }
 
     /**
-     * Queue a non-blocking COF mutation (e.g. from `wearItem`, `takeOffWearable`, `wearFolderOutfitItems`)
+     * Queue a non-blocking COF mutation (e.g. from `wearItem`, `takeOffWearable`, `wearFolderOutfitItemsResult`)
      * so all COF mutations execute sequentially before appearance sync runs.
      */
     fun enqueueCofMutationAndSync(

@@ -8,8 +8,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +49,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -342,7 +341,7 @@ fun ChatScreen(host: ViewerHost) {
         )
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .dragAndDropTarget(
@@ -350,11 +349,12 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
+        val foldTopChromeIntoLocalTranscript = maxHeight < 280.dp && activeSubView == "local" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     testTag = "chat_reconnecting_banner",
                 )
             }
@@ -407,16 +407,16 @@ fun ChatScreen(host: ViewerHost) {
                         host.silenceIncomingCallRingtone()
                     },
                     busy = callActionState.isBusy,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 )
             }
             LinkpointInlineStatusBanner(
                 feedback = callActionState.feedbackForScope("incoming"),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
                 testTag = "chat_incoming_voice_call_feedback_banner",
             )
-            if (!isThreadOpen) {
+            val topChromeBar: @Composable () -> Unit = {
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     shape = RectangleShape,
@@ -427,7 +427,7 @@ fun ChatScreen(host: ViewerHost) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -497,6 +497,9 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
             }
+            if (!isThreadOpen && !foldTopChromeIntoLocalTranscript) {
+                topChromeBar()
+            }
             if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 ChatVoiceBar(
                     host = host,
@@ -506,7 +509,7 @@ fun ChatScreen(host: ViewerHost) {
                     activeGroupName = activeGroupThreadName,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 )
             }
             when (activeSubView) {
@@ -522,6 +525,7 @@ fun ChatScreen(host: ViewerHost) {
                             searchState = localSearchState,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                            compactHeaderContent = if (foldTopChromeIntoLocalTranscript) topChromeBar else null,
                         )
                     }
                 }
@@ -548,18 +552,21 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
 
-                else -> GroupsChat(
-                    host = host,
-                    groupTarget = groupTarget,
-                    isConnected = isConnected,
-                    onOpenFullLog = { openLogsSheet() },
-                    onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                    onActiveGroupChanged = { activeGroupThreadName = it },
-                    onActiveGroupIdChanged = { dragDropState.openGroupId = it },
-                    onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                    onThreadOpenChanged = { isGroupThreadOpen = it },
-                    onSendIm = { id, name -> openDirectImThread(host, id, name) },
-                )
+                else -> {
+                    val residentFallback = stringResource(R.string.notif_fallback_resident)
+                    GroupsChat(
+                        host = host,
+                        groupTarget = groupTarget,
+                        isConnected = isConnected,
+                        onOpenFullLog = { openLogsSheet() },
+                        onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
+                        onActiveGroupChanged = { activeGroupThreadName = it },
+                        onActiveGroupIdChanged = { dragDropState.openGroupId = it },
+                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
+                        onThreadOpenChanged = { isGroupThreadOpen = it },
+                        onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback) },
+                    )
+                }
             }
         }
         dragDropState.activeChatDropPreview?.let { preview ->
@@ -698,8 +705,8 @@ fun ChatScreen(host: ViewerHost) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 24.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             ) {
                 VoiceControlsSheet(
                     host = host,
@@ -834,7 +841,7 @@ internal fun BubbleChatPanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -872,7 +879,7 @@ internal fun BubbleChatPanel(
                 Text(
                     text = stringResource(R.string.bubble_chat_disconnected_banner),
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 )
             }
         }
@@ -920,8 +927,12 @@ private fun LocalChat(
     searchState: TranscriptSearchState,
     onOpenFullLog: () -> Unit,
     onSearchOlderLogs: (query: String) -> Unit,
+    compactHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -1032,6 +1043,7 @@ private fun LocalChat(
             showSearchOlderLogs = chatLogsEnabled,
             onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
         )
+        val localResidentFallback = stringResource(R.string.notif_fallback_resident)
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -1059,12 +1071,17 @@ private fun LocalChat(
                 }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
-            onSendIm = { id, name -> openDirectImThread(host, id, name) },
+            onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
             onTeleportLandmark = { dest ->
                 host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             },
             onViewLandmarkOnMap = host::openLocationOnMap,
             onSaveLandmark = host::saveLandmarkDestination,
+            isConnected = isConnected,
+            savedLandmarks = savedLandmarks,
+            mapBlocks = mapBlocks,
+            mapServerUrl = mapServerUrl,
+            mapTileLoader = host.mapTileLoader,
             onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
             resolveAgentName = { if (hideNearbyNames) null else host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
@@ -1085,6 +1102,13 @@ private fun LocalChat(
             keywordScope = KeywordAlertScope.LOCAL_CHAT,
             keywordHighlightColor = keywordAlertStyle.spanForeground,
             keywordAlertStyle = keywordAlertStyle,
+            headerContent = compactHeaderContent?.let { header ->
+                {
+                    item(key = "chat_compact_top_chrome") {
+                        header()
+                    }
+                }
+            },
         )
         val localTypingText = rememberLocalTypingText(
             typingPeers = localTypingPeers,
@@ -1094,7 +1118,7 @@ private fun LocalChat(
             LocalTypingIndicatorRow(
                 text = localTypingText,
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
                     .testTag("local_typing_indicator"),
             )
         }
@@ -1129,7 +1153,12 @@ private fun LocalChatComposerSection(
     val text by remember(host) {
         host.chatDrafts.draftFlow(ChatDraftKey.Local)
     }.collectAsStateWithLifecycle()
-    var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
+    val range by host.localChatRange.collectAsStateWithLifecycle()
+    val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
+    val oocStyle by host.roleplayOocStyle.collectAsStateWithLifecycle()
+    var roleplayStripExpanded by rememberSaveable { mutableStateOf(false) }
+    var showPersonaStudio by remember { mutableStateOf(false) }
+    var showIcLogExport by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var replyLanguageCode by rememberSaveable { mutableStateOf(defaultReplyLanguageCode) }
@@ -1169,6 +1198,24 @@ private fun LocalChatComposerSection(
             onDismiss = { showReplyLanguagePicker = false },
         )
     }
+    if (showPersonaStudio) {
+        PersonaStudioSheet(
+            host = host,
+            onDismiss = { showPersonaStudio = false },
+            onOpenIcLogExport = {
+                showPersonaStudio = false
+                showIcLogExport = true
+            },
+        )
+    }
+    if (showIcLogExport) {
+        ChatLogHistorySheet(
+            host = host,
+            onDismiss = { showIcLogExport = false },
+            initialChannelKey = ChatLogStore.CHANNEL_LOCAL,
+            initialIcOnly = true,
+        )
+    }
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val activeChannel = resolveActiveChatChannel(text)
@@ -1181,10 +1228,14 @@ private fun LocalChatComposerSection(
             host.chatDrafts.setDraft(ChatDraftKey.Local, it)
             if (commandError != null) onCommandErrorChange(null)
         },
-        hint = when (range) {
-            LocalChatRange.SAY -> stringResource(R.string.chat_composer_hint_say)
-            LocalChatRange.SHOUT -> stringResource(R.string.chat_composer_hint_shout)
-            LocalChatRange.WHISPER -> stringResource(R.string.chat_composer_hint_whisper)
+        hint = if (oocMode) {
+            "${oocStyle.open} ${stringResource(R.string.roleplay_ooc_placeholder)} ${oocStyle.close}"
+        } else {
+            when (range) {
+                LocalChatRange.SAY -> stringResource(R.string.chat_composer_hint_say)
+                LocalChatRange.SHOUT -> stringResource(R.string.chat_composer_hint_shout)
+                LocalChatRange.WHISPER -> stringResource(R.string.chat_composer_hint_whisper)
+            }
         },
         accessibilityLabel = activeInputDescription,
         errorMessage = commandError,
@@ -1201,6 +1252,37 @@ private fun LocalChatComposerSection(
         },
         replyTranslateEnabled = replyTranslateEnabled,
         onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+        roleplayStripExpanded = roleplayStripExpanded,
+        onToggleRoleplayStrip = { roleplayStripExpanded = !roleplayStripExpanded },
+        roleplayStrip = {
+            RoleplayChatStrip(
+                host = host,
+                onOpenPersonaStudio = { showPersonaStudio = true },
+                onRollDice = { spec, isPrivate ->
+                    val prefix = if (isPrivate) "/roll private " else "/roll "
+                    when (val result = dispatchChatOrSlashCommand(host, "$prefix${spec.toNotation()}", range, scope, context = context)) {
+                        is SlashCommandDispatchResult.Status -> {
+                            onSlashErrorAnnouncement("")
+                            onSlashStatusAnnouncement(result.message)
+                            onCommandErrorChange(null)
+                        }
+
+                        is SlashCommandDispatchResult.Error -> {
+                            onSlashErrorAnnouncement(result.message)
+                            onCommandErrorChange(result.message)
+                        }
+
+                        SlashCommandDispatchResult.ChatSent,
+                        SlashCommandDispatchResult.Ignored,
+                        -> Unit
+                    }
+                },
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = 4.dp,
+                ),
+            )
+        },
         previewBanner = if (replyTranslateEnabled) {
             {
                 OutgoingTranslationPreviewStrip(
@@ -1220,8 +1302,8 @@ private fun LocalChatComposerSection(
                     stringResource(range.shortLabelRes),
                     stringResource(range.next().shortLabelRes),
                 ),
-                icon = Icons.Filled.Campaign,
-                onClick = { range = range.next() },
+                icon = LinkpointIcons.Comms.GroupNotice,
+                onClick = { host.setLocalChatRange(range.next()) },
                 testTag = "chat_shout_switch",
             ),
         ),
@@ -1264,7 +1346,7 @@ private fun LocalChatComposerSection(
                         .audioClickable(
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.social_chat_switch_range_action, nextRangeLabel),
-                            onClick = { range = range.next() },
+                            onClick = { host.setLocalChatRange(range.next()) },
                         )
                         .semantics {
                             contentDescription = rangeSwitchCd
@@ -1272,12 +1354,12 @@ private fun LocalChatComposerSection(
                         .testTag("chat_shout_switch"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Campaign,
+                            imageVector = LinkpointIcons.Comms.GroupNotice,
                             contentDescription = null,
                             tint = pillFg,
                             modifier = Modifier.size(18.dp),
@@ -1408,6 +1490,7 @@ private fun Messages(
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val offers by host.session.offers.collectAsStateWithLifecycle()
+    val resolvedLures by host.session.resolvedLures.collectAsStateWithLifecycle()
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
     val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
     val me = host.session.selfId
@@ -1459,15 +1542,18 @@ private fun Messages(
         }
         onActiveImChanged?.invoke(label)
     }
+    val imResidentFallback = stringResource(R.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
     LaunchedEffect(
         openId,
         openName,
         openConferenceId,
+        imResidentFallback,
         onActiveImRecipientChanged,
         onActiveConferenceIdChanged,
     ) {
         val activeRecipient = if (openConferenceId == null && openId != null) {
-            openId to openName.ifBlank { "Resident" }
+            openId to openName.ifBlank { imResidentFallback }
         } else {
             null
         }
@@ -1522,7 +1608,7 @@ private fun Messages(
     }
 
     val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
-    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads) {
+    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads, imResidentFallback, teleportOfferFallback) {
         buildImThreadSummaries(
             ims = ims,
             offers = offers,
@@ -1530,6 +1616,8 @@ private fun Messages(
             openPeerName = openName,
             selfId = me,
             dismissedAtMs = dismissedImThreads,
+            residentFallback = imResidentFallback,
+            teleportOfferFallback = teleportOfferFallback,
         )
     }
 
@@ -1680,7 +1768,7 @@ private fun Messages(
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
                         .testTag("im_thread_switcher_strip"),
                 ) {
                     for (entryIndex in partitioned.inline) {
@@ -1688,7 +1776,7 @@ private fun Messages(
                             val conf = sortedConferences[entryIndex]
                             ThemedHudChip(
                                 label = conf.title,
-                                icon = Icons.Filled.Groups,
+                                icon = LinkpointIcons.Avatar.NearbyGroup,
                                 selected = conf.sessionId == activeConfId,
                                 role = Role.Tab,
                                 onClick = { chatNavigationState.openConference(conf.sessionId) },
@@ -1737,7 +1825,7 @@ private fun Messages(
                                 val conf = sortedConferences[entryIndex]
                                 OverflowMenuAction(
                                     label = conf.title,
-                                    icon = Icons.Filled.Groups,
+                                    icon = LinkpointIcons.Avatar.NearbyGroup,
                                     testTag = "conference_thread_overflow_${conf.sessionId}",
                                     onClick = { chatNavigationState.openConference(conf.sessionId) },
                                 )
@@ -1842,7 +1930,7 @@ private fun Messages(
                     modifier = Modifier
                         .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                     horizontalSpacing = 8.dp,
                     verticalSpacing = 8.dp,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1918,7 +2006,7 @@ private fun Messages(
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
                     contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
                         ConferenceInvitationBanner(
@@ -1957,7 +2045,7 @@ private fun Messages(
                                 containerColor = Color.Transparent,
                                 leadingContent = {
                                     Icon(
-                                        imageVector = Icons.Filled.Groups,
+                                        imageVector = LinkpointIcons.Avatar.NearbyGroup,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
@@ -2084,8 +2172,8 @@ private fun Messages(
                 val lines = imsBySession[imSessionKey].orEmpty()
                 val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
                 ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
-                val peerLures = remember(offers, id, openName) {
-                    matchLuresForPeer(offers, id, openName)
+                val peerLures = remember(offers, resolvedLures, id, openName) {
+                    matchTranscriptLuresForPeer(offers, resolvedLures, id, openName)
                 }
                 val typingPeers by host.session.typingPeers.collectAsStateWithLifecycle()
                 val peerIsTyping = id in typingPeers
@@ -2172,7 +2260,7 @@ private fun Messages(
                     )
                 }
                 AdaptiveHeaderActionBar(
-                    contentPadding = PaddingValues(end = 8.dp),
+                    contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                     horizontalSpacing = 2.dp,
                     leadingAction = {
                         ThemedIconButton(
@@ -2248,11 +2336,14 @@ private fun Messages(
                 )
                 LinkpointInlineStatusBanner(
                     feedback = imShareFeedback,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                     onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
                     testTag = "im_share_feedback_banner",
                 )
                 val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
+                val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+                val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+                val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
                 val serverDmHasMore by host.session.serverDmHasMore.collectAsStateWithLifecycle()
                 val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsStateWithLifecycle()
                 val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
@@ -2266,7 +2357,7 @@ private fun Messages(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         ThemedButton(
@@ -2342,7 +2433,7 @@ private fun Messages(
                     searchPausedAutoScroll = imSearchState.isOpen,
                     selfId = me,
                     mutedIds = mutedIds,
-                    pendingLures = peerLures,
+                    lures = peerLures,
                     queuedMessages = peerQueued,
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                     keywordMatcher = keywordMatcher,
@@ -2386,6 +2477,11 @@ private fun Messages(
                     },
                     onViewLandmarkOnMap = host::openLocationOnMap,
                     onSaveLandmark = host::saveLandmarkDestination,
+                    isConnected = isConnected,
+                    savedLandmarks = savedLandmarks,
+                    mapBlocks = mapBlocks,
+                    mapServerUrl = mapServerUrl,
+                    mapTileLoader = host.mapTileLoader,
                     resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
                     onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
                     resolveAgentName = { host.session.knownName(it) },
@@ -2407,7 +2503,7 @@ private fun Messages(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
                             .testTag("im_typing_indicator"),
                     )
                 }

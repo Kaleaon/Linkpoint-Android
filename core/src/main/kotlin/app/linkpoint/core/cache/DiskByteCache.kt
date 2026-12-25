@@ -160,10 +160,16 @@ enum class ExternalStorageClearLifecycle {
 /**
  * Immutable point-in-time storage breakdown returned by an [ExternalStorageContributor] so
  * [AssetCacheManager] reads shared and per-grid bytes from a single consistent snapshot.
+ *
+ * When [sharedReclaimableBytes] is non-null, [AssetCacheManager.overview] uses it (clamped to
+ * `0..sharedBytes`) as the portion of [sharedBytes] reclaimable during Clear All Grids and
+ * attributes the remainder to preserved shared bytes; when null, [ExternalStorageContributor.clearLifecycle]
+ * determines whether all of [sharedBytes] is reclaimable or preserved.
  */
 data class ExternalStorageSnapshot(
     val sharedBytes: Long = 0L,
     val perGridBytes: Map<String, Long> = emptyMap(),
+    val sharedReclaimableBytes: Long? = null,
 )
 
 /**
@@ -1487,12 +1493,19 @@ class AssetCacheManager(
             if (sharedBytes > 0L) {
                 sharedContributorBytes[contributor.id] = sharedBytes
             }
-            when (contributor.clearLifecycle) {
-                ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
-                ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
-                -> sharedReclaimableTotal += sharedBytes
+            val explicitSharedReclaimable = contributorSnapshot.sharedReclaimableBytes
+            if (explicitSharedReclaimable != null) {
+                val clampedReclaimable = explicitSharedReclaimable.coerceIn(0L, sharedBytes)
+                sharedReclaimableTotal += clampedReclaimable
+                sharedPreservedTotal += sharedBytes - clampedReclaimable
+            } else {
+                when (contributor.clearLifecycle) {
+                    ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                    ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                    -> sharedReclaimableTotal += sharedBytes
 
-                ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR -> sharedPreservedTotal += sharedBytes
+                    ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR -> sharedPreservedTotal += sharedBytes
+                }
             }
             var perGridSum = 0L
             for ((rawKey, rawBytes) in contributorSnapshot.perGridBytes) {
@@ -2413,9 +2426,14 @@ class AssetCacheManager(
         const val CONTRIBUTOR_HOP_ITINERARIES: String = "hop_itineraries"
         const val CONTRIBUTOR_RENT_LEASES: String = "rent_leases"
         const val CONTRIBUTOR_STUDIO_LOCAL_TEXTURES: String = "studio_local_textures"
+        const val CONTRIBUTOR_STUDIO_BUILD_SYNC: String = "studio_build_sync"
         const val CONTRIBUTOR_UPDATE_APKS: String = "update_apks"
         const val CONTRIBUTOR_SHARED_EXPORTS: String = "shared_exports"
         const val CONTRIBUTOR_UI_SOUNDS: String = "ui_sounds"
+        const val CONTRIBUTOR_INBOUND_SHARES: String = "inbound_shares"
+        const val CONTRIBUTOR_BULK_UPLOAD_SPOOL: String = "bulk_upload_spool"
+        const val CONTRIBUTOR_VIDEO_CLIP_TEMP: String = "video_clip_temp"
+        const val CONTRIBUTOR_COLLADA_EXPORT_STAGE: String = "collada_export_stage"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

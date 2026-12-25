@@ -17,9 +17,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +43,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.PoseStandStance
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
@@ -373,6 +385,102 @@ class PoseStandComposeRobolectricTest {
             "Liquid Glass PoseStand active status dot must keep circular corners (top-left pixel must not be primary)",
             !colorsClose(lgCorner, observedPrimary),
         )
+    }
+
+    @Test
+    fun poseStandControlCardExposesSwitchToggleStateMergedAutoStandAndStanceRadioGroup() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandAutoStand(false)
+        host.setPoseStandEnabled(false)
+        host.selectPoseStandStance(PoseStandStance.T_POSE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PoseStandControlCard(
+                    host = host,
+                    tagPrefix = "semantics_check",
+                    showAutoStandToggle = true,
+                )
+            }
+        }
+
+        val switchRoleMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        val radioRoleMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        val selectableGroupMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)
+
+        // 1. Pose Stand On/Off pill exposes Role.Switch + ToggleableState (not Selected)
+        val toggleNode = composeRule.onNodeWithTag("semantics_check_pose_stand_toggle")
+        toggleNode
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(switchRoleMatcher)
+            .assertIsOff()
+        assertNull(
+            "Pose Stand toggle should use ToggleableState instead of Selected",
+            toggleNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected),
+        )
+
+        toggleNode.performClick()
+        composeRule.waitForIdle()
+        toggleNode
+            .assert(switchRoleMatcher)
+            .assertIsOn()
+        assertEquals(
+            ToggleableState.On,
+            toggleNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState),
+        )
+
+        toggleNode.performClick()
+        composeRule.waitForIdle()
+        toggleNode.assertIsOff()
+
+        // 2. Auto-Stand merges its label and switch into a single Role.Switch focus stop
+        val autoStandLabel = app.getString(R.string.world_pose_stand_auto_stand)
+        val autoStandNode = composeRule.onNodeWithTag("semantics_check_pose_stand_auto_stand")
+        autoStandNode
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(switchRoleMatcher)
+            .assert(hasText(autoStandLabel))
+            .assertIsOff()
+        assertEquals(
+            "Only Pose Stand pill and merged Auto-Stand row should expose Role.Switch",
+            2,
+            composeRule.onAllNodes(switchRoleMatcher).fetchSemanticsNodes().size,
+        )
+
+        autoStandNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.poseStandState.value.autoStandOnShapeStudio)
+        autoStandNode.assertIsOn()
+
+        // 3. Stance LazyRow exposes SelectableGroup and each chip exposes Role.RadioButton + Selected
+        val stancesRow = composeRule.onNodeWithTag("semantics_check_pose_stand_stances")
+        stancesRow
+            .assertIsDisplayed()
+            .assert(selectableGroupMatcher)
+
+        val tPoseChip = composeRule.onNodeWithTag("semantics_check_pose_stand_stance_t_pose")
+        tPoseChip
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(radioRoleMatcher)
+            .assertIsSelected()
+
+        stancesRow.performScrollToNode(hasTestTag("semantics_check_pose_stand_stance_arms_forward"))
+        val armsForwardChip = composeRule.onNodeWithTag("semantics_check_pose_stand_stance_arms_forward")
+        armsForwardChip
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(radioRoleMatcher)
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+
+        armsForwardChip.assertIsSelected()
+        stancesRow.performScrollToNode(hasTestTag("semantics_check_pose_stand_stance_t_pose"))
+        tPoseChip.assertIsNotSelected()
     }
 
     private fun colorsClose(a: Color, b: Color, tolerance: Float = 0.08f): Boolean = abs(a.red - b.red) <= tolerance &&

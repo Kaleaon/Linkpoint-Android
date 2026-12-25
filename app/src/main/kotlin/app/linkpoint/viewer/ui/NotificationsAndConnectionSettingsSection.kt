@@ -12,6 +12,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -60,6 +60,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.KeywordAlertMatcher
@@ -75,6 +76,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
@@ -95,10 +97,10 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
@@ -359,7 +361,7 @@ internal fun KeywordAlertsSettingsPanel(
                 .testTag("settings_keyword_alerts_preview_bubble"),
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
@@ -415,7 +417,7 @@ internal fun KeywordAlertsSettingsPanel(
                 onClick = ::requestTonePicker,
                 enabled = config.enabled,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_keyword_alerts_choose_tone"),
@@ -436,7 +438,7 @@ internal fun KeywordAlertsSettingsPanel(
                 onClick = ::previewTone,
                 enabled = config.enabled && !isSilent,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -456,7 +458,7 @@ internal fun KeywordAlertsSettingsPanel(
                 onClick = ::openChannelSettings,
                 enabled = config.enabled,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_keyword_alerts_os_settings"),
@@ -466,6 +468,7 @@ internal fun KeywordAlertsSettingsPanel(
                 )
             }
         }
+        NotificationUnreadableToneNotice(coordinator = tonePickerCoordinator)
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
@@ -523,25 +526,22 @@ internal fun NotificationsSettingsPanel(
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
 
     var osStatusRefreshNonce by remember { mutableIntStateOf(0) }
-    var postNotificationsGranted by remember(ctx, permissionVersion) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var postNotificationsGranted by remember(ctx, permissionVersion, lifecycleOwner) {
         mutableStateOf(isPostNotificationsPermissionGranted(ctx))
     }
     val osNotificationsEnabled = rememberOsNotificationsEnabled(
         context = ctx,
-        refreshKey = permissionVersion to osStatusRefreshNonce,
+        refreshKey = Triple(permissionVersion, osStatusRefreshNonce, lifecycleOwner),
         initialEnabled = postNotificationsGranted,
         ioDispatcher = ioDispatcher,
         checker = osNotificationsEnabledChecker,
     )
-    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, ctx) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
-                osStatusRefreshNonce += 1
-            }
+        val observer = lifecycleOwner.lifecycle.observeFutureResumes {
+            postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
+            osStatusRefreshNonce += 1
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val requestNotificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -589,33 +589,32 @@ internal fun NotificationsSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
     fun openIncomingVoiceCallChannelSettings() {
-        var effectiveRevision = incomingVoiceCallChannelRevision
+        val activeRevision = incomingVoiceCallChannelRevision
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
         val toneUri = incomingVoiceCallRingtoneUri
-        scope.launch {
-            withContext(Dispatchers.IO) {
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
                 val nm = ctx.getSystemService(NotificationManager::class.java)
                 if (nm != null) {
                     VoiceCallNotifications.ensureChannels(
                         context = ctx,
                         nm = nm,
-                        incomingRevision = effectiveRevision,
+                        incomingRevision = activeRevision,
                         incomingToneUri = toneUri,
-                        onIncomingRevisionUpdated = { effectiveRevision = it },
                     )
                 }
-            }
-            val _ = runCatching {
-                val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+            },
+            buildIntent = {
+                VoiceCallNotifications.buildIncomingChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = effectiveRevision,
+                    revision = host.incomingVoiceCallChannelRevision.value
+                        .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION),
                 )
-                if (ctx !is Activity) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                ctx.startActivity(intent)
-            }
-        }
+            },
+            ioDispatcher = ioDispatcher,
+        )
     }
 
     fun openAppNotificationSettings() {
@@ -628,14 +627,13 @@ internal fun NotificationsSettingsPanel(
         }
     }
 
+    val activity = LocalActivity.current
     val canRequestRuntimePermission = shouldRequestRuntimeNotificationPermission(
         sdkInt = Build.VERSION.SDK_INT,
         postNotificationsGranted = postNotificationsGranted,
         alreadyRequested = host.hasRequestedNotificationPermission(),
         shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            (ctx as? Activity)?.let {
-                it.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
-            } == true,
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true,
     )
     ThemedToolPanel(
         title = stringResource(R.string.settings_notifications_panel_title),
@@ -661,13 +659,13 @@ internal fun NotificationsSettingsPanel(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = errorColors.container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_notifications_blocked_banner"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -745,7 +743,7 @@ internal fun NotificationsSettingsPanel(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.settings_notifications_open_sound_button))
         }
         Column(
@@ -914,28 +912,32 @@ internal fun FriendPresenceAlertsSubsection(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
-                .alpha(if (localChatEnabled) 1f else 0.45f)
+                .themedEnabledState(localChatEnabled)
                 .testTag("${testTagPrefix}_local_chat_preview"),
         ) {
             Text(
                 text = stringResource(R.string.friend_presence_local_chat_preview),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             )
         }
     }
 }
 
+private val CONNECTION_CACHE_QUICK_PRESETS_MB = listOf(256, 512, 1024, 2048)
+
 /**
- * Top-level Connection & Background settings panel exposing auto-reconnect, Wi-Fi keep-awake,
- * and Android battery optimization status with ON_RESUME refresh.
+ * Top-level Connection & Background settings panel exposing foreground UDP bandwidth cap presets,
+ * disk cache quick-select chips, an advanced Cache Manager shortcut, auto-reconnect, Wi-Fi
+ * keep-awake, and Android battery optimization status with ON_RESUME refresh.
  */
 @Composable
 internal fun ConnectionSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
     modifier: Modifier = Modifier,
+    onOpenCacheManager: (() -> Unit)? = null,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -946,6 +948,8 @@ internal fun ConnectionSettingsPanel(
     val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
 
+    val maxBandwidthKbps by host.maxBandwidthKbps.collectAsStateWithLifecycle()
+    val cacheTotalLimitMb by host.cacheTotalLimitMb.collectAsStateWithLifecycle()
     val autoReconnect by host.autoReconnect.collectAsStateWithLifecycle()
     val keepWifiOn by host.keepWifiOn.collectAsStateWithLifecycle()
     val androidHandoffEnabled by host.androidHandoffEnabled.collectAsStateWithLifecycle()
@@ -1033,6 +1037,86 @@ internal fun ConnectionSettingsPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_CONNECTION_PANEL_KEY),
     ) {
+        val densityTokens = LocalLinkpointLook.current.densityTokens
+        val bandwidthLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        Text(
+            text = stringResource(R.string.settings_connection_max_bandwidth_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            for (presetKbps in Messages.BANDWIDTH_CAP_PRESETS_KBPS) {
+                val formattedKbps = remember(presetKbps, bandwidthLocaleTags) {
+                    LocaleFormatters.formatInteger(presetKbps)
+                }
+                ThemedHudChip(
+                    label = stringResource(R.string.settings_connection_bandwidth_kbps, formattedKbps),
+                    selected = maxBandwidthKbps == presetKbps,
+                    accent = panelAccent,
+                    role = Role.RadioButton,
+                    onClick = { host.setMaxBandwidthKbps(presetKbps) },
+                    modifier = Modifier.testTag("settings_max_bandwidth_$presetKbps"),
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.settings_connection_max_bandwidth_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.settings_connection_disk_cache_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            for (presetMb in CONNECTION_CACHE_QUICK_PRESETS_MB) {
+                val presetLabel = if (presetMb >= 1024 && presetMb % 1024 == 0) {
+                    stringResource(R.string.settings_cache_size_gb, presetMb / 1024)
+                } else {
+                    stringResource(R.string.settings_cache_size_mb, presetMb)
+                }
+                ThemedHudChip(
+                    label = presetLabel,
+                    selected = cacheTotalLimitMb == presetMb,
+                    accent = panelAccent,
+                    role = Role.RadioButton,
+                    onClick = { host.setCacheTotalLimitMb(presetMb) },
+                    modifier = Modifier.testTag("settings_connection_cache_preset_$presetMb"),
+                )
+            }
+        }
+        if (onOpenCacheManager != null) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            ThemedButton(
+                onClick = onOpenCacheManager,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_open_cache_manager_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.System.StorageCache,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(densityTokens.compactSpacing))
+                Text(stringResource(R.string.settings_connection_open_cache_manager))
+            }
+        }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_connection_auto_reconnect_title),
             summary = if (autoReconnect) {
@@ -1107,7 +1191,7 @@ internal fun ConnectionSettingsPanel(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeContentColor,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
             }
         }
@@ -1172,7 +1256,7 @@ internal fun ConnectionSettingsPanel(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = alarmBadgeContentColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     )
                 }
             }
@@ -1254,7 +1338,7 @@ internal fun ConnectionSettingsPanel(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (dataSaverActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     )
                 }
             }
@@ -1431,6 +1515,20 @@ internal fun rememberOsNotificationsEnabled(
         }
     }
     return enabled
+}
+
+/**
+ * Ignore only lifecycle catch-up during observer registration. The panel's initial
+ * produceState check already covers the current permission/OS state.
+ */
+internal fun Lifecycle.observeFutureResumes(onResume: () -> Unit): LifecycleEventObserver {
+    var observingLiveEvents = false
+    val observer = LifecycleEventObserver { _, event ->
+        if (observingLiveEvents && event == Lifecycle.Event.ON_RESUME) onResume()
+    }
+    addObserver(observer)
+    observingLiveEvents = true
+    return observer
 }
 
 private fun isOsNotificationsEnabled(context: Context): Boolean {

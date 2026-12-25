@@ -45,7 +45,11 @@ internal fun shouldMountWorldViewport(
     keepWorldInBackground: Boolean,
     appInForeground: Boolean,
     backgroundWorldTeardownActive: Boolean,
+    pocketModeEnabled: Boolean = false,
 ): Boolean {
+    if (pocketModeEnabled) {
+        return false
+    }
     if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
         return false
     }

@@ -15,6 +15,8 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
         "uPbrMapFlipY",
         "uNormalScale",
         "uOcclusionStrength",
+        "uClearCoatParams",
+        "uSheenParams",
         "uKhrBaseXform",
         "uKhrBaseRot",
         "uKhrNormalXform",

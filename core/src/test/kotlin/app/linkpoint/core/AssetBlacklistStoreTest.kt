@@ -250,4 +250,49 @@ class AssetBlacklistStoreTest {
         val emptyHit = WorldPicker.pick(ray = ray, scene = scene, derenderedIds = setOf(frontRootId, backObj.fullId!!))
         assertNull(emptyHit)
     }
+
+    @Test
+    fun restoreTemporaryPreservesMetadataAndRespectsPermanentAndSelfGuards() {
+        val selfId = UUID.randomUUID()
+        val oldTempA = AssetBlacklistEntry(UUID.randomUUID(), "Old A", AssetBlacklistType.OBJECT, "Region One", 1_000L)
+        val oldTempB = AssetBlacklistEntry(UUID.randomUUID(), "Old B", AssetBlacklistType.SOUND, "Region Two", 2_000L)
+        val promotedToPerm = AssetBlacklistEntry(UUID.randomUUID(), "Promoted", AssetBlacklistType.AVATAR, "Region Three", 3_000L)
+        val selfEntry = AssetBlacklistEntry(selfId, "Self", AssetBlacklistType.AVATAR, "Region Four", 4_000L)
+        val zeroEntry = AssetBlacklistEntry(AssetBlacklistStore.ZERO_UUID, "Zero", AssetBlacklistType.OBJECT, "Region Five", 5_000L)
+
+        val store = AssetBlacklistStore()
+        assertTrue(store.addTemporary(oldTempA, selfAvatarId = selfId))
+        assertTrue(store.addTemporary(oldTempB, selfAvatarId = selfId))
+        assertTrue(store.addTemporary(promotedToPerm, selfAvatarId = selfId))
+
+        val clearedSnapshot = store.state.value.temporaryEntries
+        assertTrue(store.clearTemporary())
+        assertTrue(store.state.value.temporaryEntries.isEmpty())
+
+        // User adds a new temporary entry and promotes one cleared UUID to permanent before tapping Undo.
+        val newerTemp = AssetBlacklistEntry(UUID.randomUUID(), "New Temp", AssetBlacklistType.TEXTURE, "Region Six", 6_000L)
+        val newerPerm = promotedToPerm.copy(name = "Promoted Permanent", timestampMs = 7_000L)
+        assertTrue(store.addTemporary(newerTemp, selfAvatarId = selfId))
+        assertTrue(store.addPermanent(newerPerm, selfAvatarId = selfId))
+
+        val restoredCount = store.restoreTemporary(
+            entries = clearedSnapshot + listOf(selfEntry, zeroEntry),
+            selfAvatarId = selfId,
+        )
+        assertEquals(2, restoredCount)
+
+        val snapshot = store.state.value
+        assertTrue(snapshot.isTemporary(oldTempA.id))
+        assertTrue(snapshot.isTemporary(oldTempB.id))
+        assertTrue(snapshot.isTemporary(newerTemp.id))
+        assertTrue(snapshot.isPermanent(newerPerm.id))
+        assertFalse(snapshot.isTemporary(newerPerm.id))
+        assertFalse(selfId in snapshot)
+        assertFalse(AssetBlacklistStore.ZERO_UUID in snapshot)
+
+        // Original timestamps and region names are preserved verbatim.
+        assertEquals(oldTempA, snapshot.temporaryEntries.first { it.id == oldTempA.id })
+        assertEquals(oldTempB, snapshot.temporaryEntries.first { it.id == oldTempB.id })
+        assertEquals(newerPerm, snapshot.permanentEntries.first { it.id == newerPerm.id })
+    }
 }

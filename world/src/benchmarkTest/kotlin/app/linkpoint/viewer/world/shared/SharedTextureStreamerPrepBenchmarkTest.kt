@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -48,58 +49,63 @@ class SharedTextureStreamerPrepBenchmarkTest {
         )
         val checksum = AtomicInteger(0)
 
-        fun runBatch(workerCount: Int, blackhole: BenchmarkBlackhole? = null): Long {
-            val executor = SharedTextureStreamer.createWorkerExecutor(workerCount)
-            val pool = SharedRenderResourcePool(
-                maxTexturePoolBytes = 64L * 1024L * 1024L,
-                maxGeometryPoolBytes = 1024L * 1024L,
-                streamerWorkerExecutor = executor,
-            )
-            val preparedOutputs = arrayOfNulls<PreparedFilamentTexture>(textureCount)
-            try {
-                val done = CountDownLatch(textureCount)
-                val startNs = System.nanoTime()
-                for (i in 0 until textureCount) {
-                    val id = UUID(0xBEEFL, i.toLong())
-                    val decoded = decodedBatch[i]
-                    executor.execute {
-                        val prepared = SharedTextureStreamer.prepareFilamentTexture(
-                            decoded = decoded,
-                            allowCompactRgb565 = true,
-                            config = prepConfig,
-                        )
-                        preparedOutputs[i] = prepared
-                        val stripped = SharedTextureStreamer.stripRawLevels(decoded)
-                        val _ = pool.putTexture(id, stripped, filamentPrepared = prepared)
-                        val _ = checksum.addAndGet(prepared?.levels?.size ?: 0)
-                        done.countDown()
-                    }
-                }
-                assertTrue("Batch of $textureCount textures must complete", done.await(30L, TimeUnit.SECONDS))
-                val elapsedNs = System.nanoTime() - startNs
-                val residentCount = pool.textureCount
-                assertEquals(textureCount, residentCount)
-                if (blackhole != null) {
-                    for (i in 0 until textureCount) {
-                        blackhole.consume(preparedOutputs[i])
-                    }
-                    blackhole.consume(residentCount)
-                }
-                return elapsedNs
-            } finally {
-                pool.shutdown()
-                val _ = executor.shutdownNow()
-            }
-        }
-
         val priorityPoolWorkers = minOf(3, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-        val warmupRounds = 3
-        val sampleCount = 30
+        val warmupRounds = 10
+        val sampleCount = 40
 
-        // Warm up JIT on both paths before measuring.
-        repeat(warmupRounds) {
-            val _ = runBatch(workerCount = 1)
-            val _ = runBatch(workerCount = priorityPoolWorkers)
+        val singleExecutor = SharedTextureStreamer.createWorkerExecutor(1)
+        val poolExecutor = SharedTextureStreamer.createWorkerExecutor(priorityPoolWorkers)
+        val singlePool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 64L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+            streamerWorkerExecutor = singleExecutor,
+        )
+        val priorityPool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 64L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+            streamerWorkerExecutor = poolExecutor,
+        )
+        val textureIds = Array(textureCount) { i -> UUID(0xBEEFL, i.toLong()) }
+        val preparedOutputs = arrayOfNulls<PreparedFilamentTexture>(textureCount)
+
+        fun runBatch(
+            executor: ExecutorService,
+            pool: SharedRenderResourcePool,
+            blackhole: BenchmarkBlackhole? = null,
+        ): Long {
+            val done = CountDownLatch(textureCount)
+            val startNs = System.nanoTime()
+            for (i in 0 until textureCount) {
+                val id = textureIds[i]
+                val decoded = decodedBatch[i]
+                executor.execute {
+                    val prepared = SharedTextureStreamer.prepareFilamentTexture(
+                        decoded = decoded,
+                        allowCompactRgb565 = true,
+                        config = prepConfig,
+                    )
+                    preparedOutputs[i] = prepared
+                    val stripped = SharedTextureStreamer.stripRawLevels(decoded)
+                    val _ = pool.putTexture(id, stripped, filamentPrepared = prepared)
+                    val _ = checksum.addAndGet(prepared?.levels?.size ?: 0)
+                    done.countDown()
+                }
+            }
+            assertTrue("Batch of $textureCount textures must complete", done.await(30L, TimeUnit.SECONDS))
+            val elapsedNs = System.nanoTime() - startNs
+            val residentCount = pool.textureCount
+            assertEquals(textureCount, residentCount)
+            if (blackhole != null) {
+                for (i in 0 until textureCount) {
+                    blackhole.consume(preparedOutputs[i])
+                }
+                blackhole.consume(residentCount)
+            }
+            // Release batch allocations immediately after timing so pools do not retain ~20 MiB
+            // across back-to-back single-thread and priority-pool batches.
+            preparedOutputs.fill(null)
+            pool.clear()
+            return elapsedNs
         }
 
         val blackhole = BenchmarkBlackhole()
@@ -108,12 +114,25 @@ class SharedTextureStreamerPrepBenchmarkTest {
         val priorityPoolSamplesNs = LongArray(sampleCount)
         val speedupSamples = DoubleArray(sampleCount)
 
-        for (sampleIdx in 0 until sampleCount) {
-            val singleNs = runBatch(workerCount = 1, blackhole = blackhole)
-            val poolNs = runBatch(workerCount = priorityPoolWorkers, blackhole = blackhole)
-            singleThreadSamplesNs[sampleIdx] = singleNs
-            priorityPoolSamplesNs[sampleIdx] = poolNs
-            speedupSamples[sampleIdx] = singleNs.toDouble() / poolNs.coerceAtLeast(1L).toDouble()
+        try {
+            // Warm up JIT and worker threads on both paths before measuring.
+            repeat(warmupRounds) {
+                val _ = runBatch(singleExecutor, singlePool)
+                val _ = runBatch(poolExecutor, priorityPool)
+            }
+
+            for (sampleIdx in 0 until sampleCount) {
+                val singleNs = runBatch(singleExecutor, singlePool, blackhole = blackhole)
+                val poolNs = runBatch(poolExecutor, priorityPool, blackhole = blackhole)
+                singleThreadSamplesNs[sampleIdx] = singleNs
+                priorityPoolSamplesNs[sampleIdx] = poolNs
+                speedupSamples[sampleIdx] = singleNs.toDouble() / poolNs.coerceAtLeast(1L).toDouble()
+            }
+        } finally {
+            singlePool.shutdown()
+            priorityPool.shutdown()
+            val _ = singleExecutor.shutdownNow()
+            val _ = poolExecutor.shutdownNow()
         }
 
         val flushedBlackhole = blackhole.flush()

@@ -3,7 +3,9 @@
     <string name="a11y_state_collapsed">Collapsed</string>
     <string name="a11y_state_expanded">Expanded</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
     <string name="action_retry">Retry</string>
+    <string name="action_undo">Undo</string>
     <string name="app_name" translatable="false">Linkpoint</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
@@ -13,6 +15,43 @@
     <string name="appearance_grid_hover_title">Grid Hover Offset</string>
     <string name="appearance_wearable_shape_hover_label">Wearable Shape Hover</string>
     <string name="appearance_wearable_shape_hover_summary">Preserved separately while Grid Hover Offset is active</string>
+    <string name="ar_inspector_action_bounds">Bounds</string>
+    <string name="ar_inspector_action_bounds_cd">Toggle metric bounding box overlay</string>
+    <string name="ar_inspector_action_live_light">Live Light Match</string>
+    <string name="ar_inspector_action_live_light_cd">Toggle Environmental HDR Live Light Match</string>
+    <string name="ar_inspector_action_reanchor">Re-anchor</string>
+    <string name="ar_inspector_action_reanchor_cd">Reset surface anchor and re-place subject</string>
+    <string name="ar_inspector_action_reset_view">Reset View</string>
+    <string name="ar_inspector_action_reset_view_cd">Reset 3D orbit camera view</string>
+    <string name="ar_inspector_close_cd">Close Spatial Inspector</string>
+    <string name="ar_inspector_dimensions_format">%1$s x %2$s x %3$s m</string>
+    <string name="ar_inspector_dimensions_with_li_format">%1$s x %2$s x %3$s m · Land Impact %4$d</string>
+    <string name="ar_inspector_fallback_badge_camera_denied">3D Studio View · Camera permission denied</string>
+    <string name="ar_inspector_fallback_badge_needs_install">3D Studio View · ARCore update required</string>
+    <string name="ar_inspector_fallback_badge_session_error">3D Studio View · ARCore session unavailable</string>
+    <string name="ar_inspector_fallback_badge_unsupported">3D Studio View · ARCore unsupported</string>
+    <string name="ar_inspector_launch_build_studio">Inspect in AR</string>
+    <string name="ar_inspector_launch_build_studio_cd">Inspect build linkset in AR at tabletop or true scale</string>
+    <string name="ar_inspector_launch_mesh_upload">Preview in AR</string>
+    <string name="ar_inspector_launch_mesh_upload_cd">Preview mesh upload in AR across all LOD levels</string>
+    <string name="ar_inspector_launch_object_inspector">View in AR</string>
+    <string name="ar_inspector_launch_object_inspector_cd">View in-world object linkset in AR</string>
+    <string name="ar_inspector_lod_high">High</string>
+    <string name="ar_inspector_lod_label">LOD</string>
+    <string name="ar_inspector_lod_low">Low</string>
+    <string name="ar_inspector_lod_lowest">Lowest</string>
+    <string name="ar_inspector_lod_medium">Medium</string>
+    <string name="ar_inspector_lod_option_cd">Level of detail %1$s</string>
+    <string name="ar_inspector_metric_callout_format">%1$s m</string>
+    <string name="ar_inspector_scale_tabletop_cd">Tabletop auto-fit scale %1$s</string>
+    <string name="ar_inspector_scale_tabletop_format">Tabletop (%1$s)</string>
+    <string name="ar_inspector_scale_true">1:1 True Scale</string>
+    <string name="ar_inspector_scale_true_cd">1 to 1 true metric scale</string>
+    <string name="ar_inspector_status_anchored">Anchored · Drag to rotate, pinch to scale</string>
+    <string name="ar_inspector_status_ready">Surface ready · Tap desk or floor to anchor</string>
+    <string name="ar_inspector_status_scanning">Move phone slowly to detect a surface…</string>
+    <string name="ar_inspector_status_tracking_lost">Tracking paused · Point at a well-lit surface</string>
+    <string name="ar_inspector_viewport_cd">AR Spatial Inspector viewport for %1$s</string>
     <string name="asset_statements" translatable="false">[{\"include\": \"https://secondlife.com/.well-known/assetlinks.json\"}]</string>
     <string name="async_state_empty_default">Nothing to display yet.</string>
     <string name="async_state_error_default">Something went wrong. Please try again.</string>
@@ -28,8 +67,10 @@
     <string name="auto_media_commute_briefing_reading_im">Reading unread IM digest</string>
     <string name="auto_media_commute_briefing_reading_local">Reading unread local chat digest</string>
     <string name="auto_media_commute_briefing_reading_redacted">Privacy Shield active · Redacted briefing</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d unread summaries ready</string>
-    <string name="auto_media_commute_briefing_ready_one">1 unread summary ready</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="one">%1$d unread summary ready</item>
+        <item quantity="other">%1$d unread summaries ready</item>
+    </plurals>
     <string name="auto_media_current_parcel">Current Parcel</string>
     <string name="auto_media_custom_stream">Custom Stream</string>
     <string name="auto_media_custom_stream_empty">No custom stream set</string>
@@ -191,6 +232,7 @@
     <string name="core_notice_ancestor_contains_worn_item">Folder %1$s contains worn item %2$s and cannot be moved to Trash. Take off or detach it first.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Folder %1$s contains worn item %2$s and cannot be deleted. Take off or detach it first.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Folder %1$s contains worn item %2$s and cannot be emptied. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">Folder %1$s contains worn no-copy item %2$s and cannot be shared. Take off or detach it first.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Skipped %1$d broken link in outfit.</item>
         <item quantity="other">Skipped %1$d broken links in outfit.</item>
@@ -386,6 +428,7 @@
     <string name="core_notice_save_shape_failed">Could not save shape.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Some old outfit links could not be removed.</string>
     <string name="core_notice_stand_up_before_flying">Stand up before flying</string>
+    <string name="core_notice_stand_up_before_moving">Stand up before moving</string>
     <string name="core_notice_system_folder_cannot_empty">Cannot empty system folder %1$s.</string>
     <string name="core_notice_system_folder_protected">System folder %1$s cannot be modified.</string>
     <string name="core_notice_teleport_failed">Teleport failed</string>
@@ -408,6 +451,8 @@
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s is currently worn and cannot be deleted. Take off or detach it first.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Worn items cannot be deleted. Take off or detach the worn item first.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s is currently worn and cannot be shared without copy permission. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">Worn no-copy items cannot be shared. Take off or detach the worn item first.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s is currently worn and cannot be moved to Trash. Take off or detach it first.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Worn items cannot be moved to Trash. Take off or detach the worn item first.</string>
     <string name="core_recovery_attempts_progress">Attempt %1$d of %2$d</string>
@@ -432,6 +477,7 @@
     <string name="diagnostics_copy_system_info">Copy System Info</string>
     <string name="diagnostics_copy_telemetry">Copy Telemetry Snapshot</string>
     <string name="diagnostics_frame_time_label">Frame time</string>
+    <string name="diagnostics_http_asset_inbound_label">HTTP assets inbound</string>
     <string name="diagnostics_live_telemetry_title">Live Simulator Telemetry</string>
     <string name="diagnostics_network_panel_subtitle">UDP circuit throughput &amp; simulator host</string>
     <string name="diagnostics_network_panel_title">Network &amp; Protocol Stack</string>
@@ -471,6 +517,85 @@
     <string name="diagnostics_time_dilation_target">Target: %1$s</string>
     <string name="diagnostics_udp_inbound_label">UDP inbound</string>
     <string name="diagnostics_udp_outbound_label">UDP outbound</string>
+    <string name="enum_attachment_point_alt_left_ear">Alt Left Ear</string>
+    <string name="enum_attachment_point_alt_left_eye">Alt Left Eye</string>
+    <string name="enum_attachment_point_alt_right_ear">Alt Right Ear</string>
+    <string name="enum_attachment_point_alt_right_eye">Alt Right Eye</string>
+    <string name="enum_attachment_point_avatar_center">Avatar Center</string>
+    <string name="enum_attachment_point_chest">Chest</string>
+    <string name="enum_attachment_point_chin">Chin</string>
+    <string name="enum_attachment_point_generic">Attachment</string>
+    <string name="enum_attachment_point_groin">Groin</string>
+    <string name="enum_attachment_point_hud_bottom">HUD Bottom</string>
+    <string name="enum_attachment_point_hud_bottom_left">HUD Bottom Left</string>
+    <string name="enum_attachment_point_hud_bottom_right">HUD Bottom Right</string>
+    <string name="enum_attachment_point_hud_center">HUD Center</string>
+    <string name="enum_attachment_point_hud_center_2">HUD Center 2</string>
+    <string name="enum_attachment_point_hud_top">HUD Top</string>
+    <string name="enum_attachment_point_hud_top_left">HUD Top Left</string>
+    <string name="enum_attachment_point_hud_top_right">HUD Top Right</string>
+    <string name="enum_attachment_point_jaw">Jaw</string>
+    <string name="enum_attachment_point_left_ear">Left Ear</string>
+    <string name="enum_attachment_point_left_eyeball">Left Eyeball</string>
+    <string name="enum_attachment_point_left_foot">Left Foot</string>
+    <string name="enum_attachment_point_left_forearm">Left Forearm</string>
+    <string name="enum_attachment_point_left_hand">Left Hand</string>
+    <string name="enum_attachment_point_left_hind_foot">Left Hind Foot</string>
+    <string name="enum_attachment_point_left_hip">Left Hip</string>
+    <string name="enum_attachment_point_left_lower_leg">Left Lower Leg</string>
+    <string name="enum_attachment_point_left_pec">Left Pec</string>
+    <string name="enum_attachment_point_left_ring_finger">Left Ring Finger</string>
+    <string name="enum_attachment_point_left_shoulder">Left Shoulder</string>
+    <string name="enum_attachment_point_left_upper_arm">Left Upper Arm</string>
+    <string name="enum_attachment_point_left_upper_leg">Left Upper Leg</string>
+    <string name="enum_attachment_point_left_wing">Left Wing</string>
+    <string name="enum_attachment_point_mouth">Mouth</string>
+    <string name="enum_attachment_point_neck">Neck</string>
+    <string name="enum_attachment_point_nose">Nose</string>
+    <string name="enum_attachment_point_numbered">Point #%1$d</string>
+    <string name="enum_attachment_point_pelvis">Pelvis</string>
+    <string name="enum_attachment_point_right_ear">Right Ear</string>
+    <string name="enum_attachment_point_right_eyeball">Right Eyeball</string>
+    <string name="enum_attachment_point_right_foot">Right Foot</string>
+    <string name="enum_attachment_point_right_forearm">Right Forearm</string>
+    <string name="enum_attachment_point_right_hand">Right Hand</string>
+    <string name="enum_attachment_point_right_hind_foot">Right Hind Foot</string>
+    <string name="enum_attachment_point_right_hip">Right Hip</string>
+    <string name="enum_attachment_point_right_lower_leg">Right Lower Leg</string>
+    <string name="enum_attachment_point_right_pec">Right Pec</string>
+    <string name="enum_attachment_point_right_ring_finger">Right Ring Finger</string>
+    <string name="enum_attachment_point_right_shoulder">Right Shoulder</string>
+    <string name="enum_attachment_point_right_upper_arm">Right Upper Arm</string>
+    <string name="enum_attachment_point_right_upper_leg">Right Upper Leg</string>
+    <string name="enum_attachment_point_right_wing">Right Wing</string>
+    <string name="enum_attachment_point_skull">Skull</string>
+    <string name="enum_attachment_point_spine">Spine</string>
+    <string name="enum_attachment_point_stomach">Stomach</string>
+    <string name="enum_attachment_point_tail_base">Tail Base</string>
+    <string name="enum_attachment_point_tail_tip">Tail Tip</string>
+    <string name="enum_attachment_point_tongue">Tongue</string>
+    <string name="enum_bom_channel_aux1">Aux 1</string>
+    <string name="enum_bom_channel_aux2">Aux 2</string>
+    <string name="enum_bom_channel_aux3">Aux 3</string>
+    <string name="enum_bom_channel_eyes">Eyes</string>
+    <string name="enum_bom_channel_hair">Hair</string>
+    <string name="enum_bom_channel_head">Head</string>
+    <string name="enum_bom_channel_left_arm">Left Arm</string>
+    <string name="enum_bom_channel_left_leg">Left Leg</string>
+    <string name="enum_bom_channel_lower_body">Lower Body</string>
+    <string name="enum_bom_channel_short_aux1">Aux 1</string>
+    <string name="enum_bom_channel_short_aux2">Aux 2</string>
+    <string name="enum_bom_channel_short_aux3">Aux 3</string>
+    <string name="enum_bom_channel_short_eyes">Eyes</string>
+    <string name="enum_bom_channel_short_hair">Hair</string>
+    <string name="enum_bom_channel_short_head">Head</string>
+    <string name="enum_bom_channel_short_left_arm">L. Arm</string>
+    <string name="enum_bom_channel_short_left_leg">L. Leg</string>
+    <string name="enum_bom_channel_short_lower_body">Lower</string>
+    <string name="enum_bom_channel_short_skirt">Skirt</string>
+    <string name="enum_bom_channel_short_upper_body">Upper</string>
+    <string name="enum_bom_channel_skirt">Skirt</string>
+    <string name="enum_bom_channel_upper_body">Upper Body</string>
     <string name="error_recovery_reconnecting">Network disconnected. Reconnecting automatically…</string>
     <string name="error_recovery_reconnecting_attempt">Reconnecting (attempt %1$d of %2$d)…</string>
     <string name="error_recovery_retrying">Retrying failed requests…</string>
@@ -757,13 +882,22 @@
     <string name="group_preferences_subtitle">Control notifications and profile listing for this group</string>
     <string name="group_preferences_title">Preferences</string>
     <string name="group_role_abilities_clear">Clear</string>
-    <string name="group_role_abilities_count">%1$d of %2$d enabled</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d of %2$d enabled</item>
+        <item quantity="other">%1$d of %2$d enabled</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Enabled only</string>
     <string name="group_role_abilities_heading">Abilities</string>
     <string name="group_role_abilities_no_matches">No abilities match your filter.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d more</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
-    <string name="group_role_abilities_search_placeholder">Search %1$d abilities…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Search %1$d ability…</item>
+        <item quantity="other">Search %1$d abilities…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Select all</string>
     <string name="group_role_action_delete">Delete</string>
     <string name="group_role_action_edit">Edit</string>
@@ -937,10 +1071,13 @@
     <string name="inventory_action_copy_to_folder_subtitle">Choose a destination folder now</string>
     <string name="inventory_action_copy_to_my_inventory">Copy to My Inventory…</string>
     <string name="inventory_action_copy_to_my_inventory_subtitle">Choose a folder in My Inventory now</string>
+    <string name="inventory_action_copy_to_pane">Copy to %1$s</string>
     <string name="inventory_action_find_all_links">Find All Links</string>
     <string name="inventory_action_find_all_links_subtitle">List every outfit and folder linking to this item</string>
     <string name="inventory_action_find_original">Find Original</string>
     <string name="inventory_action_find_original_subtitle">Jump to the original item or folder in Inventory</string>
+    <string name="inventory_action_link_to_pane">Link in %1$s</string>
+    <string name="inventory_action_move_to_pane">Move to %1$s</string>
     <string name="inventory_action_paste">Paste</string>
     <string name="inventory_action_paste_as_link">Paste as Link</string>
     <string name="inventory_action_properties">Properties</string>
@@ -1095,6 +1232,8 @@
         <item quantity="other">Pasted %1$d items into %2$s.</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">This folder can\'t receive pastes</string>
+    <string name="inventory_dual_pane_disable_cd">Close dual-pane inventory</string>
+    <string name="inventory_dual_pane_enable_cd">Open dual-pane inventory</string>
     <string name="inventory_empty_filtered">No items match the current search or filters.</string>
     <string name="inventory_empty_inbox">No received items yet.</string>
     <string name="inventory_empty_library">This grid did not provide a Library.</string>
@@ -1180,6 +1319,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">Unlist \"%1$s\" (ID #%2$d) from the Second Life Marketplace? It will no longer appear for sale until reactivated.</string>
     <string name="inventory_marketplace_unlist_confirm_title">Unlist from Marketplace?</string>
     <string name="inventory_marketplace_unlisted_notice">Unlisted \"%1$s\" from Marketplace.</string>
+    <string name="inventory_menu_close_all_windows">Close All Inventory Windows</string>
+    <string name="inventory_menu_new_window">New Inventory Window</string>
     <string name="inventory_multi_select_clear">Clear</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d selected</item>
@@ -1245,8 +1386,21 @@
     <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
     <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
     <string name="inventory_redo_applied">Redid %1$s</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d failed).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d failed).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d failed, %4$d missing).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d failed, %4$d missing).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d missing).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d missing).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">Cannot redo: item or folder no longer exists.</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
+    <string name="inventory_secondary_pane_label">Other Pane</string>
     <string name="inventory_section_library">Library</string>
     <string name="inventory_section_marketplace">Marketplace Listings</string>
     <string name="inventory_section_received_items">Received Items</string>
@@ -1267,6 +1421,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Items in Current Outfit cannot be shared directly.</string>
     <string name="inventory_share_blocked_folder_contains_links">Folders containing inventory links cannot be shared directly.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Folders containing non-transferable items cannot be shared.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">Folders containing actively worn no-copy items cannot be shared. Take off or detach worn items first.</string>
     <string name="inventory_share_blocked_folder_generic">This folder cannot be shared.</string>
     <string name="inventory_share_blocked_item_generic">This item cannot be shared.</string>
     <string name="inventory_share_blocked_library_folder">Library folders cannot be shared directly.</string>
@@ -1278,6 +1433,7 @@
     <string name="inventory_share_blocked_trash_folder">Move this folder out of Trash before sharing it.</string>
     <string name="inventory_share_blocked_trash_item">Move this item out of Trash before sharing it.</string>
     <string name="inventory_share_blocked_user_protected_folder">Protected folders cannot be shared. Unprotect the folder first.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">This no-copy item is currently worn. Take it off or detach it before sharing.</string>
     <string name="inventory_share_clear_search_cd">Clear search</string>
     <string name="inventory_share_dialog_title">Share \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Search directory by name or UUID…</string>
@@ -1324,15 +1480,30 @@
     <string name="inventory_tab_recent">Recent</string>
     <string name="inventory_tab_worn">Worn</string>
     <string name="inventory_takeoff_failed">Could not take off %1$s. Please try again.</string>
+    <string name="inventory_target_folder_banner">Target folder: %1$s</string>
     <string name="inventory_undo_action_move">move</string>
     <string name="inventory_undo_action_rename">rename</string>
     <string name="inventory_undo_action_trash">move to Trash</string>
+    <string name="inventory_undo_action_triage">triage</string>
     <string name="inventory_undo_applied">Undid %1$s</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d failed).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d failed).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d failed, %4$d missing).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d failed, %4$d missing).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d missing).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d missing).</item>
+    </plurals>
     <string name="inventory_undo_moved">Moved %1$s</string>
     <string name="inventory_undo_renamed">Renamed to %1$s</string>
     <string name="inventory_undo_target_missing">Cannot undo: item or folder no longer exists.</string>
     <string name="inventory_undo_trashed">Moved %1$s to Trash</string>
     <string name="inventory_unprotect_folder">Unprotect folder</string>
+    <string name="inventory_window_numbered_title">Inventory #%1$d</string>
     <string name="link_manager_action_clean_up">Clean Up</string>
     <string name="link_manager_affected_folders">Affected outfits &amp; folders (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Cyclic link</string>
@@ -1472,6 +1643,39 @@
     </plurals>
     <string name="login_reconnect_generic">Reconnect</string>
     <string name="login_reconnect_region">Reconnect to %1$s</string>
+    <string name="lsl_bridge_channel_label">Bridge channel: %1$s</string>
+    <string name="lsl_bridge_copy_script">Copy LSL Bridge Script</string>
+    <string name="lsl_bridge_copy_script_copied">LSL bridge script copied to clipboard</string>
+    <string name="lsl_bridge_enable_summary_off">Disabled — Firestorm/Linkpoint bridge attachments will not auto-connect</string>
+    <string name="lsl_bridge_enable_summary_on">Auto-connects to worn Firestorm or Linkpoint LSL Bridge attachments on login</string>
+    <string name="lsl_bridge_enable_title">Enable LSL Client Bridge</string>
+    <string name="lsl_bridge_flight_assist_active_summary">Boost active above 200m (up to 4096m)</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">Flight is restricted by RLVa (@fly=n)</string>
+    <string name="lsl_bridge_flight_assist_summary">Sustains flight above the 200m simulator ceiling up to 4096m</string>
+    <string name="lsl_bridge_flight_assist_title">Flight Assist (up to 4096m)</string>
+    <string name="lsl_bridge_hide_setup_guide">Hide Setup Guide</string>
+    <string name="lsl_bridge_movelock_active_summary">Avatar anchored against physical pushes</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">Temporarily unlock while moving and re-lock when you stop</string>
+    <string name="lsl_bridge_movelock_autorelease_title">Auto-release on movement</string>
+    <string name="lsl_bridge_movelock_paused_summary">Temporarily released while moving</string>
+    <string name="lsl_bridge_movelock_summary">Anchors your avatar against physical griefing pushes</string>
+    <string name="lsl_bridge_movelock_title">MoveLock</string>
+    <string name="lsl_bridge_no_bridge_hint">No LSL bridge attachment responded. Wear an existing Firestorm LSL Bridge or follow the setup guide below.</string>
+    <string name="lsl_bridge_no_script_parcel_warning">Scripts are disabled on this parcel. Flight Assist and MoveLock are paused; standard flight still works.</string>
+    <string name="lsl_bridge_object_version_label">Attachment: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">Reconnect Bridge</string>
+    <string name="lsl_bridge_section_title">LSL Client Bridge (Firestorm-Compatible)</string>
+    <string name="lsl_bridge_setup_guide_body">1. If you already wear a Firestorm LSL Bridge, Linkpoint connects automatically on login.\n2. Otherwise, rez a small prim, create a New Script, paste the Linkpoint LSL Bridge script below, name the prim \"#Linkpoint LSL Bridge v1.0\", and wear it on any HUD or body point.\n3. Tap Reconnect Bridge to verify the handshake.</string>
+    <string name="lsl_bridge_setup_guide_title">Setup Guide &amp; Provisioning Script</string>
+    <string name="lsl_bridge_sheet_title">LSL Client Bridge</string>
+    <string name="lsl_bridge_show_setup_guide">Setup Guide &amp; LSL Script</string>
+    <string name="lsl_bridge_status_connected">Connected</string>
+    <string name="lsl_bridge_status_connecting">Connecting…</string>
+    <string name="lsl_bridge_status_disconnected">Disconnected</string>
+    <string name="lsl_bridge_status_unavailable">Unavailable</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">Unavailable — No bridge detected</string>
+    <string name="lsl_bridge_status_unavailable_no_script">Unavailable — No-script parcel</string>
+    <string name="lsl_bridge_status_unavailable_timeout">Unavailable — Handshake timed out</string>
     <string name="media_action_pause">Pause</string>
     <string name="media_action_play">Play</string>
     <string name="media_action_stop">Stop</string>
@@ -1553,7 +1757,7 @@
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_active_resident_label">Active resident: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADD</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via the inventory upload service.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Uploading %1$s (%2$s) to Second Life is free on this grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirm Second Life Upload</string>
     <string name="offline_grid_asset_quoting">Requesting Second Life upload fee quote…</string>
@@ -1568,7 +1772,7 @@
     <string name="offline_grid_asset_type_sound">Sound</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">UPLOAD TO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the NewFileAgentInventory upload capability.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the inventory upload capability.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Stage local assets and upload to an active Second Life session</string>
     <string name="offline_grid_asset_upload_center_title">Local Asset &amp; SL Upload Center</string>
     <string name="offline_grid_asset_upload_failed">Asset upload failed: %1$s</string>
@@ -1700,6 +1904,22 @@
     <string name="outfits_arc_unlimited">Unlimited</string>
     <string name="outfits_arc_within_limit">Within %1$s limit</string>
     <string name="outfits_collapse_contents_cd">Hide outfit contents</string>
+    <string name="outfits_color_dominant_dots_cd">Dominant outfit colors</string>
+    <string name="outfits_color_filter_empty">No saved outfits match this color swatch.</string>
+    <string name="outfits_color_manual_picker_subtitle">Choose a swatch to filter outfits by perceptual color closeness.</string>
+    <string name="outfits_color_manual_picker_title">Pick a Color Swatch</string>
+    <string name="outfits_color_manual_swatch_fallback">Pick swatch manually</string>
+    <string name="outfits_color_match_button">Match Color</string>
+    <string name="outfits_color_match_button_cd">Sample a real-world color with the camera to match outfits</string>
+    <string name="outfits_color_match_percent">%1$d%% match</string>
+    <string name="outfits_color_swatch_charcoal">Charcoal</string>
+    <string name="outfits_color_swatch_clear_cd">Clear color filter</string>
+    <string name="outfits_color_swatch_cobalt">Cobalt</string>
+    <string name="outfits_color_swatch_crimson">Crimson</string>
+    <string name="outfits_color_swatch_emerald">Deep Emerald</string>
+    <string name="outfits_color_swatch_gold">Gold</string>
+    <string name="outfits_color_swatch_ivory">Ivory</string>
+    <string name="outfits_color_swatch_sampled">Sampled %1$s</string>
     <string name="outfits_detach_all">Detach All</string>
     <string name="outfits_detach_all_confirm_body">Detaches all worn body attachments in one step. HUDs and RLVa-locked attachments stay worn.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Detaches all worn body attachments and HUDs in one step. RLVa-locked attachments stay worn.</string>
@@ -1712,6 +1932,70 @@
     <string name="outfits_diagnostics_section_title">Appearance Diagnostics</string>
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
+    <string name="outfits_hygiene_broken_links_row">Broken links (%1$d)</string>
+    <string name="outfits_hygiene_button">Hygiene</string>
+    <string name="outfits_hygiene_button_cd">Open Wardrobe Hygiene audit</string>
+    <string name="outfits_hygiene_cancel">Cancel</string>
+    <string name="outfits_hygiene_clean_badge">All clear</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Removed %1$d broken link.</item>
+        <item quantity="other">Removed %1$d broken links.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Removed %1$d broken link</item>
+        <item quantity="other">Removed %1$d broken links</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s and %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Deleted %1$d empty outfit folder.</item>
+        <item quantity="other">Deleted %1$d empty outfit folders.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">deleted %1$d empty outfit folder</item>
+        <item quantity="other">deleted %1$d empty outfit folders</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Cleaning wardrobe…</string>
+    <string name="outfits_hygiene_cleanup_failed">Some wardrobe cleanup actions could not be completed.</string>
+    <string name="outfits_hygiene_close_cd">Close Wardrobe Hygiene</string>
+    <string name="outfits_hygiene_confirm_action">Clean Now</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Remove %1$d broken link from My Outfits? Active Current Outfit and Library links are never modified.</item>
+        <item quantity="other">Remove %1$d broken links from My Outfits? Active Current Outfit and Library links are never modified.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Remove %1$d broken link</item>
+        <item quantity="other">Remove %1$d broken links</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s and %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Move %1$d empty outfit folder to Trash?</item>
+        <item quantity="other">Move %1$d empty outfit folders to Trash?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">move %1$d empty outfit folder to Trash</item>
+        <item quantity="other">move %1$d empty outfit folders to Trash</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Confirm Wardrobe Cleanup</string>
+    <string name="outfits_hygiene_crawl_incomplete">Inventory sync is still in progress. Broken-link checks wait until all folders finish loading to prevent false positives.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Delete empty folders</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d matching item</item>
+        <item quantity="other">%1$d matching items</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">Duplicates (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">No issues found in this category.</string>
+    <string name="outfits_hygiene_empty_folders_row">Empty folders (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d issue</item>
+        <item quantity="other">%1$d issues</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Connect to the grid to clean broken links or empty folders.</string>
+    <string name="outfits_hygiene_remove_broken_links">Remove broken links</string>
+    <string name="outfits_hygiene_review_clean">Review &amp; Clean</string>
+    <string name="outfits_hygiene_title">Wardrobe Hygiene</string>
+    <string name="outfits_hygiene_unworn_days">Last worn %1$dd ago</string>
+    <string name="outfits_hygiene_unworn_never">Never worn</string>
+    <string name="outfits_hygiene_unworn_row">Unworn 90d+ (%1$d)</string>
     <string name="outfits_item_added">Added %1$s</string>
     <string name="outfits_item_badge_in_trash">In Trash</string>
     <string name="outfits_item_detached">Detached %1$s</string>
@@ -1856,6 +2140,50 @@
     <string name="pip_action_unmute">Unmute voice</string>
     <string name="pip_announcement_entered">Entered picture-in-picture</string>
     <string name="pip_announcement_exited">Exited picture-in-picture</string>
+    <string name="pocket_mode_distance_m">%1$d m</string>
+    <string name="pocket_mode_hold_to_talk">Hold to Talk</string>
+    <string name="pocket_mode_menu_disable">Resume 3D World</string>
+    <string name="pocket_mode_menu_enable">Pocket 3D-Off</string>
+    <string name="pocket_mode_mic_muted">Mic Muted</string>
+    <string name="pocket_mode_mute_mic">Mute Mic</string>
+    <string name="pocket_mode_nearby_empty">No residents nearby in %1$s</string>
+    <plurals name="pocket_mode_nearby_subtitle">
+        <item quantity="one">%1$d nearby in %2$s</item>
+        <item quantity="other">%1$d nearby in %2$s</item>
+    </plurals>
+    <string name="pocket_mode_nearby_title">Nearby Residents</string>
+    <string name="pocket_mode_parcel_audio_idle">No stream active</string>
+    <string name="pocket_mode_parcel_audio_mute_cd">Mute parcel audio</string>
+    <string name="pocket_mode_parcel_audio_pause_cd">Pause parcel audio</string>
+    <string name="pocket_mode_parcel_audio_play_cd">Play parcel audio</string>
+    <string name="pocket_mode_parcel_audio_playing">Stream active</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Muted</string>
+    <string name="pocket_mode_parcel_audio_state_paused">Paused</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Playing</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Unmuted</string>
+    <string name="pocket_mode_parcel_audio_title">Parcel Audio</string>
+    <string name="pocket_mode_parcel_audio_unmute_cd">Unmute parcel audio</string>
+    <string name="pocket_mode_ptt_transmitting">Transmitting…</string>
+    <string name="pocket_mode_quick_prefs_summary">Unmount 3D world and pause scene downloads while keeping chat, voice, and audio live</string>
+    <string name="pocket_mode_quick_prefs_title">Pocket 3D-Off Mode</string>
+    <string name="pocket_mode_resume_3d_world">Resume 3D World</string>
+    <string name="pocket_mode_resume_action">Resume 3D rendering</string>
+    <string name="pocket_mode_spatial_voice_title">Spatial Voice</string>
+    <string name="pocket_mode_status_summary">3D rendering and scene downloads paused. Chat, voice, and audio stay live.</string>
+    <string name="pocket_mode_topbar_pill_cd">Pocket 3D-Off mode active</string>
+    <string name="pocket_mode_topbar_pill_label">3D Off</string>
+    <string name="pocket_mode_topbar_state_active">3D rendering paused</string>
+    <string name="pocket_mode_view_radar">View Radar</string>
+    <string name="pocket_mode_voice_mic_state_muted">Microphone muted</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Microphone live</string>
+    <string name="pocket_mode_voice_ready">Voice Ready</string>
+    <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
+    <string name="pocket_mode_voice_route_earpiece">Earpiece</string>
+    <string name="pocket_mode_voice_route_headset">Headset</string>
+    <string name="pocket_mode_voice_route_hearing_aid">Hearing Aid</string>
+    <string name="pocket_mode_voice_route_speaker">Speaker</string>
+    <string name="pocket_mode_voice_standby">Voice Standby</string>
+    <string name="pocket_mode_zero_mb_badge">0 MB 3D</string>
     <string name="presence_status_away">Away</string>
     <string name="presence_status_busy">Busy</string>
     <string name="presence_status_offline">Offline</string>
@@ -1881,6 +2209,9 @@
     <string name="qs_tile_away_label">Linkpoint Away</string>
     <string name="qs_tile_busy_label">Linkpoint Busy</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_pocket_mode_label">Pocket 3D-Off</string>
+    <string name="qs_tile_pocket_mode_off">3D Active</string>
+    <string name="qs_tile_pocket_mode_on">3D Off</string>
     <string name="qs_tile_privacy_shield_label">Privacy Shield</string>
     <string name="qs_tile_privacy_shield_off">Off</string>
     <string name="qs_tile_privacy_shield_on">Protected</string>
@@ -2017,6 +2348,7 @@
     <string name="settings_local_region_entity_invite_code">Invite code</string>
     <string name="settings_local_region_entity_login_url">Login URL</string>
     <string name="shell_more_back_cd">Back</string>
+    <string name="shortcut_fallback_favorite_landmark">Favorite Landmark</string>
     <string name="shortcut_run_routine_long">Run routine: %1$s</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>
@@ -2248,10 +2580,12 @@
     <string name="transactions_session_outflow">Session Outflow</string>
     <string name="try_on_action_copy_and_try_on">Copy &amp; Try On</string>
     <string name="try_on_action_keep">Keep</string>
+    <string name="try_on_action_keep_and_file">Keep &amp; File</string>
     <string name="try_on_action_remove_item_cd">Remove %1$s</string>
     <string name="try_on_action_restore_item_cd">Restore %1$s</string>
     <string name="try_on_action_revert">Revert</string>
     <string name="try_on_action_reverting">Reverting…</string>
+    <string name="try_on_action_trash_demo_folders">Trash Demo Folders</string>
     <string name="try_on_action_try_on_folder">Try On (Reversible)</string>
     <string name="try_on_action_try_on_folder_desc">Wear in sandbox with live diff &amp; one-tap revert</string>
     <string name="try_on_action_unpack_and_try_on">Unpack &amp; Try On</string>
@@ -2278,10 +2612,71 @@
     <string name="try_on_diff_wearable_reordered">%1$s moved Layer %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s replaced %2$s</string>
     <string name="try_on_diff_wearables_section_title">Wearable &amp; Alpha Layers</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="one">Filed %1$d folder into %2$s.</item>
+        <item quantity="other">Filed %1$d folders into %2$s.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="one">Moved %1$d demo folder to Trash.</item>
+        <item quantity="other">Moved %1$d demo folders to Trash.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">File Try-On Folders</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
+    <string name="try_on_notice_revert_cof_sync_failed">Failed to update Current Outfit folder while reverting try-on changes.</string>
+    <string name="try_on_notice_revert_not_connected">Not connected to Second Life. Connect first to revert try-on changes.</string>
+    <string name="try_on_notice_rlva_blocked_revert">RLVa blocked revert for: %1$s</string>
+    <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
+    <string name="try_on_notice_unresolved_revert">Could not restore missing baseline items: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="one">Move %1$d rejected demo folder to Trash?</item>
+        <item quantity="other">Move %1$d rejected demo folders to Trash?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">Reverted %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d slot changed</item>
         <item quantity="other">%1$d slots changed</item>
     </plurals>
+    <string name="unpack_triage_action_button">Triage &amp; File</string>
+    <string name="unpack_triage_category_attachments">Attachments</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">Demo &amp; Alternate Sizes</string>
+    <string name="unpack_triage_category_huds">HUDs</string>
+    <string name="unpack_triage_category_landmarks">Landmarks</string>
+    <string name="unpack_triage_category_notecards">Notecards</string>
+    <string name="unpack_triage_category_other">Other Items</string>
+    <string name="unpack_triage_category_scripts">Scripts</string>
+    <string name="unpack_triage_category_wearables">Wearables</string>
+    <string name="unpack_triage_choose_folder">Choose Folder…</string>
+    <string name="unpack_triage_confirm_default">Apply</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="one">File &amp; Trash %1$d</item>
+        <item quantity="other">File &amp; Trash %1$d</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">File Folder</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="one">Trash %1$d Item</item>
+        <item quantity="other">Trash %1$d Items</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">Wardrobe Destination</string>
+    <string name="unpack_triage_done_filed">Folder filed into wardrobe.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="one">Folder filed and %1$d item moved to Trash.</item>
+        <item quantity="other">Folder filed and %1$d items moved to Trash.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="one">Moved %1$d item to Trash.</item>
+        <item quantity="other">Moved %1$d items to Trash.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">Select Clutter to Move to Trash</string>
+    <string name="unpack_triage_keep_current_folder">Keep in current folder</string>
+    <string name="unpack_triage_no_copy_badge">No Copy</string>
+    <string name="unpack_triage_no_items">No items found in this folder.</string>
+    <string name="unpack_triage_picker_title">Choose Wardrobe Folder</string>
+    <string name="unpack_triage_selected_destination">Move folder to %1$s</string>
+    <string name="unpack_triage_sheet_title">Triage &amp; File</string>
+    <string name="unpack_triage_spent_box_section">Spent Box</string>
+    <string name="unpack_triage_trash_spent_box_hint">Move spent box to Trash</string>
+    <string name="unpack_triage_undone">Triage changes undone.</string>
     <string name="upload_encoding_on_device">Encoding %1$s on-device…</string>
     <string name="upload_failed_detail">Asset upload failed: %1$s</string>
     <string name="upload_failed_generic">Asset upload failed</string>
@@ -2525,5 +2920,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Read incoming chat, IMs, and prompts aloud</string>
     <string name="world_release_keys_cd">Release script-captured controls</string>
     <string name="world_release_keys_chip">Release Keys</string>
+    <string name="world_tools_lsl_bridge">LSL Bridge</string>
+    <string name="world_tools_lsl_bridge_active">Bridge On</string>
     <string name="world_traveller_fallback_name">Traveller</string>
 </resources>

@@ -6,13 +6,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -39,6 +37,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -224,7 +223,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                     .testTag("group_edit_info_button"),
             ) {
                 Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.group_action_edit_info))
             }
         }
@@ -285,7 +284,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     .testTag("group_post_notice_button"),
             ) {
                 Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.group_action_post_notice))
             }
         }
@@ -471,7 +470,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("group_notices_empty_filter_state"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -519,9 +518,9 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
                     borderColor = if (isExpanded) {
-                        cs.primary.copy(alpha = 0.65f)
+                        cs.primary
                     } else {
-                        cs.outlineVariant.copy(alpha = 0.45f)
+                        cs.outlineVariant
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -550,7 +549,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         },
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -649,7 +648,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                             label = stringResource(R.string.group_notice_loading),
                             labelStyle = MaterialTheme.typography.bodySmall,
                             labelColor = cs.onSurfaceVariant,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("group_notice_loading_${n.noticeId}"),
@@ -658,7 +657,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .testTag("group_notice_error_${n.noticeId}"),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -817,7 +816,7 @@ internal fun LazyListScope.groupDetailMembersItems(
     if (membersState.loading && membersState.members.isEmpty()) {
         item(key = "grp_members_loading") {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -834,7 +833,7 @@ internal fun LazyListScope.groupDetailMembersItems(
                 text = stringResource(R.string.group_members_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             )
         }
     } else {

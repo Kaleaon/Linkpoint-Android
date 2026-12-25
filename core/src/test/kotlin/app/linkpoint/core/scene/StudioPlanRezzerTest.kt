@@ -13,6 +13,7 @@ import app.linkpoint.core.model.ParcelGroupPowers
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
@@ -72,13 +73,17 @@ class StudioPlanRezzerTest {
         val callLog: MutableList<String> = Collections.synchronizedList(ArrayList())
         val detailedEvents = ArrayList<String>()
         val sentTransforms = ArrayList<Pair<Long, Vec3?>>()
+        val sentTransformDetails = ArrayList<SentTransform>()
         val sentFlagCalls = ArrayList<Pair<Long, StudioPlanFlags>>()
         val sentTextureEntries = ArrayList<Pair<Long, TextureEntry>>()
         val sentLinkCalls = ArrayList<List<Long>>()
+        val sentDelinkCalls = ArrayList<List<Long>>()
+        val sentDeleteCalls = ArrayList<Long>()
         val sentAddFlags = ArrayList<Long>()
         val inspectedLocalIds = ArrayList<Long>()
         val deselectedLocalIds = ArrayList<Long>()
         val appliedFaceMaterials = ArrayList<Triple<UUID, Int, UUID>>()
+        private val pendingMaterialApplies = ArrayList<Triple<UUID, Int, UUID>>()
         var flushedMaterialBatches: Int = 0
         var nextLocalId: Long = 1001L
         var uploadFeePerTexture: Int = 10
@@ -90,6 +95,10 @@ class StudioPlanRezzerTest {
         var onRezPrim: ((Int, Long) -> Unit)? = null
         var onInspectObject: ((Long) -> Unit)? = null
         var autoEmitObjectUpdate: Boolean = true
+        var autoUpdateSceneOnDelink: Boolean = true
+        var onDelink: ((List<Long>) -> Unit)? = null
+        var autoApplyLinkToScene: Boolean = true
+        var onLink: ((List<Long>) -> Unit)? = null
         var echoCreateSelected: Boolean = true
         var rezTargetOverride: Vec3? = null
         private var rezCount = 0
@@ -170,6 +179,7 @@ class StudioPlanRezzerTest {
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
             callLog += "matFace:$objectId:$side:$assetId"
             appliedFaceMaterials += Triple(objectId, side, assetId)
+            pendingMaterialApplies += Triple(objectId, side, assetId)
             return true
         }
 
@@ -179,6 +189,20 @@ class StudioPlanRezzerTest {
         override suspend fun flushMaterialUpdates(): Boolean {
             callLog += "matFlush"
             flushedMaterialBatches += 1
+            val batch = pendingMaterialApplies.toList()
+            pendingMaterialApplies.clear()
+            if (flushMaterialUpdatesResult && batch.isNotEmpty()) {
+                val byObject = LinkedHashMap<UUID, ArrayList<Pair<Int, UUID>>>()
+                for ((objectId, side, assetId) in batch) {
+                    byObject.getOrPut(objectId) { ArrayList() } += side to assetId
+                }
+                for ((objectId, faceUpdates) in byObject) {
+                    val liveObj = scene.findByFullId(objectId) ?: continue
+                    scene.updateObjectLocal(liveObj.localId) { obj ->
+                        obj.copy(materialIds = applyMaterialIdUpdates(obj.materialIds, faceUpdates))
+                    }
+                }
+            }
             return flushMaterialUpdatesResult
         }
 
@@ -253,7 +277,15 @@ class StudioPlanRezzerTest {
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
             callLog += "transform:$localId"
             sentTransforms += localId to position
+            sentTransformDetails += SentTransform(localId, position, rotationXyz, scale)
             detailedEvents += "transform:$localId"
+            scene.updateObjectLocal(localId) { obj ->
+                obj.copy(
+                    position = position ?: obj.position,
+                    rotation = rotationXyz?.let { Quat.fromPacked(it.x, it.y, it.z) } ?: obj.rotation,
+                    scale = scale ?: obj.scale,
+                )
+            }
         }
 
         override fun renameObject(localId: Long, name: String, description: String) {
@@ -275,6 +307,14 @@ class StudioPlanRezzerTest {
                 castShadows = castShadows,
             )
             detailedEvents += "flags:$localId:phys=$usePhysics:temp=$isTemporary:phantom=$isPhantom:shadows=$castShadows"
+            scene.updateObjectLocal(localId) { obj ->
+                var flags = obj.updateFlags
+                flags = if (usePhysics) (flags or 0x00000001L) else (flags and 0x00000001L.inv())
+                flags = if (isTemporary) (flags or 0x00000010L) else (flags and 0x00000010L.inv())
+                flags = if (isPhantom) (flags or 0x00000400L) else (flags and 0x00000400L.inv())
+                flags = if (castShadows) (flags or 0x00800000L) else (flags and 0x00800000L.inv())
+                obj.copy(updateFlags = flags)
+            }
         }
 
         override fun updateObjectLight(localId: Long, params: LightParams?) {
@@ -315,8 +355,61 @@ class StudioPlanRezzerTest {
             callLog += "link:${localIds.joinToString(",")}"
             detailedEvents += "link:${localIds.joinToString(",")}"
             sentLinkCalls += localIds
+            if (autoApplyLinkToScene && localIds.size >= 2) {
+                val rootId = localIds.first()
+                val root = scene.get(rootId) ?: return
+                val (rootPos, rootRot) = scene.worldTransform(root) ?: (root.position to root.rotation)
+                val rootRotInv = rootRot.normalized().inverse()
+                for (childId in localIds.drop(1)) {
+                    val child = scene.get(childId) ?: continue
+                    val (childWorldPos, childWorldRot) = scene.worldTransform(child) ?: (child.position to child.rotation)
+                    val localPos = rootRotInv.rotate(childWorldPos - rootPos)
+                    val localRot = (rootRotInv * childWorldRot.normalized()).normalized()
+                    scene.updateObjectLocal(childId) { obj ->
+                        obj.copy(
+                            parentId = rootId,
+                            position = localPos,
+                            rotation = localRot,
+                        )
+                    }
+                }
+            }
+            onLink?.invoke(localIds)
+        }
+
+        override fun delinkObjects(localIds: List<Long>) {
+            callLog += "delink:${localIds.joinToString(",")}"
+            detailedEvents += "delink:${localIds.joinToString(",")}"
+            sentDelinkCalls += localIds
+            if (autoUpdateSceneOnDelink) {
+                for (id in localIds) {
+                    val existing = scene.get(id) ?: continue
+                    emitSimObject(
+                        localId = existing.localId,
+                        fullId = existing.fullId ?: UUID(0x1234, existing.localId),
+                        parent = 0L,
+                        updateFlags = existing.updateFlags,
+                        position = existing.position,
+                        params = existing.params,
+                    )
+                }
+            }
+            onDelink?.invoke(localIds)
+        }
+
+        override fun deleteObject(localId: Long) {
+            callLog += "delete:$localId"
+            detailedEvents += "delete:$localId"
+            sentDeleteCalls += localId
         }
     }
+
+    private data class SentTransform(
+        val localId: Long,
+        val position: Vec3?,
+        val rotationXyz: Vec3?,
+        val scale: Vec3?,
+    )
 
     @Test
     fun codecRoundTripsBinaryPfsZipArchiveWithFullPrimProperties() {
@@ -486,6 +579,53 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun missingAnchorFailsClosedInsteadOfFabricatingRegionCentre() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.agentPosition.value = null
+        val coordinator = StudioPlanRezCoordinator(session)
+        val plan = StudioPlan(
+            name = "Unanchored",
+            prims = listOf(StudioPlanPrim(name = "Block")),
+        )
+        val project = plan.toPrimforgeProject()
+
+        // No override, no manifest anchor, no agent position: no plan at all,
+        // never a fabricated Vec3(128, 128, 30) region-centre anchor.
+        assertNull(coordinator.planReconciliation(project = project, manifest = null))
+
+        val preflight = coordinator.evaluatePreflight(project, manifest = null)
+        assertFalse(preflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.AnchorUnavailable in preflight.blockers)
+
+        val outcome = coordinator.rezPlan(plan = plan, uploadLocalTextures = true)
+        assertTrue("Expected Blocked, got $outcome", outcome is StudioPlanRezOutcome.Blocked)
+        val blocked = outcome as StudioPlanRezOutcome.Blocked
+        assertTrue(StudioPlanPreflightBlocker.AnchorUnavailable in blocked.preflight.blockers)
+        assertTrue("Expected no uploads or rez calls, got ${session.callLog}", session.callLog.isEmpty())
+
+        // An explicit override or a persisted manifest anchor each resolve the anchor.
+        val overridePlan = coordinator.planReconciliation(
+            project = project,
+            manifest = null,
+            anchorOverride = Vec3(10f, 20f, 30f),
+        )
+        assertNotNull(overridePlan)
+        assertEquals(Vec3(10f, 20f, 30f), overridePlan!!.anchorPosition)
+
+        val manifest = StudioBuildSyncManifest(
+            accountScope = "acct",
+            projectId = project.manifest.projectId,
+            projectName = project.manifest.projectName,
+            regionId = "region",
+            anchorPosition = listOf(40f, 50f, 60f),
+        )
+        val manifestPlan = coordinator.planReconciliation(project = project, manifest = manifest)
+        assertNotNull(manifestPlan)
+        assertEquals(Vec3(40f, 50f, 60f), manifestPlan!!.anchorPosition)
+        assertTrue(coordinator.evaluatePreflight(project, manifest = manifest).canRez)
+    }
+
+    @Test
     fun preflightPreservesAllBlockersAndAttachesAdvisoryLandImpactAndOfflineBudget() {
         val complexPlan = StudioPlan(
             name = "Twisted Arch",
@@ -575,6 +715,127 @@ class StudioPlanRezzerTest {
         assertEquals(meshExpectedEstimate, connectedWarning.advisoryLandImpact)
         assertTrue(connectedWarning.exceedsConnectedRemainingCapacity)
         assertTrue(connectedWarning.hasAdvisoryLandImpactWarning)
+    }
+
+    @Test
+    fun preflightEvaluatesMultiLinksetScriptsAndPbrOverridesAccurately() {
+        val torusParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.6f,
+            twist = 0.9f,
+        )
+        val parentUuid = UUID(0x55L, 0x66L)
+        val scriptsAndNotecard = List(8) { idx ->
+            TaskInventoryItem(
+                itemId = UUID(10L, idx.toLong()),
+                parentId = parentUuid,
+                assetId = UUID(11L, idx.toLong()),
+                name = "worker_$idx.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+            )
+        } + TaskInventoryItem(
+            itemId = UUID(12L, 1L),
+            parentId = parentUuid,
+            assetId = UUID(13L, 1L),
+            name = "notes",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+
+        val legacyTorusRoot = LocalScenePrim(
+            localId = 10L,
+            name = "Legacy Torus",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            parentId = 0L,
+            params = torusParams,
+        )
+        val legacyChild = LocalScenePrim(
+            localId = 11L,
+            name = "Legacy Child",
+            x = 1f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 10L,
+        )
+        val scriptedPbrRoot = LocalScenePrim(
+            localId = 20L,
+            name = "Scripted PBR Controller",
+            x = 3f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 0L,
+            taskInventory = scriptsAndNotecard,
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(metallicFactor = 0.6f)),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "MultiLinksetScriptedPbr"),
+            prims = listOf(legacyTorusRoot, legacyChild, scriptedPbrRoot),
+        )
+
+        // Legacy linkset (2 LI) + scripted PBR-overridden box (serverWeight = 0.5 + 8 * 0.5 = 4.5 -> 5 LI) = 7 LI.
+        val tightParcel = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 95,
+        )
+        val overCapacityAndBudget = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = tightParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = project,
+            targetParcelBudget = 6,
+        )
+        assertTrue(overCapacityAndBudget.canRez)
+        assertEquals(3, overCapacityAndBudget.advisoryLandImpact.primCount)
+        assertEquals(7, overCapacityAndBudget.advisoryLandImpact.landImpact)
+        assertTrue(overCapacityAndBudget.advisoryLandImpact.usesMeshAccounting)
+        assertTrue(overCapacityAndBudget.exceedsConnectedRemainingCapacity)
+        assertEquals(true, overCapacityAndBudget.offlineBudgetEvaluation?.isOverBudget)
+        assertEquals(1, overCapacityAndBudget.offlineBudgetEvaluation?.overBudgetBy)
+        assertTrue(overCapacityAndBudget.hasAdvisoryLandImpactWarning)
+
+        // With 7 remaining prims and budget 7, neither warning fires because the separate legacy torus
+        // linkset is not pooled into mesh accounting with the PBR-overridden linkset.
+        val sufficientParcel = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 93,
+        )
+        val withinCapacityAndBudget = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = sufficientParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = project,
+            targetParcelBudget = 7,
+        )
+        assertTrue(withinCapacityAndBudget.canRez)
+        assertEquals(7, withinCapacityAndBudget.advisoryLandImpact.landImpact)
+        assertFalse(withinCapacityAndBudget.exceedsConnectedRemainingCapacity)
+        assertEquals(false, withinCapacityAndBudget.offlineBudgetEvaluation?.isOverBudget)
+        assertFalse(withinCapacityAndBudget.hasAdvisoryLandImpactWarning)
     }
 
     @Test
@@ -1584,8 +1845,8 @@ class StudioPlanRezzerTest {
             manifest = PfsManifest(projectId = "proj-resume", projectName = "Three Prims"),
             prims = listOf(
                 LocalScenePrim(localId = 1L, name = "Root", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
-                LocalScenePrim(localId = 2L, name = "Left", x = 129f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
-                LocalScenePrim(localId = 3L, name = "Right", x = 127f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
+                LocalScenePrim(localId = 2L, name = "Left", x = 1f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
+                LocalScenePrim(localId = 3L, name = "Right", x = -1f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
             ),
         )
 
@@ -1643,7 +1904,7 @@ class StudioPlanRezzerTest {
             accountScope = "agni_builder",
         )
         val primA = LocalScenePrim(localId = 1L, name = "Wall A", x = 128f, y = 128f, z = 25f, sx = 2f, sy = 0.2f, sz = 3f, parentId = 0L)
-        val primB = LocalScenePrim(localId = 2L, name = "Wall B", x = 130f, y = 128f, z = 25f, sx = 2f, sy = 0.2f, sz = 3f, parentId = 1L)
+        val primB = LocalScenePrim(localId = 2L, name = "Wall B", x = 2f, y = 0f, z = 0f, sx = 2f, sy = 0.2f, sz = 3f, parentId = 1L)
         val initialProject = PrimforgeProject(
             manifest = PfsManifest(projectId = "proj-reconcile", projectName = "Studio Room"),
             prims = listOf(primA, primB),
@@ -1669,7 +1930,8 @@ class StudioPlanRezzerTest {
         assertEquals(2, session.callLog.count { it.startsWith("rezPrim:") })
         assertTrue(session.callLog.any { it == "clickAction:1002:${ClickAction.OPEN}" })
 
-        // Simulate remote edit to live primA in SceneStore -> must pause with ConflictDetected!
+        // Simulate remote edit to live primA in SceneStore -> moving the linkset root shifts
+        // both root primA and linked child primB in world space, so both report ConflictDetected!
         val liveA = session.scene.get(1001L)!!
         session.emitSimObject(
             localId = liveA.localId,
@@ -1679,16 +1941,15 @@ class StudioPlanRezzerTest {
         val conflictOutcome = coordinator.rezOrReconcileProject(editedProject)
         assertTrue("Expected ConflictDetected, got $conflictOutcome", conflictOutcome is StudioPlanRezOutcome.ConflictDetected)
         val conflict = conflictOutcome as StudioPlanRezOutcome.ConflictDetected
-        assertEquals(1, conflict.conflicts.size)
-        assertEquals(1L, conflict.conflicts[0].prim.localId)
+        assertEquals(listOf(1L, 2L), conflict.conflicts.map { it.prim.localId })
 
-        // Explicit OVERWRITE_REMOTE applies the local edit to the conflicted prim.
+        // Explicit OVERWRITE_REMOTE restores both root and linked child back to their target transforms.
         val overwriteOutcome = coordinator.rezOrReconcileProject(
             project = editedProject,
             conflictResolution = StudioBuildConflictResolution.OVERWRITE_REMOTE,
         )
         assertTrue("Expected Completed, got $overwriteOutcome", overwriteOutcome is StudioPlanRezOutcome.Completed)
-        assertEquals(1, (overwriteOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+        assertEquals(2, (overwriteOutcome as StudioPlanRezOutcome.Completed).updatedCount)
 
         // Account scope isolation: a different account sees no manifest.
         assertTrue(manifestStore.listForAccount("agni_other").isEmpty())
@@ -2329,14 +2590,16 @@ class StudioPlanRezzerTest {
             manifest = PfsManifest(projectId = "proj-multi-root", projectName = "Compound"),
             prims = listOf(
                 LocalScenePrim(localId = 1L, name = "Root A", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
-                LocalScenePrim(localId = 2L, name = "Child A1", x = 129f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
+                LocalScenePrim(localId = 2L, name = "Child A1", x = 1f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
                 LocalScenePrim(localId = 3L, name = "Root B", x = 132f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
-                LocalScenePrim(localId = 4L, name = "Child B1", x = 133f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 3L),
-                LocalScenePrim(localId = 5L, name = "Child B2", x = 134f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 3L),
+                LocalScenePrim(localId = 4L, name = "Child B1", x = 1f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f, parentId = 3L),
+                LocalScenePrim(localId = 5L, name = "Child B2", x = 2f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f, parentId = 3L),
                 LocalScenePrim(localId = 6L, name = "Standalone C", x = 136f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
             ),
         )
 
+        // Simulate first run where ObjectLink was not yet processed by the simulator (parentId remains 0L).
+        session.autoApplyLinkToScene = false
         val first = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Completed, got $first", first is StudioPlanRezOutcome.Completed)
         val completed = first as StudioPlanRezOutcome.Completed
@@ -2352,6 +2615,7 @@ class StudioPlanRezzerTest {
         // Resume run with zero newly rezzed prims while live children still have parentId = 0L
         // (simulating prior disconnect before linking) must still link both unlinked linksets.
         session.sentLinkCalls.clear()
+        session.autoApplyLinkToScene = true
         val resumeUnlinked = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Completed, got $resumeUnlinked", resumeUnlinked is StudioPlanRezOutcome.Completed)
         val resumedCompleted = resumeUnlinked as StudioPlanRezOutcome.Completed
@@ -2366,9 +2630,9 @@ class StudioPlanRezzerTest {
         )
 
         // Once children report parentId == rootLiveId in SceneStore, re-running skips linking.
-        session.emitSimObject(localId = 1002L, fullId = session.scene.get(1002L)!!.fullId!!, parent = 1001L)
-        session.emitSimObject(localId = 1004L, fullId = session.scene.get(1004L)!!.fullId!!, parent = 1003L)
-        session.emitSimObject(localId = 1005L, fullId = session.scene.get(1005L)!!.fullId!!, parent = 1003L)
+        assertEquals(1001L, session.scene.get(1002L)?.parentId)
+        assertEquals(1003L, session.scene.get(1004L)?.parentId)
+        assertEquals(1003L, session.scene.get(1005L)?.parentId)
         session.sentLinkCalls.clear()
         val alreadyLinked = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Completed, got $alreadyLinked", alreadyLinked is StudioPlanRezOutcome.Completed)
@@ -2446,6 +2710,1239 @@ class StudioPlanRezzerTest {
             "Expected queueFaceMaterialApply(..., 0, NIL_UUID) to clear removed PBR material; got ${session.appliedFaceMaterials}",
             session.appliedFaceMaterials.any { it.second == 0 && it.third == app.linkpoint.core.llsd.Llsd.NIL_UUID },
         )
+    }
+
+    private fun testLocalPrim(
+        localId: Long,
+        name: String,
+        parentId: Long = 0L,
+    ): LocalScenePrim = LocalScenePrim(
+        localId = localId,
+        name = name,
+        x = if (parentId == 0L) 128f else 0f,
+        y = if (parentId == 0L) 128f else 0f,
+        z = if (parentId == 0L) 25f else 0f,
+        sx = 1f,
+        sy = 1f,
+        sz = 1f,
+        parentId = parentId,
+    )
+
+    @Test
+    fun preflightBlocksLinksetOver255PrimsAndAllowsMultipleSmallerLinksets() {
+        val oversizedPrims = (1..256).map { idx ->
+            testLocalPrim(
+                localId = idx.toLong(),
+                name = "Prim $idx",
+                parentId = if (idx == 1) 0L else 1L,
+            )
+        }
+        val oversizedProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-oversized", projectName = "Oversized Linkset"),
+            prims = oversizedPrims,
+        )
+        val blocked = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(maxPrims = 1000, totalPrims = 0),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = oversizedProject,
+        )
+        assertFalse("Expected oversized linkset to block preflight", blocked.canRez)
+        assertTrue(
+            "Expected LinksetLimitExceeded(256, 255), got ${blocked.blockers}",
+            blocked.blockers.contains(StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = 256, maxPrims = 255)),
+        )
+
+        // Two independent 150-prim linksets (300 prims total) stay under 255 per linkset and pass.
+        val twoLinksets = buildList {
+            for (idx in 1..150) {
+                add(testLocalPrim(localId = idx.toLong(), name = "A$idx", parentId = if (idx == 1) 0L else 1L))
+            }
+            for (idx in 151..300) {
+                add(testLocalPrim(localId = idx.toLong(), name = "B$idx", parentId = if (idx == 151) 0L else 151L))
+            }
+        }
+        val splitProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-split", projectName = "Two Linksets"),
+            prims = twoLinksets,
+        )
+        val allowed = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(maxPrims = 1000, totalPrims = 0),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = splitProject,
+        )
+        assertTrue("Expected two 150-prim linksets to pass preflight, got ${allowed.blockers}", allowed.canRez)
+    }
+
+    @Test
+    fun preflightBlocksLinksetExceeding54mAndAllowsValidOrUnlinkedBuilds() {
+        // Linked child placed 56 m from root in region coordinates -> blocked with LinksetDistanceExceeded.
+        val wideProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-wide-linkset", projectName = "Wide Linkset"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Far Child",
+                    x = 184f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+            ),
+        )
+        val blocked = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(maxPrims = 1000, totalPrims = 0),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = wideProject,
+        )
+        assertFalse("Expected >54m linkset to block preflight", blocked.canRez)
+        val distanceBlocker = blocked.blockers.filterIsInstance<StudioPlanPreflightBlocker.LinksetDistanceExceeded>()
+            .singleOrNull()
+        assertNotNull("Expected LinksetDistanceExceeded blocker, got ${blocked.blockers}", distanceBlocker)
+        assertEquals(56f, distanceBlocker!!.maxDistanceMeters, 1e-3f)
+        assertEquals(LinksetRules.MAX_LINK_DISTANCE_METERS, distanceBlocker.maxAllowedMeters, 0f)
+
+        // Parent-local project with two children at -30 m and +30 m from root (60 m span) -> blocked.
+        val oppositeChildrenProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-wide-children", projectName = "Wide Children"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "West Wing",
+                    x = -30f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+                LocalScenePrim(
+                    localId = 3L,
+                    name = "East Wing",
+                    x = 30f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+            ),
+        )
+        val oppositeBlocked = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(maxPrims = 1000, totalPrims = 0),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = oppositeChildrenProject,
+        )
+        assertFalse("Expected 60m child-to-child span to block preflight", oppositeBlocked.canRez)
+        val oppositeBlocker = oppositeBlocked.blockers
+            .filterIsInstance<StudioPlanPreflightBlocker.LinksetDistanceExceeded>()
+            .singleOrNull()
+        assertNotNull("Expected LinksetDistanceExceeded blocker, got ${oppositeBlocked.blockers}", oppositeBlocker)
+        assertEquals(60f, oppositeBlocker!!.maxDistanceMeters, 1e-3f)
+
+        // Two UNLINKED prims 100 m apart are separate objects and must pass preflight.
+        val unlinkedFarProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-unlinked-far", projectName = "Unlinked Far"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Pillar A",
+                    x = 50f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Pillar B",
+                    x = 150f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+            ),
+        )
+        val unlinkedAllowed = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(maxPrims = 1000, totalPrims = 0),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = unlinkedFarProject,
+        )
+        assertTrue("Expected unlinked prims >54m apart to pass preflight, got ${unlinkedAllowed.blockers}", unlinkedAllowed.canRez)
+    }
+
+    @Test
+    fun planReconciliationSurfacesRemovedManifestPrimsWithSceneMetadata() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_removed_plan",
+        )
+        val prim1 = testLocalPrim(localId = 1L, name = "Root", parentId = 0L)
+        val prim2 = testLocalPrim(localId = 2L, name = "Trim A", parentId = 1L)
+        val prim3 = testLocalPrim(localId = 3L, name = "Trim B", parentId = 1L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-removed-plan", projectName = "Deck"),
+            prims = listOf(prim1, prim2, prim3),
+        )
+        val first = coordinator.rezOrReconcileProject(initialProject)
+        assertTrue("Expected Completed, got $first", first is StudioPlanRezOutcome.Completed)
+
+        // Simulate prim 2 live & linked to prim 1 (1001), while prim 3 is already absent from SceneStore.
+        val live2 = session.scene.get(1002L)!!
+        session.emitSimObject(
+            localId = live2.localId,
+            fullId = live2.fullId!!,
+            parent = 1001L,
+            position = live2.position,
+            params = live2.params,
+        )
+        // Remove prim 3 from SceneStore via KillObject.
+        val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN).put(1.toByte()).putInt(1003).array()
+        val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+
+        val shrunkProject = initialProject.copy(prims = listOf(prim1))
+        val plan = coordinator.planReconciliation(shrunkProject)!!
+        assertEquals(2, plan.removedCount)
+        assertEquals(1, plan.liveRemovedCount)
+        assertTrue(plan.hasRemovals)
+
+        val removed2 = plan.removedItems.first { it.localPrimId == 2L }
+        assertTrue(removed2.isLiveInScene)
+        assertEquals(1002L, removed2.existingLocalId)
+        assertEquals(1001L, removed2.liveParentId)
+
+        val removed3 = plan.removedItems.first { it.localPrimId == 3L }
+        assertFalse(removed3.isLiveInScene)
+        assertNull(removed3.existingLocalId)
+    }
+
+    @Test
+    fun reconcileRemovedPrimsDefaultsToUntrackOnlyAndPrunesManifest() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_untrack_only",
+        )
+        val prim1 = testLocalPrim(localId = 1L, name = "Root", parentId = 0L)
+        val prim2 = testLocalPrim(localId = 2L, name = "Decorative", parentId = 1L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-untrack", projectName = "Porch"),
+            prims = listOf(prim1, prim2),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(initialProject) is StudioPlanRezOutcome.Completed)
+
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+
+        val shrunkProject = initialProject.copy(prims = listOf(prim1))
+        val outcome = coordinator.rezOrReconcileProject(shrunkProject)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.deletedCount)
+        assertEquals(1, completed.untrackedCount)
+        assertTrue("UNTRACK_ONLY must never call deleteObject", session.sentDeleteCalls.isEmpty())
+        assertTrue("UNTRACK_ONLY must never call delinkObjects for removed prims", session.sentDelinkCalls.isEmpty())
+
+        val persisted = coordinator.loadManifest(shrunkProject)
+        assertNotNull(persisted)
+        assertEquals(setOf(1L), persisted!!.prims.keys)
+    }
+
+    @Test
+    fun reconcileRemovedPrimsWithDeleteRemoteDelinksBeforeDeletingAndSkipsMissing() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_delete_remote",
+        )
+        val prim1 = testLocalPrim(localId = 1L, name = "Root", parentId = 0L)
+        val prim2 = testLocalPrim(localId = 2L, name = "Linked Trim", parentId = 1L)
+        val prim3 = testLocalPrim(localId = 3L, name = "Already Gone", parentId = 1L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-delete-remote", projectName = "Gazebo"),
+            prims = listOf(prim1, prim2, prim3),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(initialProject) is StudioPlanRezOutcome.Completed)
+
+        // Mark prim 2 as currently linked to root 1001 in SceneStore, and remove prim 3 from SceneStore.
+        val live2 = session.scene.get(1002L)!!
+        session.emitSimObject(
+            localId = live2.localId,
+            fullId = live2.fullId!!,
+            parent = 1001L,
+            position = live2.position,
+            params = live2.params,
+        )
+        val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN).put(1.toByte()).putInt(1003).array()
+        val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+
+        session.detailedEvents.clear()
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+
+        val shrunkProject = initialProject.copy(prims = listOf(prim1))
+        val outcome = coordinator.rezOrReconcileProject(
+            project = shrunkProject,
+            deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(1, completed.deletedCount)
+        assertEquals(1, completed.untrackedCount)
+        assertEquals(listOf(listOf(1002L)), session.sentDelinkCalls)
+        assertEquals(listOf(1002L), session.sentDeleteCalls)
+        val delinkIdx = session.detailedEvents.indexOf("delink:1002")
+        val deleteIdx = session.detailedEvents.indexOf("delete:1002")
+        assertTrue("Expected delink before delete, events=${session.detailedEvents}", delinkIdx >= 0 && deleteIdx > delinkIdx)
+
+        val persisted = coordinator.loadManifest(shrunkProject)
+        assertNotNull(persisted)
+        assertEquals(setOf(1L), persisted!!.prims.keys)
+    }
+
+    @Test
+    fun reconcileRemovedPrimsWithDeleteRemoteRefusesDeleteWhileStillLinkedInScene() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 50L,
+            manifestStore = manifestStore,
+            accountScope = "agni_delete_guard",
+        )
+        val prim1 = testLocalPrim(localId = 1L, name = "Root", parentId = 0L)
+        val prim2 = testLocalPrim(localId = 2L, name = "Stuck Child", parentId = 1L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-delete-guard", projectName = "Guard"),
+            prims = listOf(prim1, prim2),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(initialProject) is StudioPlanRezOutcome.Completed)
+
+        val live2 = session.scene.get(1002L)!!
+        session.emitSimObject(
+            localId = live2.localId,
+            fullId = live2.fullId!!,
+            parent = 1001L,
+            position = live2.position,
+            params = live2.params,
+        )
+        // Simulator does not confirm delink (SceneStore still shows parentId == 1001L).
+        session.autoUpdateSceneOnDelink = false
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+
+        val shrunkProject = initialProject.copy(prims = listOf(prim1))
+        val outcome = coordinator.rezOrReconcileProject(
+            project = shrunkProject,
+            deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(listOf(listOf(1002L)), session.sentDelinkCalls)
+        assertTrue("Must NOT call deleteObject while SceneStore still shows prim linked", session.sentDeleteCalls.isEmpty())
+        assertEquals(0, completed.deletedCount)
+    }
+
+    @Test
+    fun deleteRemoteDoesNotDelinkOrDeleteReusedLocalIdAfterReconcilePlan() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_reused_before_delete",
+        )
+        val root = testLocalPrim(1L, "Root")
+        val removed = testLocalPrim(2L, "Removed", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-reused-before-delete", projectName = "Guard"),
+            prims = listOf(root, removed),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(project) is StudioPlanRezOutcome.Completed)
+        val replacement = UUID.randomUUID()
+        session.onRezPrim = { _, _ ->
+            val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put(1.toByte()).putInt(1002).array()
+            val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+            session.emitSimObject(localId = 1002L, fullId = replacement, parent = 1001L)
+        }
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+        val shrunk = project.copy(prims = listOf(root, testLocalPrim(3L, "New prim")))
+        val result = coordinator.rezOrReconcileProject(shrunk, deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE)
+        assertTrue("Expected Completed, got $result", result is StudioPlanRezOutcome.Completed)
+        assertEquals(0, (result as StudioPlanRezOutcome.Completed).deletedCount)
+        assertTrue(session.sentDelinkCalls.none { 1002L in it })
+        assertTrue(session.sentDeleteCalls.isEmpty())
+        assertEquals(replacement, session.scene.get(1002L)?.fullId)
+        assertTrue(coordinator.loadManifest(shrunk)!!.prims.containsKey(2L))
+    }
+
+    @Test
+    fun deleteRemoteDoesNotDeleteReusedLocalIdAfterDelink() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_reused_after_delink",
+        )
+        val root = testLocalPrim(1L, "Root")
+        val removed = testLocalPrim(2L, "Removed", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-reused-after-delink", projectName = "Guard"),
+            prims = listOf(root, removed),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(project) is StudioPlanRezOutcome.Completed)
+        val live = session.scene.get(1002L)!!
+        session.emitSimObject(localId = live.localId, fullId = live.fullId!!, parent = 1001L)
+        val replacement = UUID.randomUUID()
+        session.onDelink = {
+            val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put(1.toByte()).putInt(1002).array()
+            val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+            session.emitSimObject(localId = 1002L, fullId = replacement)
+        }
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+        val shrunk = project.copy(prims = listOf(root))
+        val result = coordinator.rezOrReconcileProject(shrunk, deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE)
+        assertTrue("Expected Completed, got $result", result is StudioPlanRezOutcome.Completed)
+        assertEquals(0, (result as StudioPlanRezOutcome.Completed).deletedCount)
+        assertEquals(listOf(listOf(1002L)), session.sentDelinkCalls)
+        assertTrue(session.sentDeleteCalls.isEmpty())
+        assertEquals(replacement, session.scene.get(1002L)?.fullId)
+        assertTrue(coordinator.loadManifest(shrunk)!!.prims.containsKey(2L))
+    }
+
+    @Test
+    fun phase4DelinksDetachedAndReparentedPrimsBeforeLinking() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_delink",
+        )
+        val rootA = testLocalPrim(localId = 1L, name = "Root A", parentId = 0L)
+        val door = testLocalPrim(localId = 2L, name = "Door", parentId = 1L)
+        val lamp = testLocalPrim(localId = 3L, name = "Lamp", parentId = 1L)
+        val rootB = testLocalPrim(localId = 4L, name = "Root B", parentId = 0L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-delink", projectName = "House"),
+            prims = listOf(rootA, door, lamp, rootB),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(initialProject) is StudioPlanRezOutcome.Completed)
+
+        // Simulate current live linkset where door (1002) and lamp (1003) are both children of rootA (1001).
+        for (liveId in listOf(1002L, 1003L)) {
+            val live = session.scene.get(liveId)!!
+            session.emitSimObject(
+                localId = live.localId,
+                fullId = live.fullId!!,
+                parent = 1001L,
+                position = live.position,
+                params = live.params,
+            )
+        }
+
+        // Now detach door (parentId = 0L) and re-parent lamp under rootB (parentId = 4L).
+        session.detailedEvents.clear()
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+
+        val updatedProject = initialProject.copy(
+            prims = listOf(
+                rootA,
+                door.copy(parentId = 0L),
+                lamp.copy(parentId = 4L),
+                rootB,
+            ),
+        )
+        val outcome = coordinator.rezOrReconcileProject(updatedProject)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue("Expected re-linking for rootB + lamp", completed.linked)
+        assertEquals(listOf(listOf(1002L, 1003L)), session.sentDelinkCalls)
+        assertEquals(listOf(listOf(1004L, 1003L)), session.sentLinkCalls)
+        val delinkIdx = session.detailedEvents.indexOf("delink:1002,1003")
+        val linkIdx = session.detailedEvents.indexOf("link:1004,1003")
+        assertTrue(
+            "Expected delinkObjects before linkObjects, events=${session.detailedEvents}",
+            delinkIdx >= 0 && linkIdx > delinkIdx,
+        )
+    }
+
+    @Test
+    fun phase4AwaitsDelayedDelinkBeforeLinkAndPersistsPostLinkHashWithZeroDrift() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 500L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_async_confirm",
+        )
+        val rootA = testLocalPrim(localId = 1L, name = "Root A", parentId = 0L)
+        val door = testLocalPrim(localId = 2L, name = "Door", parentId = 1L)
+        val lamp = testLocalPrim(localId = 3L, name = "Lamp", parentId = 1L)
+        val rootB = LocalScenePrim(
+            localId = 4L,
+            name = "Root B",
+            x = 132f,
+            y = 128f,
+            z = 26f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 0L,
+            rotation = Quat.fromEulerDegrees(0f, 0f, 45f),
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-async", projectName = "Async House"),
+            prims = listOf(rootA, door, lamp, rootB),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(initialProject) is StudioPlanRezOutcome.Completed)
+
+        // Detach door (parentId = 0L) and re-parent lamp under rotated rootB with deferred physics flag.
+        session.autoUpdateSceneOnDelink = false
+        session.autoApplyLinkToScene = false
+        session.detailedEvents.clear()
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+
+        session.onDelink = { ids ->
+            val _ = launch {
+                delay(20L)
+                for (id in ids) {
+                    val existing = session.scene.get(id) ?: continue
+                    val (worldPos, worldRot) = session.scene.worldTransform(existing)
+                        ?: (existing.position to existing.rotation)
+                    session.scene.updateObjectLocal(id) { obj ->
+                        obj.copy(
+                            parentId = 0L,
+                            position = worldPos,
+                            rotation = worldRot,
+                        )
+                    }
+                }
+                session.detailedEvents += "sim:delink-confirmed:${ids.joinToString(",")}"
+            }
+        }
+        session.onLink = { ids ->
+            val _ = launch {
+                delay(20L)
+                val rootId = ids.first()
+                val root = session.scene.get(rootId)!!
+                val (rootPos, rootRot) = session.scene.worldTransform(root) ?: (root.position to root.rotation)
+                val rootRotInv = rootRot.normalized().inverse()
+                for (childId in ids.drop(1)) {
+                    val child = session.scene.get(childId) ?: continue
+                    val (childWorldPos, childWorldRot) = session.scene.worldTransform(child)
+                        ?: (child.position to child.rotation)
+                    val localPos = rootRotInv.rotate(childWorldPos - rootPos)
+                    val localRot = (rootRotInv * childWorldRot.normalized()).normalized()
+                    session.scene.updateObjectLocal(childId) { obj ->
+                        obj.copy(
+                            parentId = rootId,
+                            position = localPos,
+                            rotation = localRot,
+                        )
+                    }
+                }
+                session.detailedEvents += "sim:link-confirmed:${ids.joinToString(",")}"
+            }
+        }
+
+        val updatedProject = initialProject.copy(
+            prims = listOf(
+                rootA,
+                door.copy(parentId = 0L),
+                lamp.copy(parentId = 4L, updateFlags = 0x00000001L),
+                rootB,
+            ),
+        )
+        val outcome = coordinator.rezOrReconcileProject(updatedProject)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(listOf(listOf(1002L, 1003L)), session.sentDelinkCalls)
+        assertEquals(listOf(listOf(1004L, 1003L)), session.sentLinkCalls)
+
+        val delinkIdx = session.detailedEvents.indexOf("delink:1002,1003")
+        val delinkConfirmedIdx = session.detailedEvents.indexOf("sim:delink-confirmed:1002,1003")
+        val linkIdx = session.detailedEvents.indexOf("link:1004,1003")
+        val linkConfirmedIdx = session.detailedEvents.indexOf("sim:link-confirmed:1004,1003")
+        val phase5FlagIdx = session.detailedEvents.indexOfFirst { it.startsWith("flags:1003:phys=true") }
+        assertTrue(
+            "Expected strict delink -> delink-confirmed -> link -> link-confirmed -> phase5-flags ordering, events=${session.detailedEvents}",
+            delinkIdx >= 0 &&
+                delinkConfirmedIdx > delinkIdx &&
+                linkIdx > delinkConfirmedIdx &&
+                linkConfirmedIdx > linkIdx &&
+                phase5FlagIdx > linkConfirmedIdx,
+        )
+
+        // Immediate re-plan must classify every prim as SKIP_UNCHANGED (zero false remote drift).
+        val replan = coordinator.planReconciliation(updatedProject)!!
+        assertEquals(
+            listOf(
+                StudioBuildReconcileActionKind.SKIP_UNCHANGED,
+                StudioBuildReconcileActionKind.SKIP_UNCHANGED,
+                StudioBuildReconcileActionKind.SKIP_UNCHANGED,
+                StudioBuildReconcileActionKind.SKIP_UNCHANGED,
+            ),
+            replan.items.map { it.kind },
+        )
+    }
+
+    @Test
+    fun phase4DetachedOnlyPrimRefreshesManifestHashAfterDelayedDelink() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 500L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_detach_only",
+        )
+        val root = LocalScenePrim(
+            localId = 1L,
+            name = "Root",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 0L,
+            rotation = Quat.fromEulerDegrees(0f, 0f, 30f),
+        )
+        val child = LocalScenePrim(
+            localId = 2L,
+            name = "Detaching Child",
+            x = 130f,
+            y = 129f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 1L,
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-detach-only", projectName = "Detach Only"),
+            prims = listOf(root, child),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(initialProject) is StudioPlanRezOutcome.Completed)
+
+        session.autoUpdateSceneOnDelink = false
+        session.autoApplyLinkToScene = false
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        session.onDelink = { ids ->
+            val _ = launch {
+                delay(15L)
+                for (id in ids) {
+                    val existing = session.scene.get(id) ?: continue
+                    val (worldPos, worldRot) = session.scene.worldTransform(existing)
+                        ?: (existing.position to existing.rotation)
+                    // Simulate simulator reporting detached world transform (with slight sim quantization).
+                    session.scene.updateObjectLocal(id) { obj ->
+                        obj.copy(
+                            parentId = 0L,
+                            position = worldPos + Vec3(0.01f, 0f, 0f),
+                            rotation = worldRot,
+                        )
+                    }
+                }
+            }
+        }
+
+        val detachedProject = initialProject.copy(
+            prims = listOf(root, child.copy(parentId = 0L)),
+        )
+        val outcome = coordinator.rezOrReconcileProject(detachedProject)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertFalse(completed.linked)
+        assertEquals(listOf(listOf(1002L)), session.sentDelinkCalls)
+        assertTrue(session.sentLinkCalls.isEmpty())
+
+        // Detached prim's persisted hash must reflect post-delink SceneStore state with zero drift.
+        val replan = coordinator.planReconciliation(detachedProject)!!
+        assertEquals(
+            listOf(
+                StudioBuildReconcileActionKind.SKIP_UNCHANGED,
+                StudioBuildReconcileActionKind.SKIP_UNCHANGED,
+            ),
+            replan.items.map { it.kind },
+        )
+    }
+
+    @Test
+    fun phase4SkipsLinkAndPreservesHashWhenDelinkTimesOut() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 50L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_delink_timeout",
+        )
+        val rootA = testLocalPrim(localId = 1L, name = "Root A", parentId = 0L)
+        val lamp = testLocalPrim(localId = 2L, name = "Lamp", parentId = 1L)
+        val rootB = testLocalPrim(localId = 3L, name = "Root B", parentId = 0L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-timeout", projectName = "Timeout House"),
+            prims = listOf(rootA, lamp, rootB),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(initialProject) is StudioPlanRezOutcome.Completed)
+
+        val preSyncLampHash = coordinator.loadManifest(initialProject)!!.prims[2L]!!.lastLivePropertyHash
+
+        // Simulator drops ObjectDelink; SceneStore keeps lamp (1002) parented to rootA (1001).
+        session.autoUpdateSceneOnDelink = false
+        session.autoApplyLinkToScene = false
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+
+        val updatedProject = initialProject.copy(
+            prims = listOf(rootA, lamp.copy(parentId = 3L), rootB),
+        )
+        val outcome = coordinator.rezOrReconcileProject(updatedProject)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertFalse("Must not mark linked when linkObjects was skipped", completed.linked)
+        assertEquals(listOf(listOf(1002L)), session.sentDelinkCalls)
+        assertTrue(
+            "Must skip linkObjects for groups with members still parented to another root",
+            session.sentLinkCalls.isEmpty(),
+        )
+        assertEquals(
+            preSyncLampHash,
+            coordinator.loadManifest(updatedProject)!!.prims[2L]!!.lastLivePropertyHash,
+        )
+    }
+
+    @Test
+    fun phase4ReturnsInterruptedWhenDisconnectedDuringDelinkOrLinkConfirmation() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 500L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_disconnect",
+        )
+        val rootA = testLocalPrim(localId = 1L, name = "Root A", parentId = 0L)
+        val lamp = testLocalPrim(localId = 2L, name = "Lamp", parentId = 1L)
+        val rootB = testLocalPrim(localId = 3L, name = "Root B", parentId = 0L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-disconnect", projectName = "Disconnect House"),
+            prims = listOf(rootA, lamp, rootB),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(initialProject) is StudioPlanRezOutcome.Completed)
+        val preSyncHashes = coordinator.loadManifest(initialProject)!!.prims.mapValues { it.value.lastLivePropertyHash }
+
+        val updatedProject = initialProject.copy(
+            prims = listOf(rootA, lamp.copy(parentId = 3L), rootB),
+        )
+
+        // 1. Disconnect while awaiting delink confirmation.
+        session.autoUpdateSceneOnDelink = false
+        session.autoApplyLinkToScene = false
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        session.onDelink = {
+            val _ = launch {
+                delay(10L)
+                session.state.value = ConnectionState.DISCONNECTED
+            }
+        }
+        val delinkDisconnect = coordinator.rezOrReconcileProject(updatedProject)
+        assertTrue("Expected Interrupted on delink disconnect, got $delinkDisconnect", delinkDisconnect is StudioPlanRezOutcome.Interrupted)
+        assertTrue("Must not call linkObjects after disconnect during delink wait", session.sentLinkCalls.isEmpty())
+        assertEquals(
+            preSyncHashes,
+            coordinator.loadManifest(updatedProject)!!.prims.mapValues { it.value.lastLivePropertyHash },
+        )
+
+        // 2. Reconnect, confirm delink, then disconnect while awaiting link confirmation.
+        session.state.value = ConnectionState.CONNECTED
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        session.onDelink = { ids ->
+            val _ = launch {
+                delay(10L)
+                for (id in ids) {
+                    val existing = session.scene.get(id) ?: continue
+                    val (worldPos, worldRot) = session.scene.worldTransform(existing)
+                        ?: (existing.position to existing.rotation)
+                    session.scene.updateObjectLocal(id) { obj ->
+                        obj.copy(parentId = 0L, position = worldPos, rotation = worldRot)
+                    }
+                }
+            }
+        }
+        session.onLink = {
+            val _ = launch {
+                delay(10L)
+                session.state.value = ConnectionState.DISCONNECTED
+            }
+        }
+        val linkDisconnect = coordinator.rezOrReconcileProject(updatedProject)
+        assertTrue("Expected Interrupted on link disconnect, got $linkDisconnect", linkDisconnect is StudioPlanRezOutcome.Interrupted)
+        assertEquals(listOf(listOf(1003L, 1002L)), session.sentLinkCalls)
+        assertEquals(
+            preSyncHashes,
+            coordinator.loadManifest(updatedProject)!!.prims.mapValues { it.value.lastLivePropertyHash },
+        )
+    }
+
+    @Test
+    fun inPlaceUpdateAndOverwriteSendParentRelativeChildTransformsWithRootFirstOrdering() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_linked_transforms",
+        )
+        val anchor = Vec3.ZERO
+        // Intentionally list child BEFORE root in project.prims to verify Phase 3 root-first ordering.
+        // Linked child stores parent-local offset and rotation matching LocalScenePrimMapper:
+        // root at (128, 128, 25) rot +90 deg Z; world child (130, 128, 26) rot +45 deg Z
+        // -> local pos = inv(+90 deg Z).rotate((2, 0, 1)) = (0, -2, 1), local rot = -45 deg Z.
+        val initialRootRot = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val initialChildLocalRot = Quat.fromEulerDegrees(0f, 0f, -45f)
+        val initialChild = LocalScenePrim(
+            localId = 2L,
+            name = "Arm",
+            x = 0f,
+            y = -2f,
+            z = 1f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 2f,
+            parentId = 1L,
+            rotation = initialChildLocalRot,
+        )
+        val initialRoot = LocalScenePrim(
+            localId = 1L,
+            name = "Torso",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 0L,
+            rotation = initialRootRot,
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-linked-xform", projectName = "Rotated Linkset"),
+            prims = listOf(initialChild, initialRoot),
+        )
+
+        val firstOutcome = coordinator.rezOrReconcileProject(
+            project = initialProject,
+            anchorOverride = anchor,
+            relativeToRoot = false,
+        )
+        assertTrue("Expected Completed, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Completed)
+        val rootLiveId = coordinator.loadManifest(initialProject)!!.prims[1L]!!.lastGridLocalId!!
+        val childLiveId = coordinator.loadManifest(initialProject)!!.prims[2L]!!.lastGridLocalId!!
+        assertEquals(rootLiveId, session.scene.get(childLiveId)?.parentId)
+        val (initialChildWorldPos, initialChildWorldRot) = session.scene.interpolatedWorldTransform(
+            session.scene.get(childLiveId)!!,
+        )!!
+        assertVec3Equals(Vec3(130f, 128f, 26f), initialChildWorldPos, 1e-3f)
+        assertQuatEquivalent(Quat.fromEulerDegrees(0f, 0f, 45f), initialChildWorldRot, 1e-3f)
+
+        // Update both root (move + rotate) and child (move + rotate) in place.
+        // Updated root at (131, 130, 26) rot +90 deg Z; target world child (131, 134, 28) rot +180 deg Z
+        // -> parent-local offset = inv(+90 deg Z).rotate((0, 4, 2)) = (4, 0, 2), local rot = +90 deg Z.
+        session.sentTransformDetails.clear()
+        val updatedRootRot = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val updatedChildLocalRot = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val updatedChildWorldRot = Quat.fromEulerDegrees(0f, 0f, 180f)
+        val updatedProject = initialProject.copy(
+            prims = listOf(
+                initialChild.copy(x = 4f, y = 0f, z = 2f, rotation = updatedChildLocalRot),
+                initialRoot.copy(x = 131f, y = 130f, z = 26f, rotation = updatedRootRot),
+            ),
+        )
+        val updateOutcome = coordinator.rezOrReconcileProject(
+            project = updatedProject,
+            anchorOverride = anchor,
+            relativeToRoot = false,
+        )
+        assertTrue("Expected Completed, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        val updated = updateOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(2, updated.updatedCount)
+
+        // Root must be updated BEFORE child even though child appears first in project.prims.
+        assertEquals(listOf(rootLiveId, childLiveId), session.sentTransformDetails.map { it.localId })
+
+        // Child transform sent over wire must be parent-relative (not region-space) and must not
+        // double-invert parent rotation: local pos (4, 0, 2) and local rot +90 deg Z.
+        val childSent = session.sentTransformDetails[1]
+        assertVec3Equals(Vec3(4f, 0f, 2f), childSent.position!!, 1e-3f)
+        val childSentRot = Quat.fromPacked(
+            childSent.rotationXyz!!.x,
+            childSent.rotationXyz.y,
+            childSent.rotationXyz.z,
+        )
+        assertQuatEquivalent(updatedChildLocalRot, childSentRot, 1e-3f)
+
+        // Composing back via SceneStore.interpolatedWorldTransform must yield exact target world transform.
+        val liveChild = session.scene.get(childLiveId)!!
+        val (worldPos, worldRot) = session.scene.interpolatedWorldTransform(liveChild)!!
+        assertVec3Equals(Vec3(131f, 134f, 28f), worldPos, 1e-3f)
+        assertQuatEquivalent(updatedChildWorldRot, worldRot, 1e-3f)
+
+        // Immediate re-plan must report SKIP_UNCHANGED for both prims.
+        val postUpdatePlan = coordinator.planReconciliation(
+            project = updatedProject,
+            anchorOverride = anchor,
+            relativeToRoot = false,
+        )!!
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            postUpdatePlan.items.map { it.kind },
+        )
+
+        // Now simulate remote drift on the child and recover via OVERWRITE_REMOTE.
+        session.scene.updateObjectLocal(childLiveId) { it.copy(position = Vec3(9f, -3f, 5f)) }
+        session.sentTransformDetails.clear()
+        val overwriteOutcome = coordinator.rezOrReconcileProject(
+            project = updatedProject,
+            anchorOverride = anchor,
+            conflictResolution = StudioBuildConflictResolution.OVERWRITE_REMOTE,
+            relativeToRoot = false,
+        )
+        assertTrue("Expected Completed, got $overwriteOutcome", overwriteOutcome is StudioPlanRezOutcome.Completed)
+        val liveChildAfterOverwrite = session.scene.get(childLiveId)!!
+        val (restoredPos, restoredRot) = session.scene.interpolatedWorldTransform(liveChildAfterOverwrite)!!
+        assertVec3Equals(Vec3(131f, 134f, 28f), restoredPos, 1e-3f)
+        assertQuatEquivalent(updatedChildWorldRot, restoredRot, 1e-3f)
+    }
+
+    @Test
+    fun linkedPhysicalTemporaryPbrBuildPersistsPostPhase5HashAndSkipsUnchangedOnReplan() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_post_phase5",
+        )
+        val matId = UUID.fromString("aaaaaaaa-1234-4567-89ab-000000000001")
+        val rootFlags = StudioPlanFlags(
+            usePhysics = true,
+            isTemporary = true,
+            isPhantom = false,
+            castShadows = true,
+        ).toUpdateFlags()
+        val childFlags = StudioPlanFlags(
+            usePhysics = true,
+            isTemporary = false,
+            isPhantom = true,
+            castShadows = false,
+        ).toUpdateFlags()
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-post-phase5", projectName = "Physical PBR Linkset"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Hull",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 2f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                    rotation = Quat.fromEulerDegrees(0f, 0f, 30f),
+                    updateFlags = rootFlags,
+                    materialIds = listOf(matId, Llsd.NIL_UUID),
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Wing",
+                    x = 2f,
+                    y = 1f,
+                    z = 1f,
+                    sx = 1f,
+                    sy = 2f,
+                    sz = 0.2f,
+                    parentId = 1L,
+                    rotation = Quat.fromEulerDegrees(15f, 0f, 30f),
+                    updateFlags = childFlags,
+                    materialIds = listOf(Llsd.NIL_UUID, matId, Llsd.NIL_UUID),
+                ),
+            ),
+            pbrMaterials = mapOf(matId to GltfMaterial(metallicFactor = 0.8f, roughnessFactor = 0.25f)),
+        )
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(2, completed.rezzedCount)
+
+        // Verify post-Phase-5 flags and optimistic materialIds are reflected in SceneStore and manifest hashes.
+        val liveRoot = session.scene.get(1001L)!!
+        val liveChild = session.scene.get(1002L)!!
+        assertEquals(1001L, liveChild.parentId)
+        assertTrue((liveRoot.updateFlags and 0x00000001L) != 0L)
+        assertTrue((liveRoot.updateFlags and 0x00000010L) != 0L)
+        assertTrue((liveChild.updateFlags and 0x00000001L) != 0L)
+        assertTrue(liveRoot.materialIds.isNotEmpty())
+        assertEquals(2, liveChild.materialIds.size)
+
+        // Immediate re-plan must classify every prim as SKIP_UNCHANGED (zero false drift).
+        val replan = coordinator.planReconciliation(project = project)!!
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            replan.items.map { it.kind },
+        )
+
+        // Trailing NIL_UUID differences in SceneStore.materialIds must NOT cause false drift.
+        session.scene.updateObjectLocal(1001L) { it.copy(materialIds = it.materialIds + Llsd.NIL_UUID) }
+        val replanWithTrailingNil = coordinator.planReconciliation(project = project)!!
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            replanWithTrailingNil.items.map { it.kind },
+        )
+
+        // Remotely modifying the linked child must still trigger CONFLICT_REMOTE_DRIFT on the child only.
+        session.scene.updateObjectLocal(1002L) { it.copy(position = it.position + Vec3(0.5f, 0f, 0f)) }
+        val driftPlan = coordinator.planReconciliation(project = project)!!
+        assertEquals(StudioBuildReconcileActionKind.SKIP_UNCHANGED, driftPlan.items[0].kind)
+        assertEquals(StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT, driftPlan.items[1].kind)
+    }
+
+    @Test
+    fun legacyStudioPlanWithRotatedRootConvertsChildrenToParentLocalAndRezzesExactWorldTransforms() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_legacy_rotated",
+        )
+        val rootRot = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val childRot = Quat.fromEulerDegrees(0f, 0f, 135f)
+        val plan = StudioPlan(
+            name = "Rotated Arch",
+            rootIndex = 0,
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Base",
+                    positionOffset = Vec3(1f, 2f, 0f),
+                    rotation = rootRot,
+                    scale = Vec3(2f, 1f, 1f),
+                ),
+                StudioPlanPrim(
+                    name = "Pillar",
+                    positionOffset = Vec3(1f, 5f, 2f),
+                    rotation = childRot,
+                    scale = Vec3(0.5f, 0.5f, 3f),
+                ),
+            ),
+        )
+
+        val project = plan.toPrimforgeProject()
+        assertEquals(2, project.prims.size)
+        val projectRoot = project.prims[0]
+        val projectChild = project.prims[1]
+        assertEquals(0L, projectRoot.parentId)
+        assertEquals(projectRoot.localId, projectChild.parentId)
+        // World delta = (0, 3, 2); inv(+90 deg Z).rotate((0, 3, 2)) = (3, 0, 2); local rot = +45 deg Z.
+        assertVec3Equals(Vec3(3f, 0f, 2f), Vec3(projectChild.x, projectChild.y, projectChild.z), 1e-3f)
+        assertQuatEquivalent(Quat.fromEulerDegrees(0f, 0f, 45f), projectChild.rotation, 1e-3f)
+
+        val anchor = Vec3(100f, 110f, 25f)
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            anchorOverride = anchor,
+            relativeToRoot = false,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(2, completed.rezzedCount)
+
+        val manifest = coordinator.loadManifest(project)!!
+        val liveRoot = session.scene.get(manifest.prims[projectRoot.localId]!!.lastGridLocalId!!)!!
+        val liveChild = session.scene.get(manifest.prims[projectChild.localId]!!.lastGridLocalId!!)!!
+        assertEquals(liveRoot.localId, liveChild.parentId)
+
+        val (rootWorldPos, rootWorldRot) = session.scene.worldTransform(liveRoot)!!
+        val (childWorldPos, childWorldRot) = session.scene.worldTransform(liveChild)!!
+        assertVec3Equals(Vec3(101f, 112f, 25f), rootWorldPos, 1e-3f)
+        assertQuatEquivalent(rootRot, rootWorldRot, 1e-3f)
+        assertVec3Equals(Vec3(101f, 115f, 27f), childWorldPos, 1e-3f)
+        assertQuatEquivalent(childRot, childWorldRot, 1e-3f)
+
+        val replan = coordinator.planReconciliation(
+            project = project,
+            anchorOverride = anchor,
+            relativeToRoot = false,
+        )!!
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            replan.items.map { it.kind },
+        )
+    }
+
+    @Test
+    fun parentLocalMappedLinksetRezzesAtExactWorldTransformsRelativeToAnchorWithZeroDrift() = runTest {
+        val offlineScene = SceneStore()
+        val rootWorldPos = Vec3(128f, 128f, 25f)
+        val rootWorldRot = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val childWorldPos = Vec3(128f, 132f, 27f)
+        val childWorldRot = Quat.fromEulerDegrees(0f, 0f, 135f)
+        val invRootRot = rootWorldRot.inverse().normalized()
+        val childLocalPos = invRootRot.rotate(childWorldPos - rootWorldPos)
+        val childLocalRot = (invRootRot * childWorldRot).normalized()
+
+        val offlineRoot = SimObject(
+            localId = 10L,
+            fullId = UUID(0x1010, 10L),
+            parentId = 0L,
+            position = rootWorldPos,
+            rotation = rootWorldRot,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val offlineChild = SimObject(
+            localId = 11L,
+            fullId = UUID(0x1010, 11L),
+            parentId = 10L,
+            position = childLocalPos,
+            rotation = childLocalRot,
+            scale = Vec3(0.5f, 0.5f, 2f),
+        )
+        offlineScene.putObject(offlineRoot)
+        offlineScene.putObject(offlineChild)
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-mapped-linkset", projectName = "Mapped Linkset"),
+            prims = listOf(
+                LocalScenePrimMapper.toLocalScenePrim(offlineRoot, name = "Root", linkOrder = 0),
+                LocalScenePrimMapper.toLocalScenePrim(offlineChild, name = "Child", linkOrder = 1),
+            ),
+        )
+
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_mapped_linkset",
+        )
+
+        val anchor = Vec3(90f, 100f, 30f)
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            anchorOverride = anchor,
+            relativeToRoot = true,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(2, completed.rezzedCount)
+
+        val manifest = coordinator.loadManifest(project)!!
+        val liveRoot = session.scene.get(manifest.prims[10L]!!.lastGridLocalId!!)!!
+        val liveChild = session.scene.get(manifest.prims[11L]!!.lastGridLocalId!!)!!
+        assertEquals(liveRoot.localId, liveChild.parentId)
+
+        val (liveRootPos, liveRootRot) = session.scene.worldTransform(liveRoot)!!
+        val (liveChildPos, liveChildRot) = session.scene.worldTransform(liveChild)!!
+        val expectedChildPos = anchor + (childWorldPos - rootWorldPos)
+        assertVec3Equals(anchor, liveRootPos, 1e-3f)
+        assertQuatEquivalent(rootWorldRot, liveRootRot, 1e-3f)
+        assertVec3Equals(expectedChildPos, liveChildPos, 1e-3f)
+        assertQuatEquivalent(childWorldRot, liveChildRot, 1e-3f)
+
+        val replan = coordinator.planReconciliation(
+            project = project,
+            anchorOverride = anchor,
+            relativeToRoot = true,
+        )!!
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            replan.items.map { it.kind },
+        )
+    }
+
+    private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
+        assertEquals("x mismatch: expected=$expected actual=$actual", expected.x, actual.x, eps)
+        assertEquals("y mismatch: expected=$expected actual=$actual", expected.y, actual.y, eps)
+        assertEquals("z mismatch: expected=$expected actual=$actual", expected.z, actual.z, eps)
+    }
+
+    private fun assertQuatEquivalent(expected: Quat, actual: Quat, eps: Float) {
+        val dot = kotlin.math.abs(expected.normalized().dot(actual.normalized()))
+        assertTrue("Quat mismatch: expected=$expected actual=$actual (|dot|=$dot)", dot >= 1f - eps)
     }
 
     companion object {

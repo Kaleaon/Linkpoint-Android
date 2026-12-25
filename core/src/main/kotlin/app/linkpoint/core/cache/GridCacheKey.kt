@@ -24,6 +24,7 @@ object GridCacheKey {
 
     private const val MAX_SLUG_LENGTH = 32
     private const val HASH_HEX_LENGTH = 16
+    private val CANONICAL_HASH_REGEX = Regex("^[0-9a-f]{64}$")
 
     private val PRESET_CANONICAL_URLS: Map<String, String> = mapOf(
         Grid.AGNI.key to canonicalUriOrRaw(Grid.AGNI.loginUrl),
@@ -103,6 +104,21 @@ object GridCacheKey {
         if (trimmed in PRESET_CANONICAL_URLS) return trimmed
         if (isStrictlySafeSegment(trimmed)) return trimmed
         return fromIdentity(gridKey = trimmed)
+    }
+
+    /**
+     * Splits a canonical `<gridCacheKey>_<64-hex-sha256>` account scope into
+     * `(gridCacheKey, accountHash)`, or returns `null` if [accountKey] is not in canonical form.
+     */
+    fun parseCanonicalAccountScope(accountKey: String): Pair<String, String>? {
+        val trimmed = accountKey.trim().lowercase(Locale.US)
+        val sepIdx = trimmed.lastIndexOf('_')
+        if (sepIdx <= 0 || sepIdx >= trimmed.length - 1) return null
+        val hashPart = trimmed.substring(sepIdx + 1)
+        if (!CANONICAL_HASH_REGEX.matches(hashPart)) return null
+        val gridPart = trimmed.substring(0, sepIdx)
+        val safeGrid = sanitize(gridPart)
+        return safeGrid to hashPart
     }
 
     private fun isStrictlySafeSegment(value: String): Boolean {

@@ -1545,7 +1545,16 @@ class EventQueueBackoffAndWatchdogTest {
                                 allow200.await()
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray(),
+                                    // A nonempty event array is an actual delivery. Empty 200 responses
+                                    // are idle holds when minHeldPollMs is zero.
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "id" to 1,
+                                            "events" to listOf(
+                                                mapOf("message" to "TestTelemetryEvent", "body" to emptyMap<String, Any>()),
+                                            ),
+                                        ),
+                                    ).toByteArray(),
                                 )
                             }
 

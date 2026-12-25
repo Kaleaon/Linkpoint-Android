@@ -44,6 +44,7 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
@@ -397,6 +398,14 @@ fun QuickPrefsDrawer(
                 onCheckedChange = host::setGlowOn,
                 modifier = Modifier.testTag("quick_prefs_glow"),
             )
+            val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+            ThemedSwitchRow(
+                title = stringResource(R.string.pocket_mode_quick_prefs_title),
+                summary = stringResource(R.string.pocket_mode_quick_prefs_summary),
+                checked = pocketModeEnabled,
+                onCheckedChange = host::setPocketModeEnabled,
+                modifier = Modifier.testTag("quick_prefs_pocket_mode"),
+            )
             ThemedSwitchRow(
                 title = stringResource(R.string.world_quick_prefs_battery_saver_30fps),
                 checked = batterySaver,
@@ -460,10 +469,10 @@ fun QuickPrefsDrawer(
                 Modifier
                     .clip(constraintsShape)
                     .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f), constraintsShape)
-                    .themedBorder(color = cs.primary.copy(alpha = 0.35f), shape = constraintsShape)
+                    .themedBorder(color = cs.primary, shape = constraintsShape)
             } else {
                 Modifier
-            }.padding(horizontal = 10.dp, vertical = 2.dp)
+            }.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
                 summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
@@ -643,7 +652,7 @@ private fun QuickPrefsHudLayoutSection(
     )
     ThemedClickableSurface(
         onClick = onOpenSettings,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)

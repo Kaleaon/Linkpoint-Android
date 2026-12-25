@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -22,7 +23,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
@@ -57,6 +60,7 @@ fun <T> LinkpointAsyncStateContainer(
     modifier: Modifier = Modifier,
     loadingLabel: String? = null,
     loadingLayout: LinkpointLoadingLayout = LinkpointLoadingLayout.Block,
+    loadingContent: (@Composable (String?) -> Unit)? = null,
     idleContent: (@Composable () -> Unit)? = null,
     emptyMessage: String? = null,
     emptyAction: (@Composable () -> Unit)? = null,
@@ -79,19 +83,27 @@ fun <T> LinkpointAsyncStateContainer(
         }
 
         is AsyncLoadState.Loading -> {
-            LinkpointLoadingState(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (testTagPrefix != null) {
-                            Modifier.testTag("${testTagPrefix}_loading")
-                        } else {
-                            Modifier
-                        },
-                    ),
-                layout = loadingLayout,
-                label = state.label ?: loadingLabel,
-            )
+            val resolvedLoadingLabel = state.label ?: loadingLabel
+            val loadingModifier = modifier
+                .fillMaxWidth()
+                .then(
+                    if (testTagPrefix != null) {
+                        Modifier.testTag("${testTagPrefix}_loading")
+                    } else {
+                        Modifier
+                    },
+                )
+            if (loadingContent != null) {
+                Box(modifier = loadingModifier) {
+                    loadingContent(resolvedLoadingLabel)
+                }
+            } else {
+                LinkpointLoadingState(
+                    modifier = loadingModifier,
+                    layout = loadingLayout,
+                    label = resolvedLoadingLabel,
+                )
+            }
         }
 
         is AsyncLoadState.Loaded -> {
@@ -107,7 +119,7 @@ fun <T> LinkpointAsyncStateContainer(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .then(
                         if (testTagPrefix != null) {
                             Modifier.testTag("${testTagPrefix}_empty")
@@ -176,7 +188,7 @@ private fun AsyncFailureCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val borderStroke = if (look.cardBorder != null) {
-        LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f))
+        LocalLinkpointLook.current.borderStroke(color = cs.error)
     } else {
         null
     }
@@ -184,7 +196,7 @@ private fun AsyncFailureCard(
         containerColor = cs.errorContainer,
         contentColor = cs.onErrorContainer,
         border = borderStroke,
-        useDefaultBorder = false,
+        useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
         accentBarColor = cs.error,
         modifier = modifier
             .fillMaxWidth()
@@ -284,7 +296,7 @@ fun LinkpointInlineStatusBanner(
                 containerColor = containerColor,
                 contentColor = contentColor,
                 border = borderStroke,
-                useDefaultBorder = false,
+                useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
                 accentBarColor = accentColor,
                 modifier = modifier
                     .fillMaxWidth()

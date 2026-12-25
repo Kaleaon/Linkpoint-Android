@@ -4,13 +4,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,10 +23,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.AutomationCondition
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
 import app.linkpoint.core.mcp.AutomationConditionType
+import app.linkpoint.core.mcp.AutomationContactSetMatch
+import app.linkpoint.core.mcp.AutomationMaturityMatcher
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
@@ -34,6 +42,8 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -893,5 +903,244 @@ class RoutinesAndRulesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("rule_teleport_loop_warning").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("rule_editor_save_button").performScrollTo()
         val _ = composeRule.onNodeWithTag("rule_editor_save_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun scheduleWindowEditorPreservesSelectedDaysWhenTypingThroughInvalidTimeInTriggerAndGuard() {
+        var savedRule: AutomationRule? = null
+        val scheduleRule = AutomationRule(
+            id = "rule_friday_night",
+            name = "Friday Night",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.SCHEDULE_WINDOW_START,
+            matchValue = "20:00-02:00@5",
+            enabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = listOf(scheduleRule),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_AUTO_RULES,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = { savedRule = it },
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_rule_edit_${scheduleRule.id}").performClick()
+        composeRule.waitForIdle()
+
+        // Friday (day 5) starts selected in trigger editor.
+        val triggerFriChip = composeRule.onNodeWithTag("rule_schedule_day_5")
+        val _ = triggerFriChip.performScrollTo()
+        val _ = triggerFriChip.assertIsSelected()
+
+        // Edit start time through an invalid intermediate string ("2000") and then to "21:00".
+        val triggerStartInput = composeRule.onNodeWithTag("rule_schedule_start_input")
+        val _ = triggerStartInput.performScrollTo()
+        triggerStartInput.performTextReplacement("2000")
+        composeRule.waitForIdle()
+
+        val _ = triggerFriChip.performScrollTo()
+        val _ = triggerFriChip.assertIsSelected()
+
+        val _ = triggerStartInput.performScrollTo()
+        triggerStartInput.performTextReplacement("21:00")
+        composeRule.waitForIdle()
+
+        val _ = triggerFriChip.performScrollTo()
+        val _ = triggerFriChip.assertIsSelected()
+
+        // Also open the guard composer (defaults to LOCAL_SCHEDULE), select Friday, type through "2000" -> "21:00".
+        val addGuardBtn = composeRule.onNodeWithTag("rule_guard_add_button")
+        val _ = addGuardBtn.performScrollTo()
+        val _ = addGuardBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val guardFriChip = composeRule.onNodeWithTag("guard_schedule_day_5")
+        val _ = guardFriChip.performScrollTo()
+        val _ = guardFriChip.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = guardFriChip.assertIsSelected()
+
+        val guardStartInput = composeRule.onNodeWithTag("guard_schedule_start_input")
+        val _ = guardStartInput.performScrollTo()
+        guardStartInput.performTextReplacement("2000")
+        composeRule.waitForIdle()
+        val _ = guardFriChip.performScrollTo()
+        val _ = guardFriChip.assertIsSelected()
+
+        val _ = guardStartInput.performScrollTo()
+        guardStartInput.performTextReplacement("21:00")
+        composeRule.waitForIdle()
+
+        val confirmGuardBtn = composeRule.onNodeWithTag("rule_guard_confirm_add")
+        val _ = confirmGuardBtn.performScrollTo()
+        val _ = confirmGuardBtn.assertIsEnabled()
+        val _ = confirmGuardBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val saveBtn = composeRule.onNodeWithTag("rule_editor_save_button")
+        val _ = saveBtn.performScrollTo()
+        val _ = saveBtn.assertIsEnabled()
+        val _ = saveBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val rule = savedRule
+        assertNotNull(rule)
+        assertEquals("21:00-02:00@5", rule!!.matchValue)
+        assertEquals(
+            listOf(AutomationCondition(AutomationConditionType.LOCAL_SCHEDULE, "21:00-02:00@5")),
+            rule.conditions,
+        )
+    }
+
+    @Test
+    fun friendOrContactSetEditorKeepsSpecificModeWhenSwitchingFromContactSetOrClearingInput() {
+        var savedRule: AutomationRule? = null
+        val contactSets = listOf(
+            ContactSet(id = "close_friends", name = "Close Friends", memberIds = listOf("friend-1")),
+        )
+        val friendRule = AutomationRule(
+            id = "rule_vip_friend",
+            name = "VIP Friend",
+            routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+            triggerType = AutomationTriggerType.FRIEND_NEARBY,
+            matchValue = AutomationContactSetMatch.forContactSet("close_friends"),
+            enabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = listOf(friendRule),
+                    availableAoSetNames = emptyList(),
+                    availableContactSets = contactSets,
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_AUTO_RULES,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = { savedRule = it },
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_rule_edit_${friendRule.id}").performClick()
+        composeRule.waitForIdle()
+
+        // Switch from Contact Set to Specific friend -> chip stays selected and text input is visible.
+        val specificChip = composeRule.onNodeWithTag("rule_friend_scope_specific")
+        val _ = specificChip.performScrollTo()
+        val _ = specificChip.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = specificChip.assertIsSelected()
+        val targetInput = composeRule.onNodeWithTag("rule_friend_target_input")
+        val _ = targetInput.performScrollTo().assertIsDisplayed()
+
+        // Type a name, clear it completely, verify Specific friend stays selected and input stays visible, then type another name.
+        targetInput.performTextInput("Aria Vance")
+        composeRule.waitForIdle()
+        targetInput.performTextClearance()
+        composeRule.waitForIdle()
+
+        val _ = specificChip.performScrollTo().assertIsSelected()
+        val _ = targetInput.performScrollTo().assertIsDisplayed()
+
+        targetInput.performTextInput("Kai Sol")
+        composeRule.waitForIdle()
+
+        val saveBtn = composeRule.onNodeWithTag("rule_editor_save_button")
+        val _ = saveBtn.performScrollTo()
+        val _ = saveBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val rule = savedRule
+        assertNotNull(rule)
+        assertEquals("Kai Sol", rule!!.matchValue)
+    }
+
+    @Test
+    fun emptyRegionMaturityGuardDisplaysAnyMaturityLabelMatchingEngineSemantics() {
+        val emptyMaturityRule = AutomationRule(
+            id = "rule_empty_maturity_guard",
+            name = "Any Maturity Guard Rule",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.CROWD_COUNT_HIGH,
+            matchValue = "20",
+            enabled = true,
+            conditions = listOf(
+                AutomationCondition(AutomationConditionType.REGION_MATURITY, ""),
+            ),
+        )
+
+        // Engine semantics: empty maturity tiers match General, Moderate, and Adult.
+        assertTrue(AutomationMaturityMatcher.matches("", RegionRatingKind.GENERAL))
+        assertTrue(AutomationMaturityMatcher.matches("", RegionRatingKind.MODERATE))
+        assertTrue(AutomationMaturityMatcher.matches("", RegionRatingKind.ADULT))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = listOf(emptyMaturityRule),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_AUTO_RULES,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_rule_edit_${emptyMaturityRule.id}").performClick()
+        composeRule.waitForIdle()
+
+        val guardRow = composeRule.onNodeWithTag("rule_guard_row_0")
+        val _ = guardRow.performScrollTo().assertIsDisplayed()
+        val _ = composeRule
+            .onNode(hasText("Any maturity", substring = true) and hasAnyAncestor(hasTestTag("rule_guard_row_0")))
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithText("Moderate", substring = true).assertCountEquals(0)
     }
 }

@@ -78,6 +78,7 @@ import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -516,8 +518,12 @@ internal fun OfflineGridServerHeroCard(
             val inviteCode = hosting.inviteCode
             if (shareable && inviteCode != null) {
                 var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
-                val localRegionQrPayload = remember(hosting.loginUrl, inviteCode) {
-                    PairingPayloadCodec.encodeLocalRegion(loginUrl = hosting.loginUrl, inviteCode = inviteCode)
+                val localRegionQrPayload = remember(hosting.loginUrl, inviteCode, hosting.tlsFingerprintSha256) {
+                    PairingPayloadCodec.encodeLocalRegion(
+                        loginUrl = hosting.loginUrl,
+                        inviteCode = inviteCode,
+                        tlsFingerprintSha256 = hosting.tlsFingerprintSha256,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -557,7 +563,7 @@ internal fun OfflineGridServerHeroCard(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.qr_action_show))
                     }
                     if (showLocalRegionQr) {
@@ -1217,9 +1223,9 @@ private fun OfflineGridAssetUploadFeeDialog(
                     color = if (shortfall > 0) cs.error else cs.onSurfaceVariant,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                verticalSpacing = density.listSpacing,
             ) {
                 ThemedButton(
                     onClick = onDismiss,

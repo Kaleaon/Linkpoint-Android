@@ -71,6 +71,7 @@ object Caps {
         "SimulatorFeatures",
         "AgentPreferences",
         "UpdateAgentInformation",
+        "UpdateAgentLanguage",
         "GetDisplayNames",
         "SetDisplayName",
         "UpdateAvatarAppearance",
@@ -87,7 +88,8 @@ object Caps {
         "LandResources",
         "ParcelPropertiesUpdate",
         "RemoteParcelRequest",
-        "UpdateAgentExperiences",
+        "ExperiencePreferences",
+        "GetExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
         "RegionExperiences",
@@ -113,7 +115,8 @@ object Caps {
         "InventoryAPIv3",
         "VoiceSignalingRequest",
         "SpatialVoiceModerationRequest",
-        "UpdateAgentExperiences",
+        "ExperiencePreferences",
+        "GetExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
         "RegionExperiences",
@@ -266,9 +269,11 @@ class EventQueue(
     private val maxResponseBytes: Int = Caps.MAX_EVENT_QUEUE_RESPONSE_BYTES,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
     private val minHeldPollMs: Long = DEFAULT_MIN_HELD_POLL_MS,
+    private val latencyWindowSize: Int = DEFAULT_LATENCY_WINDOW_SIZE,
 ) {
     companion object {
         const val DEFAULT_MIN_HELD_POLL_MS: Long = 5_000L
+        const val DEFAULT_LATENCY_WINDOW_SIZE: Int = 32
         const val MAX_BACKOFF_MS: Long = 30_000L
         const val MAX_ERROR_BODY_SNIPPET_CHARS: Int = 200
         const val DEFAULT_BACKOFF_WAKE_AWAIT_TIMEOUT_MS: Long = 3_500L
@@ -293,10 +298,7 @@ class EventQueue(
         }
     }
 
-    private val pollCountCounter = java.util.concurrent.atomic.AtomicLong(0L)
-    private val pollTotalMsCounter = java.util.concurrent.atomic.AtomicLong(0L)
-    private val pollLastMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
-    private val pollMaxMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
+    private val pollLatencyWindow = PollLatencyWindow(latencyWindowSize)
     private val idleTimeoutCounter = java.util.concurrent.atomic.AtomicLong(0L)
     private val errorPollCounter = java.util.concurrent.atomic.AtomicLong(0L)
     private data class BackoffState(
@@ -362,35 +364,25 @@ class EventQueue(
     }
 
     private fun recordPollElapsed(elapsedMs: Long) {
-        val clamped = elapsedMs.coerceAtLeast(0L)
-        val _ = pollCountCounter.incrementAndGet()
-        val _ = pollTotalMsCounter.addAndGet(clamped)
-        pollLastMsCounter.set(clamped)
-        var prev = pollMaxMsCounter.get()
-        while (clamped > prev && !pollMaxMsCounter.compareAndSet(prev, clamped)) {
-            prev = pollMaxMsCounter.get()
-        }
+        pollLatencyWindow.record(elapsedMs)
     }
 
-    /** Compute an immutable snapshot of EventQueue poll count, idle timeouts, error polls, and last/avg/max latency in ms. */
+    /** Compute an immutable snapshot of EventQueue poll count, idle timeouts, error polls, and windowed last/avg/max latency in ms. */
     fun pollLatencySnapshot(): EventQueuePollTelemetry {
-        val count = pollCountCounter.get()
+        val window = pollLatencyWindow.snapshot()
         val idleTimeouts = idleTimeoutCounter.get()
         val errorPolls = errorPollCounter.get()
-        if (count <= 0L) {
+        if (window.pollCount <= 0L) {
             return EventQueuePollTelemetry(
                 idleTimeoutCount = idleTimeouts,
                 errorPollCount = errorPolls,
             )
         }
-        val last = pollLastMsCounter.get().takeIf { it >= 0L }
-        val max = pollMaxMsCounter.get().takeIf { it >= 0L }
-        val avg = (pollTotalMsCounter.get().toDouble() / count.toDouble()).toFloat()
         return EventQueuePollTelemetry(
-            pollCount = count,
-            lastPollMs = last,
-            avgPollMs = avg,
-            maxPollMs = max,
+            pollCount = window.pollCount,
+            lastPollMs = window.lastMs,
+            avgPollMs = window.avgMs,
+            maxPollMs = window.maxMs,
             idleTimeoutCount = idleTimeouts,
             errorPollCount = errorPolls,
         )
@@ -479,17 +471,37 @@ class EventQueue(
                             )
                         }
                     }
-                    recordPollElapsed(elapsedMs)
-                    onPollElapsed(elapsedMs, r.status)
+                    // A successful HTTP status is not proof that the event queue is live.
+                    // Do not refresh the watchdog or reset backoff until the LLSD envelope
+                    // has decoded; proxies and broken simulators can return a 200 error body.
+                    val root = requireNotNull(Llsd.parseXml(r.body).asLlsdMap()) {
+                        "Event queue response is not an LLSD map"
+                    }
+                    val events = requireNotNull(root["events"].asLlsdList()) {
+                        "Event queue response has no LLSD events array"
+                    }
+                    val isHeldLongPoll = if (minHeldPollMs > 0L) {
+                        elapsedMs >= minHeldPollMs
+                    } else {
+                        events.isEmpty() && elapsedMs >= minHeldPollMs
+                    }
+                    if (isHeldLongPoll) {
+                        // HTTP 200 long-poll hold (empty or non-empty); count as held poll without
+                        // skewing immediate-poll latency averages or max.
+                        val _ = idleTimeoutCounter.incrementAndGet()
+                        onIdleTimeout(elapsedMs, r.status)
+                    } else {
+                        recordPollElapsed(elapsedMs)
+                        onPollElapsed(elapsedMs, r.status)
+                    }
                     failures = 0
                     onPollSuccess()
-                    val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
                     (root["id"] as? Number)?.toInt()?.let {
                         ack = it
                         onAckUpdated(it)
                         onAck(it)
                     }
-                    for (e in root["events"].asLlsdList().orEmpty()) {
+                    for (e in events) {
                         val m = e.asLlsdMap() ?: continue
                         val name = m["message"] as? String ?: continue
                         try {
@@ -557,28 +569,140 @@ class EventQueue(
 }
 
 /**
- * Thread-safe accumulator for EventQueue poll latency, idle-timeout, and error-poll
+ * Thread-safe bounded sliding-window ring buffer for EventQueue immediate-poll latency samples
+ * (zero per-sample allocations). Lifetime poll count is preserved while `avgMs` and `maxMs`
+ * reflect only the most recent [capacity] samples so stale spikes decay out over time.
+ */
+private class PollLatencyWindow(capacity: Int = EventQueue.DEFAULT_LATENCY_WINDOW_SIZE) {
+    data class Snapshot(
+        val pollCount: Long,
+        val lastMs: Long?,
+        val avgMs: Float?,
+        val maxMs: Long?,
+    )
+
+    private val lock = Any()
+    private val maxSamples: Int = capacity.coerceAtLeast(1)
+    private val samples = LongArray(maxSamples)
+    private var head: Int = 0
+    private var windowCount: Int = 0
+    private var windowSumMs: Long = 0L
+    private var totalPollCount: Long = 0L
+    private var lastSampleMs: Long = -1L
+
+    val lastLatencyMs: Long?
+        get() = synchronized(lock) { lastSampleMs.takeIf { it >= 0L } }
+
+    fun record(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        synchronized(lock) {
+            totalPollCount++
+            lastSampleMs = clamped
+            if (windowCount == maxSamples) {
+                windowSumMs -= samples[head]
+            } else {
+                windowCount++
+            }
+            samples[head] = clamped
+            head = (head + 1) % maxSamples
+            windowSumMs += clamped
+        }
+    }
+
+    fun setLastLatencyForTest(latencyMs: Long) {
+        synchronized(lock) {
+            lastSampleMs = latencyMs
+        }
+    }
+
+    fun seedForTest(
+        pollCount: Long,
+        totalMs: Long,
+        lastMs: Long,
+        maxMs: Long,
+    ) {
+        synchronized(lock) {
+            samples.fill(0L)
+            head = 0
+            totalPollCount = pollCount
+            lastSampleMs = lastMs
+            if (pollCount > 0L) {
+                windowCount = 1
+                samples[0] = maxMs.coerceAtLeast(0L)
+                head = 1 % maxSamples
+                windowSumMs = totalMs
+            } else {
+                windowCount = 0
+                windowSumMs = 0L
+            }
+        }
+    }
+
+    fun pollCountForTest(): Long = synchronized(lock) { totalPollCount }
+    fun totalMsForTest(): Long = synchronized(lock) { windowSumMs }
+    fun lastMsForTest(): Long = synchronized(lock) { lastSampleMs }
+    fun maxMsForTest(): Long = synchronized(lock) { windowMaxLocked() }
+
+    fun reset() {
+        synchronized(lock) {
+            samples.fill(0L)
+            head = 0
+            windowCount = 0
+            windowSumMs = 0L
+            totalPollCount = 0L
+            lastSampleMs = -1L
+        }
+    }
+
+    fun snapshot(): Snapshot = synchronized(lock) {
+        if (totalPollCount <= 0L) {
+            return@synchronized Snapshot(
+                pollCount = 0L,
+                lastMs = null,
+                avgMs = null,
+                maxMs = null,
+            )
+        }
+        val last = lastSampleMs.takeIf { it >= 0L }
+        val max = windowMaxLocked().takeIf { it >= 0L }
+        val avg = if (windowCount > 0) {
+            (windowSumMs.toDouble() / windowCount.toDouble()).toFloat()
+        } else {
+            null
+        }
+        Snapshot(
+            pollCount = totalPollCount,
+            lastMs = last,
+            avgMs = avg,
+            maxMs = max,
+        )
+    }
+
+    private fun windowMaxLocked(): Long {
+        if (windowCount <= 0) return -1L
+        var max = samples[0]
+        for (i in 1 until windowCount) {
+            if (samples[i] > max) max = samples[i]
+        }
+        return max
+    }
+}
+
+/**
+ * Thread-safe sliding-window accumulator for EventQueue poll latency, idle-timeout, and error-poll
  * telemetry reported in [NetworkTelemetry] snapshots.
  */
-internal class EventQueueTelemetryTracker {
-    private val elapsedPollCount = AtomicLong(0L)
-    private val elapsedTotalMs = AtomicLong(0L)
-    private val elapsedLastMs = AtomicLong(-1L)
-    private val elapsedMaxMs = AtomicLong(-1L)
+internal class EventQueueTelemetryTracker(
+    latencyWindowSize: Int = EventQueue.DEFAULT_LATENCY_WINDOW_SIZE,
+) {
+    private val latencyWindow = PollLatencyWindow(latencyWindowSize)
     private val idleTimeoutCount = AtomicLong(0L)
     private val errorPollCount = AtomicLong(0L)
 
-    val lastLatencyMs: Long? get() = elapsedLastMs.get().takeIf { it >= 0L }
+    val lastLatencyMs: Long? get() = latencyWindow.lastLatencyMs
 
     fun recordPollElapsed(elapsedMs: Long) {
-        val clamped = elapsedMs.coerceAtLeast(0L)
-        val _ = elapsedPollCount.incrementAndGet()
-        val _ = elapsedTotalMs.addAndGet(clamped)
-        elapsedLastMs.set(clamped)
-        var prev = elapsedMaxMs.get()
-        while (clamped > prev && !elapsedMaxMs.compareAndSet(prev, clamped)) {
-            prev = elapsedMaxMs.get()
-        }
+        latencyWindow.record(elapsedMs)
     }
 
     fun recordIdleTimeout() {
@@ -590,7 +714,7 @@ internal class EventQueueTelemetryTracker {
     }
 
     fun setLatencyForTest(latencyMs: Long) {
-        elapsedLastMs.set(latencyMs)
+        latencyWindow.setLastLatencyForTest(latencyMs)
     }
 
     fun seedForTest(
@@ -601,32 +725,32 @@ internal class EventQueueTelemetryTracker {
         idleTimeouts: Long,
         errorPolls: Long,
     ) {
-        elapsedPollCount.set(pollCount)
-        elapsedTotalMs.set(totalMs)
-        elapsedLastMs.set(lastMs)
-        elapsedMaxMs.set(maxMs)
+        latencyWindow.seedForTest(
+            pollCount = pollCount,
+            totalMs = totalMs,
+            lastMs = lastMs,
+            maxMs = maxMs,
+        )
         idleTimeoutCount.set(idleTimeouts)
         errorPollCount.set(errorPolls)
     }
 
-    fun pollCountForTest(): Long = elapsedPollCount.get()
-    fun totalMsForTest(): Long = elapsedTotalMs.get()
-    fun lastMsForTest(): Long = elapsedLastMs.get()
-    fun maxMsForTest(): Long = elapsedMaxMs.get()
+    fun pollCountForTest(): Long = latencyWindow.pollCountForTest()
+    fun totalMsForTest(): Long = latencyWindow.totalMsForTest()
+    fun lastMsForTest(): Long = latencyWindow.lastMsForTest()
+    fun maxMsForTest(): Long = latencyWindow.maxMsForTest()
     fun idleTimeoutCountForTest(): Long = idleTimeoutCount.get()
     fun errorPollCountForTest(): Long = errorPollCount.get()
 
     fun reset() {
-        elapsedPollCount.set(0L)
-        elapsedTotalMs.set(0L)
-        elapsedLastMs.set(-1L)
-        elapsedMaxMs.set(-1L)
+        latencyWindow.reset()
         idleTimeoutCount.set(0L)
         errorPollCount.set(0L)
     }
 
     fun overlayOnto(circuitTelemetry: NetworkTelemetry?): NetworkTelemetry? {
-        val eqCount = elapsedPollCount.get()
+        val window = latencyWindow.snapshot()
+        val eqCount = window.pollCount
         val idleTimeouts = idleTimeoutCount.get()
         val errorPolls = errorPollCount.get()
         if (circuitTelemetry == null && eqCount <= 0L && idleTimeouts <= 0L && errorPolls <= 0L) return null
@@ -641,14 +765,11 @@ internal class EventQueueTelemetryTracker {
                 base
             }
         }
-        val last = elapsedLastMs.get().takeIf { it >= 0L }
-        val max = elapsedMaxMs.get().takeIf { it >= 0L }
-        val avg = (elapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
         return base.copy(
             eventQueuePollCount = eqCount,
-            eventQueueLastPollMs = last,
-            eventQueueAvgPollMs = avg,
-            eventQueueMaxPollMs = max,
+            eventQueueLastPollMs = window.lastMs,
+            eventQueueAvgPollMs = window.avgMs,
+            eventQueueMaxPollMs = window.maxMs,
             eventQueueIdleTimeouts = idleTimeouts,
             eventQueueErrorPollCount = errorPolls,
         )

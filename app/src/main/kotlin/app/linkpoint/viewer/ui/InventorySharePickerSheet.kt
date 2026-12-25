@@ -44,6 +44,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -265,10 +267,21 @@ internal object InventorySharePickerLogic {
         state: InventoryState,
         item: InventoryItem,
         rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = emptySet(),
     ): InventoryShareCandidateEvaluation {
         val target = InventoryTarget.Item(item)
-        val caps = InventoryActionLogic.capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
-        val validationError = InventoryActionLogic.shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
+        val caps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
+        val validationError = InventoryActionLogic.shareValidationError(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
         val canGive = InventoryActionLogic.canGiveItem(item)
         val blockedReason = validationError
             ?: if (!canGive) {
@@ -296,10 +309,21 @@ internal object InventorySharePickerLogic {
         state: InventoryState,
         folder: InventoryFolder,
         rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = emptySet(),
     ): InventoryShareCandidateEvaluation {
         val target = InventoryTarget.Folder(folder)
-        val caps = InventoryActionLogic.capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
-        val validationError = InventoryActionLogic.shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
+        val caps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
+        val validationError = InventoryActionLogic.shareValidationError(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
         val blockedReason = validationError
             ?: if (!caps.canShare) {
                 InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED
@@ -330,6 +354,14 @@ internal fun InventorySharePickerSheet(
 ) {
     val session = host.session
     val inv by session.inventory.collectAsStateWithLifecycle()
+    val wornWearables by session.wornWearables.collectAsStateWithLifecycle()
+    val wornAttachmentIds by session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+        inv.activeWornItemIds(
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
+        )
+    }
     val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -352,6 +384,7 @@ internal fun InventorySharePickerSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_share_picker_close",
         closeContentDescription = closeCd,
+        scrollableBody = false,
         modifier = modifier.testTag("inventory_share_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -361,6 +394,7 @@ internal fun InventorySharePickerSheet(
             selfId = session.selfId,
             recipientId = target.recipientId,
             recipientName = target.recipientName,
+            activeWornItemIds = activeWornItemIds,
             rlvaAllowsShare = rlvaAllowsShare,
             rlvaInventoryLocked = rlvaInventoryLocked,
             onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
@@ -424,6 +458,7 @@ internal fun GroupNoticeAttachmentPickerSheet(
         onClose = onDismiss,
         closeTestTag = "group_notice_attachment_picker_close",
         closeContentDescription = closeCd,
+        scrollableBody = false,
         modifier = modifier.testTag("group_notice_attachment_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -537,6 +572,7 @@ internal fun InventorySharePickerSheetContent(
     modifier: Modifier = Modifier,
     searchFieldModifier: Modifier = Modifier,
     isCrawling: Boolean = false,
+    activeWornItemIds: Set<UUID> = emptySet(),
     rlvaAllowsShare: Boolean = true,
     rlvaInventoryLocked: Boolean = false,
     onRlvaEmergencyClear: () -> Unit = {},
@@ -583,7 +619,12 @@ internal fun InventorySharePickerSheetContent(
             inlineFeedback = AsyncActionFeedback.Error(guardMessage)
             return
         }
-        val eval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
+        val eval = InventorySharePickerLogic.evaluateItem(
+            state = inv,
+            item = item,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
         if (!eval.canShare) {
             inlineFeedback = AsyncActionFeedback.Error(
                 eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
@@ -613,7 +654,12 @@ internal fun InventorySharePickerSheetContent(
             inlineFeedback = AsyncActionFeedback.Error(guardMessage)
             return
         }
-        val eval = InventorySharePickerLogic.evaluateFolder(inv, folder, rlvaAllowsShare = rlvaAllowsShare)
+        val eval = InventorySharePickerLogic.evaluateFolder(
+            state = inv,
+            folder = folder,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
         if (!eval.canShare) {
             inlineFeedback = AsyncActionFeedback.Error(
                 eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
@@ -648,8 +694,13 @@ internal fun InventorySharePickerSheetContent(
     pendingTarget?.takeUnless { rlvaInventoryLocked }?.let { target ->
         when (target) {
             is InventoryTarget.Item -> {
-                val eval = remember(inv, target.item, rlvaAllowsShare) {
-                    InventorySharePickerLogic.evaluateItem(inv, target.item, rlvaAllowsShare = rlvaAllowsShare)
+                val eval = remember(inv, target.item, rlvaAllowsShare, activeWornItemIds) {
+                    InventorySharePickerLogic.evaluateItem(
+                        state = inv,
+                        item = target.item,
+                        rlvaAllowsShare = rlvaAllowsShare,
+                        activeWornItemIds = activeWornItemIds,
+                    )
                 }
                 val blocked = guardMessage ?: eval.blockedReason?.let { stringResource(it.messageResId) }
                 val showNoCopyWarning = blocked == null && eval.requiresNoCopyConfirm
@@ -740,8 +791,13 @@ internal fun InventorySharePickerSheetContent(
             }
 
             is InventoryTarget.Folder -> {
-                val eval = remember(inv, target.folder, rlvaAllowsShare) {
-                    InventorySharePickerLogic.evaluateFolder(inv, target.folder, rlvaAllowsShare = rlvaAllowsShare)
+                val eval = remember(inv, target.folder, rlvaAllowsShare, activeWornItemIds) {
+                    InventorySharePickerLogic.evaluateFolder(
+                        state = inv,
+                        folder = target.folder,
+                        rlvaAllowsShare = rlvaAllowsShare,
+                        activeWornItemIds = activeWornItemIds,
+                    )
                 }
                 var subtreeLoadInProgress by remember(target.id) { mutableStateOf(false) }
                 var subtreeLoadError by remember(target.id) { mutableStateOf<String?>(null) }
@@ -878,7 +934,12 @@ internal fun InventorySharePickerSheetContent(
         onDismiss = onDismiss,
         itemActionEnabled = recipientEligible && !sending,
         evaluateItem = { item ->
-            val eval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
+            val eval = InventorySharePickerLogic.evaluateItem(
+                state = inv,
+                item = item,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             InventoryPickerItemPresentation(
                 isEligible = eval.canShare,
                 blockedReason = eval.blockedReason?.let { context.getString(it.messageResId) },
@@ -886,7 +947,12 @@ internal fun InventorySharePickerSheetContent(
         },
         onItemClick = { item ->
             if (!sending) {
-                val itemEval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
+                val itemEval = InventorySharePickerLogic.evaluateItem(
+                    state = inv,
+                    item = item,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
                 inlineFeedback = AsyncActionFeedback.Error(
                     guardMessage
                         ?: itemEval.blockedReason?.let { context.getString(it.messageResId) }
@@ -895,7 +961,12 @@ internal fun InventorySharePickerSheetContent(
             }
         },
         itemActionFor = { item ->
-            val itemEval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
+            val itemEval = InventorySharePickerLogic.evaluateItem(
+                state = inv,
+                item = item,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             InventoryPickerItemAction(
                 canTrigger = itemEval.canShare && recipientEligible,
                 enabled = !sending && recipientEligible,
@@ -919,7 +990,12 @@ internal fun InventorySharePickerSheetContent(
             )
         },
         folderActionFor = { folder ->
-            val folderEval = InventorySharePickerLogic.evaluateFolder(inv, folder, rlvaAllowsShare = rlvaAllowsShare)
+            val folderEval = InventorySharePickerLogic.evaluateFolder(
+                state = inv,
+                folder = folder,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             InventoryPickerFolderAction(
                 canTrigger = folderEval.canShare && recipientEligible,
                 enabled = !sending && recipientEligible,
@@ -1111,8 +1187,8 @@ internal fun InventoryPickerBrowserContent(
             .then(
                 if (showHeader) {
                     Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 20.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                        .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 } else {
                     Modifier
                 },
@@ -1288,7 +1364,7 @@ internal fun InventoryPickerBrowserContent(
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -1296,7 +1372,7 @@ internal fun InventoryPickerBrowserContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(14.dp)
+                        .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding)
                         .testTag("${testTagPrefix}_empty_state"),
                 )
             }
@@ -1315,7 +1391,7 @@ internal fun InventoryPickerBrowserContent(
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1325,8 +1401,8 @@ internal fun InventoryPickerBrowserContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    start = 12.dp,
-                                    end = if (folderAction != null) 4.dp else 12.dp,
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = if (folderAction != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
                                     top = 4.dp,
                                     bottom = 4.dp,
                                 ),
@@ -1369,6 +1445,7 @@ internal fun InventoryPickerBrowserContent(
                                 }
                             }
                             if (folderAction != null) {
+                                val stateTokens = rememberThemedControlStateTokens()
                                 ThemedIconButton(
                                     enabled = folderAction.enabled,
                                     onClick = folderAction.onClick,
@@ -1382,7 +1459,7 @@ internal fun InventoryPickerBrowserContent(
                                         tint = if (folderAction.canTrigger) {
                                             cs.primary
                                         } else {
-                                            cs.onSurfaceVariant.copy(alpha = 0.45f)
+                                            stateTokens.iconButtonDisabledContentColor
                                         },
                                     )
                                 }
@@ -1402,7 +1479,10 @@ internal fun InventoryPickerBrowserContent(
                     ThemedSurface(
                         containerColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = if (itemEval.isEligible) 0.45f else 0.25f)),
+                        border = LocalLinkpointLook.current.borderStroke(
+                            color = if (itemEval.isEligible) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.25f),
+                            enforceContrast = itemEval.isEligible,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1421,18 +1501,19 @@ internal fun InventoryPickerBrowserContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    start = 12.dp,
-                                    end = if (itemAction != null) 4.dp else 12.dp,
-                                    top = if (itemAction != null) 4.dp else 10.dp,
-                                    bottom = if (itemAction != null) 4.dp else 10.dp,
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
+                                    top = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                                    bottom = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (itemAction != null) 8.dp else 10.dp),
                         ) {
+                            val stateTokens = rememberThemedControlStateTokens()
                             Icon(
                                 imageVector = iconForAssetType(item.assetType),
                                 contentDescription = null,
-                                tint = if (actionable) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.55f),
+                                tint = if (actionable) cs.primary else stateTokens.listRowDisabledIconColor,
                             )
                             Column(
                                 modifier = Modifier
@@ -1475,7 +1556,7 @@ internal fun InventoryPickerBrowserContent(
                                         tint = if (itemAction.canTrigger) {
                                             cs.primary
                                         } else {
-                                            cs.onSurfaceVariant.copy(alpha = 0.45f)
+                                            stateTokens.iconButtonDisabledContentColor
                                         },
                                     )
                                 }

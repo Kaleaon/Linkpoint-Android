@@ -391,4 +391,207 @@ class MediaPlaybackTest {
             scope.cancel()
         }
     }
+
+    @Test fun focusAndLoadTransitionsIdleAndStoppedToLoadingAndPreservesActiveStates() {
+        val idle = ObjectMediaPlayback.newImpl(objectId, 0, textureId, noAutoEntry)
+        assertEquals(MediaPlaybackState.IDLE, idle.state)
+        assertEquals("", idle.currentUrl)
+
+        val loadedFromIdle = ObjectMediaPlayback.focusAndLoad(idle, noAutoEntry)
+        assertTrue(loadedFromIdle.focused)
+        assertEquals(MediaPlaybackState.LOADING, loadedFromIdle.state)
+        assertEquals("https://example.com/page", loadedFromIdle.currentUrl)
+
+        // Pure focus() remains unchanged for backward compatibility.
+        val pureFocus = ObjectMediaPlayback.focus(idle)
+        assertTrue(pureFocus.focused)
+        assertEquals(MediaPlaybackState.IDLE, pureFocus.state)
+        assertEquals("", pureFocus.currentUrl)
+
+        // STOPPED transitions to LOADING with homeUrl fallback and resolved plugin.
+        val stopped = ObjectMediaPlayback.stop(loadedFromIdle.copy(focused = false))
+        val homeOnly = MediaEntry(homeUrl = "data:text/html,<h1>HUD</h1>", currentUrl = "", autoPlay = false)
+        val loadedFromStopped = ObjectMediaPlayback.focusAndLoad(stopped, homeOnly)
+        assertTrue(loadedFromStopped.focused)
+        assertEquals(MediaPlaybackState.LOADING, loadedFromStopped.state)
+        assertEquals("data:text/html,<h1>HUD</h1>", loadedFromStopped.currentUrl)
+        assertEquals(MediaPlugin.WEB, loadedFromStopped.plugin)
+
+        // PLAYING and PAUSED states are focused without resetting playback or currentUrl.
+        val playing = ObjectMediaPlayback.play(loadedFromIdle).copy(focused = false)
+        val focusedPlaying = ObjectMediaPlayback.focusAndLoad(playing, noAutoEntry)
+        assertTrue(focusedPlaying.focused)
+        assertEquals(MediaPlaybackState.PLAYING, focusedPlaying.state)
+        assertEquals("https://example.com/page", focusedPlaying.currentUrl)
+
+        val paused = ObjectMediaPlayback.pause(playing)
+        val focusedPaused = ObjectMediaPlayback.focusAndLoad(paused, noAutoEntry)
+        assertTrue(focusedPaused.focused)
+        assertEquals(MediaPlaybackState.PAUSED, focusedPaused.state)
+
+        // Blank effective URL stays IDLE.
+        val blankEntry = MediaEntry(homeUrl = "   ", currentUrl = "", autoPlay = false)
+        val focusedBlank = ObjectMediaPlayback.focusAndLoad(idle, blankEntry)
+        assertTrue(focusedBlank.focused)
+        assertEquals(MediaPlaybackState.IDLE, focusedBlank.state)
+        assertEquals("", focusedBlank.currentUrl)
+    }
+
+    @Test fun focusObjectMediaLoadsNonAutoplayFaceLocallyWithoutPostingCap() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var httpCalls = 0
+        try {
+            val trackingHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    httpCalls++
+                    return HttpResponse(200, ByteArray(0))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    httpCalls++
+                    return HttpResponse(200, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http = trackingHttp, scope = scope)
+            val hudId = UUID.randomUUID()
+            val nonAutoEntry = MediaEntry(
+                homeUrl = "https://example.invalid/hud-home",
+                currentUrl = "",
+                autoPlay = false,
+                firstClickInteract = false,
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 201L,
+                    fullId = hudId,
+                    position = Vec3.ZERO,
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                    mediaEntries = listOf(nonAutoEntry),
+                ),
+            )
+
+            // Seed an IDLE impl via startObjectMedia (non-autoplay stays IDLE).
+            session.startObjectMedia(hudId, listOf(nonAutoEntry))
+            val beforeFocus = session.mediaImplFor(hudId, 0)
+            assertNotNull(beforeFocus)
+            assertEquals(MediaPlaybackState.IDLE, beforeFocus!!.state)
+            assertEquals("", beforeFocus.currentUrl)
+
+            // Focusing transitions the IDLE impl to LOADING and populates currentUrl without HTTP posts.
+            session.focusObjectMedia(hudId, 0)
+            val afterFocus = session.mediaImplFor(hudId, 0)
+            assertNotNull(afterFocus)
+            assertTrue(afterFocus!!.focused)
+            assertEquals(MediaPlaybackState.LOADING, afterFocus.state)
+            assertEquals("https://example.invalid/hud-home", afterFocus.currentUrl)
+            assertEquals(0, httpCalls)
+
+            // Stopping and re-focusing also transitions STOPPED -> LOADING.
+            session.stopObjectMedia(hudId, 0)
+            session.clearObjectMediaFocus()
+            assertEquals(MediaPlaybackState.STOPPED, session.mediaImplFor(hudId, 0)?.state)
+            session.focusObjectMedia(hudId, 0)
+            assertEquals(MediaPlaybackState.LOADING, session.mediaImplFor(hudId, 0)?.state)
+            assertEquals(0, httpCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun evaluateMediaTapEnforcesPermsInteractAcrossActorRelations() {
+        val permNoneManual = MediaEntry(homeUrl = "https://example.invalid/none", firstClickInteract = false, permsInteract = 0)
+        val permNoneFirstClick = MediaEntry(homeUrl = "https://example.invalid/none-fc", firstClickInteract = true, permsInteract = 0)
+        val permOwnerManual = MediaEntry(homeUrl = "https://example.invalid/owner", firstClickInteract = false, permsInteract = ObjectMediaPlayback.PERM_OWNER)
+        val permOwnerFirstClick = MediaEntry(homeUrl = "https://example.invalid/owner-fc", firstClickInteract = true, permsInteract = ObjectMediaPlayback.PERM_OWNER)
+        val permGroupManual = MediaEntry(homeUrl = "https://example.invalid/group", firstClickInteract = false, permsInteract = ObjectMediaPlayback.PERM_GROUP)
+        val objId = UUID.randomUUID()
+        val obj = SimObject(
+            localId = 301L,
+            fullId = objId,
+            mediaEntries = listOf(permNoneManual, permNoneFirstClick, permOwnerManual, permOwnerFirstClick, permGroupManual),
+        )
+        val focusedNone = ObjectMediaPlayback.focus(ObjectMediaPlayback.newImpl(objId, 0, UUID.randomUUID(), permNoneManual))
+        val focusedOwner = ObjectMediaPlayback.focus(ObjectMediaPlayback.newImpl(objId, 2, UUID.randomUUID(), permOwnerManual))
+
+        // PERM_NONE always falls through even for owner + group member and even when focused or firstClickInteract=true.
+        assertEquals(
+            ObjectMediaPlayback.MediaTapDecision.Fallthrough,
+            ObjectMediaPlayback.evaluateMediaTap(obj, 0, mediaImpl = null, mediaEnabled = true, isOwner = true, isGroupMember = true),
+        )
+        assertEquals(
+            ObjectMediaPlayback.MediaTapDecision.Fallthrough,
+            ObjectMediaPlayback.evaluateMediaTap(obj, 0, mediaImpl = focusedNone, mediaEnabled = true, isOwner = true, isGroupMember = true),
+        )
+        assertEquals(
+            ObjectMediaPlayback.MediaTapDecision.Fallthrough,
+            ObjectMediaPlayback.evaluateMediaTap(obj, 1, mediaImpl = null, mediaEnabled = true, isOwner = true, isGroupMember = true),
+        )
+        assertNull(ObjectMediaPlayback.shouldOpenSharedMediaOnFirstClick(obj, 1, null, settingAllows = true, isOwner = true, isGroupMember = true))
+        assertNull(ObjectMediaPlayback.shouldFocusSharedMediaOnFirstClick(obj, 0, null, settingAllows = true, isOwner = true, isGroupMember = true))
+
+        // PERM_OWNER: owner can focus and open; non-owner (even group member) falls through.
+        assertTrue(
+            ObjectMediaPlayback.evaluateMediaTap(obj, 2, mediaImpl = null, mediaEnabled = true, isOwner = true, isGroupMember = false)
+                is ObjectMediaPlayback.MediaTapDecision.FocusFace,
+        )
+        assertTrue(
+            ObjectMediaPlayback.evaluateMediaTap(obj, 2, mediaImpl = focusedOwner, mediaEnabled = true, isOwner = true, isGroupMember = false)
+                is ObjectMediaPlayback.MediaTapDecision.OpenSheet,
+        )
+        assertTrue(
+            ObjectMediaPlayback.evaluateMediaTap(obj, 3, mediaImpl = null, mediaEnabled = true, isOwner = true, isGroupMember = false)
+                is ObjectMediaPlayback.MediaTapDecision.OpenSheet,
+        )
+        assertEquals(
+            ObjectMediaPlayback.MediaTapDecision.Fallthrough,
+            ObjectMediaPlayback.evaluateMediaTap(obj, 2, mediaImpl = null, mediaEnabled = true, isOwner = false, isGroupMember = true),
+        )
+        assertEquals(
+            ObjectMediaPlayback.MediaTapDecision.Fallthrough,
+            ObjectMediaPlayback.evaluateMediaTap(obj, 3, mediaImpl = null, mediaEnabled = true, isOwner = false, isGroupMember = true),
+        )
+
+        // PERM_GROUP: group member can focus; non-member falls through.
+        assertTrue(
+            ObjectMediaPlayback.evaluateMediaTap(obj, 4, mediaImpl = null, mediaEnabled = true, isOwner = false, isGroupMember = true)
+                is ObjectMediaPlayback.MediaTapDecision.FocusFace,
+        )
+        assertEquals(
+            ObjectMediaPlayback.MediaTapDecision.Fallthrough,
+            ObjectMediaPlayback.evaluateMediaTap(obj, 4, mediaImpl = null, mediaEnabled = true, isOwner = true, isGroupMember = false),
+        )
+    }
+
+    @Test fun mediaActorRelationForTreatsWornHudAsOwnerUnlessOtherOwnerReported() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val dummyHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val session = createTestViewerSession(http = dummyHttp, scope = scope)
+            val otherOwnerId = UUID.randomUUID()
+            val hudWithoutOwner = SimObject(localId = 401L, fullId = UUID.randomUUID())
+            val hudWithOtherOwner = SimObject(localId = 402L, fullId = UUID.randomUUID(), ownerId = otherOwnerId)
+            val worldWithoutOwner = SimObject(localId = 403L, fullId = UUID.randomUUID())
+
+            assertEquals(true to false, session.mediaActorRelationFor(hudWithoutOwner, assumeWornHudOwner = true))
+            assertEquals(false to false, session.mediaActorRelationFor(hudWithOtherOwner, assumeWornHudOwner = true))
+            assertEquals(false to false, session.mediaActorRelationFor(worldWithoutOwner, assumeWornHudOwner = false))
+        } finally {
+            scope.cancel()
+        }
+    }
 }

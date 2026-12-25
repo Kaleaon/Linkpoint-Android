@@ -464,4 +464,57 @@ class GlesPostBloomSplitWipeTest {
             )
         }
     }
+
+    @Test
+    fun postBloomDofBlurReusesLinearizedDepthWithoutRedundantFetchesOnEs2AndEs3() {
+        val dofBranchMarker = "else if (uPassMode == 3 || uPassMode == 4)"
+        val nextBranchMarker = "} else if (uPassMode == 6)"
+
+        for (useEs3 in listOf(true, false)) {
+            val label = if (useEs3) "ES3" else "ES2"
+            val highp = if (useEs3) "highp" else "HIGHP"
+            val texFn = if (useEs3) "texture" else "texture2D"
+            val fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3).fragmentSource
+
+            val helperSignature = "$highp float computeSignedCocFromLinearDepth($highp float linearD)"
+            assertTrue(
+                "$label POST_BLOOM must define $helperSignature",
+                helperSignature in fs,
+            )
+
+            val branchStart = fs.indexOf(dofBranchMarker)
+            val branchEnd = fs.indexOf(nextBranchMarker, startIndex = branchStart)
+            assertTrue("$label POST_BLOOM must contain DoF blur branch", branchStart >= 0 && branchEnd > branchStart)
+            val dofBranch = fs.substring(branchStart, branchEnd)
+
+            assertEquals(
+                "$label DoF blur branch must call computeSignedCocFromLinearDepth once per tap (center + 4 taps)",
+                5,
+                Regex("""\bcomputeSignedCocFromLinearDepth\(""").findAll(dofBranch).count(),
+            )
+            assertFalse(
+                "$label DoF blur branch must not call computeSignedCoc( directly",
+                "computeSignedCoc(" in dofBranch,
+            )
+            assertEquals(
+                "$label DoF blur branch must perform exactly 5 uDepthTex fetches",
+                5,
+                Regex("""\b${Regex.escape(texFn)}\(uDepthTex,""").findAll(dofBranch).count(),
+            )
+            assertEquals(
+                "$label DoF blur branch must perform exactly 5 linearizeDepth calls",
+                5,
+                Regex("""\blinearizeDepth\(""").findAll(dofBranch).count(),
+            )
+            assertFalse(
+                "$label POST_BLOOM must remain portable with no #extension directives",
+                "#extension" in fs,
+            )
+            assertEquals(
+                "$label POST_BLOOM fragment shader must have balanced braces",
+                fs.count { it == '{' },
+                fs.count { it == '}' },
+            )
+        }
+    }
 }

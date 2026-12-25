@@ -256,7 +256,7 @@ class ShapeSaveSessionTest {
     }
 
     @Test
-    fun saveWornShapeUploadsV22AssetViaUdpAndSyncsWearables(): Unit = runBlocking {
+    fun saveAndSyncShapeUploadsV22AssetViaUdpAndSyncsWearables(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -335,12 +335,10 @@ class ShapeSaveSessionTest {
                     sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
                 }
 
-                val result = session.saveWornShape(editedParams)
+                val ok = session.saveAndSyncShape(editedParams, saveAsNew = false)
                 responder.join()
-                assertTrue("Expected Success, got $result", result is ShapeSaveResult.Success)
-                val ok = result as ShapeSaveResult.Success
-                assertEquals(derivedAssetId, ok.assetId)
-                assertTrue(ok.usedUdpFallback)
+                assertTrue("Expected saveAndSyncShape to succeed, state=${session.appearanceSyncState.value}", ok)
+                assertTrue(session.appearanceSyncState.value is app.linkpoint.core.model.AppearanceSyncState.Succeeded)
 
                 // Verify ViewerAsset fetch & UDP AssetUploadRequest payload
                 assertTrue(calls.any { it.url.contains("bodypart_id=$shapeAssetId") })
@@ -364,7 +362,7 @@ class ShapeSaveSessionTest {
     }
 
     @Test
-    fun saveWornShapeUsesUdpAssetUploadWithoutCapabilities(): Unit = runBlocking {
+    fun saveAndSyncShapeUsesUdpAssetUploadWithoutCapabilities(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -406,12 +404,10 @@ class ShapeSaveSessionTest {
                     sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
                 }
 
-                val result = session.saveWornShape(VisualParams.defaultParams())
+                val ok = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
                 responder.join()
-                assertTrue("Expected Success via UDP upload, got $result", result is ShapeSaveResult.Success)
-                val ok = result as ShapeSaveResult.Success
-                assertTrue(ok.usedUdpFallback)
-                assertEquals(derivedAssetId, ok.assetId)
+                assertTrue("Expected Success via UDP upload, state=${session.appearanceSyncState.value}", ok)
+                assertEquals(derivedAssetId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.assetId)
                 val _ = sim.awaitPacket(Msg.AssetUploadRequest)
                 val _ = sim.awaitPacket(Msg.UpdateInventoryItem)
                 val _ = sim.awaitPacket(Msg.AgentIsNowWearing)
@@ -424,7 +420,7 @@ class ShapeSaveSessionTest {
     }
 
     @Test
-    fun saveWornShapeRejectsNoModifyShape(): Unit = runBlocking {
+    fun saveAndSyncShapeRejectsNoModifyShape(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -446,8 +442,11 @@ class ShapeSaveSessionTest {
                 }
 
                 assertFalse(session.canModifyWornShape())
-                val result = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected NotModifiable, got $result", result is ShapeSaveResult.NotModifiable)
+                val ok = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
+                assertFalse("Expected no-modify saveAndSyncShape to fail", ok)
+                val failed = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
+                assertNotNull("Expected Failed state on no-modify shape", failed)
+                assertTrue(failed!!.requiresSaveAsNew)
                 assertFalse(calls.any { it.url == "https://sim.test/update_inv" })
             } finally {
                 session.logout()
@@ -627,8 +626,10 @@ class ShapeSaveSessionTest {
                 val collarId = UUID.randomUUID()
                 session.rlva.processCommand(collarId, "Lock Collar", "@remoutfit:shape=n")
 
-                val saveRes = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected BlockedByRlva on saveWornShape, got $saveRes", saveRes is ShapeSaveResult.BlockedByRlva)
+                val saveOk = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
+                assertFalse("Expected RLVa block on saveAndSyncShape", saveOk)
+                val rlvaFailed = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
+                assertEquals(app.linkpoint.core.model.AppearanceSyncFailureReason.RlvaShapeRestricted, rlvaFailed?.failureReason)
 
                 val saveAsRes = session.saveWornShapeAs("Blocked Shape", VisualParams.defaultParams())
                 assertTrue("Expected BlockedByRlva on saveWornShapeAs, got $saveAsRes", saveAsRes is ShapeSaveResult.BlockedByRlva)
@@ -879,7 +880,7 @@ class ShapeSaveSessionTest {
     }
 
     @Test
-    fun saveWornShapeFailsClosedWhenExistingAssetFailsToDownloadOrParse(): Unit = runBlocking {
+    fun saveAndSyncShapeFailsClosedWhenExistingAssetFailsToDownloadOrParse(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -904,8 +905,12 @@ class ShapeSaveSessionTest {
                     it[WearableType.SHAPE]?.isNotEmpty() == true
                 }
 
-                val result = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected ShapeSaveResult.Error on fetch failure, got $result", result is ShapeSaveResult.Error)
+                val ok = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
+                assertFalse("Expected saveAndSyncShape to fail on fetch failure", ok)
+                assertTrue(
+                    "Expected AppearanceSyncState.Failed on fetch failure, got ${session.appearanceSyncState.value}",
+                    session.appearanceSyncState.value is app.linkpoint.core.model.AppearanceSyncState.Failed,
+                )
                 assertFalse("Must not send AssetUploadRequest when existing shape fetch fails", sim.received.any { it == Msg.AssetUploadRequest })
                 assertFalse("Must not send UpdateInventoryItem when existing shape fetch fails", sim.received.any { it == Msg.UpdateInventoryItem })
             } finally {
@@ -916,7 +921,7 @@ class ShapeSaveSessionTest {
     }
 
     @Test
-    fun saveWornShapePreservesAssetLevelIsModifiableCheckOverUdpFallback(): Unit = runBlocking {
+    fun saveAndSyncShapePreservesAssetLevelIsModifiableCheckOverUdpFallback(): Unit = runBlocking {
         val noModAssetBytes = existingShapeAssetText(ownerMaskHex = "00080000").toByteArray(Charsets.UTF_8)
         FakeSim().use { sim ->
             sim.onTransferRequest = { fakeSim, transferId, assetId, assetType ->
@@ -949,8 +954,11 @@ class ShapeSaveSessionTest {
                     it[WearableType.SHAPE]?.isNotEmpty() == true
                 }
 
-                val result = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected NotModifiable from asset permissions over UDP fallback, got $result", result is ShapeSaveResult.NotModifiable)
+                val ok = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
+                assertFalse("Expected no-modify failure from asset permissions over UDP fallback", ok)
+                val failed = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
+                assertNotNull("Expected Failed state from asset permissions over UDP fallback", failed)
+                assertTrue(failed!!.requiresSaveAsNew)
                 assertFalse(sim.received.any { it == Msg.AssetUploadRequest })
                 assertFalse(sim.received.any { it == Msg.UpdateInventoryItem })
             } finally {

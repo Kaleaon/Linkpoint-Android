@@ -3,11 +3,17 @@ package app.linkpoint.viewer
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.ui.BulkUploadSpooler
+import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.prepareSharedChatExportDir
 import app.linkpoint.viewer.update.ReleaseAsset
 import app.linkpoint.viewer.update.ReleaseInfo
 import app.linkpoint.viewer.update.UpdateUiState
+import app.linkpoint.viewer.world.ViewportVideoRecorder
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,14 +22,20 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.LooperMode
 import java.io.File
 import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
+@LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class StagingCachesIntegrationRobolectricTest {
 
     private lateinit var app: TestLinkpointApp
     private lateinit var host: ViewerHost
+
+    private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
+        runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
+    }
 
     @Before
     fun setUp() {
@@ -35,6 +47,9 @@ class StagingCachesIntegrationRobolectricTest {
     @After
     fun tearDown() {
         host.updates.setStateForTest(UpdateUiState.Idle)
+        host.pendingInboundUpload.value = null
+        host.activeBulkUploadSpoolDirPath = null
+        host.activeColladaStagedExportPath = null
         cleanupStagingDirs()
     }
 
@@ -42,6 +57,11 @@ class StagingCachesIntegrationRobolectricTest {
         val _ = File(app.cacheDir, "updates").deleteRecursively()
         val _ = File(app.cacheDir, "shared").deleteRecursively()
         val _ = File(app.cacheDir, "ui_sounds").deleteRecursively()
+        val _ = File(app.cacheDir, "inbound_shares").deleteRecursively()
+        val _ = File(app.cacheDir, BulkUploadSpooler.SPOOL_DIR_NAME).deleteRecursively()
+        val _ = OfflineColladaExportHelper.cleanupStaleFiles(app.cacheDir)
+        val _ = OfflineColladaExportHelper.stageDir(app.cacheDir).deleteRecursively()
+        val _ = ViewportVideoRecorder.cleanupOrphanClips(app.cacheDir)
     }
 
     @Test
@@ -191,5 +211,384 @@ class StagingCachesIntegrationRobolectricTest {
         }
         assertFalse("Expired shared export must be swept by ViewerHost.trimMemory", expiredExport.exists())
         assertTrue("Fresh shared export must be preserved by ViewerHost.trimMemory", freshExport.isFile)
+    }
+
+    @Test
+    fun `InboundShareStager accounts bytes and reclaims stale files oldest-first while preserving active paths`() {
+        val tempCache = Files.createTempDirectory("inbound-share-reclaim").toFile()
+        try {
+            val stagingRoot = File(tempCache, "inbound_shares").apply { val _ = mkdirs() }
+            val oldestBatch = File(stagingRoot, "batch_old").apply { val _ = mkdirs() }
+            val oldestFile = File(oldestBatch, "item_0.png").apply {
+                writeBytes(ByteArray(2048) { 1 })
+                val _ = setLastModified(1_000L)
+            }
+            val newerStaleFile = File(stagingRoot, "shared_newer.jpg").apply {
+                writeBytes(ByteArray(3072) { 2 })
+                val _ = setLastModified(2_000L)
+            }
+            val keptSingleFile = File(stagingRoot, "shared_active.jpg").apply {
+                writeBytes(ByteArray(4096) { 3 })
+                val _ = setLastModified(500L)
+            }
+            val keptBatchDir = File(stagingRoot, "batch_active").apply { val _ = mkdirs() }
+            val keptBatchFile = File(keptBatchDir, "item_0.png").apply {
+                writeBytes(ByteArray(5120) { 4 })
+                val _ = setLastModified(400L)
+            }
+
+            assertEquals(
+                2048L + 3072L + 4096L + 5120L,
+                InboundShareStager.stagedBytesUsed(tempCache),
+            )
+
+            // Bounded reclaim deletes oldest stale file first and removes its now-empty stale batch dir.
+            val firstReclaim = InboundShareStager.reclaimStaleBytes(
+                cacheDir = tempCache,
+                bytesToFree = 2048L,
+                keepFilePath = keptSingleFile.absolutePath,
+                keepDirPath = keptBatchDir.absolutePath,
+            )
+            assertEquals(1, firstReclaim.filesRemoved)
+            assertEquals(2048L, firstReclaim.bytesFreed)
+            assertFalse("Oldest stale batch file must be deleted first", oldestFile.exists())
+            assertFalse("Empty stale batch directory must be removed", oldestBatch.exists())
+            assertTrue("Newer stale file must remain once bytesToFree is met", newerStaleFile.isFile)
+            assertTrue("keepFilePath must be preserved", keptSingleFile.isFile)
+            assertTrue("keepDirPath must be preserved", keptBatchFile.isFile)
+
+            // Reclaiming more removes remaining stale file while preserving active file and batch dir.
+            val secondReclaim = InboundShareStager.reclaimStaleBytes(
+                cacheDir = tempCache,
+                bytesToFree = 50_000L,
+                keepFilePath = keptSingleFile.absolutePath,
+                keepDirPath = keptBatchDir.absolutePath,
+            )
+            assertEquals(1, secondReclaim.filesRemoved)
+            assertEquals(3072L, secondReclaim.bytesFreed)
+            assertFalse("Remaining stale file must be deleted", newerStaleFile.exists())
+            assertTrue("keepFilePath must remain intact", keptSingleFile.isFile)
+            assertTrue("keepDirPath must remain intact", keptBatchFile.isFile)
+        } finally {
+            val _ = tempCache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `BulkUploadSpooler accounts bytes and reclaims stale spools oldest-first while preserving active dirs`() {
+        val tempCache = Files.createTempDirectory("bulk-spool-reclaim").toFile()
+        val activeSessionDir = BulkUploadSpooler.createSessionDir(tempCache)
+        try {
+            val spoolRoot = File(tempCache, BulkUploadSpooler.SPOOL_DIR_NAME).apply { val _ = mkdirs() }
+            val staleOldDir = File(spoolRoot, "spool_old").apply { val _ = mkdirs() }
+            val staleOldFile = File(staleOldDir, "item_0.bin").apply {
+                writeBytes(ByteArray(2048) { 1 })
+                val _ = setLastModified(1_000L)
+            }
+            val staleNewDir = File(spoolRoot, "spool_new").apply { val _ = mkdirs() }
+            val staleNewFile = File(staleNewDir, "item_1.bin").apply {
+                writeBytes(ByteArray(3072) { 2 })
+                val _ = setLastModified(2_000L)
+            }
+            val keepDir = File(spoolRoot, "spool_keep").apply { val _ = mkdirs() }
+            val keepFile = File(keepDir, "item_2.bin").apply {
+                writeBytes(ByteArray(4096) { 3 })
+                val _ = setLastModified(500L)
+            }
+            val activeSessionFile = File(activeSessionDir, "item_3.bin").apply {
+                writeBytes(ByteArray(5120) { 4 })
+                val _ = setLastModified(400L)
+            }
+
+            assertEquals(
+                2048L + 3072L + 4096L + 5120L,
+                BulkUploadSpooler.spooledBytesUsed(tempCache),
+            )
+
+            val firstReclaim = BulkUploadSpooler.reclaimStaleBytes(
+                cacheDir = tempCache,
+                bytesToFree = 2048L,
+                keepDirPath = keepDir.absolutePath,
+            )
+            assertEquals(1, firstReclaim.filesRemoved)
+            assertEquals(2048L, firstReclaim.bytesFreed)
+            assertFalse("Oldest stale spool file must be deleted first", staleOldFile.exists())
+            assertFalse("Empty stale spool directory must be removed", staleOldDir.exists())
+            assertTrue("Newer stale spool file must remain once bytesToFree is met", staleNewFile.isFile)
+            assertTrue("keepDirPath must be preserved", keepFile.isFile)
+            assertTrue("Registered activeSpoolDirPaths directory must be preserved", activeSessionFile.isFile)
+
+            val secondReclaim = BulkUploadSpooler.reclaimStaleBytes(
+                cacheDir = tempCache,
+                bytesToFree = 50_000L,
+                keepDirPath = keepDir.absolutePath,
+            )
+            assertEquals(1, secondReclaim.filesRemoved)
+            assertEquals(3072L, secondReclaim.bytesFreed)
+            assertFalse("Remaining stale spool file must be deleted", staleNewFile.exists())
+            assertFalse("Remaining empty stale spool dir must be deleted", staleNewDir.exists())
+            assertTrue("keepDirPath must remain intact", keepFile.isFile)
+            assertTrue("Registered activeSpoolDirPaths directory must remain intact", activeSessionFile.isFile)
+        } finally {
+            val _ = BulkUploadSpooler.deleteSessionDir(activeSessionDir.absolutePath)
+            val _ = tempCache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `ViewportVideoRecorder accounts orphan clips and reclaims oldest-first while preserving active and unrelated files`() {
+        val tempCache = Files.createTempDirectory("video-clip-reclaim").toFile()
+        val registeredActive = File(tempCache, "linkpoint_clip_active_reg.mp4")
+        try {
+            val oldestOrphan = File(tempCache, "linkpoint_clip_old.mp4").apply {
+                writeBytes(ByteArray(2048) { 1 })
+                val _ = setLastModified(1_000L)
+            }
+            val legacyWebpOrphan = File(tempCache, "linkpoint_webp_src_newer.mp4").apply {
+                writeBytes(ByteArray(3072) { 2 })
+                val _ = setLastModified(2_000L)
+            }
+            val explicitActive = File(tempCache, "linkpoint_clip_explicit.mp4").apply {
+                writeBytes(ByteArray(4096) { 3 })
+                val _ = setLastModified(500L)
+            }
+            registeredActive.apply {
+                writeBytes(ByteArray(5120) { 4 })
+                val _ = setLastModified(400L)
+            }
+            ViewportVideoRecorder.registerActiveTempFile(registeredActive)
+            val unrelatedFile = File(tempCache, "other_video.mp4").apply {
+                writeBytes(ByteArray(9999) { 5 })
+                val _ = setLastModified(100L)
+            }
+
+            // Unrelated file is excluded from orphanClipBytesUsed.
+            assertEquals(
+                2048L + 3072L + 4096L + 5120L,
+                ViewportVideoRecorder.orphanClipBytesUsed(tempCache),
+            )
+
+            val firstReclaim = ViewportVideoRecorder.reclaimOrphanClipBytes(
+                cacheDir = tempCache,
+                bytesToFree = 2048L,
+                activeFilePath = explicitActive.absolutePath,
+            )
+            assertEquals(1, firstReclaim.filesRemoved)
+            assertEquals(2048L, firstReclaim.bytesFreed)
+            assertFalse("Oldest orphan clip must be deleted first", oldestOrphan.exists())
+            assertTrue("Newer orphan clip must remain once bytesToFree is met", legacyWebpOrphan.isFile)
+            assertTrue("Explicit active clip must be preserved", explicitActive.isFile)
+            assertTrue("Registered active clip must be preserved", registeredActive.isFile)
+            assertTrue("Unrelated file must never be deleted", unrelatedFile.isFile)
+
+            val secondReclaim = ViewportVideoRecorder.reclaimOrphanClipBytes(
+                cacheDir = tempCache,
+                bytesToFree = 50_000L,
+                activeFilePath = explicitActive.absolutePath,
+            )
+            assertEquals(1, secondReclaim.filesRemoved)
+            assertEquals(3072L, secondReclaim.bytesFreed)
+            assertFalse("Legacy webp orphan clip must be deleted", legacyWebpOrphan.exists())
+            assertTrue("Explicit active clip must remain intact", explicitActive.isFile)
+            assertTrue("Registered active clip must remain intact", registeredActive.isFile)
+            assertTrue("Unrelated file must remain intact", unrelatedFile.isFile)
+        } finally {
+            ViewportVideoRecorder.unregisterActiveTempFile(registeredActive)
+            val _ = tempCache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `ViewerHost accounts and reclaims inbound shares, bulk upload spools, and orphan clips while protecting active entries`() {
+        val inboundDir = File(app.cacheDir, "inbound_shares").apply { val _ = mkdirs() }
+        val spoolRoot = File(app.cacheDir, BulkUploadSpooler.SPOOL_DIR_NAME).apply { val _ = mkdirs() }
+
+        val staleInbound = File(inboundDir, "stale_share.png").apply {
+            writeBytes(ByteArray(3072) { 1 })
+            val _ = setLastModified(1_000L)
+        }
+        val activeInbound = File(inboundDir, "active_share.png").apply {
+            writeBytes(ByteArray(4096) { 2 })
+            val _ = setLastModified(500L)
+        }
+        val staleSpoolDir = File(spoolRoot, "spool_stale").apply { val _ = mkdirs() }
+        val staleSpoolFile = File(staleSpoolDir, "item_0.bin").apply {
+            writeBytes(ByteArray(5120) { 3 })
+            val _ = setLastModified(1_000L)
+        }
+        val activeSpoolDir = File(spoolRoot, "spool_active").apply { val _ = mkdirs() }
+        val activeSpoolFile = File(activeSpoolDir, "item_0.bin").apply {
+            writeBytes(ByteArray(6144) { 4 })
+            val _ = setLastModified(500L)
+        }
+        val orphanClip = File(app.cacheDir, "linkpoint_clip_orphan_host.mp4").apply {
+            writeBytes(ByteArray(7168) { 5 })
+            val _ = setLastModified(1_000L)
+        }
+        val activeClip = File(app.cacheDir, "linkpoint_clip_active_host.mp4").apply {
+            writeBytes(ByteArray(8192) { 6 })
+            val _ = setLastModified(500L)
+        }
+
+        host.pendingInboundUpload.value = PendingInboundUpload.StagedImage(
+            filePath = activeInbound.absolutePath,
+            displayName = "active_share.png",
+        )
+        host.activeBulkUploadSpoolDirPath = activeSpoolDir.absolutePath
+        ViewportVideoRecorder.registerActiveTempFile(activeClip)
+        try {
+            val overview = host.caches.overview()
+            assertEquals(3072L + 4096L, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES])
+            assertEquals(5120L + 6144L, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL])
+            assertEquals(7168L + 8192L, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP])
+
+            val freed = host.caches.reclaimBytes(bytesToFree = 3072L + 5120L + 7168L)
+            assertTrue("Expected at least 15360 bytes freed, got ${freed.bytesFreed}", freed.bytesFreed >= 3072L + 5120L + 7168L)
+            assertFalse("Stale inbound share must be reclaimed", staleInbound.exists())
+            assertTrue("Active pendingInboundUpload must be preserved", activeInbound.isFile)
+            assertFalse("Stale bulk spool file must be reclaimed", staleSpoolFile.exists())
+            assertFalse("Empty stale bulk spool dir must be removed", staleSpoolDir.exists())
+            assertTrue("Active bulk upload spool must be preserved", activeSpoolFile.isFile)
+            assertFalse("Orphan video clip must be reclaimed", orphanClip.exists())
+            assertTrue("Active video clip must be preserved", activeClip.isFile)
+        } finally {
+            ViewportVideoRecorder.unregisterActiveTempFile(activeClip)
+        }
+    }
+
+    @Test
+    fun `ViewerHost clearAllGridCaches cleans stale staging areas while preserving active uploads and recordings`() {
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val inboundDir = File(app.cacheDir, "inbound_shares").apply { val _ = mkdirs() }
+        val spoolRoot = File(app.cacheDir, BulkUploadSpooler.SPOOL_DIR_NAME).apply { val _ = mkdirs() }
+
+        val staleInbound = File(inboundDir, "clear_all_stale.png").apply { writeBytes(ByteArray(1024) { 1 }) }
+        val activeInbound = File(inboundDir, "clear_all_active.png").apply { writeBytes(ByteArray(1024) { 2 }) }
+        val staleSpoolDir = File(spoolRoot, "spool_clear_all_stale").apply { val _ = mkdirs() }
+        val staleSpoolFile = File(staleSpoolDir, "item_0.bin").apply { writeBytes(ByteArray(1024) { 3 }) }
+        val activeSpoolDir = File(spoolRoot, "spool_clear_all_active").apply { val _ = mkdirs() }
+        val activeSpoolFile = File(activeSpoolDir, "item_0.bin").apply { writeBytes(ByteArray(1024) { 4 }) }
+        val orphanClip = File(app.cacheDir, "linkpoint_clip_clear_all_orphan.mp4").apply { writeBytes(ByteArray(1024) { 5 }) }
+        val activeClip = File(app.cacheDir, "linkpoint_clip_clear_all_active.mp4").apply { writeBytes(ByteArray(1024) { 6 }) }
+
+        host.pendingInboundUpload.value = PendingInboundUpload.StagedImage(
+            filePath = activeInbound.absolutePath,
+            displayName = "clear_all_active.png",
+        )
+        host.activeBulkUploadSpoolDirPath = activeSpoolDir.absolutePath
+        ViewportVideoRecorder.registerActiveTempFile(activeClip)
+        try {
+            host.clearAllGridCaches()
+            awaitGridCacheIdleBlocking(host)
+            runBlocking { host.withGridCacheLock {} }
+
+            assertFalse("clearAllGridCaches must delete stale inbound share", staleInbound.exists())
+            assertTrue("clearAllGridCaches must preserve active inbound share", activeInbound.isFile)
+            assertFalse("clearAllGridCaches must delete stale bulk spool", staleSpoolFile.exists())
+            assertTrue("clearAllGridCaches must preserve active bulk spool", activeSpoolFile.isFile)
+            assertFalse("clearAllGridCaches must delete orphan video clip", orphanClip.exists())
+            assertTrue("clearAllGridCaches must preserve active video clip", activeClip.isFile)
+        } finally {
+            ViewportVideoRecorder.unregisterActiveTempFile(activeClip)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun `ViewerHost trimMemory sweeps orphan video clips while preserving active clips`() {
+        val orphanClip = File(app.cacheDir, "linkpoint_clip_trim_orphan.mp4").apply {
+            writeBytes(ByteArray(2048) { 1 })
+        }
+        val activeClip = File(app.cacheDir, "linkpoint_clip_trim_active.mp4").apply {
+            writeBytes(ByteArray(2048) { 2 })
+        }
+        ViewportVideoRecorder.registerActiveTempFile(activeClip)
+        try {
+            java.nio.file.FileSystems.getDefault().newWatchService().use { watchService ->
+                app.cacheDir.toPath().register(watchService, java.nio.file.StandardWatchEventKinds.ENTRY_DELETE)
+                host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+                if (orphanClip.exists()) {
+                    val key = watchService.poll(5L, java.util.concurrent.TimeUnit.SECONDS)
+                    key?.pollEvents()
+                    key?.reset()
+                }
+            }
+            assertFalse("Orphan video clip must be swept by ViewerHost.trimMemory", orphanClip.exists())
+            assertTrue("Active video clip must be preserved by ViewerHost.trimMemory", activeClip.isFile)
+        } finally {
+            ViewportVideoRecorder.unregisterActiveTempFile(activeClip)
+        }
+    }
+
+    @Test
+    fun `ViewerHost accounts, reclaims, clears, and trims COLLADA staging while protecting active export`() {
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir).apply { val _ = mkdirs() }
+        val staleManaged = File(stageDir, "collada_export_stage_stale.zip").apply {
+            writeBytes(ByteArray(3072) { 1 })
+            val _ = setLastModified(1_000L)
+        }
+        val legacyRoot = File(app.cacheDir, "collada_export_stage_legacy.dae").apply {
+            writeBytes(ByteArray(2048) { 2 })
+            val _ = setLastModified(2_000L)
+        }
+        val legacyLodDir = File(app.cacheDir, "collada_lod_legacy_dir").apply { val _ = mkdirs() }
+        val legacyLodFile = File(legacyLodDir, "high_lod.dae").apply {
+            writeBytes(ByteArray(1024) { 3 })
+            val _ = setLastModified(3_000L)
+        }
+        val activeStaged = File(stageDir, "collada_export_stage_active.dae").apply {
+            writeBytes(ByteArray(4096) { 4 })
+            val _ = setLastModified(500L)
+        }
+
+        host.activeColladaStagedExportPath = activeStaged.absolutePath
+        try {
+            val overview = host.caches.overview()
+            assertEquals(
+                3072L + 2048L + 1024L + 4096L,
+                overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE],
+            )
+
+            // Reclaim frees stale managed and legacy files while preserving activeColladaStagedExportPath.
+            val freed = host.caches.reclaimBytes(bytesToFree = 3072L + 2048L + 1024L)
+            assertTrue("Expected at least 6144 bytes freed, got ${freed.bytesFreed}", freed.bytesFreed >= 6144L)
+            assertFalse("Stale managed COLLADA file must be reclaimed", staleManaged.exists())
+            assertFalse("Legacy root COLLADA file must be reclaimed", legacyRoot.exists())
+            assertFalse("Legacy LOD file must be reclaimed", legacyLodFile.exists())
+            assertFalse("Empty legacy LOD dir must be removed", legacyLodDir.exists())
+            assertTrue("Active COLLADA staged file must be preserved on reclaim", activeStaged.isFile)
+
+            // Recreate stale file and verify clearAllGridCaches sweeps it while keeping active file.
+            val clearAllStale = File(stageDir, "collada_export_stage_clear_all.dae").apply {
+                writeBytes(ByteArray(1024) { 5 })
+            }
+            host.clearAllGridCaches()
+            awaitGridCacheIdleBlocking(host)
+            runBlocking { host.withGridCacheLock {} }
+            assertFalse("clearAllGridCaches must delete stale COLLADA file", clearAllStale.exists())
+            assertTrue("clearAllGridCaches must preserve active COLLADA file", activeStaged.isFile)
+
+            // Recreate stale file and verify trimMemory sweeps it while keeping active file.
+            val trimStale = File(stageDir, "collada_export_stage_trim.dae").apply {
+                writeBytes(ByteArray(1024) { 6 })
+            }
+            java.nio.file.FileSystems.getDefault().newWatchService().use { watchService ->
+                stageDir.toPath().register(watchService, java.nio.file.StandardWatchEventKinds.ENTRY_DELETE)
+                host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+                if (trimStale.exists()) {
+                    val key = watchService.poll(5L, java.util.concurrent.TimeUnit.SECONDS)
+                    key?.pollEvents()
+                    key?.reset()
+                }
+            }
+            assertFalse("trimMemory must delete stale COLLADA file", trimStale.exists())
+            assertTrue("trimMemory must preserve active COLLADA file", activeStaged.isFile)
+        } finally {
+            host.activeColladaStagedExportPath = null
+            host.webViewStorage.backend = originalBackend
+        }
     }
 }

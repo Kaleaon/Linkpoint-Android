@@ -15,10 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +41,7 @@ import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -151,7 +150,7 @@ fun VisualLensSheet(
                         labelColor = cs.onSurface,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                             .testTag("visual_lens_scanning_indicator"),
                     )
                 }
@@ -172,7 +171,7 @@ fun VisualLensSheet(
                     ThemedSurface(
                         shape = look.cardShape,
                         containerColor = cs.surfaceContainerLow,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("visual_lens_empty_state"),
@@ -465,7 +464,7 @@ private fun VisualLensActionChip(
 
                 is ViewerUriAction.Group -> Triple(
                     stringResource(R.string.visual_lens_action_open_group),
-                    Icons.Filled.Person,
+                    LinkpointIcons.Avatar.Profile,
                     cs.primary,
                 )
 
@@ -607,7 +606,7 @@ private fun VisualLensExtractedTextSection(
         ThemedSurface(
             shape = look.cardShape,
             containerColor = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             SelectionContainer {
@@ -616,7 +615,7 @@ private fun VisualLensExtractedTextSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     modifier = Modifier
-                        .padding(12.dp)
+                        .padding(LocalLinkpointDensity.current.cardPadding)
                         .testTag("visual_lens_extracted_text"),
                 )
             }
@@ -647,7 +646,7 @@ private fun VisualLensExtractedTextSection(
                 is VisualLensTranslationState.Translating -> {
                     ThemedHudChip(
                         label = stringResource(R.string.visual_lens_action_translating),
-                        icon = Icons.Filled.Translate,
+                        icon = LinkpointIcons.System.Locale,
                         enabled = false,
                         onClick = {},
                         modifier = Modifier
@@ -665,7 +664,7 @@ private fun VisualLensExtractedTextSection(
                                 R.string.visual_lens_action_show_original
                             },
                         ),
-                        icon = Icons.Filled.Translate,
+                        icon = LinkpointIcons.System.Locale,
                         active = !translationState.showingOriginal,
                         selected = !translationState.showingOriginal,
                         onClick = onToggleShowOriginal,
@@ -678,7 +677,7 @@ private fun VisualLensExtractedTextSection(
                 else -> {
                     ThemedHudChip(
                         label = stringResource(R.string.visual_lens_action_translate),
-                        icon = Icons.Filled.Translate,
+                        icon = LinkpointIcons.System.Locale,
                         onClick = onTranslate,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -716,7 +715,7 @@ private fun VisualLensTranslationFeedback(
                     .testTag("visual_lens_model_download_prompt"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(

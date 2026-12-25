@@ -1,0 +1,508 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.UUID
+import kotlin.math.roundToInt
+
+/**
+ * 3-segment channel selector (`Diffuse`, `Bumpiness`, `Shininess`) for the Legacy Blinn-Phong
+ * face editor inside Build Studio's Texture tab.
+ */
+@Composable
+internal fun LegacyMaterialChannelSelector(
+    selectedChannel: LegacyMaterialChannel,
+    onSelectChannel: (LegacyMaterialChannel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        borderColor = cs.outlineVariant,
+        modifier = modifier.fillMaxWidth().testTag("build_legacy_channel_selector"),
+    ) {
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.microSpacing),
+            horizontalSpacing = density.microSpacing,
+            verticalSpacing = density.microSpacing,
+        ) {
+            for (channel in LegacyMaterialChannel.entries) {
+                ThemedChip(
+                    selected = selectedChannel == channel,
+                    onClick = { onSelectChannel(channel) },
+                    label = {
+                        Text(
+                            text = stringResource(channel.labelRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_legacy_channel_${channel.testTagSuffix}"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Non-blocking capability notice displayed when a live region does not advertise `RenderMaterials`.
+ * Legacy `TextureEntry` edits remain enabled while Blinn-Phong material writes are disabled.
+ */
+@Composable
+internal fun BuildStudioLegacyMaterialCapabilityBanner(
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+        shape = MaterialTheme.shapes.small,
+        borderColor = cs.tertiary,
+        modifier = modifier.fillMaxWidth().testTag("build_legacy_material_cap_banner"),
+    ) {
+        Text(
+            text = stringResource(R.string.world_build_studio_legacy_material_cap_unavailable),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurface,
+            modifier = Modifier
+                .padding(density.cardPadding)
+                .linkpointPoliteStatus(),
+        )
+    }
+}
+
+/**
+ * Diffuse channel Alpha Mode selector (`None`, `Alpha Blending`, `Alpha Masking`, `Emissive Mask`)
+ * with conditional `Mask Cutoff` (`0..255`) slider when `Alpha Masking` is active.
+ */
+@Composable
+internal fun BuildStudioLegacyDiffuseAlphaSection(
+    alphaMode: LegacyAlphaMode,
+    alphaMaskCutoff: Int,
+    enabled: Boolean,
+    onAlphaModeChange: (LegacyAlphaMode) -> Unit,
+    onAlphaMaskCutoffChange: (Int) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_alpha_mode))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        for (option in LegacyAlphaModeOption.entries) {
+            ThemedChip(
+                selected = alphaMode == option.mode,
+                enabled = enabled,
+                onClick = { onAlphaModeChange(option.mode) },
+                label = { Text(stringResource(option.labelRes)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_legacy_alpha_mode_${option.testTagSuffix}"),
+            )
+        }
+    }
+    if (alphaMode == LegacyAlphaMode.MASK) {
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_build_studio_alpha_mask_cutoff),
+            value = alphaMaskCutoff.coerceIn(0, 255).toFloat(),
+            onValueChange = { onAlphaMaskCutoffChange(it.roundToInt().coerceIn(0, 255)) },
+            valueRange = 0f..255f,
+            enabled = enabled,
+            valueFormatter = { LocaleFormatters.formatInteger(it.roundToInt()) },
+            modifier = Modifier.testTag("build_legacy_alpha_mask_cutoff"),
+        )
+    }
+}
+
+/**
+ * Reusable map slot card for Normal Map and Specular Map in the Legacy Blinn-Phong face editor.
+ * Provides Browse (when inventory is supported), Clear, Manual UUID toggle/input, and inline error feedback.
+ */
+@Composable
+internal fun BuildStudioLegacyMapCard(
+    title: String,
+    tagPrefix: String,
+    host: ViewerHost?,
+    enabled: Boolean,
+    supportsInventoryBrowse: Boolean,
+    uuidStr: String,
+    pickedAssetName: String?,
+    assetDisplayNames: Map<UUID, String>,
+    showManualUuid: Boolean,
+    uuidError: String?,
+    onToggleManualUuid: () -> Unit,
+    onManualUuidChange: (String) -> Unit,
+    onBrowseInventory: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val parsedUuid = remember(uuidStr) { BuildStudioTextureLogic.parseRequiredUuid(uuidStr) }
+    val resolvedName = remember(assetDisplayNames, parsedUuid, pickedAssetName) {
+        pickedAssetName ?: BuildStudioTextureLogic.resolveAssetDisplayName(assetDisplayNames, parsedUuid)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        borderColor = if (uuidError != null) cs.error else cs.outlineVariant,
+        modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_map_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Inventory.Texture,
+                    contentDescription = null,
+                    tint = if (parsedUuid != null) cs.primary else cs.onSurfaceVariant,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = resolvedName
+                            ?: if (uuidStr.isBlank()) {
+                                stringResource(R.string.world_build_studio_no_asset_selected)
+                            } else {
+                                stringResource(R.string.world_build_studio_custom_uuid)
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("${tagPrefix}_map_name"),
+                    )
+                }
+                ThemedButton(
+                    onClick = onToggleManualUuid,
+                    enabled = enabled,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${tagPrefix}_map_uuid_toggle"),
+                ) {
+                    Text(
+                        stringResource(
+                            if (showManualUuid) {
+                                R.string.world_build_studio_hide_uuid
+                            } else {
+                                R.string.world_build_studio_manual_uuid
+                            },
+                        ),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                if (supportsInventoryBrowse) {
+                    ThemedButton(
+                        onClick = onBrowseInventory,
+                        enabled = enabled,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${tagPrefix}_map_browse"),
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_browse))
+                    }
+                }
+                ThemedButton(
+                    onClick = onClear,
+                    enabled = enabled && uuidStr.isNotBlank(),
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${tagPrefix}_map_clear"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_legacy_map_clear))
+                }
+            }
+
+            if (showManualUuid || uuidError != null) {
+                ThemedTextField(
+                    value = uuidStr,
+                    onValueChange = onManualUuidChange,
+                    enabled = enabled,
+                    label = { Text(stringResource(R.string.world_build_studio_texture_uuid)) },
+                    isError = uuidError != null,
+                    errorMessage = uuidError,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .testTag("${tagPrefix}_map_uuid"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Reusable UV transform card for Normal UV and Specular UV (`Repeat U/V`, `Offset U/V`, `Rotation`,
+ * and `Sync with Diffuse UV`).
+ */
+@Composable
+internal fun BuildStudioLegacyUvCard(
+    title: String,
+    tagPrefix: String,
+    host: ViewerHost?,
+    enabled: Boolean,
+    repU: String,
+    repV: String,
+    repUError: String?,
+    repVError: String?,
+    offU: Float,
+    offV: Float,
+    rotDeg: Float,
+    onRepUChange: (String) -> Unit,
+    onRepVChange: (String) -> Unit,
+    onOffUChange: (Float) -> Unit,
+    onOffVChange: (Float) -> Unit,
+    onRotDegChange: (Float) -> Unit,
+    onSyncWithDiffuse: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedButton(
+                    onClick = onSyncWithDiffuse,
+                    enabled = enabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${tagPrefix}_sync_uv"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_sync_with_diffuse_uv))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ThemedTextField(
+                    value = repU,
+                    onValueChange = onRepUChange,
+                    enabled = enabled,
+                    label = { Text(stringResource(R.string.world_build_studio_repeat_u)) },
+                    isError = repUError != null,
+                    errorMessage = repUError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .testTag("${tagPrefix}_repeat_u"),
+                )
+                Spacer(Modifier.width(density.listSpacing))
+                ThemedTextField(
+                    value = repV,
+                    onValueChange = onRepVChange,
+                    enabled = enabled,
+                    label = { Text(stringResource(R.string.world_build_studio_repeat_v)) },
+                    isError = repVError != null,
+                    errorMessage = repVError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .testTag("${tagPrefix}_repeat_v"),
+                )
+            }
+
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_build_studio_offset_u),
+                value = offU.coerceIn(-1f, 1f),
+                onValueChange = onOffUChange,
+                valueRange = -1f..1f,
+                enabled = enabled,
+                valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
+                modifier = Modifier.testTag("${tagPrefix}_offset_u"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_build_studio_offset_v),
+                value = offV.coerceIn(-1f, 1f),
+                onValueChange = onOffVChange,
+                valueRange = -1f..1f,
+                enabled = enabled,
+                valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
+                modifier = Modifier.testTag("${tagPrefix}_offset_v"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_build_studio_rotation),
+                value = rotDeg.coerceIn(-180f, 180f),
+                onValueChange = onRotDegChange,
+                valueRange = -180f..180f,
+                enabled = enabled,
+                unit = SliderValueUnit.DEGREES,
+                modifier = Modifier.testTag("${tagPrefix}_rotation"),
+            )
+        }
+    }
+}
+
+/**
+ * Surface Reflectance card inside the Shininess channel: Glossiness (`0..255`), Environment
+ * (`0..255`), and Specular Color (`PbrColorCard`).
+ */
+@Composable
+internal fun BuildStudioLegacyReflectanceCard(
+    glossiness: Int,
+    environmentIntensity: Int,
+    specR: Float,
+    specG: Float,
+    specB: Float,
+    enabled: Boolean,
+    colorSampler: BuildStudioColorSamplerState?,
+    onGlossinessChange: (Int) -> Unit,
+    onEnvironmentChange: (Int) -> Unit,
+    onSpecRChange: (Float) -> Unit,
+    onSpecGChange: (Float) -> Unit,
+    onSpecBChange: (Float) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier.fillMaxWidth().testTag("build_legacy_reflectance_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.world_build_studio_surface_reflectance),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_build_studio_glossiness),
+                value = glossiness.coerceIn(0, 255).toFloat(),
+                onValueChange = { onGlossinessChange(it.roundToInt().coerceIn(0, 255)) },
+                valueRange = 0f..255f,
+                enabled = enabled,
+                valueFormatter = { LocaleFormatters.formatInteger(it.roundToInt()) },
+                modifier = Modifier.testTag("build_legacy_glossiness"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_build_studio_environment),
+                value = environmentIntensity.coerceIn(0, 255).toFloat(),
+                onValueChange = { onEnvironmentChange(it.roundToInt().coerceIn(0, 255)) },
+                valueRange = 0f..255f,
+                enabled = enabled,
+                valueFormatter = { LocaleFormatters.formatInteger(it.roundToInt()) },
+                modifier = Modifier.testTag("build_legacy_environment"),
+            )
+            PbrColorCard(
+                title = stringResource(R.string.world_build_studio_specular_color),
+                r = specR,
+                g = specG,
+                b = specB,
+                enabled = enabled,
+                onRChange = onSpecRChange,
+                onGChange = onSpecGChange,
+                onBChange = onSpecBChange,
+                onCommit = {},
+                testTagPrefix = "build_legacy_specular_color",
+                colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
+                colorSampler = colorSampler,
+                onApplySampledColor = { rgb ->
+                    onSpecRChange(rgb[0])
+                    onSpecGChange(rgb[1])
+                    onSpecBChange(rgb[2])
+                },
+            )
+        }
+    }
+}

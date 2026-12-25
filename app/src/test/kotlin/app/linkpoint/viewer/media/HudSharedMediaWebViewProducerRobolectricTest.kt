@@ -2,13 +2,20 @@ package app.linkpoint.viewer.media
 
 import android.app.Activity
 import android.graphics.Bitmap
+import android.net.Uri
 import android.view.View
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.MediaDomainDecision
+import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaFilterRules
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AttachmentPoint
@@ -17,6 +24,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
+import app.linkpoint.viewer.mediaaudio.AppMediaAudioHostBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -264,6 +272,181 @@ class HudSharedMediaWebViewProducerRobolectricTest {
         } finally {
             scope.cancel()
             val _ = activityController.pause().stop().destroy()
+        }
+    }
+
+    private fun mainFrameRequest(url: String): WebResourceRequest = object : WebResourceRequest {
+        override fun getUrl(): Uri = url.toUri()
+
+        override fun isForMainFrame(): Boolean = true
+
+        override fun isRedirect(): Boolean = false
+
+        override fun hasGesture(): Boolean = false
+
+        override fun getMethod(): String = "GET"
+
+        override fun getRequestHeaders(): MutableMap<String, String> = mutableMapOf()
+    }
+
+    @Test
+    fun createAndroidEnforcesWhitelistDomainFilterConsentResumptionAndBlocksRedirects() {
+        AppMediaAudioHostBridge.install()
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.CONSTRAINED)
+            val trustedHudId = UUID.randomUUID()
+            val trustedEntry = MediaEntry(
+                homeUrl = "https://trusted.example/hud",
+                currentUrl = "https://trusted.example/hud",
+                autoPlay = true,
+                autoLoop = true,
+                widthPx = 64,
+                heightPx = 32,
+                whitelistEnable = true,
+                whitelist = listOf("https://trusted.example/", "https://partner.example/"),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 710L,
+                    fullId = trustedHudId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(trustedEntry),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            session.focusObjectMedia(trustedHudId, 0)
+            session.playObjectMedia(trustedHudId, 0)
+
+            val nonWhitelistedHudId = UUID.randomUUID()
+            session.scene.putForTest(
+                SimObject(
+                    localId = 711L,
+                    fullId = nonWhitelistedHudId,
+                    attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            homeUrl = "https://unlisted.example/hud",
+                            currentUrl = "https://unlisted.example/hud",
+                            autoPlay = true,
+                            autoLoop = true,
+                            widthPx = 64,
+                            heightPx = 32,
+                            whitelistEnable = true,
+                            whitelist = listOf("https://trusted.example/"),
+                        ),
+                    ),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            session.focusObjectMedia(nonWhitelistedHudId, 0)
+            session.playObjectMedia(nonWhitelistedHudId, 0)
+
+            val blockedHudId = UUID.randomUUID()
+            session.scene.putForTest(
+                SimObject(
+                    localId = 712L,
+                    fullId = blockedHudId,
+                    attachmentPoint = AttachmentPoint.HUD_CENTER,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            homeUrl = "https://blocked.example/hud",
+                            currentUrl = "https://blocked.example/hud",
+                            autoPlay = true,
+                            autoLoop = true,
+                            widthPx = 64,
+                            heightPx = 32,
+                        ),
+                    ),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            session.focusObjectMedia(blockedHudId, 0)
+            session.playObjectMedia(blockedHudId, 0)
+
+            val filterStore = MediaDomainFilterStore(
+                initialRules = MediaFilterRules(blockedDomains = listOf("blocked.example")),
+            )
+            var filterEnabled = true
+            val createdWebViews = mutableListOf<WebView>()
+            var nowMs = 5_000L
+            val producer = HudSharedMediaWebViewProducer.createAndroid(
+                context = app,
+                session = session,
+                deviceTierProvider = { DeviceTier.CONSTRAINED },
+                domainFilterCheck = { url -> filterStore.evaluateUrl(url, filterEnabled = filterEnabled) },
+                onDomainPromptRequired = { url ->
+                    val _ = filterStore.requestPrompt(url, MediaFilterSource.SHARED_MEDIA)
+                },
+                clockMs = { nowMs },
+                webViewFactory = { ctx ->
+                    WebViewLocaleGuard.createWebView(ctx).also { createdWebViews += it }
+                },
+            )
+
+            // Initial polls: zero WebViews created; single deduplicated prompt queued for trusted.example.
+            assertEquals(0, producer.pollAndProduce())
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertTrue(createdWebViews.isEmpty())
+            assertEquals(listOf("trusted.example"), filterStore.state.value.pendingPrompts.map { it.domain })
+
+            // Resident allows trusted.example -> offscreen WebView loads and renders frames.
+            val _ = filterStore.resolvePrompt("trusted.example", MediaDomainDecision.ALLOW_ONCE)
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, createdWebViews.size)
+            val webView = createdWebViews.single()
+            val client = webView.webViewClient
+            assertNotNull(client)
+            val _ = session.drainMediaFrames()
+
+            // Script/navigation redirect to non-whitelisted origin is blocked without queuing a prompt.
+            assertTrue(client.shouldOverrideUrlLoading(webView, mainFrameRequest("https://evil.example/track")))
+            assertTrue(filterStore.state.value.pendingPrompts.isEmpty())
+
+            // Script/navigation redirect to blocked domain is blocked.
+            assertTrue(client.shouldOverrideUrlLoading(webView, mainFrameRequest("https://blocked.example/ad")))
+
+            // Script/navigation redirect to whitelisted but unknown domain is blocked and queues consent prompt.
+            assertTrue(client.shouldOverrideUrlLoading(webView, mainFrameRequest("https://partner.example/page")))
+            assertEquals(listOf("partner.example"), filterStore.state.value.pendingPrompts.map { it.domain })
+
+            // Script/navigation redirect within whitelisted and allowed origin is permitted.
+            assertFalse(client.shouldOverrideUrlLoading(webView, mainFrameRequest("https://trusted.example/next")))
+
+            // Main-frame HTTP redirects to non-whitelisted, blocked, or unapproved origins return HTTP 403.
+            val nonWhitelistedResp = client.shouldInterceptRequest(webView, mainFrameRequest("https://evil.example/302"))
+            assertNotNull(nonWhitelistedResp)
+            assertEquals(403, nonWhitelistedResp!!.statusCode)
+
+            val blockedResp = client.shouldInterceptRequest(webView, mainFrameRequest("https://blocked.example/302"))
+            assertNotNull(blockedResp)
+            assertEquals(403, blockedResp!!.statusCode)
+
+            val pendingResp = client.shouldInterceptRequest(webView, mainFrameRequest("https://partner.example/302"))
+            assertNotNull(pendingResp)
+            assertEquals(403, pendingResp!!.statusCode)
+
+            // Revoking consent evicts the active slot on the next poll tick.
+            val _ = filterStore.resolvePrompt("trusted.example", MediaDomainDecision.DENY_ONCE)
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+
+            // Disabling filter does not bypass prim whitelist on nonWhitelistedHudId.
+            filterEnabled = false
+            nowMs += 200L
+            val _ = producer.pollAndProduce()
+            assertFalse(HudSharedMediaFaceKey(nonWhitelistedHudId, 0) in producer.activeFaceKeys)
+
+            producer.dispose()
+        } finally {
+            scope.cancel()
         }
     }
 }

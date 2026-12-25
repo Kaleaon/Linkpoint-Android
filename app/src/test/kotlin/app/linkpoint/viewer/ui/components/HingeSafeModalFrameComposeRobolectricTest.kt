@@ -39,38 +39,51 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.OfflineOutfitEntry
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.AutoReplaceSettingsDialogHost
 import app.linkpoint.viewer.ui.AutoReplaceSettingsScreen
 import app.linkpoint.viewer.ui.DevicePostureKind
+import app.linkpoint.viewer.ui.GridSplashPanel
 import app.linkpoint.viewer.ui.HingeBoundsPx
 import app.linkpoint.viewer.ui.LocalWindowPosture
 import app.linkpoint.viewer.ui.NotecardReaderBottomSheet
 import app.linkpoint.viewer.ui.NotificationCenterDrawer
+import app.linkpoint.viewer.ui.OfflineDressingRoomSheet
+import app.linkpoint.viewer.ui.OfflineHubAccountOption
 import app.linkpoint.viewer.ui.SystemDialogSheetHost
 import app.linkpoint.viewer.ui.WindowPostureState
 import app.linkpoint.viewer.ui.WorldModalToolSheet
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying that [ThemedBottomSheet] (`DEFAULT`,
@@ -220,7 +233,7 @@ class HingeSafeModalFrameComposeRobolectricTest {
                         playTransitionSound = false,
                         modifier = Modifier.testTag("test_stateful_dialog"),
                     ) {
-                        var count by rememberSaveable { mutableStateOf(0) }
+                        var count by rememberSaveable { mutableIntStateOf(0) }
                         ThemedButton(
                             onClick = { count++ },
                             modifier = Modifier.testTag("increment_dialog_state"),
@@ -428,7 +441,7 @@ class HingeSafeModalFrameComposeRobolectricTest {
             hingeBoundsPx = bookHinge,
             isSeparating = true,
         )
-        var mode by mutableStateOf(0)
+        var mode by mutableIntStateOf(0)
         lateinit var density: Density
 
         composeRule.setContent {
@@ -1099,5 +1112,795 @@ class HingeSafeModalFrameComposeRobolectricTest {
             relocatedHeightDp >= 180.dp,
         )
         val _ = composeRule.onNodeWithTag("sheet_ime_text_input").assertTextContains("Initial draft")
+    }
+
+    private fun assertFullWindowScrim(
+        label: String,
+        scrimBoundsDp: DpRect,
+        expectedWidthDp: Dp,
+        expectedHeightDp: Dp,
+    ) {
+        assertTrue(
+            "$label scrim left (${scrimBoundsDp.left}) must start at window leading edge",
+            scrimBoundsDp.left <= 1.dp,
+        )
+        assertTrue(
+            "$label scrim top (${scrimBoundsDp.top}) must start at window top edge",
+            scrimBoundsDp.top <= 1.dp,
+        )
+        assertTrue(
+            "$label scrim width (${scrimBoundsDp.width}) must cover full window ($expectedWidthDp)",
+            scrimBoundsDp.width >= expectedWidthDp - 2.dp,
+        )
+        assertTrue(
+            "$label scrim height (${scrimBoundsDp.height}) must cover full window ($expectedHeightDp)",
+            scrimBoundsDp.height >= expectedHeightDp - 2.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun accessibleModalOverlayHostRelocatesAboveHingeOnImeAndKeepsFullWindowScrim() {
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var dialogView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AccessibleModalOverlayHost(
+                        paneTitle = "Tabletop Drawer Overlay",
+                        onDismiss = {},
+                        overlayTestTag = "accessible_overlay_ime_root",
+                        scrimTestTag = "accessible_overlay_ime_scrim",
+                        playTransitionSound = false,
+                    ) { _, _ ->
+                        dialogView = LocalView.current
+                        observedMetrics = LocalHingeSafeModalPaneMetrics.current
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth(0.88f)
+                                .testTag("accessible_overlay_ime_panel"),
+                        ) {
+                            var query by rememberSaveable { mutableStateOf("Search places") }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp)
+                                    .testTag("accessible_overlay_ime_input"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("accessible_overlay_ime_panel").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "AccessibleModalOverlayHost TABLETOP (IME closed)",
+            initialBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        assertFullWindowScrim(
+            "AccessibleModalOverlayHost TABLETOP (IME closed)",
+            composeRule.onNodeWithTag("accessible_overlay_ime_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 600.dp,
+            expectedHeightDp = 800.dp,
+        )
+
+        val view = checkNotNull(dialogView) { "Expected AccessibleModalOverlayHost dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 280.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val relocatedBounds = composeRule.onNodeWithTag("accessible_overlay_ime_panel").getUnclippedBoundsInRoot()
+        val relocatedBottomPx = with(density) { relocatedBounds.bottom.toPx() }
+        val relocatedHeightDp = relocatedBounds.height
+        assertTrue(
+            "AccessibleModalOverlayHost panel must relocate above hinge top (${tabletopHinge.top}, got bottom=$relocatedBottomPx)",
+            relocatedBottomPx <= tabletopHinge.top + 1f,
+        )
+        assertTrue(
+            "Relocated AccessibleModalOverlayHost panel must retain usable height (got $relocatedHeightDp)",
+            relocatedHeightDp >= 180.dp,
+        )
+        assertTrue(
+            "LocalHingeSafeModalPaneMetrics should report relocation above hinge",
+            observedMetrics?.isRelocatedAboveHinge == true,
+        )
+        assertFullWindowScrim(
+            "AccessibleModalOverlayHost TABLETOP (IME open)",
+            composeRule.onNodeWithTag("accessible_overlay_ime_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 600.dp,
+            expectedHeightDp = 800.dp,
+        )
+        val _ = composeRule.onNodeWithTag("accessible_overlay_ime_input").assertTextContains("Search places")
+
+        composeRule.runOnUiThread {
+            val closedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+        }
+        composeRule.waitForIdle()
+
+        val returnedBounds = composeRule.onNodeWithTag("accessible_overlay_ime_panel").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "AccessibleModalOverlayHost TABLETOP (IME closed again)",
+            returnedBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        assertFalse(
+            "LocalHingeSafeModalPaneMetrics should clear relocation flag once IME closes",
+            observedMetrics?.isRelocatedAboveHinge == true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun autoReplaceSettingsDialogHostAvoidsHingeWithFullWindowScrimInBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = bookHinge,
+                isSeparating = true,
+            ),
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    AutoReplaceSettingsDialogHost(
+                        host = app.host,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bookSurfaceBounds = composeRule.onNodeWithTag("auto_replace_settings_modal_frame").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "AutoReplaceSettingsDialogHost BOOK",
+            bookSurfaceBounds,
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+        )
+        val bookPaneBounds = composeRule.onNodeWithTag("hinge_safe_auto_replace_settings_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "AutoReplaceSettingsDialogHost BOOK pane must stay constrained to trailing half-pane (width=${bookPaneBounds.width})",
+            bookPaneBounds.width <= 360.dp,
+        )
+        assertFullWindowScrim(
+            "AutoReplaceSettingsDialogHost BOOK",
+            composeRule.onNodeWithTag("auto_replace_settings_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = tabletopHinge,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val tabletopSurfaceBounds = composeRule.onNodeWithTag("auto_replace_settings_modal_frame").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "AutoReplaceSettingsDialogHost TABLETOP",
+            tabletopSurfaceBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        val tabletopPaneBounds = composeRule.onNodeWithTag("hinge_safe_auto_replace_settings_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "AutoReplaceSettingsDialogHost TABLETOP pane must stay constrained to lower half-pane (height=${tabletopPaneBounds.height})",
+            tabletopPaneBounds.height <= 450.dp,
+        )
+        assertFullWindowScrim(
+            "AutoReplaceSettingsDialogHost TABLETOP",
+            composeRule.onNodeWithTag("auto_replace_settings_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun offlineDressingRoomSheetAvoidsHingeWithFullWindowScrimInBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val account = OfflineHubAccountOption(
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Test Resident",
+            canonicalScope = "agni:test resident",
+            legacyAccountKey = "test resident",
+        )
+        val entry = OfflineOutfitEntry(
+            folderId = UUID.fromString("00000000-0000-0000-0000-000000000042"),
+            name = "Evening Gala",
+            itemCount = 4,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = false,
+        )
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = bookHinge,
+                isSeparating = true,
+            ),
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    OfflineDressingRoomSheet(
+                        host = app.host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Evening Gala",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bookSurfaceBounds = composeRule.onNodeWithTag("offline_dressing_room_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "OfflineDressingRoomSheet BOOK",
+            bookSurfaceBounds,
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+        )
+        val bookPaneBounds = composeRule.onNodeWithTag("hinge_safe_offline_dressing_room_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "OfflineDressingRoomSheet BOOK pane must stay constrained to trailing half-pane (width=${bookPaneBounds.width})",
+            bookPaneBounds.width <= 360.dp,
+        )
+        assertFullWindowScrim(
+            "OfflineDressingRoomSheet BOOK",
+            composeRule.onNodeWithTag("offline_dressing_room_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = tabletopHinge,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val tabletopSurfaceBounds = composeRule.onNodeWithTag("offline_dressing_room_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "OfflineDressingRoomSheet TABLETOP",
+            tabletopSurfaceBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        val tabletopPaneBounds = composeRule.onNodeWithTag("hinge_safe_offline_dressing_room_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "OfflineDressingRoomSheet TABLETOP pane must stay constrained to lower half-pane (height=${tabletopPaneBounds.height})",
+            tabletopPaneBounds.height <= 450.dp,
+        )
+        assertFullWindowScrim(
+            "OfflineDressingRoomSheet TABLETOP",
+            composeRule.onNodeWithTag("offline_dressing_room_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun gridSplashWebDialogAvoidsHingeWithFullWindowScrimInBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = bookHinge,
+                isSeparating = true,
+            ),
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    GridSplashPanel(
+                        host = app.host,
+                        grid = Grid.AGNI,
+                        selectedDestination = null,
+                        onSelectDestination = {},
+                        onClearDestination = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_splash_open_button").performClick()
+        composeRule.waitForIdle()
+
+        val bookDialogBounds = composeRule.onNodeWithTag("grid_splash_web_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "GridSplashPanel web dialog BOOK",
+            bookDialogBounds,
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+        )
+        assertTrue(
+            "GridSplashPanel web dialog BOOK width must clamp to constrained half-pane (width=${bookDialogBounds.width})",
+            bookDialogBounds.width <= 350.dp,
+        )
+        assertFullWindowScrim(
+            "GridSplashPanel web dialog BOOK",
+            composeRule.onNodeWithTag("grid_splash_web_dialog_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = tabletopHinge,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val tabletopDialogBounds = composeRule.onNodeWithTag("grid_splash_web_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "GridSplashPanel web dialog TABLETOP",
+            tabletopDialogBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        assertTrue(
+            "GridSplashPanel web dialog TABLETOP height must clamp to constrained lower half-pane (height=${tabletopDialogBounds.height})",
+            tabletopDialogBounds.height <= 440.dp,
+        )
+        assertFullWindowScrim(
+            "GridSplashPanel web dialog TABLETOP",
+            composeRule.onNodeWithTag("grid_splash_web_dialog_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedModalDialogDefaultPropertiesClearsVerticalHingeInBookPosture() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedModalDialog(
+                        onDismissRequest = {},
+                        paneTitle = "Default properties modal",
+                        playTransitionSound = false,
+                    ) { _ ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("default_props_modal_content"),
+                        ) {
+                            Text("Default properties body")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag("default_props_modal_content").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "ThemedModalDialog default properties BOOK",
+            bounds,
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun nestedHingeSafeModalFrameReusesAncestorMetricsWithoutDoubleOffsetInBookAndTabletop() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = bookHinge,
+                isSeparating = true,
+            ),
+        )
+        lateinit var density: Density
+        var outerMetrics: HingeSafeModalPaneMetrics? = null
+        var innerMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    HingeSafeModalFrame(
+                        paneContentAlignment = Alignment.Center,
+                        fillWindowWhenUnconstrained = true,
+                        scrimColor = Color.Black.copy(alpha = 0.5f),
+                        scrimTestTag = "outer_nested_guard_scrim",
+                        paneTestTag = "outer_nested_guard_pane",
+                    ) { outer ->
+                        outerMetrics = outer
+                        HingeSafeModalFrame(
+                            paneContentAlignment = Alignment.Center,
+                            fillWindowWhenUnconstrained = false,
+                            scrimColor = Color.Red.copy(alpha = 0.5f),
+                            onScrimClick = {},
+                            paneTestTag = "inner_nested_guard_pane",
+                        ) { inner ->
+                            innerMetrics = inner
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("nested_guard_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bookOuter = checkNotNull(outerMetrics)
+        val bookInner = checkNotNull(innerMetrics)
+        assertNotNull(bookOuter)
+        assertTrue("Inner HingeSafeModalFrame must preserve isConstrained == true in BOOK", bookInner.isConstrained)
+        assertEquals(bookOuter.paneWidthDp, bookInner.paneWidthDp)
+        assertEquals(bookOuter.paneHeightDp, bookInner.paneHeightDp)
+        val bookOuterPaneBounds = composeRule.onNodeWithTag("outer_nested_guard_pane").getUnclippedBoundsInRoot()
+        val bookNestedBounds = composeRule.onNodeWithTag("nested_guard_content").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("Nested HingeSafeModalFrame BOOK", bookNestedBounds, density, bookHinge, DevicePostureKind.BOOK)
+        assertTrue(
+            "Nested frame must not double-offset in BOOK (outerLeft=${bookOuterPaneBounds.left}, innerLeft=${bookNestedBounds.left})",
+            kotlin.math.abs((bookNestedBounds.left - bookOuterPaneBounds.left).value) <= 1f,
+        )
+        assertFullWindowScrim(
+            "Nested HingeSafeModalFrame BOOK",
+            composeRule.onNodeWithTag("outer_nested_guard_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = tabletopHinge,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val tabletopOuter = checkNotNull(outerMetrics)
+        val tabletopInner = checkNotNull(innerMetrics)
+        assertTrue("Inner HingeSafeModalFrame must preserve isConstrained == true in TABLETOP", tabletopInner.isConstrained)
+        assertEquals(tabletopOuter.paneWidthDp, tabletopInner.paneWidthDp)
+        assertEquals(tabletopOuter.paneHeightDp, tabletopInner.paneHeightDp)
+        val tabletopOuterPaneBounds = composeRule.onNodeWithTag("outer_nested_guard_pane").getUnclippedBoundsInRoot()
+        val tabletopNestedBounds = composeRule.onNodeWithTag("nested_guard_content").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "Nested HingeSafeModalFrame TABLETOP",
+            tabletopNestedBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        assertTrue(
+            "Nested frame must not double-offset in TABLETOP (outerTop=${tabletopOuterPaneBounds.top}, innerTop=${tabletopNestedBounds.top})",
+            kotlin.math.abs((tabletopNestedBounds.top - tabletopOuterPaneBounds.top).value) <= 1f,
+        )
+        assertFullWindowScrim(
+            "Nested HingeSafeModalFrame TABLETOP",
+            composeRule.onNodeWithTag("outer_nested_guard_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun systemDialogSheetHostStaysClearOfVerticalHingeInBookPostureOnIme() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val alert = NotificationRecord(
+            id = "hinge-book-ime-alert-1",
+            kind = NotificationKind.SIMULATOR_ALERT,
+            category = NotificationCategory.ALERTS,
+            title = "Book Posture Region Notice",
+            body = "Simulator notice verifying vertical hinge clearance in BOOK posture when the soft keyboard opens.",
+            timestampMs = 1_700_000_000_000L,
+            status = NotificationStatus.UNREAD,
+        )
+        app.host.session.restoreClearedNotifications(listOf(alert))
+
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                hostView = LocalView.current
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(64.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                SystemDialogSheetHost(
+                                    host = app.host,
+                                    modifier = Modifier.fillMaxSize(),
+                                    isZen = false,
+                                    renderPaymentModal = {},
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(80.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val closedBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge(
+                "SystemDialogSheetHost BOOK (IME closed)",
+                closedBounds,
+                density,
+                bookHinge,
+                DevicePostureKind.BOOK,
+            )
+
+            val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+            val imeHeightPx = with(density) { 300.dp.roundToPx() }
+            composeRule.runOnUiThread {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+
+            val imeBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge(
+                "SystemDialogSheetHost BOOK (IME open)",
+                imeBounds,
+                density,
+                bookHinge,
+                DevicePostureKind.BOOK,
+            )
+            val imeHeightDp = imeBounds.bottom - imeBounds.top
+            assertTrue(
+                "SystemDialogSheetHost in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+                imeHeightDp >= 120.dp,
+            )
+        } finally {
+            app.host.session.dismissNotification(alert.id)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedDialogStaysClearOfVerticalHingeInBookPostureOnImeAndPreservesTextAndFocus() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var dialogView: View? = null
+        val focusRequester = FocusRequester()
+        var textFieldFocused by mutableStateOf(false)
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedDialog(
+                        title = "Book Script Prompt",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        modifier = Modifier.testTag("test_ime_book_dialog"),
+                    ) {
+                        dialogView = LocalView.current
+                        var draft by rememberSaveable { mutableStateOf("") }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { textFieldFocused = it.isFocused }
+                                .testTag("dialog_book_ime_text_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME closed)", initialBounds, density, bookHinge, DevicePostureKind.BOOK)
+
+        composeRule.runOnUiThread { focusRequester.requestFocus() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_book_ime_text_input").performTextInput("llWhisper(0, \"book\")")
+        composeRule.waitForIdle()
+        assertTrue("Text field should be focused before keyboard open", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+
+        val view = checkNotNull(dialogView) { "Expected dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 280.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val imeBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME open)", imeBounds, density, bookHinge, DevicePostureKind.BOOK)
+        val imeHeightDp = imeBounds.bottom - imeBounds.top
+        assertTrue(
+            "ThemedDialog in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+            imeHeightDp >= 180.dp,
+        )
+        assertTrue("Text field must retain focus after BOOK IME open", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+
+        composeRule.runOnUiThread {
+            val closedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+        }
+        composeRule.waitForIdle()
+
+        val returnedBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME closed again)", returnedBounds, density, bookHinge, DevicePostureKind.BOOK)
+        assertTrue("Text field must retain focus after closing keyboard", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedBottomSheetStaysClearOfVerticalHingeInBookPostureOnImeAndKeepsUsableHeight() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var sheetDialogView: View? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        title = "Book Input Sheet",
+                        onDismissRequest = {},
+                        archetype = AdaptiveSheetArchetype.DEFAULT,
+                        playTransitionSound = false,
+                    ) {
+                        sheetDialogView = LocalView.current
+                        var value by rememberSaveable { mutableStateOf("Book draft") }
+                        BasicTextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                                .testTag("sheet_book_ime_text_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedBottomSheet BOOK (IME closed)", initialBounds, density, bookHinge, DevicePostureKind.BOOK)
+
+        val view = checkNotNull(sheetDialogView) { "Expected bottom sheet dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 300.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val imeBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedBottomSheet BOOK (IME open)", imeBounds, density, bookHinge, DevicePostureKind.BOOK)
+        val imeHeightDp = imeBounds.bottom - imeBounds.top
+        assertTrue(
+            "ThemedBottomSheet in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+            imeHeightDp >= 180.dp,
+        )
+        val _ = composeRule.onNodeWithTag("sheet_book_ime_text_input").assertTextContains("Book draft")
     }
 }

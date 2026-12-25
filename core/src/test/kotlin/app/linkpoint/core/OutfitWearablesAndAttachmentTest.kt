@@ -45,6 +45,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -1722,12 +1723,13 @@ class OutfitWearablesAndAttachmentTest {
                 assertEquals(newShapeAssetId, wornShape.assetId)
                 assertTrue(fetchInventory2Requests.any { newShapeTargetId in it })
 
-                // 3) wearFolderOutfitItems on a folder with an unloaded link fetches via FetchInventory2 before AgentIsNowWearing.
+                // 3) wearFolderOutfitItemsResult on a folder with an unloaded link fetches via FetchInventory2 before AgentIsNowWearing.
                 session.fetchInventoryFolder(myOutfitsId)
                 assertNull(session.inventory.value.findItem(pantsTargetId))
                 val folderCountBefore = sim.packets.count { it.first == Msg.AgentIsNowWearing }
-                val dispatched = session.wearFolderOutfitItems(myOutfitsId)
-                assertEquals(1, dispatched)
+                val folderRes = session.wearFolderOutfitItemsResult(myOutfitsId)
+                assertTrue("Expected Success wearing folder items, got $folderRes", folderRes is OutfitActionResult.Success)
+                assertEquals(1, (folderRes as OutfitActionResult.Success).itemCount)
                 val folderWearing = sim.awaitState(what = "folder AgentIsNowWearing") { f ->
                     f.packets.filter { it.first == Msg.AgentIsNowWearing }
                         .drop(folderCountBefore)
@@ -2168,7 +2170,14 @@ class OutfitWearablesAndAttachmentTest {
                 }
 
                 method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
-                    HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray())
+                    val parsed = body?.let { runCatching { Llsd.parseXml(it) as? Map<*, *> }.getOrNull() }
+                    val count = ((parsed?.get("links") as? List<*>)?.size ?: 1).coerceAtLeast(1)
+                    val linksJson = (1..count).joinToString(",") { """{"item_id":"${UUID.randomUUID()}"}""" }
+                    HttpResponse(200, """{"_embedded":{"links":[$linksJson]}}""".toByteArray())
+                }
+
+                method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 }
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -2316,7 +2325,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
 
                 val reqBeforeFolder = sim.packets.count { it.first == Msg.AgentWearablesRequest }
-                session.wearFolderOutfitItems(casualOutfitId)
+                val _ = session.wearFolderOutfitItemsResult(casualOutfitId)
                 val _ = sim.awaitState(what = "AgentWearablesRequest for brokenFolder") { f ->
                     f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeFolder }
                 }
@@ -2736,7 +2745,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsGuardsUnsyncedWearablesButStillAllowsAttachmentOnlyFolders(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultGuardsUnsyncedWearablesButStillAllowsAttachmentOnlyFolders(): Unit = runBlocking {
         val unpackWearableFolderId = UUID.fromString("00000000-0000-4000-8000-000000000531")
         val unpackAttachFolderId = UUID.fromString("00000000-0000-4000-8000-000000000532")
         val shirtId = UUID.fromString("10000000-0000-4000-8000-000000000531")
@@ -2832,8 +2841,8 @@ class OutfitWearablesAndAttachmentTest {
 
                 val reqCountBefore = sim.packets.count { it.first == Msg.AgentWearablesRequest }
                 val linkCountBefore = sim.packets.count { it.first == Msg.LinkInventoryItem }
-                val wearableDispatched = session.wearFolderOutfitItems(unpackWearableFolderId)
-                assertEquals("Unsynced wearable folder must not dispatch wearables", 0, wearableDispatched)
+                val wearableRes = session.wearFolderOutfitItemsResult(unpackWearableFolderId)
+                assertTrue("Unsynced wearable folder must fail before sync, got $wearableRes", wearableRes is OutfitActionResult.Failed)
                 val _ = sim.awaitState(what = "AgentWearablesRequest after unsynced folder") { f ->
                     f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
                 }
@@ -2849,8 +2858,9 @@ class OutfitWearablesAndAttachmentTest {
                 )
 
                 // Attachment-only folder must still work before wearable sync completes.
-                val attachDispatched = session.wearFolderOutfitItems(unpackAttachFolderId)
-                assertEquals(1, attachDispatched)
+                val attachRes = session.wearFolderOutfitItemsResult(unpackAttachFolderId)
+                assertTrue("Expected Success wearing attachment-only folder, got $attachRes", attachRes is OutfitActionResult.Success)
+                assertEquals(1, (attachRes as OutfitActionResult.Success).itemCount)
                 val _ = sim.awaitPacket(Msg.RezMultipleAttachmentsFromInv)
                 assertTrue(hatId in session.wornAttachmentIds.value)
             } finally {
@@ -5223,7 +5233,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsPrefetchesAttachmentLinksAndFiltersTrashedAndBrokenItems(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultPrefetchesAttachmentLinksAndFiltersTrashedAndBrokenItems(): Unit = runBlocking {
         val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
         val folderId = UUID.fromString("00000000-0000-4000-8000-000000000704")
@@ -5376,7 +5386,7 @@ class OutfitWearablesAndAttachmentTest {
                 syncEmptyInitialWearables(sim, session)
                 session.fetchInventoryFolder(folderId)
 
-                val _ = session.wearFolderOutfitItems(folderId)
+                val _ = session.wearFolderOutfitItemsResult(folderId)
 
                 val rezzedIds = sim.awaitState(what = "RezMultipleAttachmentsFromInv for valid hat") { f ->
                     f.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }
@@ -5408,7 +5418,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsAllowsValidUnloadedAttachmentLinkWithoutItemFetchCap(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultAllowsValidUnloadedAttachmentLinkWithoutItemFetchCap(): Unit = runBlocking {
         val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
         val folderId = UUID.fromString("00000000-0000-4000-8000-000000000705")
         val unloadedHatTargetId = UUID.fromString("10000000-0000-4000-8000-000000000741")
@@ -5511,8 +5521,9 @@ class OutfitWearablesAndAttachmentTest {
                 session.fetchInventoryFolder(trashId)
                 session.fetchInventoryFolder(folderId)
 
-                val dispatched = session.wearFolderOutfitItems(folderId)
-                assertEquals(1, dispatched)
+                val folderRes = session.wearFolderOutfitItemsResult(folderId)
+                assertTrue("Expected Success wearing unloaded attachment link, got $folderRes", folderRes is OutfitActionResult.Success)
+                assertEquals(1, (folderRes as OutfitActionResult.Success).itemCount)
 
                 val _ = notices.awaitStateValue(what = "2 skipped links notice") { list ->
                     list.filterIsInstance<ViewerNotice.Error>().firstOrNull { "Skipped 2 broken outfit links" in it.text }
@@ -5553,7 +5564,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsCopiesLinkedLibraryWearableAndAttachmentToDefaultFolders(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultCopiesLinkedLibraryWearableAndAttachmentToDefaultFolders(): Unit = runBlocking {
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
         val shoppingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000706")
         val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000900")
@@ -5734,8 +5745,9 @@ class OutfitWearablesAndAttachmentTest {
                     loaded = setOf(rootId, cofId, clothingFolderId, objectsId, shoppingFolderId, libOutfitId),
                 )
 
-                val dispatched = session.wearFolderOutfitItems(shoppingFolderId)
-                assertEquals(3, dispatched)
+                val folderRes = session.wearFolderOutfitItemsResult(shoppingFolderId)
+                assertTrue("Expected Success wearing library folder items, got $folderRes", folderRes is OutfitActionResult.Success)
+                assertEquals(3, (folderRes as OutfitActionResult.Success).itemCount)
 
                 val rezzedIds = sim.awaitState(what = "RezMultipleAttachmentsFromInv for copied hat") { f ->
                     f.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }
@@ -5775,7 +5787,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsSkipsNonCopyableLibraryItemsAndPreservesPriorBodyParts(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultSkipsNonCopyableLibraryItemsAndPreservesPriorBodyParts(): Unit = runBlocking {
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
         val shoppingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000707")
         val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000910")
@@ -5928,7 +5940,7 @@ class OutfitWearablesAndAttachmentTest {
                     loaded = setOf(rootId, cofId, clothingFolderId, objectsId, shoppingFolderId, libOutfitId),
                 )
 
-                val _ = session.wearFolderOutfitItems(shoppingFolderId)
+                val _ = session.wearFolderOutfitItemsResult(shoppingFolderId)
 
                 val _ = notices.awaitStateValue(what = "skipped Library item notice") { list ->
                     list.filterIsInstance<ViewerNotice.Error>().firstOrNull { "Skipped 1 item that could not be copied" in it.text }
@@ -5951,7 +5963,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsPrefetchesUnloadedLibraryAttachmentLinkBeforeWearablesSync(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultPrefetchesUnloadedLibraryAttachmentLinkBeforeWearablesSync(): Unit = runBlocking {
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
         val shoppingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000708")
         val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000920")
@@ -6139,8 +6151,9 @@ class OutfitWearablesAndAttachmentTest {
                     loaded = setOf(rootId, cofId, clothingFolderId, objectsId, shoppingFolderId),
                 )
 
-                val dispatched = session.wearFolderOutfitItems(shoppingFolderId)
-                assertEquals("Unsynced wearFolderOutfitItems should return attachment-only count", 1, dispatched)
+                val folderRes = session.wearFolderOutfitItemsResult(shoppingFolderId)
+                assertTrue("Unsynced wearFolderOutfitItemsResult should succeed for attachment-only items, got $folderRes", folderRes is OutfitActionResult.Success)
+                assertEquals("Unsynced wearFolderOutfitItemsResult should return attachment-only count", 1, (folderRes as OutfitActionResult.Success).itemCount)
 
                 val rezzedIds = sim.awaitState(what = "RezMultipleAttachmentsFromInv for copied prefetched Library hat") { f ->
                     f.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }
@@ -6165,7 +6178,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsDirectLibraryPathReturnsAttachmentOnlyCountBeforeWearablesSync(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultDirectLibraryPathReturnsAttachmentOnlyCountBeforeWearablesSync(): Unit = runBlocking {
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
         val shoppingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000709")
         val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000930")
@@ -6327,8 +6340,9 @@ class OutfitWearablesAndAttachmentTest {
                     loaded = setOf(rootId, cofId, clothingFolderId, objectsId, shoppingFolderId, libOutfitId),
                 )
 
-                val dispatched = session.wearFolderOutfitItems(shoppingFolderId)
-                assertEquals("Direct Library path before wearable sync must return attachment-only count", 1, dispatched)
+                val folderRes = session.wearFolderOutfitItemsResult(shoppingFolderId)
+                assertTrue("Direct Library path before wearable sync should succeed for attachment-only items, got $folderRes", folderRes is OutfitActionResult.Success)
+                assertEquals("Direct Library path before wearable sync must return attachment-only count", 1, (folderRes as OutfitActionResult.Success).itemCount)
 
                 val rezzedIds = sim.awaitState(what = "RezMultipleAttachmentsFromInv for copied Library hat") { f ->
                     f.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }
@@ -6349,7 +6363,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsAbortsCommitWhenDisconnectedDuringLibraryCopy(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultAbortsCommitWhenDisconnectedDuringLibraryCopy(): Unit = runBlocking {
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
         val shoppingFolderId = UUID.fromString("00000000-0000-4000-8000-00000000070a")
         val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000940")
@@ -6521,8 +6535,7 @@ class OutfitWearablesAndAttachmentTest {
                 val wearingCountBefore = sim.packets.count { it.first == Msg.AgentIsNowWearing }
                 val rezCountBefore = sim.packets.count { it.first == Msg.RezMultipleAttachmentsFromInv }
 
-                val dispatched = session.wearFolderOutfitItems(shoppingFolderId)
-                assertEquals(2, dispatched)
+                val wearJob = scope.async { session.wearFolderOutfitItemsResult(shoppingFolderId) }
 
                 // Wait until Library copy is in flight, then disconnect before it finishes.
                 copyStarted.await()
@@ -6535,11 +6548,8 @@ class OutfitWearablesAndAttachmentTest {
 
                 val _ = allowCopyToFinish.complete(Unit)
 
-                // Wait until the outfit mutation lock is released (applyFolderOutfitItemsAsync finished).
-                val mutexField = ViewerSession::class.java.getDeclaredField("outfitMutationMutex").apply { isAccessible = true }
-                val mutex = mutexField.get(session) as kotlinx.coroutines.sync.Mutex
-                mutex.lock()
-                mutex.unlock()
+                val wearResult = withTimeout(5_000L) { wearJob.await() }
+                assertTrue("Mid-copy disconnect must return NotConnected, got $wearResult", wearResult is OutfitActionResult.NotConnected)
 
                 assertTrue("Mid-copy disconnect must not throw uncaught exceptions: $uncaughtErrors", uncaughtErrors.isEmpty())
                 assertEquals(
@@ -6731,7 +6741,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun `wearFolderOutfitItems skips already-worn HUD, deduplicates targets, keeps COF complete, and handles all-worn folder`() = runBlocking {
+    fun `wearFolderOutfitItemsResult skips already-worn HUD, deduplicates targets, keeps COF complete, and handles all-worn folder`() = runBlocking {
         val wornHudId = UUID.randomUUID()
         val newNecklaceId = UUID.randomUUID()
         val newBraceletId = UUID.randomUUID()
@@ -6807,8 +6817,9 @@ class OutfitWearablesAndAttachmentTest {
                 )
 
                 val packetCountBefore = sim.packets.size
-                val appliedCount = session.wearFolderOutfitItems(accessoryFolderId)
-                assertEquals(4, appliedCount)
+                val appliedRes = session.wearFolderOutfitItemsResult(accessoryFolderId)
+                assertTrue("Expected Success wearing accessory folder, got $appliedRes", appliedRes is OutfitActionResult.Success)
+                assertEquals(4, (appliedRes as OutfitActionResult.Success).itemCount)
 
                 // awaitCondition, not awaitState: FakeSim.awaitState returns
                 // the first non-null check result, and a Boolean false is
@@ -6839,8 +6850,9 @@ class OutfitWearablesAndAttachmentTest {
                 // Now wear a folder where every attachment is already worn.
                 val packetCountBeforeAllWorn = sim.packets.size
                 val noticesBeforeAllWorn = notices.size
-                val allWornCount = session.wearFolderOutfitItems(allWornFolderId)
-                assertEquals(1, allWornCount)
+                val allWornRes = session.wearFolderOutfitItemsResult(allWornFolderId)
+                assertTrue("Expected Success for all-worn folder, got $allWornRes", allWornRes is OutfitActionResult.Success)
+                assertEquals(1, (allWornRes as OutfitActionResult.Success).itemCount)
 
                 val mutexField = ViewerSession::class.java.getDeclaredField("outfitMutationMutex").apply { isAccessible = true }
                 val mutex = mutexField.get(session) as kotlinx.coroutines.sync.Mutex
@@ -7022,7 +7034,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun `wearFolderOutfitItems guards batch attachments in pendingOptimisticCofAdds during async COF sync and clears on completion and error`(): Unit = runBlocking {
+    fun `wearFolderOutfitItemsResult guards batch attachments in pendingOptimisticCofAdds during async COF sync and clears on completion and error`(): Unit = runBlocking {
         val folder1Id = UUID.randomUUID()
         val folder2Id = UUID.randomUUID()
         val att1Id = UUID.randomUUID()
@@ -7142,8 +7154,9 @@ class OutfitWearablesAndAttachmentTest {
                 val reconcileMethod = ViewerSession::class.java.getDeclaredMethod("reconcileAttachmentLifecycle").apply { isAccessible = true }
 
                 // 1. Success path: simulator Attached events arriving while async folder COF sync is in flight.
-                val appliedCount = session.wearFolderOutfitItems(folder1Id)
-                assertEquals(2, appliedCount)
+                val appliedRes = session.wearFolderOutfitItemsResult(folder1Id)
+                assertTrue("Expected Success wearing folder1, got $appliedRes", appliedRes is OutfitActionResult.Success)
+                assertEquals(2, (appliedRes as OutfitActionResult.Success).itemCount)
                 withTimeout(5_000L) { enteredSync.await() }
 
                 assertTrue("att1 must be guarded in pendingOptimisticCofAdds during folder COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att1Id))
@@ -7167,8 +7180,9 @@ class OutfitWearablesAndAttachmentTest {
                 enteredSync = CompletableDeferred()
                 releaseSync = CompletableDeferred()
                 failSync = true
-                val errCount = session.wearFolderOutfitItems(folder2Id)
-                assertEquals(1, errCount)
+                val errRes = session.wearFolderOutfitItemsResult(folder2Id)
+                assertTrue("Expected Success dispatching folder2 before async COF failure, got $errRes", errRes is OutfitActionResult.Success)
+                assertEquals(1, (errRes as OutfitActionResult.Success).itemCount)
                 withTimeout(5_000L) { enteredSync.await() }
                 assertTrue("att3 must be guarded during folder COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att3Id))
                 val _ = releaseSync.complete(Unit)

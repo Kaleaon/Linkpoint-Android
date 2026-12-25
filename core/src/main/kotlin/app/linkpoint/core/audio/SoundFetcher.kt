@@ -4,6 +4,8 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.scene.AssetStreamingTier
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -54,14 +56,31 @@ class SoundFetcher(
     private val entries = object : LinkedHashMap<UUID, Entry>(64, 0.75f, true) {}
     private var cachedBytes = 0L
 
+    // The null UUID and the blank/invisible/default-avatar/BoM texture
+    // sentinels can never name a sound: a sound slot carrying one (corrupt
+    // or hand-edited data)
+    // has no asset to fetch, so never download, cache, or record a failure
+    // for it, and never serve a poisoned entry.
+    private fun isSentinelSoundId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+        AvatarTextureSlots.isBomSentinel(id)
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun peek(id: UUID): Sound? = synchronized(lock) { entries[id] }?.result?.let {
-        if (it.isCompleted && !it.isCancelled) it.getCompleted().getOrNull() else null
+    fun peek(id: UUID): Sound? {
+        if (isSentinelSoundId(id)) return null
+        return synchronized(lock) { entries[id] }?.result?.let {
+            if (it.isCompleted && !it.isCancelled) it.getCompleted().getOrNull() else null
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun failure(id: UUID): Throwable? = synchronized(lock) { entries[id] }?.result?.let {
-        if (it.isCompleted && !it.isCancelled) it.getCompleted().exceptionOrNull() else null
+    fun failure(id: UUID): Throwable? {
+        if (isSentinelSoundId(id)) return null
+        return synchronized(lock) { entries[id] }?.result?.let {
+            if (it.isCompleted && !it.isCancelled) it.getCompleted().exceptionOrNull() else null
+        }
     }
 
     override fun isReady(soundId: UUID) = peek(soundId) != null
@@ -76,6 +95,9 @@ class SoundFetcher(
      * When [forceRetry] is true, bypasses the [retryAfterMs] failure cooldown to start a fresh download.
      */
     suspend fun fetch(soundId: UUID, forceRetry: Boolean = false): Result<Sound> {
+        if (isSentinelSoundId(soundId)) {
+            return Result.failure(java.io.IOException("Sentinel texture id names no sound asset"))
+        }
         val entry = requestEntry(soundId, forceRetry = forceRetry)
             ?: return Result.failure(java.io.IOException("No ViewerAsset capability for sound $soundId"))
         return try {
@@ -89,6 +111,7 @@ class SoundFetcher(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun requestEntry(soundId: UUID, forceRetry: Boolean): Entry? {
+        if (isSentinelSoundId(soundId)) return null
         val cacheKey = "sound_$soundId"
         val cap = capability()
         if (cap == null && diskCache?.contains(cacheKey) != true) return null

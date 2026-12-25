@@ -61,6 +61,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -71,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -760,7 +762,7 @@ private fun TerrainGroundSurfacesCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.surfaceContainerHigh,
-                    contentPadding = PaddingValues(10.dp),
+                    contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_terrain_pbr_unavailable_note"),
@@ -942,7 +944,7 @@ private fun TerrainElevationRangesCard(
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
                             containerColor = cs.surfaceContainerLow,
-                            contentPadding = PaddingValues(10.dp),
+                            contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                             modifier = Modifier.weight(1f),
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
@@ -1158,6 +1160,7 @@ private fun TerrainSurfaceSwatch(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     ThemedCard(
         onClick = if (enabled || mode == TerrainSurfaceMode.PBR) onSelectOrEdit else null,
         borderColor = if (isSelected) cs.primary else cs.outlineVariant,
@@ -1185,7 +1188,7 @@ private fun TerrainSurfaceSwatch(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Layout.Layers,
@@ -1207,7 +1210,7 @@ private fun TerrainSurfaceSwatch(
             if (enabled) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = cs.surfaceContainerLowest.copy(alpha = 0.85f),
+                    containerColor = cs.hudOverlaySurface(look),
                     borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                     contentPadding = PaddingValues(6.dp),
                     modifier = Modifier
@@ -1228,8 +1231,8 @@ private fun TerrainSurfaceSwatch(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .background(cs.hudOverlaySurface(look))
+                    .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 6.dp),
             ) {
                 Text(
                     text = slotLabel,
@@ -1381,7 +1384,10 @@ private fun InventoryMaterialPickerDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             if (inventory.libraryRootId != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                ThemedFlowActionRow(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) {
                     ThemedChip(
                         selected = !effectiveUseLibrary,
                         onClick = { useLibrary = false },
@@ -1412,7 +1418,7 @@ private fun InventoryMaterialPickerDialog(
                     text = stringResource(R.string.settings_estate_admin_terrain_material_picker_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 12.dp),
+                    modifier = Modifier.padding(vertical = LocalLinkpointLook.current.densityTokens.cardPadding),
                 )
             } else {
                 LazyColumn(
@@ -1424,7 +1430,10 @@ private fun InventoryMaterialPickerDialog(
                     items(filtered, key = { it.item.id }) { entry ->
                         ThemedCard(
                             onClick = { onSelectMaterial(entry.assetId) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(
+                                horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                                vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

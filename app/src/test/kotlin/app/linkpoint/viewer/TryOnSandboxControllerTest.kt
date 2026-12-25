@@ -6,11 +6,14 @@ import app.linkpoint.core.TryOnBlockedSlot
 import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
+import app.linkpoint.core.TryOnRevertFailureReason
 import app.linkpoint.core.TryOnRevertResult
+import app.linkpoint.core.TryOnUnresolvedItem
 import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,12 +30,15 @@ class TryOnSandboxControllerTest {
         var revertSnapshots = mutableListOf<TryOnOutfitSnapshot>()
         var restoreWearableSlotOrderCalls = mutableListOf<Pair<TryOnOutfitSnapshot, WearableType>>()
         var detachCalls = mutableListOf<Pair<UUID, String>>()
+        var validateRestoreAttachmentCalls = mutableListOf<Pair<UUID, Int>>()
         var restoreAttachmentCalls = mutableListOf<Pair<UUID, Int>>()
         var takeOffWearableCalls = mutableListOf<UUID>()
         var restoreWearableCalls = mutableListOf<Pair<UUID, WearableType>>()
+        val callLog = mutableListOf<String>()
 
         var revertAction: (suspend (TryOnOutfitSnapshot) -> TryOnRevertResult)? = null
         var nextRestoreSlotOrderResult: OutfitActionResult = OutfitActionResult.Success(itemCount = 1)
+        var nextValidateRestoreAttachmentResult: OutfitActionResult = OutfitActionResult.Success(itemCount = 1)
         var nextRevertResult: TryOnRevertResult = TryOnRevertResult(
             restoredAttachmentCount = 1,
             detachedAttachmentCount = 1,
@@ -90,11 +96,19 @@ class TryOnSandboxControllerTest {
 
         override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult {
             detachCalls += itemId to pointName
+            callLog += "detach:$itemId"
             return OutfitActionResult.Success(itemCount = 1)
         }
 
-        override fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult {
+        override suspend fun validateRestoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult {
+            validateRestoreAttachmentCalls += itemId to pointId
+            callLog += "validate:$itemId"
+            return nextValidateRestoreAttachmentResult
+        }
+
+        override suspend fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult {
             restoreAttachmentCalls += itemId to pointId
+            callLog += "restore:$itemId"
             return OutfitActionResult.Success(itemCount = 1)
         }
 
@@ -103,7 +117,7 @@ class TryOnSandboxControllerTest {
             return OutfitActionResult.Success(itemCount = 1)
         }
 
-        override fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult {
+        override suspend fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult {
             restoreWearableCalls += itemId to slot
             return OutfitActionResult.Success(itemCount = 1)
         }
@@ -168,7 +182,11 @@ class TryOnSandboxControllerTest {
             restoredAttachmentCount = 1,
             detachedAttachmentCount = 0,
             blockedSlots = listOf(
-                TryOnBlockedSlot("Skull", "Blocked by @remattach:skull=n"),
+                TryOnBlockedSlot(
+                    slotLabel = "Skull",
+                    reason = "Blocked by @remattach:skull=n",
+                    pointId = 2,
+                ),
             ),
         )
         val controller = TryOnSandboxController(gateway)
@@ -183,7 +201,13 @@ class TryOnSandboxControllerTest {
         assertNotNull("Session should remain active when RLVa blocks some slots", remaining)
         assertFalse(remaining!!.isReverting)
         assertTrue(remaining.lastNoticeIsError)
-        assertTrue(remaining.lastNotice?.contains("Skull") == true)
+        assertEquals(
+            UiText.StringResource(
+                R.string.try_on_notice_rlva_blocked_revert,
+                UiText.StringResource(R.string.enum_attachment_point_skull),
+            ),
+            remaining.lastNotice,
+        )
     }
 
     @Test
@@ -283,6 +307,7 @@ class TryOnSandboxControllerTest {
             assertNotNull("Baseline must be preserved when appearance changed before failure", session)
             assertTrue(session!!.diff.hasChanges)
             assertTrue(session.lastNoticeIsError)
+            assertEquals(UiText.DynamicString("Partial wear failure"), session.lastNotice)
             assertEquals(1_000L, session.baseline.capturedAtMs)
         }
 
@@ -344,5 +369,278 @@ class TryOnSandboxControllerTest {
         assertEquals(1, gateway.restoreWearableSlotOrderCalls.size)
         assertEquals(WearableType.ALPHA, gateway.restoreWearableSlotOrderCalls.single().second)
         assertEquals(1_000L, gateway.restoreWearableSlotOrderCalls.single().first.capturedAtMs)
+    }
+
+    @Test
+    fun partialUnresolvedRevertKeepsSessionOpenWithErrorNoticeNamingMissingItems() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val missingId = UUID.randomUUID()
+        gateway.nextRevertResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            detachedAttachmentCount = 1,
+            unresolvedItems = listOf(
+                TryOnUnresolvedItem(itemId = missingId, label = "Default Hair"),
+            ),
+        )
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Hair") {
+            OutfitActionResult.Success(itemCount = 1)
+        }
+
+        val result = controller.revert()
+        assertFalse("Unresolved baseline items must not report full revert", result.isFullRevert)
+        assertEquals(1, result.unresolvedItems.size)
+
+        val remaining = controller.session.value
+        assertNotNull("Session must remain active when baseline items fail to resolve", remaining)
+        assertFalse(remaining!!.isReverting)
+        assertTrue(remaining.lastNoticeIsError)
+        assertEquals(
+            UiText.StringResource(
+                R.string.try_on_notice_unresolved_revert,
+                UiText.DynamicString("Default Hair"),
+            ),
+            remaining.lastNotice,
+        )
+
+        // When both RLVa-blocked slots and unresolved items occur, combine both localized notices.
+        gateway.nextRevertResult = TryOnRevertResult(
+            blockedSlots = listOf(
+                TryOnBlockedSlot(slotLabel = "Skull", reason = "Locked", pointId = 2),
+            ),
+            unresolvedItems = listOf(
+                TryOnUnresolvedItem(itemId = missingId, label = "Default Hair"),
+            ),
+        )
+        val _ = controller.revert()
+        assertEquals(
+            UiText.StringResource(
+                R.string.try_on_notice_partial_revert_pair,
+                UiText.StringResource(
+                    R.string.try_on_notice_rlva_blocked_revert,
+                    UiText.StringResource(R.string.enum_attachment_point_skull),
+                ),
+                UiText.StringResource(
+                    R.string.try_on_notice_unresolved_revert,
+                    UiText.DynamicString("Default Hair"),
+                ),
+            ),
+            controller.session.value?.lastNotice,
+        )
+    }
+
+    @Test
+    fun toggleDisplacedAttachmentDiffValidatesBeforeDetachingAndKeepsTryOnItemOnMissingBaseline() = runTest {
+        val addedId = UUID.randomUUID()
+        val displacedId = UUID.randomUUID()
+        val displacedEntry = TryOnAttachmentDiffEntry(
+            pointId = 2,
+            pointLabel = "Skull",
+            kind = TryOnAttachmentDiffKind.DISPLACED,
+            addedItemId = addedId,
+            addedName = "Demo Hair",
+            displacedItemId = displacedId,
+            displacedName = "Deleted Default Hair",
+            arcDelta = 1_500,
+        )
+
+        // 1. When displaced baseline item is missing/deleted, do NOT detach the try-on attachment.
+        run {
+            val gateway = FakeTryOnSandboxGateway().apply {
+                nextValidateRestoreAttachmentResult = OutfitActionResult.Failed("Item is no longer available in Inventory.")
+            }
+            val controller = TryOnSandboxController(gateway)
+            val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Hair") {
+                OutfitActionResult.Success(itemCount = 1)
+            }
+
+            val res = controller.toggleAttachmentDiff(displacedEntry)
+            assertFalse("Restore of deleted baseline attachment must fail", res.isSuccess)
+            assertEquals(listOf(displacedId to 2), gateway.validateRestoreAttachmentCalls)
+            assertTrue("Try-on attachment must NOT be detached when baseline validation fails", gateway.detachCalls.isEmpty())
+            assertTrue("restoreAttachment must NOT be invoked when validation fails", gateway.restoreAttachmentCalls.isEmpty())
+            val session = controller.session.value
+            assertNotNull(session)
+            assertTrue(session!!.lastNoticeIsError)
+            assertEquals(UiText.DynamicString("Item is no longer available in Inventory."), session.lastNotice)
+        }
+
+        // 2. When displaced baseline item validates (e.g. resolved on demand), validate -> detach -> restore in order.
+        run {
+            val gateway = FakeTryOnSandboxGateway()
+            val controller = TryOnSandboxController(gateway)
+            val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Hair") {
+                OutfitActionResult.Success(itemCount = 1)
+            }
+
+            val res = controller.toggleAttachmentDiff(displacedEntry)
+            assertTrue("Restore of valid displaced baseline attachment must succeed", res.isSuccess)
+            assertEquals(
+                listOf("validate:$displacedId", "detach:$addedId", "restore:$displacedId"),
+                gateway.callLog,
+            )
+        }
+    }
+
+    @Test
+    fun outfitActionFailuresResolveToLocalizedUiTextOrServerDetail() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Base Demo") {
+            OutfitActionResult.Success(itemCount = 1)
+        }
+
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Disconnected Demo") {
+            OutfitActionResult.NotConnected
+        }
+        assertEquals(
+            UiText.StringResource(R.string.outfits_action_not_connected),
+            controller.session.value?.lastNotice,
+        )
+
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "RLVa Generic Demo") {
+            OutfitActionResult.BlockedByRlva(reason = null)
+        }
+        assertEquals(
+            UiText.StringResource(R.string.outfits_action_blocked_by_rlva),
+            controller.session.value?.lastNotice,
+        )
+
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "RLVa Detail Demo") {
+            OutfitActionResult.BlockedByRlva(reason = "@remattach:skull=n")
+        }
+        assertEquals(
+            UiText.DynamicString("@remattach:skull=n"),
+            controller.session.value?.lastNotice,
+        )
+
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Mandatory Body Part Demo") {
+            OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE)
+        }
+        assertEquals(
+            UiText.StringResource(
+                R.string.outfits_action_mandatory_body_part,
+                UiText.StringResource(R.string.enum_wearable_type_shape),
+            ),
+            controller.session.value?.lastNotice,
+        )
+
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Blank Failure Demo") {
+            OutfitActionResult.Failed("")
+        }
+        assertEquals(
+            UiText.StringResource(R.string.outfits_action_failed),
+            controller.session.value?.lastNotice,
+        )
+    }
+
+    @Test
+    fun revertFailureReasonsAndTypedBlockedSlotsResolveToLocalizedUiText() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Revert Test Demo") {
+            OutfitActionResult.Success(itemCount = 1)
+        }
+
+        gateway.nextRevertResult = TryOnRevertResult(
+            failureMessage = "Not connected to Second Life",
+            failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+        )
+        val _ = controller.revert()
+        assertEquals(
+            UiText.StringResource(R.string.try_on_notice_revert_not_connected),
+            controller.session.value?.lastNotice,
+        )
+
+        gateway.nextRevertResult = TryOnRevertResult(
+            failureMessage = "Failed to update Current Outfit folder while reverting try-on changes.",
+            failureReason = TryOnRevertFailureReason.COF_SYNC_FAILED,
+        )
+        val _ = controller.revert()
+        assertEquals(
+            UiText.StringResource(R.string.try_on_notice_revert_cof_sync_failed),
+            controller.session.value?.lastNotice,
+        )
+
+        gateway.nextRevertResult = TryOnRevertResult(
+            failureMessage = "Custom server error",
+            failureReason = null,
+        )
+        val _ = controller.revert()
+        assertEquals(
+            UiText.DynamicString("Custom server error"),
+            controller.session.value?.lastNotice,
+        )
+
+        gateway.nextRevertResult = TryOnRevertResult(
+            blockedSlots = listOf(
+                TryOnBlockedSlot("Alpha", "Locked", wearableType = WearableType.ALPHA),
+                TryOnBlockedSlot("Right Hand", "Locked", pointId = 6),
+                TryOnBlockedSlot("Right Hand", "Locked again", pointId = 6),
+                TryOnBlockedSlot("Point #99", "Locked", pointId = 99),
+                TryOnBlockedSlot("Attachment", "Locked", pointId = 0),
+                TryOnBlockedSlot("Legacy Slot", "Locked"),
+            ),
+        )
+        val _ = controller.revert()
+        val expectedJoined = listOf(
+            UiText.StringResource(R.string.enum_wearable_type_alpha),
+            UiText.StringResource(R.string.enum_attachment_point_right_hand),
+            UiText.StringResource(R.string.enum_attachment_point_numbered, 99),
+            UiText.StringResource(R.string.enum_attachment_point_generic),
+            UiText.DynamicString("Legacy Slot"),
+        ).reduce { acc, item ->
+            UiText.StringResource(R.string.try_on_notice_slot_list_pair, acc, item)
+        }
+        assertEquals(
+            UiText.StringResource(R.string.try_on_notice_rlva_blocked_revert, expectedJoined),
+            controller.session.value?.lastNotice,
+        )
+        assertNull("Partial RLVa revert must not emit trash handoff prompt", controller.handoff.value)
+    }
+
+    @Test
+    fun keepAndFileEmitsKeepAndFileHandoffWithAllTriedFolderIds() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val folderA = UUID.randomUUID()
+        val folderB = UUID.randomUUID()
+
+        val _ = controller.tryOnFolder(folderA, "Cyber Jacket Demo") { OutfitActionResult.Success(itemCount = 2) }
+        val _ = controller.tryOnFolder(folderB, "Neon Boots Demo") { OutfitActionResult.Success(itemCount = 1) }
+
+        controller.keepAndFile()
+
+        assertNull(controller.session.value)
+        val handoff = controller.handoff.value as? TryOnPostSessionHandoff.KeepAndFile
+        assertNotNull("Expected KeepAndFile handoff after keepAndFile()", handoff)
+        assertEquals("Neon Boots Demo", handoff!!.demoName)
+        assertEquals(listOf(folderA, folderB), handoff.folderIds)
+
+        controller.dismissHandoff()
+        assertNull(controller.handoff.value)
+    }
+
+    @Test
+    fun fullRevertEmitsRevertTrashPromptHandoffAndClearResetsIt() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val folderA = UUID.randomUUID()
+        val folderB = UUID.randomUUID()
+
+        val _ = controller.tryOnFolder(folderA, "Cyber Jacket Demo") { OutfitActionResult.Success(itemCount = 2) }
+        val _ = controller.tryOnFolder(folderB, "Neon Boots Demo") { OutfitActionResult.Success(itemCount = 1) }
+
+        val revertResult = controller.revert()
+        assertTrue(revertResult.isFullRevert)
+        assertNull(controller.session.value)
+
+        val handoff = controller.handoff.value as? TryOnPostSessionHandoff.RevertTrashPrompt
+        assertNotNull("Expected RevertTrashPrompt after full revert", handoff)
+        assertEquals("Neon Boots Demo", handoff!!.demoName)
+        assertEquals(listOf(folderA, folderB), handoff.folderIds)
+
+        controller.clear()
+        assertNull(controller.handoff.value)
     }
 }

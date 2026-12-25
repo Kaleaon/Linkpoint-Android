@@ -7,6 +7,7 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.tools.ActiveGesture
@@ -445,6 +446,71 @@ class SplashGestureSearchParcelTest {
     }
 
     @Test
+    fun parcelFlagBitsMatchOfficialAssignments() {
+        // ParcelFlags (llparcel.h EParcelFlags): every bit pinned
+        // numerically; the flags are otherwise used symbolically on
+        // both sides of the wire, so a transposed hex digit would
+        // pass every round-trip while corrupting parcel updates.
+        assertEquals(0x00000001L, ParcelFlags.ALLOW_FLY)
+        assertEquals(0x00000002L, ParcelFlags.ALLOW_OTHER_SCRIPTS)
+        assertEquals(0x00000008L, ParcelFlags.FOR_SALE)
+        assertEquals(0x00000010L, ParcelFlags.ALLOW_LANDMARK)
+        assertEquals(0x00000020L, ParcelFlags.ALLOW_TERRAFORM)
+        assertEquals(0x00000040L, ParcelFlags.ALLOW_DAMAGE)
+        assertEquals(0x00000080L, ParcelFlags.CREATE_OBJECTS)
+        assertEquals(0x00000100L, ParcelFlags.USE_ACCESS_GROUP)
+        assertEquals(0x00000200L, ParcelFlags.USE_ACCESS_LIST)
+        assertEquals(0x00000400L, ParcelFlags.USE_BAN_LIST)
+        assertEquals(0x00000800L, ParcelFlags.USE_PASS_LIST)
+        assertEquals(0x00001000L, ParcelFlags.SHOW_DIRECTORY)
+        assertEquals(0x00002000L, ParcelFlags.ALLOW_DEED_TO_GROUP)
+        assertEquals(0x00008000L, ParcelFlags.SOUND_LOCAL)
+        assertEquals(0x00200000L, ParcelFlags.RESTRICT_PUSHOBJECT)
+        assertEquals(0x00400000L, ParcelFlags.DENY_ANONYMOUS)
+        assertEquals(0x02000000L, ParcelFlags.ALLOW_GROUP_SCRIPTS)
+        assertEquals(0x04000000L, ParcelFlags.CREATE_GROUP_OBJECTS)
+        assertEquals(0x08000000L, ParcelFlags.ALLOW_ALL_OBJECT_ENTRY)
+        assertEquals(0x10000000L, ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY)
+        assertEquals(0x20000000L, ParcelFlags.ALLOW_VOICE_CHAT)
+        assertEquals(0x40000000L, ParcelFlags.USE_ESTATE_VOICE_CHAN)
+        assertEquals(0x80000000L, ParcelFlags.DENY_AGEUNVERIFIED)
+        val bits = listOf(
+            ParcelFlags.ALLOW_FLY,
+            ParcelFlags.ALLOW_OTHER_SCRIPTS,
+            ParcelFlags.FOR_SALE,
+            ParcelFlags.ALLOW_LANDMARK,
+            ParcelFlags.ALLOW_TERRAFORM,
+            ParcelFlags.ALLOW_DAMAGE,
+            ParcelFlags.CREATE_OBJECTS,
+            ParcelFlags.USE_ACCESS_GROUP,
+            ParcelFlags.USE_ACCESS_LIST,
+            ParcelFlags.USE_BAN_LIST,
+            ParcelFlags.USE_PASS_LIST,
+            ParcelFlags.SHOW_DIRECTORY,
+            ParcelFlags.ALLOW_DEED_TO_GROUP,
+            ParcelFlags.SOUND_LOCAL,
+            ParcelFlags.RESTRICT_PUSHOBJECT,
+            ParcelFlags.DENY_ANONYMOUS,
+            ParcelFlags.ALLOW_GROUP_SCRIPTS,
+            ParcelFlags.CREATE_GROUP_OBJECTS,
+            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY,
+            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY,
+            ParcelFlags.ALLOW_VOICE_CHAT,
+            ParcelFlags.USE_ESTATE_VOICE_CHAN,
+            ParcelFlags.DENY_AGEUNVERIFIED,
+        )
+        assertEquals(bits.size, bits.toSet().size)
+        assertTrue(bits.all { it.countOneBits() == 1 })
+        // Bits 2, 14, 16-20, 23, 24 carry no flag this viewer models
+        // (contribute-with-deed and sale-with-objects bits among
+        // them); none may alias onto a modelled flag.
+        val combined = bits.fold(0L) { acc, bit -> acc or bit }
+        val unmodelled = listOf(2, 14, 16, 17, 18, 19, 20, 23, 24)
+            .fold(0L) { acc, shift -> acc or (1L shl shift) }
+        assertEquals(0L, combined and unmodelled)
+    }
+
+    @Test
     fun directorySearchAndParcelAccessCodecsRoundTrip() {
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
@@ -491,6 +557,13 @@ class SplashGestureSearchParcelTest {
         assertEquals(Msg.ParcelPropertiesUpdate, Messages.parcelPropertiesUpdate(agentId, sessionId, 42, 0xFFFFL, ParcelFlags.ALLOW_FLY, 0, "Home", "Desc", "", "").id)
         assertEquals(Msg.ParcelAccessListUpdate, Messages.parcelAccessListUpdate(agentId, sessionId, 42, 1L, listOf(ParcelAccessEntry(targetAgent))).id)
         assertEquals(Msg.ModifyLand, Messages.modifyLand(agentId, sessionId, 42, 1, 1, 0.25f, 20f, 10f, 10f, 14f, 14f).id)
+        val undoLandPacket = Messages.undoLand(agentId, sessionId)
+        assertEquals(Msg.UndoLand, undoLandPacket.id)
+        assertTrue(undoLandPacket.reliable)
+        assertEquals(32, undoLandPacket.body.size)
+        val undoLandReader = WireReader(undoLandPacket.body)
+        assertEquals(agentId, undoLandReader.uuid())
+        assertEquals(sessionId, undoLandReader.uuid())
         assertEquals(Msg.CreateInventoryFolder, Messages.createInventoryFolder(agentId, sessionId, UUID.randomUUID(), UUID.randomUUID(), "Outfits").id)
         assertEquals(Msg.PurgeInventoryDescendents, Messages.purgeInventoryDescendents(agentId, sessionId, UUID.randomUUID()).id)
         assertEquals(Msg.TeleportLandmarkRequest, Messages.teleportLandmark(agentId, sessionId, UUID.randomUUID()).id)

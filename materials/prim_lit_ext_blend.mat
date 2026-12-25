@@ -1,0 +1,58 @@
+// Second Life prim, mesh, and GPU-skinned avatar faces, EXTENDED LIT BLEND
+// (Filament metallic-roughness, transparent blending, depthWrite : false,
+// with KHR_materials_clearcoat, KHR_materials_sheen, and KHR_materials_anisotropy
+// texture maps within the 9-sampler FL1 ceiling).
+material {
+    name : prim_lit_ext_blend,
+    shadingModel : lit,
+    blending : transparent,
+    depthWrite : false,
+    transparency : default,
+    doubleSided : false,
+    postLightingBlending : add,
+    specularAntiAliasing : true,
+    variantFilter : [ stereo, fog ],
+    parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
+//!include pbr_lit_ext_params.glsl
+    ],
+    requires : [ uv0, tangents ]
+}
+
+fragment {
+//!include pbr_lit_helpers.glsl
+//!include pbr_water_fog_helpers.glsl
+
+    void material(inout MaterialInputs material) {
+//!include pbr_lit_ext_base_sample.glsl
+        material.baseColor = vec4(c.rgb * c.a, c.a);
+//!include pbr_lit_ext_channels.glsl
+        emissive *= c.a;
+        emissive += c.rgb * c.a * materialParams.uGlow;
+        if (materialParams.uEmissiveMask > 0.5) {
+            emissive += c.rgb * tex.a;
+        }
+        material.emissive = vec4(emissive, 1.0);
+//!include pbr_lit_ext_post.glsl
+        vec3 waterFogAdd = vec3(0.0);
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            float aerialTrans = 1.0 - fogFactor;
+            material.baseColor.rgb *= aerialTrans;
+            material.emissive.rgb *= aerialTrans;
+            material.reflectance *= sqrt(aerialTrans);
+            postAdd *= aerialTrans;
+            waterFogAdd = fogColor * fogFactor * c.a;
+        } else {
+//!include pbr_water_fog.glsl
+            material.baseColor.rgb *= D;
+            material.emissive.rgb *= D;
+            material.reflectance *= sqrt(D);
+            postAdd *= D;
+            waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;
+        }
+        material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);
+    }
+}

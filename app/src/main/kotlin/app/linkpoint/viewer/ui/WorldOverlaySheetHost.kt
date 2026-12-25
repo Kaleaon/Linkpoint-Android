@@ -12,17 +12,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +41,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
@@ -62,12 +62,16 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -124,27 +128,51 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             }
             if (!zenMode && !imeVisible) {
                 if (isOneHandedActive) {
-                    val activeEdgeAlignment = bottomSlots.movementPadAlignment
-                    val activeHorizontalAlignment = bottomSlots.movementPadHorizontalAlignment
+                    val activeEdgeAlignment = bottomSlots.physicalMovementPadAlignment
+                    val activeHorizontalAlignment = bottomSlots.physicalMovementPadHorizontalAlignment
+                    val edgePadding = LocalLinkpointDensity.current.screenPadding + extraHudPadH
+                    val solvedOuterWidth = oneHandedLayout?.outerStackWidthDp?.dp
+                    val solvedActionMaxHeight = oneHandedLayout?.actionClusterBounds?.height?.dp
                     Column(
                         modifier = Modifier
                             .align(activeEdgeAlignment)
-                            .padding(
-                                start = 12.dp + extraHudPadH,
-                                end = if (activeHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                            .absolutePadding(
+                                left = edgePadding,
+                                right = if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
+                                    maxOf(edgePadding, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    edgePadding
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
+                            )
+                            .then(
+                                if (solvedOuterWidth != null) {
+                                    Modifier.widthIn(max = solvedOuterWidth)
+                                } else {
+                                    Modifier
+                                },
                             )
                             .testTag("world_one_handed_thumb_stack"),
                         horizontalAlignment = activeHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(HUD_SLOT_VERTICAL_GUTTER),
                     ) {
                         if (hudVisibility.showActionCluster) {
-                            WorldHudActionClusterContent(metrics)
+                            Box(
+                                modifier = Modifier
+                                    .then(
+                                        if (solvedActionMaxHeight != null) {
+                                            Modifier
+                                                .heightIn(max = solvedActionMaxHeight)
+                                                .verticalScroll(rememberScrollState())
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .testTag("world_one_handed_action_cluster_scroll"),
+                            ) {
+                                WorldHudActionClusterContent(metrics)
+                            }
                         }
                         if (showMovementPadForMode) {
                             WorldHudMovementPadContent(metrics)
@@ -162,21 +190,33 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             protectedTopEndBounds = protectedTopEndBounds,
                             defaultAlignment = bottomSlots.movementPadAlignment,
                             defaultModeModifier = Modifier.padding(
-                                start = 12.dp + extraHudPadH,
+                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                                 end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
                             ),
                             trailingDrawerClearanceDp = trailingDrawerClearance,
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
+                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.snappedPosition,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
-                            onCommitPosition = host::setHud2dClusterPosition,
-                            onResetClusterPosition = host::clearHud2dClusterPosition,
+                            onCommitPosition = { id, pos ->
+                                host.setHud2dClusterPosition(
+                                    clusterId = id,
+                                    position = pos,
+                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                )
+                            },
+                            onResetClusterPosition = { id ->
+                                host.clearHud2dClusterPosition(
+                                    clusterId = id,
+                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                )
+                            },
                             onDragGuideChange = { active2dDragGuide = it },
                         ) {
                             if (showMovementPadForMode) {
@@ -199,21 +239,33 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             protectedTopEndBounds = protectedTopEndBounds,
                             defaultAlignment = bottomSlots.camFlyAlignment,
                             defaultModeModifier = Modifier.padding(
-                                start = 12.dp + extraHudPadH,
+                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                                 end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
                             ),
                             trailingDrawerClearanceDp = trailingDrawerClearance,
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
+                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.snappedPosition,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
-                            onCommitPosition = host::setHud2dClusterPosition,
-                            onResetClusterPosition = host::clearHud2dClusterPosition,
+                            onCommitPosition = { id, pos ->
+                                host.setHud2dClusterPosition(
+                                    clusterId = id,
+                                    position = pos,
+                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                )
+                            },
+                            onResetClusterPosition = { id ->
+                                host.clearHud2dClusterPosition(
+                                    clusterId = id,
+                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                )
+                            },
                             onDragGuideChange = { active2dDragGuide = it },
                         ) {
                             if (hudVisibility.showActionCluster) {
@@ -276,7 +328,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             val showInlineGfxReadoutStrip = canShowWorldInlineGfxReadoutStrip(
                 availableVerticalClearanceDp = availableInlineVerticalClearance,
             )
-            if (shouldShowWorldInlineSubViewOverlay(
+            if (!(maxWidth < 340.dp && maxHeight < 420.dp) &&
+                shouldShowWorldInlineSubViewOverlay(
                     showInlineCamGfxOverlay = hudVisibility.showInlineCamGfxOverlay,
                     zenMode = zenMode,
                     isInPip = isInPip,
@@ -292,37 +345,53 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     hasVerticalClearance = hasInlineVerticalClearance,
                 )
             ) {
-                WorldInlineSubViewOverlayHost(
-                    host = host,
-                    worldSubView = worldSubView,
-                    camMode = camMode,
-                    onSnapFront = {
-                        renderer.cameraRig.snapToPreset(
-                            app.linkpoint.core.scene.CameraSnapPreset.FRONT,
-                            host.session.bodyYawRadians,
-                        )
-                    },
-                    onSelectOrbit = {
-                        renderer.cameraRig.selectMode(
-                            app.linkpoint.core.scene.CameraMode.ORBIT,
-                            host.session.bodyYawRadians,
-                        )
-                    },
-                    onSelectMouselook = {
-                        renderer.cameraRig.selectMode(
-                            app.linkpoint.core.scene.CameraMode.MOUSELOOK,
-                            host.session.bodyYawRadians,
-                        )
-                    },
-                    showGfxReadoutStrip = showInlineGfxReadoutStrip,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(
-                            start = 12.dp + extraHudPadH,
-                            end = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
-                            bottom = inlineBottomPadding,
-                        ),
-                )
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    paneContentAlignment = Alignment.BottomCenter,
+                    paneTestTag = "world_inline_subview_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) { overlayMetrics ->
+                    val inlineStartPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
+                    val inlineEndPad = if (
+                        overlayMetrics.isConstrained &&
+                        overlayMetrics.postureKind == DevicePostureKind.BOOK
+                    ) {
+                        inlineStartPad
+                    } else {
+                        maxOf(inlineStartPad, trailingDrawerClearance)
+                    }
+                    WorldInlineSubViewOverlayHost(
+                        host = host,
+                        worldSubView = worldSubView,
+                        camMode = camMode,
+                        onSnapFront = {
+                            renderer.cameraRig.snapToPreset(
+                                app.linkpoint.core.scene.CameraSnapPreset.FRONT,
+                                host.session.bodyYawRadians,
+                            )
+                        },
+                        onSelectOrbit = {
+                            renderer.cameraRig.selectMode(
+                                app.linkpoint.core.scene.CameraMode.ORBIT,
+                                host.session.bodyYawRadians,
+                            )
+                        },
+                        onSelectMouselook = {
+                            renderer.cameraRig.selectMode(
+                                app.linkpoint.core.scene.CameraMode.MOUSELOOK,
+                                host.session.bodyYawRadians,
+                            )
+                        },
+                        showGfxReadoutStrip = showInlineGfxReadoutStrip,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = inlineStartPad,
+                                end = inlineEndPad,
+                                bottom = inlineBottomPadding,
+                            ),
+                    )
+                }
             }
 
             if (!zenMode) {
@@ -347,6 +416,34 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         target = lensTarget,
                         surfaceViewProvider = { surfaceViewRef },
                         onDismiss = { visualLensTarget = null },
+                    )
+                }
+                inspectAvatarAttachmentsTarget?.let { inspectTarget ->
+                    val complexityReport = nearbyAvatarComplexity[inspectTarget.avatarId]
+                        ?: renderer.avatarComplexityOf(inspectTarget.avatarId)
+                    InspectAvatarAttachmentsSheet(
+                        host = host,
+                        target = inspectTarget,
+                        avatarComplexity = complexityReport,
+                        onDismiss = { inspectAvatarAttachmentsTarget = null },
+                        modifier = Modifier.predictiveBackSheetPreview(
+                            progress = worldBackPreviewState.progress,
+                            reducedMotion = worldReducedMotion,
+                        ),
+                    )
+                }
+                arSpatialInspectorSubject?.let { arSubject ->
+                    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+                    ArSpatialInspectorSheet(
+                        subject = arSubject,
+                        onDismiss = { arSpatialInspectorSubject = null },
+                        deviceTier = deviceTier,
+                        memoryBudgetProfile = host.memoryBudgetProfile,
+                        assetCacheManager = host.caches,
+                        filamentApiPreference = filamentGraphicsApi,
+                        trimEventFlow = host.buildStudioTrimEvent,
+                        registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
+                        unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
                     )
                 }
                 quickBuyTarget?.let { rawBuyHit ->
@@ -398,93 +495,169 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
 
-            // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets),
-            // with the opt-in draggable 2-line live captions overlay stacked directly above it.
+            // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
+            // Voice live captions are hosted in their own unified VOICE_CAPTIONS 2D HUD cluster slot.
             val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
             val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
-            val showLiveCaptionsOverlay = liveCaptionState.supported &&
-                liveCaptionState.enabled &&
-                (liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED || liveCaptionState.hasTranscript)
+            val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
+                supported = liveCaptionState.supported,
+                enabled = liveCaptionState.enabled,
+                voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
+                hasTranscript = liveCaptionState.hasTranscript,
+                zenMode = zenMode,
+                camControlsExpanded = camControlsExpanded,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                activeToolPresentationMode = activeTool.presentationMode,
+            )
             val showChatBarContent = chatBarVisible &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
-            val showBottomChatColumn = showChatBarContent || showLiveCaptionsOverlay
-            if (showBottomChatColumn || (!zenMode && hud2dEditLayoutMode)) {
-                Hud2dClusterSlotBox(
-                    clusterId = Hud2dClusterId.CHAT_BAR,
-                    editMode = hud2dEditLayoutMode,
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    layoutSettings = hudOverlayLayout,
-                    thumbstickPlacement = thumbstickPlacement,
-                    protectedTopEndBounds = protectedTopEndBounds,
-                    defaultAlignment = Alignment.BottomCenter,
-                    modifier = Modifier.widthIn(max = chatBarMaxWidth),
-                    defaultModeModifier = Modifier.padding(
-                        start = 8.dp + extraHudPadH,
-                        end = 8.dp + extraHudPadH,
-                        top = 6.dp,
-                        bottom = 6.dp + extraHudPadBottom,
-                    ),
-                    trailingDrawerClearanceDp = trailingDrawerClearance,
-                    imeBottomInsetDp = metrics.imeBottomInsetDp,
-                    resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds,
-                    suspendCustomPositions = isOneHandedActive,
-                    onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
-                    onCommitPosition = host::setHud2dClusterPosition,
-                    onResetClusterPosition = host::clearHud2dClusterPosition,
-                    onDragGuideChange = { active2dDragGuide = it },
+            if (showLiveCaptionsOverlay) {
+                DisposableEffect(Unit) {
+                    onDispose {
+                        liveCaptionHeightPxState.intValue = 0
+                        liveCaptionOffsetPxState.intValue = 0
+                    }
+                }
+                val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
+                val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
+                val positionedSpeakerIds = remember(
+                    projectedLabelsForCaptions,
+                    radarBlipsForCaptions,
+                    effectiveShowVoiceCaptionBubbles,
+                    effectiveShowEdgeVoiceCaptionPills,
                 ) {
-                    if (showBottomChatColumn) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
-                            modifier = Modifier.widthIn(max = chatBarMaxWidth),
-                        ) {
-                            if (showLiveCaptionsOverlay) {
-                                DisposableEffect(Unit) {
-                                    onDispose { liveCaptionHeightPxState.intValue = 0 }
+                    if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
+                        emptySet()
+                    } else {
+                        val ids = LinkedHashSet<UUID>()
+                        if (effectiveShowVoiceCaptionBubbles) {
+                            for (label in projectedLabelsForCaptions) {
+                                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
+                                    val id = label.avatarFullId ?: continue
+                                    val _ = ids.add(id)
                                 }
-                                val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
-                                val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
-                                val positionedSpeakerIds = remember(
-                                    projectedLabelsForCaptions,
-                                    radarBlipsForCaptions,
-                                    effectiveShowVoiceCaptionBubbles,
-                                    effectiveShowEdgeVoiceCaptionPills,
-                                ) {
-                                    if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
-                                        emptySet()
-                                    } else {
-                                        val ids = LinkedHashSet<UUID>()
-                                        if (effectiveShowVoiceCaptionBubbles) {
-                                            for (label in projectedLabelsForCaptions) {
-                                                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
-                                                    val id = label.avatarFullId ?: continue
-                                                    val _ = ids.add(id)
-                                                }
-                                            }
-                                        }
-                                        if (effectiveShowEdgeVoiceCaptionPills) {
-                                            for (blip in radarBlipsForCaptions) {
-                                                if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
-                                                    val id = blip.sourceId ?: continue
-                                                    val _ = ids.add(id)
-                                                }
-                                            }
-                                        }
-                                        ids
-                                    }
-                                }
-                                VoiceLiveCaptionOverlay(
-                                    host = host,
-                                    positionedSpeakerIds = positionedSpeakerIds,
-                                    modifier = Modifier
-                                        .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
-                                        .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                                )
                             }
-                            if (showChatBarContent) {
+                        }
+                        if (effectiveShowEdgeVoiceCaptionPills) {
+                            for (blip in radarBlipsForCaptions) {
+                                if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
+                                    val id = blip.sourceId ?: continue
+                                    val _ = ids.add(id)
+                                }
+                            }
+                        }
+                        ids
+                    }
+                }
+                WorldHud2dClusterSlot(
+                    boxScope = boxScope,
+                    metrics = metrics,
+                    clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                    defaultAlignment = Alignment.BottomCenter,
+                    defaultModeModifier = Modifier.padding(
+                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                        end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                        bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
+                    ),
+                ) {
+                    VoiceLiveCaptionOverlay(
+                        host = host,
+                        scale = hudOverlayLayout.voiceCaptionsScale,
+                        positionedSpeakerIds = positionedSpeakerIds,
+                        onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
+                        recessed = hudEditLayoutMode,
+                        modifier = Modifier
+                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height },
+                    )
+                }
+            }
+            if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    paneContentAlignment = Alignment.BottomCenter,
+                    paneTestTag = "world_chat_bar_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) { overlayMetrics ->
+                    val effectiveChatBarMaxWidth = if (
+                        overlayMetrics.isConstrained &&
+                        overlayMetrics.postureKind == DevicePostureKind.BOOK
+                    ) {
+                        minOf(
+                            chatBarMaxWidth,
+                            (overlayMetrics.paneWidthDp - (8.dp + extraHudPadH) * 2).coerceAtLeast(0.dp),
+                        )
+                    } else {
+                        chatBarMaxWidth
+                    }
+                    val effectiveChatViewportWidthDp = if (overlayMetrics.isConstrained) {
+                        overlayMetrics.paneWidthDp
+                    } else {
+                        maxWidth
+                    }
+                    val effectiveChatViewportHeightDp = if (overlayMetrics.isConstrained) {
+                        overlayMetrics.paneHeightDp
+                    } else {
+                        maxHeight
+                    }
+                    val effectiveChatTrailingClearance = if (
+                        overlayMetrics.isConstrained &&
+                        overlayMetrics.postureKind == DevicePostureKind.BOOK
+                    ) {
+                        0.dp
+                    } else {
+                        trailingDrawerClearance
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        editMode = hud2dEditLayoutMode,
+                        viewportWidthDp = effectiveChatViewportWidthDp,
+                        viewportHeightDp = effectiveChatViewportHeightDp,
+                        layoutSettings = hudOverlayLayout,
+                        thumbstickPlacement = thumbstickPlacement,
+                        protectedTopEndBounds = protectedTopEndBounds,
+                        defaultAlignment = Alignment.BottomCenter,
+                        modifier = Modifier.widthIn(max = effectiveChatBarMaxWidth),
+                        defaultModeModifier = Modifier.padding(
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            top = 6.dp,
+                            bottom = 6.dp + extraHudPadBottom,
+                        ),
+                        trailingDrawerClearanceDp = effectiveChatTrailingClearance,
+                        imeBottomInsetDp = metrics.imeBottomInsetDp,
+                        resolvedBoundsOverride = if (overlayMetrics.isConstrained) {
+                            null
+                        } else {
+                            resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds
+                        },
+                        resolvedSnappedPositionOverride = if (overlayMetrics.isConstrained) {
+                            null
+                        } else {
+                            resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.snappedPosition
+                        },
+                        suspendCustomPositions = isOneHandedActive || overlayMetrics.isConstrained,
+                        onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
+                        onCommitPosition = { id, pos ->
+                            host.setHud2dClusterPosition(
+                                clusterId = id,
+                                position = pos,
+                                orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                            )
+                        },
+                        onResetClusterPosition = { id ->
+                            host.clearHud2dClusterPosition(
+                                clusterId = id,
+                                orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                            )
+                        },
+                        onDragGuideChange = { active2dDragGuide = it },
+                    ) {
+                        if (showChatBarContent) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.widthIn(max = effectiveChatBarMaxWidth),
+                            ) {
                                 DisposableEffect(Unit) {
                                     onDispose { chatInputBarHeightPxState.intValue = 0 }
                                 }
@@ -518,6 +691,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         commandPaletteStartVoice = true
                                         activeTool = ActiveWorldTool.COMMAND_PALETTE
                                     },
+                                    recessed = hudEditLayoutMode,
                                     modifier = Modifier
                                         .then(
                                             if (chatMiniFeedExpanded) {
@@ -528,13 +702,12 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                             } else {
                                                 Modifier
                                             },
-                                        )
-                                        .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                        ),
                                 )
                             }
+                        } else {
+                            Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.CHAT_BAR)
                         }
-                    } else {
-                        Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.CHAT_BAR)
                     }
                 }
             }
@@ -575,6 +748,7 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 },
                 onHudScalePercentChange = { hudScalePercent = it },
                 isNarrowActionStack = isNarrowActionStack,
+                maxClusterWidthDp = oneHandedLayout?.outerStackWidthDp?.dp ?: Dp.Unspecified,
                 actionChipMinHeight = actionChipMinHeight,
                 actionSpacing = actionSpacing,
                 isSeated = isSeated,
@@ -606,8 +780,14 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 detachedSessionHuds = detachedSessionHuds,
                 onOpenHudMenu = { hudMenuOpen = true },
                 onSizeChanged = { w, h ->
-                    actionClusterWidthPx = w
-                    actionClusterHeightPx = h
+                    val maxOuterWidthPx = oneHandedLayout?.outerStackWidthDp?.let {
+                        with(density) { it.dp.roundToPx() }
+                    }
+                    val maxActionHeightPx = oneHandedLayout?.actionClusterBounds?.height?.let {
+                        with(density) { it.dp.roundToPx() }
+                    }
+                    actionClusterWidthPx = if (maxOuterWidthPx != null) w.coerceAtMost(maxOuterWidthPx) else w
+                    actionClusterHeightPx = if (maxActionHeightPx != null) h.coerceAtMost(maxActionHeightPx) else h
                 },
                 hudLowerOffsetActive = hudLowerOffsetActive,
                 onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
@@ -653,6 +833,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 joystickHorizontalMode = joystickHorizontalMode,
                 isNarrowActionStack = isNarrowActionStack,
                 isTabletViewport = isTabletViewport,
+                compactDpadToolbar = maxHeight > 0.dp && maxHeight < 400.dp,
                 joystickDiameter = joystickDiameter,
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,
@@ -1125,14 +1306,8 @@ internal fun WorldDockedViewportHostFrame(
         ),
     )
 
-    val safeChromeInsets = safeAreaChromeInsets()
-    val topSafeInsetDp = with(density) { safeChromeInsets.getTop(density).toDp() }
-    val bottomSafeInsetDp = with(density) {
-        safeChromeInsets.union(WindowInsets.ime).getBottom(density).toDp()
-    }
     val clampedDockMaxHeight = if (viewportMaxHeight > 0.dp) {
-        val availableHeight = (viewportMaxHeight - topSafeInsetDp - bottomSafeInsetDp).coerceAtLeast(0.dp)
-        effectiveDockMaxHeight.coerceAtMost(availableHeight)
+        effectiveDockMaxHeight.coerceAtMost(viewportMaxHeight)
     } else {
         effectiveDockMaxHeight
     }
@@ -1361,6 +1536,7 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onPreviewCameraRail = previewCameraRailAction,
         onRecordCameraRail = recordCameraRailAction,
         onStopCameraRail = stopCameraRailAction,
+        onOpenPoser = { activeTool = ActiveWorldTool.POSER },
         modifier = modifier,
     )
 }
@@ -1382,6 +1558,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                     WorldCommandPaletteSheet(
                         host = host,
                         startVoiceOnOpen = commandPaletteStartVoice,
+                        playTransitionSound = false,
                         onDismiss = {
                             commandPaletteStartVoice = false
                             activeTool = ActiveWorldTool.NONE
@@ -1408,6 +1585,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
                         ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
+                        ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
@@ -1453,6 +1631,14 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     rlvaRestrictionsCount = rlvaRestrictions.size,
                                     lovenseEnabled = lovenseConfig.enabled,
                                     lovensePanicStopped = lovenseStatus.panicStopped,
+                                    lslBridgeActive = host.lslBridgeStatus.collectAsStateWithLifecycle().value.let {
+                                        it.flightAssistBoostActive || it.moveLockActive
+                                    },
+                                    complexityXRayEnabled = complexityXRayEnabled,
+                                    onToggleComplexityXRay = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.setComplexityXRayEnabled(!complexityXRayEnabled)
+                                    },
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
                                     griefPanicShieldActive = griefPanicShield.active,
                                     griefGuardIncidentCount = griefGuardState.activeIncidentCount,
@@ -1466,6 +1652,9 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     isOffline = connectionState != ConnectionState.CONNECTED,
                                     onSelectTool = { tool ->
                                         selectedPick = null
+                                        if (tool == ActiveWorldTool.COMMAND_PALETTE) {
+                                            commandPaletteStartVoice = false
+                                        }
                                         activeTool = tool
                                     },
                                     onCaptureSnapshot = {
@@ -1554,7 +1743,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             else -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
                             ) {
                                 when (activeTool) {
                                     ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
@@ -1574,6 +1763,13 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     )
 
                                     ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
+                                        host = host,
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        embeddedInSheet = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.LSL_BRIDGE -> LslBridgeControlSheet(
                                         host = host,
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,
@@ -1723,6 +1919,23 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
         }
     }
 }
+
+@Suppress("UNUSED_PARAMETER")
+internal fun shouldShowLiveCaptionsOverlay(
+    supported: Boolean,
+    enabled: Boolean,
+    voiceConnected: Boolean,
+    hasTranscript: Boolean,
+    zenMode: Boolean,
+    camControlsExpanded: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    activeToolPresentationMode: WorldToolPresentationMode,
+): Boolean = supported &&
+    enabled &&
+    (voiceConnected || hasTranscript) &&
+    !zenMode &&
+    !camControlsExpanded &&
+    activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 internal fun openHudLayoutSettingsFromWornHudSheet(
     setHudMenuOpen: (Boolean) -> Unit,

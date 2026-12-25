@@ -12,11 +12,13 @@ inputs:
   key-version:
     description: 'Configuration cache key schema version (v2 or v3)'
     required: false
-    default: 'v2'
+    default: 'v3'
   path:
-    description: 'Path to the Gradle configuration cache directory to restore'
+    description: 'Path(s) to the Gradle configuration cache and co-packaged dependencies-accessors directories to restore'
     required: false
-    default: '.gradle/configuration-cache'
+    default: |
+      .gradle/configuration-cache
+      ~/.gradle/caches/*/dependencies-accessors
   include-import-build-scripts:
     description: 'Whether to include tools/ci/export_sync_branches.py and tools/ci/import_build_manifest.py in the cache key digest'
     required: false

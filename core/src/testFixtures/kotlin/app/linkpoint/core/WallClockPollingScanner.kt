@@ -361,10 +361,11 @@ object WallClockPollingScanner {
                 val fileViolations = scanVirtualTimeUdpSource(repoPath, file.readText(Charsets.UTF_8))
                 if (fileViolations.isNotEmpty()) {
                     errors +=
-                        "File '$repoPath' mixes runTest virtual time with unisolated real UDP calls " +
+                        "File '$repoPath' mixes virtual-time test dispatchers with real UDP handshakes " +
                         "(${fileViolations.size} violation(s)). Wrap ViewerSession.connect, logout, and real " +
-                        "DatagramSocket/socket waits inside withContext(Dispatchers.Default) so virtual time " +
-                        "cannot expire real UDP handshakes prematurely:\n" +
+                        "DatagramSocket/socket waits inside withContext(Dispatchers.Default), and do not wire " +
+                        "UnconfinedTestDispatcher/StandardTestDispatcher into Circuit.maintenanceDispatcher " +
+                        "in functions that call .connect():\n" +
                         fileViolations.joinToString("\n") { "  $it" }
                 }
             }
@@ -380,56 +381,270 @@ object WallClockPollingScanner {
         val tokens = tokenize(source)
         val violations = mutableListOf<Violation>()
 
-        for ((funIndex, bodyRange) in findTopLevelFunctions(tokens)) {
-            if (!isRunTestFunction(tokens, funIndex, bodyRange)) continue
+        val topLevelFunctions = findTopLevelFunctions(tokens)
+        val functionBodyRanges = topLevelFunctions.map { it.second }
+        val fileScopeTestDispatchers = collectTestDispatcherVars(tokens, range = tokens.indices, excludeRanges = functionBodyRanges)
 
-            val isolatedRanges = findRealDispatcherWithContextRanges(tokens, bodyRange).map { it.second }
-            var idx = bodyRange.first
-            while (idx <= bodyRange.last) {
-                if (isolatedRanges.any { idx in it }) {
+        for ((funIndex, bodyRange) in topLevelFunctions) {
+            if (isRunTestFunction(tokens, funIndex, bodyRange)) {
+                val isolatedRanges = findRealDispatcherWithContextRanges(tokens, bodyRange).map { it.second }
+                var idx = bodyRange.first
+                while (idx <= bodyRange.last) {
+                    if (isolatedRanges.any { idx in it }) {
+                        idx++
+                        continue
+                    }
+                    if (
+                        idx + 2 <= bodyRange.last &&
+                        tokens[idx].kind == TokenKind.DOT &&
+                        tokens[idx + 1].kind == TokenKind.IDENT &&
+                        tokens[idx + 1].text == "connect" &&
+                        tokens[idx + 2].kind == TokenKind.LPAREN
+                    ) {
+                        val lineNo = tokens[idx + 1].lineNumber
+                        violations +=
+                            Violation(
+                                filePath = filePath,
+                                lineNumber = lineNo,
+                                reason = "Unisolated .connect() call inside runTest virtual time; wrap in withContext(Dispatchers.Default)",
+                                line = lines.getOrElse(lineNo - 1) { "" },
+                            )
+                        idx += 3
+                        continue
+                    }
+                    if (
+                        idx + 1 <= bodyRange.last &&
+                        tokens[idx].kind == TokenKind.IDENT &&
+                        tokens[idx].text == "DatagramSocket" &&
+                        tokens[idx + 1].kind == TokenKind.LPAREN
+                    ) {
+                        val lineNo = tokens[idx].lineNumber
+                        violations +=
+                            Violation(
+                                filePath = filePath,
+                                lineNumber = lineNo,
+                                reason = "Unisolated DatagramSocket usage inside runTest virtual time; isolate on Dispatchers.Default",
+                                line = lines.getOrElse(lineNo - 1) { "" },
+                            )
+                        idx += 2
+                        continue
+                    }
                     idx++
-                    continue
                 }
-                if (
-                    idx + 2 <= bodyRange.last &&
-                    tokens[idx].kind == TokenKind.DOT &&
-                    tokens[idx + 1].kind == TokenKind.IDENT &&
-                    tokens[idx + 1].text == "connect" &&
-                    tokens[idx + 2].kind == TokenKind.LPAREN
-                ) {
-                    val lineNo = tokens[idx + 1].lineNumber
-                    violations +=
-                        Violation(
-                            filePath = filePath,
-                            lineNumber = lineNo,
-                            reason = "Unisolated .connect() call inside runTest virtual time; wrap in withContext(Dispatchers.Default)",
-                            line = lines.getOrElse(lineNo - 1) { "" },
+            }
+
+            if (containsConnectCall(tokens, bodyRange)) {
+                val testDispatcherVars =
+                    fileScopeTestDispatchers +
+                        collectTestDispatcherVars(
+                            tokens = tokens,
+                            range = bodyRange,
+                            seedVars = fileScopeTestDispatchers,
                         )
-                    idx += 3
-                    continue
-                }
-                if (
-                    idx + 1 <= bodyRange.last &&
-                    tokens[idx].kind == TokenKind.IDENT &&
-                    tokens[idx].text == "DatagramSocket" &&
-                    tokens[idx + 1].kind == TokenKind.LPAREN
-                ) {
-                    val lineNo = tokens[idx].lineNumber
-                    violations +=
-                        Violation(
-                            filePath = filePath,
-                            lineNumber = lineNo,
-                            reason = "Unisolated DatagramSocket usage inside runTest virtual time; isolate on Dispatchers.Default",
-                            line = lines.getOrElse(lineNo - 1) { "" },
-                        )
-                    idx += 2
-                    continue
-                }
-                idx++
+                scanCircuitTestMaintenanceDispatchers(
+                    filePath = filePath,
+                    lines = lines,
+                    tokens = tokens,
+                    bodyRange = bodyRange,
+                    testDispatcherVars = testDispatcherVars,
+                    out = violations,
+                )
             }
         }
 
         return violations.sortedWith(compareBy<Violation>({ it.lineNumber }, { it.reason }))
+    }
+
+    private fun containsConnectCall(
+        tokens: List<Token>,
+        bodyRange: IntRange,
+    ): Boolean {
+        for (idx in bodyRange.first..(bodyRange.last - 2)) {
+            if (
+                tokens[idx].kind == TokenKind.DOT &&
+                tokens[idx + 1].kind == TokenKind.IDENT &&
+                tokens[idx + 1].text == "connect" &&
+                tokens[idx + 2].kind == TokenKind.LPAREN
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun collectTestDispatcherVars(
+        tokens: List<Token>,
+        range: IntRange,
+        excludeRanges: List<IntRange> = emptyList(),
+        seedVars: Set<String> = emptySet(),
+    ): Set<String> {
+        val vars = seedVars.toMutableSet()
+        var idx = range.first
+        while (idx <= range.last) {
+            if (excludeRanges.any { idx in it }) {
+                idx++
+                continue
+            }
+            if (
+                tokens[idx].kind == TokenKind.IDENT &&
+                (tokens[idx].text == "val" || tokens[idx].text == "var") &&
+                idx + 1 <= range.last &&
+                tokens[idx + 1].kind == TokenKind.IDENT
+            ) {
+                val varName = tokens[idx + 1].text
+                var cursor = idx + 2
+                // Skip optional explicit type annotation `: Type` before `=`
+                while (cursor <= range.last && tokens[cursor].lineNumber == tokens[idx + 1].lineNumber) {
+                    if (tokens[cursor].kind == TokenKind.OTHER && tokens[cursor].text == "=") {
+                        break
+                    }
+                    if (tokens[cursor].kind == TokenKind.LBRACE || tokens[cursor].kind == TokenKind.RBRACE) {
+                        cursor = range.last + 1
+                        break
+                    }
+                    cursor++
+                }
+                if (cursor <= range.last && tokens[cursor].kind == TokenKind.OTHER && tokens[cursor].text == "=") {
+                    val rhsStart = cursor + 1
+                    val rhsEnd = findInitializerEnd(tokens, rhsStart, range.last)
+                    val rhsTokens = if (rhsStart <= rhsEnd) tokens.subList(rhsStart, rhsEnd + 1) else emptyList()
+                    if (referencesTestDispatcher(rhsTokens, vars)) {
+                        vars += varName
+                    }
+                    idx = rhsEnd + 1
+                    continue
+                }
+            }
+            idx++
+        }
+        return vars
+    }
+
+    private fun findInitializerEnd(
+        tokens: List<Token>,
+        start: Int,
+        maxIndex: Int,
+    ): Int {
+        if (start > maxIndex) return maxIndex
+        val startLine = tokens[start].lineNumber
+        var parenDepth = 0
+        var braceDepth = 0
+        var idx = start
+        while (idx <= maxIndex) {
+            val tok = tokens[idx]
+            if (idx > start && parenDepth == 0 && braceDepth == 0 && tok.lineNumber > startLine) {
+                break
+            }
+            when (tok.kind) {
+                TokenKind.LPAREN -> parenDepth++
+                TokenKind.RPAREN -> if (parenDepth > 0) parenDepth-- else return idx - 1
+                TokenKind.LBRACE -> braceDepth++
+                TokenKind.RBRACE -> if (braceDepth > 0) braceDepth-- else return idx - 1
+                else -> Unit
+            }
+            idx++
+        }
+        return (idx - 1).coerceAtLeast(start)
+    }
+
+    private fun referencesTestDispatcher(
+        exprTokens: List<Token>,
+        testDispatcherVars: Set<String>,
+    ): Boolean {
+        for (i in exprTokens.indices) {
+            val tok = exprTokens[i]
+            if (tok.kind != TokenKind.IDENT) continue
+            if (tok.text == "UnconfinedTestDispatcher" || tok.text == "StandardTestDispatcher") {
+                return true
+            }
+            if (tok.text in testDispatcherVars && (i == 0 || exprTokens[i - 1].kind != TokenKind.DOT)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun scanCircuitTestMaintenanceDispatchers(
+        filePath: String,
+        lines: List<String>,
+        tokens: List<Token>,
+        bodyRange: IntRange,
+        testDispatcherVars: Set<String>,
+        out: MutableList<Violation>,
+    ) {
+        var idx = bodyRange.first
+        while (idx + 1 <= bodyRange.last) {
+            if (
+                tokens[idx].kind == TokenKind.IDENT &&
+                tokens[idx].text == "Circuit" &&
+                tokens[idx + 1].kind == TokenKind.LPAREN
+            ) {
+                val closeParen = findMatching(tokens, idx + 1, TokenKind.LPAREN, TokenKind.RPAREN)
+                if (closeParen != -1 && closeParen <= bodyRange.last) {
+                    var argIdx = idx + 2
+                    var parenDepth = 0
+                    var braceDepth = 0
+                    while (argIdx < closeParen) {
+                        val tok = tokens[argIdx]
+                        if (
+                            parenDepth == 0 &&
+                            braceDepth == 0 &&
+                            tok.kind == TokenKind.IDENT &&
+                            tok.text == "maintenanceDispatcher" &&
+                            argIdx + 1 < closeParen &&
+                            tokens[argIdx + 1].kind == TokenKind.OTHER &&
+                            tokens[argIdx + 1].text == "="
+                        ) {
+                            val valueStart = argIdx + 2
+                            var valueEnd = valueStart
+                            var valParen = 0
+                            var valBrace = 0
+                            while (valueEnd < closeParen) {
+                                val vt = tokens[valueEnd]
+                                if (valParen == 0 && valBrace == 0 && vt.kind == TokenKind.COMMA) {
+                                    break
+                                }
+                                when (vt.kind) {
+                                    TokenKind.LPAREN -> valParen++
+                                    TokenKind.RPAREN -> if (valParen > 0) valParen--
+                                    TokenKind.LBRACE -> valBrace++
+                                    TokenKind.RBRACE -> if (valBrace > 0) valBrace--
+                                    else -> Unit
+                                }
+                                valueEnd++
+                            }
+                            val valueTokens =
+                                if (valueStart < valueEnd) tokens.subList(valueStart, valueEnd) else emptyList()
+                            if (referencesTestDispatcher(valueTokens, testDispatcherVars)) {
+                                val lineNo = tok.lineNumber
+                                out +=
+                                    Violation(
+                                        filePath = filePath,
+                                        lineNumber = lineNo,
+                                        reason =
+                                        "Paused TestDispatcher wired into Circuit.maintenanceDispatcher in function calling .connect(); " +
+                                            "omit maintenanceDispatcher or use a real dispatcher",
+                                        line = lines.getOrElse(lineNo - 1) { "" },
+                                    )
+                            }
+                            argIdx = valueEnd + 1
+                            continue
+                        }
+                        when (tok.kind) {
+                            TokenKind.LPAREN -> parenDepth++
+                            TokenKind.RPAREN -> if (parenDepth > 0) parenDepth--
+                            TokenKind.LBRACE -> braceDepth++
+                            TokenKind.RBRACE -> if (braceDepth > 0) braceDepth--
+                            else -> Unit
+                        }
+                        argIdx++
+                    }
+                    idx = closeParen + 1
+                    continue
+                }
+            }
+            idx++
+        }
     }
 
     fun scanRealDispatcherSource(
@@ -801,19 +1016,32 @@ object WallClockPollingScanner {
                             val closeParen = findMatching(tokens, i + 1, TokenKind.LPAREN, TokenKind.RPAREN)
                             if (closeParen != -1) {
                                 val condTokens = tokens.subList(i + 2, closeParen)
-                                if (containsWallClockCall(condTokens)) {
+                                val isWallClock = containsWallClockCall(condTokens)
+                                val counterCandidates = if (isWallClock) emptySet() else extractComparedCounterIdentifiers(condTokens)
+                                if (isWallClock || counterCandidates.isNotEmpty()) {
                                     val bodyRange = extractLoopBodyRange(tokens, closeParen + 1)
                                     val bodyTokens = tokensInRange(tokens, bodyRange)
                                     if (containsSleepOrDelay(bodyTokens)) {
-                                        flaggedLoopRanges += bodyRange
-                                        val lineNo = tok.lineNumber
-                                        out +=
-                                            Violation(
-                                                filePath = filePath,
-                                                lineNumber = lineNo,
-                                                reason = "Wall-clock polling loop with delay()/Thread.sleep()",
-                                                line = lines.getOrElse(lineNo - 1) { "" },
-                                            )
+                                        val reason =
+                                            when {
+                                                isWallClock -> "Wall-clock polling loop with delay()/Thread.sleep()"
+
+                                                mutatesAnyIdentifier(bodyTokens, counterCandidates) ->
+                                                    "Counter-bounded polling loop with delay()/Thread.sleep()"
+
+                                                else -> null
+                                            }
+                                        if (reason != null) {
+                                            flaggedLoopRanges += bodyRange
+                                            val lineNo = tok.lineNumber
+                                            out +=
+                                                Violation(
+                                                    filePath = filePath,
+                                                    lineNumber = lineNo,
+                                                    reason = reason,
+                                                    line = lines.getOrElse(lineNo - 1) { "" },
+                                                )
+                                        }
                                     }
                                 }
                             }
@@ -845,8 +1073,8 @@ object WallClockPollingScanner {
                     }
 
                     "withTimeout", "withTimeoutOrNull" -> {
-                        val isMemberCall = i > 0 && tokens[i - 1].kind == TokenKind.DOT
-                        if (!isMemberCall && i + 1 < tokens.size && tokens[i + 1].kind == TokenKind.LPAREN) {
+                        val isCoroutineTimeoutCall = isUnqualifiedOrKotlinxCoroutinesCall(tokens, i)
+                        if (isCoroutineTimeoutCall && i + 1 < tokens.size && tokens[i + 1].kind == TokenKind.LPAREN) {
                             val closeParen = findMatching(tokens, i + 1, TokenKind.LPAREN, TokenKind.RPAREN)
                             if (closeParen != -1 && closeParen + 1 < tokens.size && tokens[closeParen + 1].kind == TokenKind.LBRACE) {
                                 val closeBrace = findMatching(tokens, closeParen + 1, TokenKind.LBRACE, TokenKind.RBRACE)
@@ -1266,20 +1494,114 @@ object WallClockPollingScanner {
         return false
     }
 
+    private fun isUnqualifiedOrKotlinxCoroutinesCall(
+        tokens: List<Token>,
+        index: Int,
+    ): Boolean {
+        if (index == 0 || tokens[index - 1].kind != TokenKind.DOT) return true
+        return index >= 4 &&
+            tokens[index - 4].kind == TokenKind.IDENT &&
+            tokens[index - 4].text == "kotlinx" &&
+            tokens[index - 3].kind == TokenKind.DOT &&
+            tokens[index - 2].kind == TokenKind.IDENT &&
+            tokens[index - 2].text == "coroutines" &&
+            tokens[index - 1].kind == TokenKind.DOT &&
+            (index == 4 || tokens[index - 5].kind != TokenKind.DOT)
+    }
+
+    private fun extractComparedCounterIdentifiers(condTokens: List<Token>): Set<String> {
+        val candidates = mutableSetOf<String>()
+        for (i in condTokens.indices) {
+            if (!condTokens[i].isComparisonOperator()) continue
+            if (i > 0 && condTokens[i - 1].kind == TokenKind.IDENT) {
+                val isMemberAccess = i >= 2 && condTokens[i - 2].kind == TokenKind.DOT
+                val name = condTokens[i - 1].text
+                if (!isMemberAccess && name != "true" && name != "false" && name != "null") {
+                    candidates += name
+                }
+            }
+            if (i + 1 < condTokens.size && condTokens[i + 1].kind == TokenKind.IDENT) {
+                val nextKind = condTokens.getOrNull(i + 2)?.kind
+                val isCallOrReceiver = nextKind == TokenKind.LPAREN || nextKind == TokenKind.DOT
+                val name = condTokens[i + 1].text
+                if (!isCallOrReceiver && name != "true" && name != "false" && name != "null") {
+                    candidates += name
+                }
+            }
+        }
+        return candidates
+    }
+
+    private fun mutatesAnyIdentifier(
+        bodyTokens: List<Token>,
+        candidates: Set<String>,
+    ): Boolean {
+        for (i in bodyTokens.indices) {
+            val tok = bodyTokens[i]
+            if (tok.kind != TokenKind.IDENT || tok.text !in candidates) continue
+            val isMemberAccess = i > 0 && bodyTokens[i - 1].kind == TokenKind.DOT
+            if (isMemberAccess) continue
+
+            // Prefix ++ident / --ident
+            if (
+                i >= 2 &&
+                bodyTokens[i - 2].kind == TokenKind.OTHER &&
+                bodyTokens[i - 1].kind == TokenKind.OTHER &&
+                (
+                    (bodyTokens[i - 2].text == "+" && bodyTokens[i - 1].text == "+") ||
+                        (bodyTokens[i - 2].text == "-" && bodyTokens[i - 1].text == "-")
+                    ) &&
+                (i + 1 >= bodyTokens.size || bodyTokens[i + 1].kind != TokenKind.DOT)
+            ) {
+                return true
+            }
+
+            // Postfix ident++ / ident--
+            if (
+                i + 2 < bodyTokens.size &&
+                bodyTokens[i + 1].kind == TokenKind.OTHER &&
+                bodyTokens[i + 2].kind == TokenKind.OTHER &&
+                (
+                    (bodyTokens[i + 1].text == "+" && bodyTokens[i + 2].text == "+") ||
+                        (bodyTokens[i + 1].text == "-" && bodyTokens[i + 2].text == "-")
+                    )
+            ) {
+                return true
+            }
+
+            // Compound assignment ident += ... / ident -= ...
+            if (
+                i + 2 < bodyTokens.size &&
+                bodyTokens[i + 1].kind == TokenKind.OTHER &&
+                (bodyTokens[i + 1].text == "+" || bodyTokens[i + 1].text == "-") &&
+                bodyTokens[i + 2].kind == TokenKind.OTHER &&
+                bodyTokens[i + 2].text == "="
+            ) {
+                return true
+            }
+
+            // Plain assignment ident = ... (excluding local val/var declarations and named call arguments)
+            if (
+                i + 1 < bodyTokens.size &&
+                bodyTokens[i + 1].kind == TokenKind.OTHER &&
+                bodyTokens[i + 1].text == "="
+            ) {
+                val prev = bodyTokens.getOrNull(i - 1)
+                val isDeclaration = prev?.kind == TokenKind.IDENT && (prev.text == "val" || prev.text == "var")
+                val isNamedArg = prev?.kind == TokenKind.LPAREN || prev?.kind == TokenKind.COMMA
+                if (!isDeclaration && !isNamedArg) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private fun containsSleepOrDelay(tokens: List<Token>): Boolean {
         for (i in tokens.indices) {
             val tok = tokens[i]
             if (tok.kind == TokenKind.IDENT && tok.text == "delay" && i + 1 < tokens.size && tokens[i + 1].kind == TokenKind.LPAREN) {
-                val isUnqualified = i == 0 || tokens[i - 1].kind != TokenKind.DOT
-                val isKotlinxCoroutinesDelay =
-                    i >= 4 &&
-                        tokens[i - 4].kind == TokenKind.IDENT &&
-                        tokens[i - 4].text == "kotlinx" &&
-                        tokens[i - 3].kind == TokenKind.DOT &&
-                        tokens[i - 2].kind == TokenKind.IDENT &&
-                        tokens[i - 2].text == "coroutines" &&
-                        tokens[i - 1].kind == TokenKind.DOT
-                if (isUnqualified || isKotlinxCoroutinesDelay) {
+                if (isUnqualifiedOrKotlinxCoroutinesCall(tokens, i)) {
                     return true
                 }
             }

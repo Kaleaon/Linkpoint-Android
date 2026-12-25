@@ -2,6 +2,7 @@ package app.linkpoint.core.env
 
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.scene.AvatarTextureSlots
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.acos
@@ -260,18 +261,20 @@ object Env {
             is String -> runCatching { UUID.fromString(v) }.getOrNull()
             else -> null
         }
-        // A nil UUID means "no map" in the wire format; fall back to the viewer default.
-        return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L)) fallback else u
+        // A nil UUID means "no map" in the wire format; a BoM sentinel names no
+        // sky/water texture either. Both fall back to the viewer default.
+        // Blank/invisible stay real.
+        return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L) || AvatarTextureSlots.isBomSentinel(u)) fallback else u
     }
 
-    /** A texture id that may be absent: nil/garbage/unparseable → null (the viewer's null sun texture — no disc is drawn). */
+    /** A texture id that may be absent: nil/garbage/unparseable/BoM-sentinel → null (the viewer's null sun texture — no disc is drawn). Blank/invisible stay real. */
     private fun uuidOrNull(v: Any?): UUID? {
         val u = when (v) {
             is UUID -> v
             is String -> runCatching { UUID.fromString(v) }.getOrNull()
             else -> null
         }
-        return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L)) null else u
+        return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L) || AvatarTextureSlots.isBomSentinel(u)) null else u
     }
     private fun num(v: Any?, fallback: Double): Double {
         val x = if (v is List<*>) d(v.firstOrNull()) else d(v)

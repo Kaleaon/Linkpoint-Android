@@ -4,12 +4,24 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.ChipColors
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +33,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -938,13 +951,14 @@ class Bevel3DFrameTest {
 
         val expectedOuterLight = expectedBevel.outerLight.compositeOver(capturedPanelSurface)
         val expectedOuterDark = expectedBevel.outerDark.compositeOver(capturedPanelSurface)
+        val expectedInnerDark = expectedBevel.innerDark.compositeOver(capturedPanelSurface)
         val doubleBlendedDark = expectedBevel.outerDark.compositeOver(expectedOuterDark)
 
-        // ThemedHudSurface: 2dp single-pass raised bevel on outer edges, interior surface at y = 2.
+        // ThemedHudSurface: canonical Win95 2dp double bevel (single-pass outer edges, interior surface at y = 4).
         val hudBitmap = captureNodeBitmap(rootView, "win95_hud_surface_single_bevel")
         assertColorClose("ThemedHudSurface top outer edge y=0 is single-pass highlight", expectedOuterLight, hudBitmap.pixelColor(32, 0))
         assertColorClose("ThemedHudSurface top outer edge y=1 is single-pass highlight", expectedOuterLight, hudBitmap.pixelColor(32, 1))
-        assertColorClose("ThemedHudSurface interior starts cleanly at y=2 (no second inner bevel)", capturedPanelSurface, hudBitmap.pixelColor(32, 2))
+        assertColorClose("ThemedHudSurface interior starts cleanly at y=4 after 2dp double bevel", capturedPanelSurface, hudBitmap.pixelColor(32, 4))
         assertColorClose("ThemedHudSurface bottom outer edge y=62 is single-pass shadow", expectedOuterDark, hudBitmap.pixelColor(32, 62))
         assertColorClose("ThemedHudSurface bottom outer edge y=63 is single-pass shadow", expectedOuterDark, hudBitmap.pixelColor(32, 63))
         assertTrue(
@@ -952,7 +966,7 @@ class Bevel3DFrameTest {
             abs(hudBitmap.pixelColor(32, 63).red - doubleBlendedDark.red) > 0.10f,
         )
 
-        // ThemedToolPanel: bottom 2dp outer bevel is single-pass shadow and y = height - 3 is clean panelSurface.
+        // ThemedToolPanel: canonical Win95 2dp double bevel (single-pass outer shadow at h-1..h-2, inner shadow at h-3..h-4, clean panelSurface at h-5).
         val panelBitmap = captureNodeBitmap(rootView, "win95_tool_panel_single_bevel")
         val midX = panelBitmap.width / 2
         val h = panelBitmap.height
@@ -963,10 +977,569 @@ class Bevel3DFrameTest {
             abs(panelBitmap.pixelColor(midX, h - 1).red - doubleBlendedDark.red) > 0.03f,
         )
         assertColorClose(
-            "ThemedToolPanel interior above 2dp bottom bevel is clean panelSurface (no second inner bevel)",
-            capturedPanelSurface,
+            "ThemedToolPanel inner bevel shadow at h-3 matches canonical Win95 innerDark",
+            expectedInnerDark,
             panelBitmap.pixelColor(midX, h - 3),
         )
+        assertColorClose(
+            "ThemedToolPanel interior above 2dp double bevel is clean panelSurface",
+            capturedPanelSurface,
+            panelBitmap.pixelColor(midX, h - 5),
+        )
+    }
+
+    @Test
+    fun retroBevelControlsPaintFlushBackgroundFillInsideBevelForWinampAndWin95() {
+        val backdrop = Color(0xFF3A004D)
+        val cases = listOf(
+            "winamp" to (Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP),
+            "win95" to (Palettes.ALL.first() to LayoutPacks.WIN95),
+        )
+        var activeCase by mutableStateOf(cases.first())
+        var rootViewRef: View? = null
+        var capturedPrimaryContainer = Color.Unspecified
+        var capturedDisabledPrimaryContainer = Color.Unspecified
+        var capturedChipActive = Color.Unspecified
+        var capturedChipInactive = Color.Unspecified
+        var capturedChipDisabled = Color.Unspecified
+        var capturedTonalIconColors: IconButtonColors? = null
+        var capturedRetroFilterColors: SelectableChipColors? = null
+        var expectedRetroFilterColors: SelectableChipColors? = null
+        var capturedRetroAssistColors: ChipColors? = null
+
+        composeRule.setContent {
+            val (_, pair) = activeCase
+            val (palette, pack) = pair
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = pack,
+                ) {
+                    rootViewRef = LocalView.current
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+                    capturedPrimaryContainer = look.primaryButtonContainer
+                    capturedDisabledPrimaryContainer = stateTokens.buttonPrimaryDisabledContainerColor
+                    capturedChipActive = look.chipActiveContainer
+                    capturedChipInactive = look.chipInactiveContainer
+                    capturedChipDisabled = stateTokens.chipDisabledContainerColor
+                    capturedTonalIconColors = resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
+                    capturedRetroFilterColors = resolveThemedFilterChipColors(
+                        selected = true,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                        useRetroBevelContainer = true,
+                    )
+                    expectedRetroFilterColors = FilterChipDefaults.filterChipColors(
+                        containerColor = Color.Transparent,
+                        labelColor = look.chipInactiveContent,
+                        iconColor = look.chipInactiveContent,
+                        disabledContainerColor = Color.Transparent,
+                        disabledLabelColor = stateTokens.chipDisabledSelectedContentColor,
+                        disabledLeadingIconColor = stateTokens.chipDisabledSelectedContentColor,
+                        disabledTrailingIconColor = stateTokens.chipDisabledSelectedContentColor,
+                        selectedContainerColor = Color.Transparent,
+                        disabledSelectedContainerColor = Color.Transparent,
+                        selectedLabelColor = look.chipActiveContent,
+                        selectedLeadingIconColor = look.chipActiveContent,
+                    )
+                    capturedRetroAssistColors = resolveThemedAssistChipColors(
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                        useRetroBevelContainer = true,
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .background(backdrop)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_btn_primary"),
+                            ) { Text("Apply") }
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                                enabled = false,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_btn_primary_disabled"),
+                            ) { Text("Off") }
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.OUTLINED,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_btn_outlined"),
+                            ) { Text("Cancel") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("EQ On") },
+                                selected = true,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_chip_selected"),
+                            )
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("Shuffle") },
+                                selected = false,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_chip_unselected"),
+                            )
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("Locked") },
+                                selected = false,
+                                enabled = false,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_chip_disabled"),
+                            )
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("Reset") },
+                                selected = null,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_chip_assist"),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemedFilledTonalIconButton(
+                                onClick = {},
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_tonal_icon_enabled"),
+                            ) { Icon(Icons.Filled.Tune, contentDescription = "EQ") }
+                            ThemedFilledTonalIconButton(
+                                onClick = {},
+                                enabled = false,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_tonal_icon_disabled"),
+                            ) { Icon(Icons.Filled.Tune, contentDescription = "EQ Off") }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (entry in cases) {
+            activeCase = entry
+            val (label, pair) = entry
+            val pack = pair.second
+            composeRule.waitForIdle()
+            val rootView = requireNotNull(rootViewRef)
+            val isWin95 = pack == LayoutPacks.WIN95
+            val buttonInset = if (isWin95) 4 else 2
+            val chipInset = if (isWin95) 5 else 2
+            val tonalIconInset = if (isWin95) 4 else 2
+
+            val retroFilterColors = requireNotNull(capturedRetroFilterColors)
+            assertEquals(
+                "$label FilterChip colors must use transparent containers when retro bevel paints the outer fill",
+                requireNotNull(expectedRetroFilterColors),
+                retroFilterColors,
+            )
+            val retroAssistColors = requireNotNull(capturedRetroAssistColors)
+            assertEquals("$label AssistChip containerColor must be transparent", Color.Transparent, retroAssistColors.containerColor)
+            assertEquals("$label AssistChip disabledContainerColor must be transparent", Color.Transparent, retroAssistColors.disabledContainerColor)
+
+            // Primary enabled button: flush fill right inside top/bottom bevel (no 4dp gap)
+            val primaryBtn = captureTouchBoundsBitmap(rootView, "retro_btn_primary")
+            assertTrue("$label primary button height (${primaryBtn.height}px) >= 48px", primaryBtn.height >= 48)
+            val expectedPrimary = capturedPrimaryContainer.compositeOver(backdrop)
+            assertColorClose("$label primary button top inner strip is flush", expectedPrimary, primaryBtn.pixelColor(primaryBtn.width / 2, buttonInset))
+            assertColorClose(
+                "$label primary button bottom inner strip is flush",
+                expectedPrimary,
+                primaryBtn.pixelColor(primaryBtn.width / 2, primaryBtn.height - 1 - buttonInset),
+            )
+
+            // Primary disabled button: flush disabled fill right inside top/bottom bevel
+            val disabledBtn = captureTouchBoundsBitmap(rootView, "retro_btn_primary_disabled")
+            assertTrue("$label disabled button height (${disabledBtn.height}px) >= 48px", disabledBtn.height >= 48)
+            val expectedDisabledBtn = capturedDisabledPrimaryContainer.compositeOver(backdrop)
+            assertColorClose("$label disabled button top inner strip is flush", expectedDisabledBtn, disabledBtn.pixelColor(disabledBtn.width / 2, buttonInset))
+            assertColorClose(
+                "$label disabled button bottom inner strip is flush",
+                expectedDisabledBtn,
+                disabledBtn.pixelColor(disabledBtn.width / 2, disabledBtn.height - 1 - buttonInset),
+            )
+
+            // Outlined enabled button: preserves transparent background (shows backdrop inside bevel)
+            val outlinedBtn = captureTouchBoundsBitmap(rootView, "retro_btn_outlined")
+            assertTrue("$label outlined button height (${outlinedBtn.height}px) >= 48px", outlinedBtn.height >= 48)
+            assertColorClose("$label outlined button top inner strip remains transparent", backdrop, outlinedBtn.pixelColor(outlinedBtn.width / 2, buttonInset))
+            assertColorClose(
+                "$label outlined button bottom inner strip remains transparent",
+                backdrop,
+                outlinedBtn.pixelColor(outlinedBtn.width / 2, outlinedBtn.height - 1 - buttonInset),
+            )
+
+            // Selected, unselected, disabled FilterChip and AssistChip: flush fill inside 48dp bevel (no 8dp dark bands)
+            val chipExpectations = listOf(
+                Triple("retro_chip_selected", "selected chip", capturedChipActive),
+                Triple("retro_chip_unselected", "unselected chip", capturedChipInactive),
+                Triple("retro_chip_disabled", "disabled chip", capturedChipDisabled),
+                Triple("retro_chip_assist", "assist chip", capturedChipInactive),
+            )
+            for ((tag, name, containerColor) in chipExpectations) {
+                val chipBmp = captureTouchBoundsBitmap(rootView, tag)
+                assertTrue("$label $name height (${chipBmp.height}px) >= 48px", chipBmp.height >= 48)
+                val expectedChip = containerColor.compositeOver(backdrop)
+                assertColorClose("$label $name top inner strip is flush", expectedChip, chipBmp.pixelColor(chipBmp.width / 2, chipInset))
+                assertColorClose(
+                    "$label $name bottom inner strip is flush",
+                    expectedChip,
+                    chipBmp.pixelColor(chipBmp.width / 2, chipBmp.height - 1 - chipInset),
+                )
+            }
+
+            // FilledTonalIconButton enabled and disabled: flush fill inside 48dp bevel on all 4 sides (no 4dp gap)
+            val tonalColors = requireNotNull(capturedTonalIconColors)
+            val tonalEnabledBmp = captureTouchBoundsBitmap(rootView, "retro_tonal_icon_enabled")
+            assertTrue("$label tonal icon enabled width (${tonalEnabledBmp.width}px) >= 48px", tonalEnabledBmp.width >= 48)
+            assertTrue("$label tonal icon enabled height (${tonalEnabledBmp.height}px) >= 48px", tonalEnabledBmp.height >= 48)
+            val expectedTonalEnabled = tonalColors.containerColor.compositeOver(backdrop)
+            assertColorClose("$label tonal icon enabled top strip is flush", expectedTonalEnabled, tonalEnabledBmp.pixelColor(tonalEnabledBmp.width / 2, tonalIconInset))
+            assertColorClose(
+                "$label tonal icon enabled bottom strip is flush",
+                expectedTonalEnabled,
+                tonalEnabledBmp.pixelColor(tonalEnabledBmp.width / 2, tonalEnabledBmp.height - 1 - tonalIconInset),
+            )
+            assertColorClose("$label tonal icon enabled left strip is flush", expectedTonalEnabled, tonalEnabledBmp.pixelColor(tonalIconInset, tonalEnabledBmp.height / 2))
+            assertColorClose(
+                "$label tonal icon enabled right strip is flush",
+                expectedTonalEnabled,
+                tonalEnabledBmp.pixelColor(tonalEnabledBmp.width - 1 - tonalIconInset, tonalEnabledBmp.height / 2),
+            )
+
+            val tonalDisabledBmp = captureTouchBoundsBitmap(rootView, "retro_tonal_icon_disabled")
+            assertTrue("$label tonal icon disabled width (${tonalDisabledBmp.width}px) >= 48px", tonalDisabledBmp.width >= 48)
+            assertTrue("$label tonal icon disabled height (${tonalDisabledBmp.height}px) >= 48px", tonalDisabledBmp.height >= 48)
+            val expectedTonalDisabled = tonalColors.disabledContainerColor.compositeOver(backdrop)
+            assertColorClose(
+                "$label tonal icon disabled top strip is flush",
+                expectedTonalDisabled,
+                tonalDisabledBmp.pixelColor(tonalDisabledBmp.width / 2, tonalIconInset),
+            )
+            assertColorClose(
+                "$label tonal icon disabled bottom strip is flush",
+                expectedTonalDisabled,
+                tonalDisabledBmp.pixelColor(tonalDisabledBmp.width / 2, tonalDisabledBmp.height - 1 - tonalIconInset),
+            )
+        }
+    }
+
+    @Test
+    fun skinSliderSharpGroovesUseResolveBevel3DColorsAndMiteredCornersInWinampAndWin95() {
+        val cases = listOf(
+            Triple("winamp_classic", LayoutPacks.WINAMP, "winamp_slider"),
+            Triple("win95_classic", LayoutPacks.WIN95, "win95_slider"),
+        )
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(3f)) {
+                Column {
+                    for ((paletteKey, layoutPack, tag) in cases) {
+                        LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = layoutPack) {
+                            SkinSlider(
+                                value = 0.5f,
+                                onValueChange = {},
+                                modifier = Modifier
+                                    .width(160.dp)
+                                    .testTag(tag),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((paletteKey, layoutPack, tag) in cases) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, layoutPack)
+            val lp = buildLinkpointExtraColors(palette, layoutPack)
+            val bevel = resolveBevel3DColors(
+                isLight = lp.isLight,
+                specularHighlight = lp.specularHighlight,
+                surfaceBright = cs.surfaceBright,
+                scrim = cs.scrim,
+            )
+            val expectedDarkOnTrack = bevel.outerDark.compositeOver(lp.trackFill)
+            val expectedLightOnTrack = bevel.outerLight.compositeOver(lp.trackFill)
+            val expectedDarkOnActive = bevel.outerDark.compositeOver(cs.primary)
+
+            val bitmap = captureNodeBitmap(rootView, tag)
+            // Locate exact opaque track bounds at Density(3f) (6.dp = 18px tall, 1.dp = 3px bevel stroke).
+            val probeX = (bitmap.width * 3) / 4
+            val trackYs = (0 until bitmap.height).filter { y -> bitmap.pixelColor(probeX, y).alpha > 0.5f }
+            assertEquals("$paletteKey sharp groove track height at Density(3f) should be 18px (6.dp)", 18, trackYs.size)
+            val trackTop = trackYs.first()
+            val trackBottom = trackYs.last() + 1
+            val trackMidY = trackTop + 9
+            val trackLeft = (0 until bitmap.width / 4).first { x -> bitmap.pixelColor(x, trackTop).alpha > 0.5f }
+            val rightEdge = (bitmap.width - 1 downTo (bitmap.width * 3) / 4).first { x ->
+                bitmap.pixelColor(x, trackTop).alpha > 0.5f
+            }
+
+            // Sunken bevel polarity on inactive right half: dark top, light bottom & right.
+            assertColorClose(
+                "$paletteKey mid-top groove edge uses resolveBevel3DColors.outerDark",
+                expectedDarkOnTrack,
+                bitmap.pixelColor(probeX, trackTop),
+            )
+            assertColorClose(
+                "$paletteKey mid-bottom groove edge uses resolveBevel3DColors.outerLight",
+                expectedLightOnTrack,
+                bitmap.pixelColor(probeX, trackBottom - 1),
+            )
+            assertColorClose(
+                "$paletteKey mid-right groove edge uses resolveBevel3DColors.outerLight",
+                expectedLightOnTrack,
+                bitmap.pixelColor(rightEdge, trackMidY),
+            )
+
+            // Seamless corners without double-blended overlapping lines.
+            assertColorClose(
+                "$paletteKey top-left groove corner has no double-blend",
+                expectedDarkOnTrack,
+                bitmap.pixelColor(trackLeft, trackTop),
+            )
+            assertColorClose(
+                "$paletteKey bottom-right groove corner has no double-blend",
+                expectedLightOnTrack,
+                bitmap.pixelColor(rightEdge, trackBottom - 1),
+            )
+
+            // 45-degree miter joins at top-right and bottom-left corners (3px bevel stroke).
+            assertColorClose(
+                "$paletteKey top-right above diagonal uses outerDark",
+                expectedDarkOnTrack,
+                bitmap.pixelColor(rightEdge - 2, trackTop),
+            )
+            assertColorClose(
+                "$paletteKey top-right below diagonal uses outerLight",
+                expectedLightOnTrack,
+                bitmap.pixelColor(rightEdge, trackTop + 2),
+            )
+            assertColorClose(
+                "$paletteKey bottom-left above diagonal uses outerDark",
+                expectedDarkOnActive,
+                bitmap.pixelColor(trackLeft, trackBottom - 3),
+            )
+            assertColorClose(
+                "$paletteKey bottom-left below diagonal uses outerLight",
+                expectedLightOnTrack,
+                bitmap.pixelColor(trackLeft + 2, trackBottom - 1),
+            )
+
+            if (paletteKey == "winamp_classic") {
+                val legacyBrightBottom = lp.specularHighlight.copy(alpha = 0.72f).compositeOver(lp.trackFill)
+                val actualBottom = bitmap.pixelColor(probeX, trackBottom - 1)
+                assertTrue(
+                    "winamp_classic groove bottom edge must be toned down vs legacy hardcoded white specular " +
+                        "(actual=$actualBottom, legacy=$legacyBrightBottom)",
+                    ColorContrast.relativeLuminance(actualBottom) <
+                        ColorContrast.relativeLuminance(legacyBrightBottom) - 0.15,
+                )
+            } else {
+                assertTrue("Expected win95_classic to be a light palette", lp.isLight)
+                assertColorClose(
+                    "win95_classic preserves light-mode 0.72f specular bottom edge",
+                    lp.specularHighlight.copy(alpha = 0.72f).compositeOver(lp.trackFill),
+                    bitmap.pixelColor(probeX, trackBottom - 1),
+                )
+                assertColorClose(
+                    "win95_classic preserves light-mode 0.58f scrim top edge",
+                    cs.scrim.copy(alpha = 0.58f).compositeOver(lp.trackFill),
+                    bitmap.pixelColor(probeX, trackTop),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun themedSurfaceTreatmentForwardsAsymmetricRadiiForAquaPorcelain() {
+        val palette = Palettes.byKey("aqua_pinstripe")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA)
+        val explicitRadii = SurfaceCornerRadii(
+            topStart = 12.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 12.dp,
+        )
+        val backdropColor = Color(0xFF000000)
+        val panelFill = Color(0xFF304050)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                    Column(
+                        modifier = Modifier
+                            .background(backdropColor)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 80.dp, height = 48.dp)
+                                .background(panelFill)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+                                    resolvedContainer = panelFill,
+                                    isLight = lp.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = 16.dp,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = false,
+                                    bottomCornerRadius = 8.dp,
+                                    cornerRadii = explicitRadii,
+                                )
+                                .testTag("aqua_porcelain_direct_asymmetric"),
+                        )
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = LayoutPacks.MAC_AQUA.topSheetShape(),
+                            containerColor = panelFill,
+                            border = null,
+                            useDefaultBorder = false,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .size(width = 80.dp, height = 48.dp)
+                                .testTag("aqua_porcelain_top_sheet"),
+                        ) {
+                            Box(Modifier.size(80.dp, 48.dp).testTag("aqua_porcelain_top_sheet_content"))
+                        }
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = LayoutPacks.MAC_AQUA.startDockedDrawerShape(),
+                            containerColor = panelFill,
+                            border = null,
+                            useDefaultBorder = false,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .size(width = 80.dp, height = 48.dp)
+                                .testTag("aqua_porcelain_start_drawer"),
+                        ) {
+                            Box(Modifier.size(80.dp, 48.dp).testTag("aqua_porcelain_start_drawer_content"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val directPorcelain = collectPorcelainModifierStrings(
+            composeRule.onNodeWithTag("aqua_porcelain_direct_asymmetric").fetchSemanticsNode(),
+        )
+        assertEquals("Expected single direct AQUA_PORCELAIN modifier", 1, directPorcelain.size)
+        assertTrue(
+            "Expected direct AQUA_PORCELAIN to forward cornerRadius=16.0.dp, bottomCornerRadius=8.0.dp, and explicit cornerRadii, got ${directPorcelain.single()}",
+            directPorcelain.single().contains("cornerRadius=16.0.dp") &&
+                directPorcelain.single().contains("bottomCornerRadius=8.0.dp") &&
+                directPorcelain.single().contains("cornerRadii=$explicitRadii"),
+        )
+
+        val topSheetPorcelain = collectPorcelainModifierStrings(
+            composeRule.onNodeWithTag("aqua_porcelain_top_sheet").fetchSemanticsNode(),
+        )
+        val expectedTopSheetRadii = SurfaceCornerRadii(
+            topStart = LayoutPacks.MAC_AQUA.cornerLarge,
+            topEnd = LayoutPacks.MAC_AQUA.cornerLarge,
+            bottomEnd = LayoutPacks.MAC_AQUA.cornerSmall,
+            bottomStart = LayoutPacks.MAC_AQUA.cornerSmall,
+        )
+        assertEquals("Expected single topSheet AQUA_PORCELAIN modifier", 1, topSheetPorcelain.size)
+        assertTrue(
+            "Expected topSheetShape() ThemedSurface to forward 16dp top / 8dp bottom radii, got ${topSheetPorcelain.single()}",
+            topSheetPorcelain.single().contains("cornerRadius=16.0.dp") &&
+                topSheetPorcelain.single().contains("bottomCornerRadius=8.0.dp") &&
+                topSheetPorcelain.single().contains("cornerRadii=$expectedTopSheetRadii"),
+        )
+
+        val drawerPorcelain = collectPorcelainModifierStrings(
+            composeRule.onNodeWithTag("aqua_porcelain_start_drawer").fetchSemanticsNode(),
+        )
+        assertEquals("Expected single startDockedDrawer AQUA_PORCELAIN modifier", 1, drawerPorcelain.size)
+        assertTrue(
+            "Expected startDockedDrawerShape() ThemedSurface to forward 12dp start / 0dp end radii, got ${drawerPorcelain.single()}",
+            drawerPorcelain.single().contains("cornerRadius=12.0.dp") &&
+                drawerPorcelain.single().contains("bottomCornerRadius=12.0.dp") &&
+                drawerPorcelain.single().contains("cornerRadii=$explicitRadii"),
+        )
+
+        // Behavioral pixel verification: on the direct asymmetric box (topStart=12dp, topEnd=0dp),
+        // the porcelain top hairline rim reaches the square top-right corner (width - 1, 0) while
+        // the rounded top-left corner (0, 0) remains unhighlighted panelFill.
+        val bitmap = captureNodeBitmap(rootView, "aqua_porcelain_direct_asymmetric")
+        val topLeftCorner = bitmap.pixelColor(0, 0)
+        val topRightCorner = bitmap.pixelColor(bitmap.width - 1, 0)
+        val topCenter = bitmap.pixelColor(bitmap.width / 2, 0)
+        assertColorClose(
+            "Rounded top-left corner (0, 0) must clip out the porcelain top hairline rim",
+            panelFill,
+            topLeftCorner,
+        )
+        assertColorClose(
+            "Square top-right corner must receive the same porcelain top hairline rim as top-center",
+            topCenter,
+            topRightCorner,
+        )
+        assertTrue(
+            "Square top-right porcelain rim must be visibly brighter than base panelFill",
+            ColorContrast.relativeLuminance(topRightCorner) > ColorContrast.relativeLuminance(panelFill) + 0.08,
+        )
+    }
+
+    private fun collectPorcelainModifierStrings(root: SemanticsNode): List<String> {
+        val visitedLayoutInfos = LinkedHashSet<androidx.compose.ui.layout.LayoutInfo>()
+        val rootLayoutInfo = root.layoutInfo
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            var current: androidx.compose.ui.layout.LayoutInfo? = node.layoutInfo
+            while (current != null && visitedLayoutInfos.add(current)) {
+                if (current === rootLayoutInfo) break
+                current = current.parentInfo
+            }
+            stack.addAll(node.children)
+        }
+        return visitedLayoutInfos.flatMap { layoutInfo ->
+            layoutInfo.getModifierInfo()
+                .filter { it.modifier.javaClass.simpleName == "ThemedMacAquaPorcelainSurfaceElement" }
+                .map { it.modifier.toString() }
+        }
+    }
+
+    private fun captureTouchBoundsBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().touchBoundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

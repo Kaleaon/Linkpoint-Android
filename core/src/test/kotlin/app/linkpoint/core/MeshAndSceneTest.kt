@@ -621,6 +621,28 @@ class MeshAndSceneTest {
         assertNull(ParticleParams.parse(ByteArray(10)))
     }
 
+    @Test fun bomSentinelParticleTextureMasksLikeNil() {
+        // A BoM sentinel (IMG_USE_BAKED_*) names no particle texture:
+        // masked to the null id on parse, exactly like a wire nil.
+        // Blank/invisible stay real.
+        fun block(texture: UUID): ByteArray {
+            val w = WireWriter()
+            w.u32(0).u32(1).u8(ParticleParams.PATTERN_EXPLODE)
+            w.u16(0).u16(0).u8(0).u8(0)
+            w.u16(128).u16(0).u16(256).u16(512).u8(3)
+            repeat(6) { w.u16(256 * 128) }
+            w.uuid(texture).uuid(UUID(0, 0))
+            w.u32(0).u16(256 * 2)
+            w.bytes(byteArrayOf(-1, -1, -1, -1)).bytes(byteArrayOf(-1, -1, -1, -1))
+            w.u8(32).u8(32).u8(32).u8(32)
+            return w.toByteArray()
+        }
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        assertEquals(UUID(0, 0), ParticleParams.parse(block(bomUpper))!!.textureId)
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+        assertEquals(invisible, ParticleParams.parse(block(invisible))!!.textureId)
+    }
+
     @Test fun emitterBurstsAgesAndDies() {
         val w = WireWriter()
         w.u32(0).u32(0).u8(ParticleParams.PATTERN_EXPLODE).u16(0).u16(0).u8(0).u8(0).u16(128).u16(0).u16(256).u16(512).u8(3)
@@ -682,12 +704,126 @@ class MeshAndSceneTest {
                 seed = 42L,
             )
             emitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
-            val angles = polarAnglesFromZ(emitter.sprites())
+            val sprites = emitter.sprites()
+            val angles = polarAnglesFromZ(sprites)
             assertEquals(64, angles.size)
             for (theta in angles) {
                 assertTrue("pattern=$pattern theta=$theta outside [0.25, 0.75]", theta in 0.25f - 1e-4f..0.75f + 1e-4f)
             }
             assertTrue("pattern=$pattern expected angle spread", angles.max() - angles.min() > 0.2f)
+            if (pattern == ParticleParams.PATTERN_ANGLE) {
+                for (s in sprites) {
+                    assertEquals("PATTERN_ANGLE must lie in local XZ plane (y == 0)", 0f, s.y, 1e-5f)
+                    assertEquals("PATTERN_ANGLE velocity must lie in local XZ plane (vy == 0)", 0f, s.vy, 1e-5f)
+                }
+                assertTrue("PATTERN_ANGLE should emit on +X side of +Z", sprites.any { it.x > 0.1f })
+                assertTrue("PATTERN_ANGLE should emit on -X side of +Z", sprites.any { it.x < -0.1f })
+            } else {
+                assertTrue("PATTERN_ANGLE_CONE should emit in 3D with non-zero Y spread", sprites.any { it.y > 0.1f } && sprites.any { it.y < -0.1f })
+            }
+        }
+    }
+
+    @Test fun coneEmptyEmitterExcludesInnerOuterBandAndHandlesEdgeCases() {
+        val pi = PI.toFloat()
+
+        // 1. Standard band (0.6, 2.2): all polar angles must lie in [0, 0.6] U [2.2, PI], with both caps populated and full 3D azimuth.
+        val emitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE_CONE_EMPTY,
+                innerAngle = 0.6f,
+                outerAngle = 2.2f,
+                burstPartCount = 128,
+            ),
+            seed = 101L,
+        )
+        emitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        val sprites = emitter.sprites()
+        val angles = polarAnglesFromZ(sprites)
+        assertEquals(128, angles.size)
+        for (theta in angles) {
+            assertTrue(
+                "PATTERN_ANGLE_CONE_EMPTY theta=$theta must be outside (0.6, 2.2)",
+                theta <= 0.6f + 1e-4f || theta >= 2.2f - 1e-4f,
+            )
+        }
+        assertTrue("Expected samples in lower cap [0, 0.6]", angles.any { it <= 0.6f + 1e-4f })
+        assertTrue("Expected samples in upper cap [2.2, PI]", angles.any { it >= 2.2f - 1e-4f })
+        assertTrue("Expected full 3D azimuth spread", sprites.any { it.y > 0.1f } && sprites.any { it.y < -0.1f })
+
+        // 2. Inverted bounds (2.4, 0.5) and out-of-range bounds (> PI) normalize and clamp cleanly.
+        val invertedEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE_CONE_EMPTY,
+                innerAngle = 2.4f,
+                outerAngle = 0.5f,
+                burstPartCount = 96,
+            ),
+            seed = 102L,
+        )
+        invertedEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        val invertedAngles = polarAnglesFromZ(invertedEmitter.sprites())
+        assertEquals(96, invertedAngles.size)
+        for (theta in invertedAngles) {
+            assertTrue(
+                "Inverted PATTERN_ANGLE_CONE_EMPTY theta=$theta must be outside (0.5, 2.4)",
+                theta <= 0.5f + 1e-4f || theta >= 2.4f - 1e-4f,
+            )
+        }
+
+        // 3. Single-sided complement: minAngle = 0, maxAngle = 1.0 -> all angles in [1.0, PI].
+        val upperOnlyEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE_CONE_EMPTY,
+                innerAngle = 0f,
+                outerAngle = 1.0f,
+                burstPartCount = 64,
+            ),
+            seed = 103L,
+        )
+        upperOnlyEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        val upperOnlyAngles = polarAnglesFromZ(upperOnlyEmitter.sprites())
+        assertEquals(64, upperOnlyAngles.size)
+        for (theta in upperOnlyAngles) {
+            assertTrue("Expected theta in [1.0, PI], got $theta", theta in 1.0f - 1e-4f..pi + 1e-4f)
+        }
+
+        // 4. Single-sided complement with upper bound clamped above PI: minAngle = 0.8, outerAngle = 5.0 -> all angles in [0, 0.8].
+        val lowerOnlyEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE_CONE_EMPTY,
+                innerAngle = 0.8f,
+                outerAngle = 5.0f,
+                burstPartCount = 64,
+            ),
+            seed = 104L,
+        )
+        lowerOnlyEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        val lowerOnlyAngles = polarAnglesFromZ(lowerOnlyEmitter.sprites())
+        assertEquals(64, lowerOnlyAngles.size)
+        for (theta in lowerOnlyAngles) {
+            assertTrue("Expected theta in [0, 0.8], got $theta", theta in -1e-4f..0.8f + 1e-4f)
+        }
+
+        // 5. Full-sphere exclusion (minAngle == 0, maxAngle >= PI) produces finite, in-range values without NaN.
+        val fullExcludeEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE_CONE_EMPTY,
+                innerAngle = 0f,
+                outerAngle = 4.0f,
+                burstPartCount = 16,
+            ),
+            seed = 105L,
+        )
+        fullExcludeEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        val fullExcludeSprites = fullExcludeEmitter.sprites()
+        assertEquals(16, fullExcludeSprites.size)
+        for (s in fullExcludeSprites) {
+            assertTrue("Expected finite position", s.x.isFinite() && s.y.isFinite() && s.z.isFinite())
+            assertTrue("Expected finite velocity", s.vx.isFinite() && s.vy.isFinite() && s.vz.isFinite())
+            assertEquals(0f, s.x, 1e-5f)
+            assertEquals(0f, s.y, 1e-5f)
+            assertEquals(0f, s.z, 1e-5f)
         }
     }
 
@@ -873,17 +1009,28 @@ class MeshAndSceneTest {
         assertEquals(-2f, s.vy, 1e-5f)
         assertEquals(3f, s.vz, 1e-5f)
 
-        // Without interpColor, glow remains at startGlow and flags reflect dataFlags = 0.
-        val staticGlowParams = params.copy(dataFlags = 0L)
-        assertFalse(staticGlowParams.interpColor)
-        assertFalse(staticGlowParams.followVelocity)
-        assertFalse(staticGlowParams.emissive)
-        val staticEmitter = ParticleEmitter(staticGlowParams, seed = 42L)
-        staticEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
-        val staticSprite = staticEmitter.sprites().single()
-        assertEquals(0.2f, staticSprite.glow, 1e-5f)
-        assertFalse(staticSprite.emissive)
-        assertFalse(staticSprite.followVelocity)
+        // Without interpColor, color/alpha stay at startColor while glow still interpolates independently,
+        // and flags reflect dataFlags = 0.
+        val noInterpColorParams = params.copy(dataFlags = 0L)
+        assertFalse(noInterpColorParams.interpColor)
+        assertFalse(noInterpColorParams.followVelocity)
+        assertFalse(noInterpColorParams.emissive)
+        val noInterpColorEmitter = ParticleEmitter(noInterpColorParams, seed = 42L)
+        noInterpColorEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        val noInterpColorSprite = noInterpColorEmitter.sprites().single()
+        assertEquals(0.35f, noInterpColorSprite.glow, 1e-5f)
+        assertEquals(1f, noInterpColorSprite.r, 1e-5f)
+        assertEquals(0.5f, noInterpColorSprite.g, 1e-5f)
+        assertEquals(0f, noInterpColorSprite.b, 1e-5f)
+        assertEquals(1f, noInterpColorSprite.a, 1e-5f)
+        assertFalse(noInterpColorSprite.emissive)
+        assertFalse(noInterpColorSprite.followVelocity)
+
+        // When startGlow == endGlow, glow stays constant across particle lifetime.
+        val constantGlowParams = noInterpColorParams.copy(startGlow = 0.4f, endGlow = 0.4f)
+        val constantGlowEmitter = ParticleEmitter(constantGlowParams, seed = 42L)
+        constantGlowEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(0.4f, constantGlowEmitter.sprites().single().glow, 1e-5f)
     }
 
     @Test fun particleSpriteBufferDecodesPackedFloatStrideAndRoundTripsFlagsWithBoundsChecks() {
@@ -1296,5 +1443,153 @@ class MeshAndSceneTest {
                 ribbonBuf.x(i - 1) < ribbonBuf.x(i),
             )
         }
+    }
+
+    @Test fun startAgeActsAsElapsedAgeForInfiniteAndFiniteEmitters() {
+        val base = coneParticleParams(
+            pattern = ParticleParams.PATTERN_DROP,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstPartCount = 2,
+        ).copy(
+            burstRate = 0.25f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            partMaxAge = 5f,
+        )
+
+        // 1. Infinite emitter (maxAge == 0) with large non-zero startAge emits immediately.
+        val infiniteEmitter = ParticleEmitter(base.copy(maxAge = 0f, startAge = 120f), seed = 11L)
+        infiniteEmitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(2, infiniteEmitter.count)
+
+        // 2. Finite emitter with partial startAge emits for (maxAge - startAge), then stops while
+        // existing particles continue aging out naturally.
+        val partialFinite = ParticleEmitter(base.copy(maxAge = 2f, startAge = 1.5f), seed = 12L)
+        partialFinite.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(2, partialFinite.count)
+        partialFinite.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, partialFinite.count)
+        // Elapsed 0.75s + startAge 1.5s = 2.25s > maxAge 2.0s -> no new particles emitted.
+        partialFinite.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, partialFinite.count)
+        // Existing live particles still age out after partMaxAge (5s).
+        partialFinite.step(5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(0, partialFinite.count)
+
+        // 3. Finite emitter with startAge >= maxAge emits zero particles on the first step.
+        val exactExpired = ParticleEmitter(base.copy(maxAge = 2f, startAge = 2f), seed = 13L)
+        exactExpired.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(0, exactExpired.count)
+
+        val pastExpired = ParticleEmitter(base.copy(maxAge = 2f, startAge = 5f), seed = 14L)
+        pastExpired.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(0, pastExpired.count)
+
+        // 4. Negative startAge is clamped to 0f and does not extend finite emitter lifetime.
+        val negativeStart = ParticleEmitter(base.copy(maxAge = 0.5f, startAge = -5f), seed = 15L)
+        negativeStart.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, negativeStart.count)
+        negativeStart.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, negativeStart.count)
+    }
+
+    @Test fun updateParamsPreservesLiveParticlesAndOnlyResetsFiniteAgeWhenBoundsChange() {
+        val base = coneParticleParams(
+            pattern = ParticleParams.PATTERN_DROP,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstPartCount = 2,
+        ).copy(
+            maxAge = 1f,
+            startAge = 0f,
+            burstRate = 0.25f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            partMaxAge = 5f,
+            dataFlags = ParticleParams.FLAG_INTERP_COLOR,
+            startColor = floatArrayOf(1f, 0f, 0f, 1f),
+            endColor = floatArrayOf(0f, 0f, 1f, 0f),
+        )
+        val emitter = ParticleEmitter(base, seed = 21L)
+        emitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, emitter.count)
+
+        // Updating non-age parameters keeps live particles and does not reset finite systemAge.
+        val recolored = base.copy(startColor = floatArrayOf(0f, 1f, 0f, 1f))
+        emitter.updateParams(recolored)
+        assertEquals(recolored, emitter.params)
+        emitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(8, emitter.count)
+        // Next step exceeds maxAge = 1f -> stops emitting, proving systemAge was not reset.
+        emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(8, emitter.count)
+
+        // Updating startAge on a finite emitter re-anchors local elapsed systemAge to 0f without
+        // discarding existing live particles.
+        val reanchored = recolored.copy(startAge = 0.5f)
+        emitter.updateParams(reanchored)
+        emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(10, emitter.count)
+        emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(12, emitter.count)
+        // Now 0.5f + 0.75f > 1f -> expired again.
+        emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(12, emitter.count)
+    }
+
+    @Test
+    fun particleWireConstantsMatchOfficialAssignments() {
+        // PSBlock sizes (llpartdata): legacy header, legacy block, extended.
+        assertEquals(68, ParticleParams.SYS_SIZE)
+        assertEquals(86, ParticleParams.LEGACY_SIZE)
+        assertEquals(98, ParticleParams.MAX_SIZE)
+        // PSYS_SRC_PATTERN_* values.
+        assertEquals(0x01, ParticleParams.PATTERN_DROP)
+        assertEquals(0x02, ParticleParams.PATTERN_EXPLODE)
+        assertEquals(0x04, ParticleParams.PATTERN_ANGLE)
+        assertEquals(0x08, ParticleParams.PATTERN_ANGLE_CONE)
+        assertEquals(0x10, ParticleParams.PATTERN_ANGLE_CONE_EMPTY)
+        // PSYS_PART_* data flags; 0x200 carries no named flag.
+        assertEquals(0x001L, ParticleParams.FLAG_INTERP_COLOR)
+        assertEquals(0x002L, ParticleParams.FLAG_INTERP_SCALE)
+        assertEquals(0x004L, ParticleParams.FLAG_BOUNCE)
+        assertEquals(0x008L, ParticleParams.FLAG_WIND)
+        assertEquals(0x010L, ParticleParams.FLAG_FOLLOW_SRC)
+        assertEquals(0x020L, ParticleParams.FLAG_FOLLOW_VELOCITY)
+        assertEquals(0x040L, ParticleParams.FLAG_TARGET_POS)
+        assertEquals(0x080L, ParticleParams.FLAG_TARGET_LINEAR)
+        assertEquals(0x100L, ParticleParams.FLAG_EMISSIVE)
+        assertEquals(0x400L, ParticleParams.FLAG_RIBBON)
+        assertEquals(0x10000L, ParticleParams.FLAG_GLOW_EXT)
+        assertEquals(0x20000L, ParticleParams.FLAG_BLEND_EXT)
+        val partFlags = listOf(
+            ParticleParams.FLAG_INTERP_COLOR,
+            ParticleParams.FLAG_INTERP_SCALE,
+            ParticleParams.FLAG_BOUNCE,
+            ParticleParams.FLAG_WIND,
+            ParticleParams.FLAG_FOLLOW_SRC,
+            ParticleParams.FLAG_FOLLOW_VELOCITY,
+            ParticleParams.FLAG_TARGET_POS,
+            ParticleParams.FLAG_TARGET_LINEAR,
+            ParticleParams.FLAG_EMISSIVE,
+            ParticleParams.FLAG_RIBBON,
+            ParticleParams.FLAG_GLOW_EXT,
+            ParticleParams.FLAG_BLEND_EXT,
+        )
+        assertEquals(partFlags.size, partFlags.toSet().size)
+        assertTrue(partFlags.all { it.countOneBits() == 1 })
+        assertEquals(0L, partFlags.fold(0L) { acc, bit -> acc or bit } and 0x200L)
+        // PSYS_PART_BF_* blend factors; 6 and 8 are not valid factors.
+        assertEquals(0, ParticleParams.BF_ONE)
+        assertEquals(1, ParticleParams.BF_ZERO)
+        assertEquals(2, ParticleParams.BF_DEST_COLOR)
+        assertEquals(3, ParticleParams.BF_SOURCE_COLOR)
+        assertEquals(4, ParticleParams.BF_ONE_MINUS_DEST_COLOR)
+        assertEquals(5, ParticleParams.BF_ONE_MINUS_SOURCE_COLOR)
+        assertEquals(7, ParticleParams.BF_SOURCE_ALPHA)
+        assertEquals(9, ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA)
+        assertFalse(ParticleParams.isValidBlendFunc(6))
+        assertFalse(ParticleParams.isValidBlendFunc(8))
     }
 }

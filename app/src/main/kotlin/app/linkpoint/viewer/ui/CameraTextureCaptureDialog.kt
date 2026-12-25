@@ -19,7 +19,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Icon
@@ -45,7 +43,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,24 +95,21 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.SkinSlider
-import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -598,6 +592,7 @@ internal fun CameraTextureCaptureDialog(
             }
         },
         canDismiss = !isConfirmBusy,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(
@@ -682,7 +677,7 @@ internal fun CameraTextureCaptureDialog(
                             variant = CrystalLoaderVariant.Inline,
                             modifier = Modifier.testTag("camera_capture_use_busy"),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isPbrBusy) {
@@ -694,7 +689,7 @@ internal fun CameraTextureCaptureDialog(
                         )
                     } else {
                         Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (mode == CameraCaptureMode.PBR_MATERIAL) {
@@ -741,11 +736,11 @@ internal fun CameraTextureCaptureDialog(
                             variant = CrystalLoaderVariant.Inline,
                             modifier = Modifier.testTag("camera_capture_snap_busy"),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_capturing))
                     } else {
                         Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_snap))
                     }
                 }
@@ -856,7 +851,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retake_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.upload_camera_retake))
                     }
                 }
@@ -924,7 +919,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_flip_btn"),
                     ) {
                         Icon(Icons.Filled.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_flip))
                     }
                 }
@@ -951,7 +946,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retry_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.upload_camera_retry))
                     }
                 }
@@ -1192,14 +1187,6 @@ private fun PbrParamSliderRow(
     enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
-    val hapticTracker = remember {
-        SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = 0)
-    }
-    SideEffect {
-        hapticTracker.sync(value, valueRange, 0)
-    }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1217,16 +1204,9 @@ private fun PbrParamSliderRow(
                 color = cs.onSurfaceVariant,
             )
         }
-        SkinSlider(
+        ThemedSlider(
             value = value,
-            onValueChange = { next ->
-                if (!enabled) return@SkinSlider
-                if (hapticTracker.onUserValueChange(next, valueRange, 0)) {
-                    performHaptic(HapticEffect.SLIDER_STEP)
-                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                }
-                onValueChange(next)
-            },
+            onValueChange = onValueChange,
             valueRange = valueRange,
             enabled = enabled,
             modifier = Modifier
@@ -1247,7 +1227,6 @@ private fun PbrParamSliderRow(
  * dominant palette swatches, toggling front/rear camera and torch, and degrades gracefully when
  * camera permission is denied or camera hardware is unavailable.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CameraColorEyedropperDialog(
     hasCameraHardware: Boolean,
@@ -1257,6 +1236,7 @@ internal fun CameraColorEyedropperDialog(
     onColorSelected: (SampledSrgbColor) -> Unit,
     onDismiss: () -> Unit,
     onFallbackToViewport: (() -> Unit)? = null,
+    onFallbackToManualPicker: (() -> Unit)? = null,
     cameraSessionBinder: CameraColorSessionBinder? = null,
     isCameraPermissionPermanentlyDenied: Boolean = false,
     onOpenAppSettings: (() -> Unit)? = null,
@@ -1400,7 +1380,7 @@ internal fun CameraColorEyedropperDialog(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
                 }
             }
@@ -1422,6 +1402,7 @@ internal fun CameraColorEyedropperDialog(
                     cameraError = cameraError,
                     onRequestCameraPermission = onRequestCameraPermission,
                     onFallbackToViewport = onFallbackToViewport,
+                    onFallbackToManualPicker = onFallbackToManualPicker,
                     isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
                     onOpenAppSettings = onOpenAppSettings,
                 )
@@ -1477,7 +1458,7 @@ internal fun CameraColorEyedropperDialog(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("camera_eyedropper_readout"),
@@ -1530,7 +1511,7 @@ internal fun CameraColorEyedropperDialog(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isFrozen) {
@@ -1559,7 +1540,7 @@ internal fun CameraColorEyedropperDialog(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_camera_eyedropper_switch_camera))
                     }
                     if (sessionHandle?.hasTorch == true && !useFrontCamera) {
@@ -1576,11 +1557,11 @@ internal fun CameraColorEyedropperDialog(
                                 .testTag("camera_eyedropper_torch_btn"),
                         ) {
                             Icon(
-                                imageVector = if (torchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                                imageVector = if (torchEnabled) Icons.Filled.FlashOn else LinkpointIcons.Status.ScriptsDisabled,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(R.string.world_build_studio_camera_eyedropper_torch))
                         }
                     }
@@ -1644,6 +1625,7 @@ private fun CameraEyedropperFallbackContent(
     cameraError: String?,
     onRequestCameraPermission: () -> Unit,
     onFallbackToViewport: (() -> Unit)?,
+    onFallbackToManualPicker: (() -> Unit)? = null,
     isCameraPermissionPermanentlyDenied: Boolean = false,
     onOpenAppSettings: (() -> Unit)? = null,
 ) {
@@ -1660,7 +1642,7 @@ private fun CameraEyedropperFallbackContent(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("camera_eyedropper_fallback_card"),
@@ -1712,8 +1694,25 @@ private fun CameraEyedropperFallbackContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_viewport_eyedropper_label))
+                    }
+                }
+                if (onFallbackToManualPicker != null) {
+                    ThemedButton(
+                        onClick = onFallbackToManualPicker,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_fallback_manual_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.ThemeStudio,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(R.string.outfits_color_manual_swatch_fallback))
                     }
                 }
             }
@@ -1829,7 +1828,7 @@ internal fun ViewportColorLoupeDialog(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
             }
         },
@@ -1845,7 +1844,7 @@ internal fun ViewportColorLoupeDialog(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerHigh,
                 shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("viewport_loupe_readout_bar"),
@@ -2124,7 +2123,7 @@ internal fun BuildStudioPbrScannerCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_scanner_card"),
     ) {
         Column(
@@ -2144,7 +2143,7 @@ internal fun BuildStudioPbrScannerCard(
                     modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_banner"),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
@@ -2183,7 +2182,7 @@ internal fun BuildStudioPbrScannerCard(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_scan_btn"),
                 ) {
                     Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.world_build_studio_pbr_local_scan_btn))
                 }
                 val previewCandidate = activeLocalPbrEntry ?: localPbrMaterials.lastOrNull()
@@ -2212,7 +2211,7 @@ internal fun BuildStudioPbrScannerCard(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_preview_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.VisibilityOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_pbr_local_preview_btn))
                     }
                     if (activeLocalPbrEntry != null) {
@@ -2229,7 +2228,7 @@ internal fun BuildStudioPbrScannerCard(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_revert"),
                         ) {
                             Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(R.string.world_build_studio_pbr_local_revert_btn))
                         }
                     }
@@ -2242,7 +2241,7 @@ internal fun BuildStudioPbrScannerCard(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_upload_pack"),
                     ) {
                         Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_pbr_local_upload_pack_btn))
                     }
                 }

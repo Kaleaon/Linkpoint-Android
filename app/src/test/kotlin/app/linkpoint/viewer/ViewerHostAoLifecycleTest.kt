@@ -14,9 +14,14 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.AoAnimEntry
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.viewer.data.Prefs
@@ -114,6 +119,30 @@ class ViewerHostAoLifecycleTest {
         return field.get(host.session) as MutableStateFlow<RegionInfo?>
     }
 
+    private fun deliverAvatarAnimation(
+        host: ViewerHost,
+        avatarId: UUID,
+        animations: List<UUID>,
+        sources: List<UUID>,
+    ) {
+        val writer = WireWriter()
+            .uuid(avatarId)
+            .u8(animations.size)
+        animations.forEachIndexed { index, animId ->
+            val _ = writer.uuid(animId).s32(index + 1)
+        }
+        val _ = writer.u8(sources.size)
+        for (sourceId in sources) {
+            val _ = writer.uuid(sourceId)
+        }
+        val onMessage = host.session.javaClass.getDeclaredMethod(
+            "onMessage",
+            Received::class.java,
+            Boolean::class.javaPrimitiveType,
+        ).apply { isAccessible = true }
+        val _ = onMessage.invoke(host.session, Received(Msg.AvatarAnimation, writer.toByteArray()), true)
+    }
+
     private fun aoController(host: ViewerHost): ClientAoController {
         val field = host.javaClass.getDeclaredField("aoController").apply { isAccessible = true }
         return field.get(host) as ClientAoController
@@ -194,7 +223,9 @@ class ViewerHostAoLifecycleTest {
                     host.aoRuntime,
                     host.aoProfile,
                     host.session.state,
+                    host.session.selfActiveAnimations,
                     host.session.simulatorAnimationEpoch,
+                    host.session.scene.selfAttachmentRevision,
                     sim.packetSignal.version,
                 ).first { predicate() }
             }
@@ -480,6 +511,380 @@ class ViewerHostAoLifecycleTest {
                 host.session.setLocalChatTyping(true)
                 awaitCondition(host, sim, { "fallback typing animation start (packets=${sim.agentAnimations})" }) {
                     sim.agentAnimations.any { it == listOf(firstAnimId to true) }
+                }
+            } finally {
+                host.scope.cancel()
+                circuit.close()
+                circuitScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun lateHudObjectUpdateTriggersAoYieldAndDetachResumesOverride() = runBlocking {
+        val host = createHost("late_hud_conflict")
+        val standId = UUID.randomUUID()
+        val hudAnimId = UUID.randomUUID()
+        val hudObjectId = UUID.randomUUID()
+        val stand = AoAnimEntry(itemId = UUID.randomUUID(), assetId = standId, name = "Late HUD Stand")
+        val set = AoSet(
+            id = "main",
+            name = "Main AO",
+            slots = mapOf(AoSlot.STAND to listOf(stand)),
+            standCycleSeconds = 60,
+            yieldToHudAo = true,
+        )
+        host.aoProfile.value = AoProfile(enabled = false, activeSetId = "main", sets = listOf(set))
+        host.setAoEnabled(true)
+        val circuitScope = CoroutineScope(coroutineContext + SupervisorJob())
+        CapturingUdpSim().use { sim ->
+            val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x7777_0000L)
+            try {
+                awaitCondition(host, sim, { "initial AO stand start (runtime=${host.aoRuntime.value})" }) {
+                    host.aoRuntime.value.playingAssetId == standId &&
+                        sim.agentAnimations.any { it == listOf(standId to true) }
+                }
+
+                // Deliver AvatarAnimation citing a worn HUD source BEFORE the local avatar and HUD
+                // ObjectUpdates arrive in SceneStore.
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(hudAnimId),
+                    sources = listOf(hudObjectId),
+                )
+                awaitCondition(host, sim, { "selfAnimationSources updated with late HUD UUID" }) {
+                    host.session.selfAnimationSources.value == listOf(hudObjectId)
+                }
+                assertFalse(
+                    "HUD conflict cannot be detected before the HUD object arrives in SceneStore",
+                    host.aoRuntime.value.yieldedToHudAo,
+                )
+                assertEquals(standId, host.aoRuntime.value.playingAssetId)
+
+                // Now cache the local avatar and the worn HUD object in SceneStore.
+                // selfAttachmentRevision increments and must re-evaluate Client AO immediately.
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 10L,
+                        fullId = agentId,
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 100L,
+                        fullId = hudObjectId,
+                        parentId = 10L,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                        attachItemId = UUID.randomUUID(),
+                    ),
+                )
+
+                awaitCondition(host, sim, { "Client AO yielded to late HUD (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                    host.aoRuntime.value.yieldedToHudAo &&
+                        host.aoRuntime.value.hudAoConflictDetected &&
+                        host.aoRuntime.value.playingAssetId == null &&
+                        sim.agentAnimations.any { it == listOf(standId to false) }
+                }
+
+                // Detaching the HUD object increments selfAttachmentRevision and resumes Client AO cleanly.
+                val startsBeforeDetach = sim.agentAnimations.count { it == listOf(standId to true) }
+                assertTrue(host.session.scene.removeObjectLocal(100L))
+                awaitCondition(host, sim, { "Client AO resumed after HUD detach (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                    !host.aoRuntime.value.yieldedToHudAo &&
+                        !host.aoRuntime.value.hudAoConflictDetected &&
+                        host.aoRuntime.value.playingAssetId == standId &&
+                        sim.agentAnimations.count { it == listOf(standId to true) } == startsBeforeDetach + 1
+                }
+            } finally {
+                host.scope.cancel()
+                circuit.close()
+                circuitScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun lateBentoAttachmentArrivalClearsFalseFurnitureSitSuppressionAndStartsSitAo() = runBlocking {
+        val host = createHost("late_bento_smart_sit")
+        val sitId = UUID.randomUUID()
+        val bentoAnimId = UUID.randomUUID()
+        val bentoObjectId = UUID.randomUUID()
+        val sitEntry = AoAnimEntry(itemId = UUID.randomUUID(), assetId = sitId, name = "Smart Sit")
+        val set = AoSet(
+            id = "main",
+            name = "Main AO",
+            slots = mapOf(AoSlot.SIT to listOf(sitEntry)),
+            sitOverrideMode = AoSitOverrideMode.SMART,
+            standCycleSeconds = 60,
+        )
+        host.aoProfile.value = AoProfile(enabled = false, activeSetId = "main", sets = listOf(set))
+        host.setAoEnabled(true)
+
+        val circuitScope = CoroutineScope(coroutineContext + SupervisorJob())
+        CapturingUdpSim().use { sim ->
+            val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x8888_0000L)
+            try {
+                // Cache the unscripted chair and seated local avatar so followOwnAvatar tracks
+                // isSeated=true, while AvatarAnimation cites a worn Bento attachment whose
+                // ObjectUpdate has not arrived in SceneStore yet.
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 15L,
+                        fullId = UUID.randomUUID(),
+                        position = Vec3(128f, 128f, 25f),
+                    ),
+                )
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 20L,
+                        fullId = agentId,
+                        parentId = 15L,
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(bentoAnimId),
+                    sources = listOf(bentoObjectId),
+                )
+
+                awaitCondition(host, sim, { "Smart Sit initially suppressed by uncached source (runtime=${host.aoRuntime.value})" }) {
+                    host.aoRuntime.value.detectedSlot == AoSlot.SIT &&
+                        host.aoRuntime.value.yieldedToFurnitureSit &&
+                        host.aoRuntime.value.playingAssetId == null
+                }
+                assertFalse(
+                    "Smart Sit must not start before the uncached source is resolved as a worn attachment",
+                    sim.agentAnimations.any { it == listOf(sitId to true) },
+                )
+
+                // Now cache the late worn Bento body attachment in SceneStore.
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 200L,
+                        fullId = bentoObjectId,
+                        parentId = 20L,
+                        attachmentPoint = 1, // Chest (non-HUD body attachment)
+                        attachItemId = UUID.randomUUID(),
+                    ),
+                )
+
+                awaitCondition(host, sim, { "Smart Sit cleared suppression and started AO sit (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                    !host.aoRuntime.value.yieldedToFurnitureSit &&
+                        host.aoRuntime.value.playingAssetId == sitId &&
+                        sim.agentAnimations.any { it == listOf(sitId to true) }
+                }
+            } finally {
+                host.scope.cancel()
+                circuit.close()
+                circuitScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun unrelatedRegionObjectUpdatesDoNotTriggerAoReevaluationOrDuplicatePackets() = runBlocking {
+        val host = createHost("unrelated_region_objects")
+        val standId = UUID.randomUUID()
+        val circuitScope = CoroutineScope(coroutineContext + SupervisorJob())
+        configureStandAo(host, standId, "Steady Stand")
+        CapturingUdpSim().use { sim ->
+            val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x9999_0000L)
+            try {
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 30L,
+                        fullId = agentId,
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                awaitCondition(host, sim, { "initial AO stand start (runtime=${host.aoRuntime.value})" }) {
+                    host.aoRuntime.value.playingAssetId == standId &&
+                        sim.agentAnimations.any { it == listOf(standId to true) }
+                }
+
+                val selfRevBefore = host.session.scene.selfAttachmentRevision.value
+                val structRevBefore = host.session.scene.structuralRevision.value
+                val packetCountBefore = sim.agentAnimations.size
+
+                // Unrelated region prims and another avatar's attachment must NOT increment
+                // selfAttachmentRevision or emit any AgentAnimation packets.
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 40L,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 41L,
+                        fullId = UUID.randomUUID(),
+                        parentId = 40L,
+                        attachmentPoint = 1,
+                        attachItemId = UUID.randomUUID(),
+                    ),
+                )
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 50L,
+                        fullId = UUID.randomUUID(),
+                        position = Vec3(20f, 30f, 25f),
+                    ),
+                )
+                host.session.scene.updateObjectLocal(50L) { it.copy(scale = Vec3(2f, 2f, 2f)) }
+                assertTrue(host.session.scene.removeObjectLocal(50L))
+
+                assertTrue(host.session.scene.structuralRevision.value > structRevBefore)
+                assertEquals(selfRevBefore, host.session.scene.selfAttachmentRevision.value)
+                assertEquals(
+                    "Unrelated region object churn must not emit redundant AgentAnimation packets",
+                    packetCountBefore,
+                    sim.agentAnimations.size,
+                )
+
+                // A non-animating self attachment increments selfAttachmentRevision, but
+                // ClientAoController.evaluate must stay idempotent and emit zero duplicate packets.
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 300L,
+                        fullId = UUID.randomUUID(),
+                        parentId = 30L,
+                        attachmentPoint = 2, // Skull
+                        attachItemId = UUID.randomUUID(),
+                    ),
+                )
+                awaitCondition(host, sim, { "selfAttachmentRevision incremented for non-animating attachment" }) {
+                    host.session.scene.selfAttachmentRevision.value == selfRevBefore + 1L
+                }
+                invokeEvaluateAoNow(host)
+                assertEquals(standId, host.aoRuntime.value.playingAssetId)
+                assertEquals(
+                    "Non-animating self attachment must not emit duplicate AgentAnimation start packets",
+                    packetCountBefore,
+                    sim.agentAnimations.size,
+                )
+            } finally {
+                host.scope.cancel()
+                circuit.close()
+                circuitScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun externalAvatarAnimationOmittingConfirmedStandTriggersSingleRestartAndSyncsRuntime() = runBlocking {
+        val host = createHost("external_stop_recovery")
+        val standId = UUID.randomUUID()
+        val defaultStandId = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        configureStandAo(host, standId, "Reconciled Stand")
+        CapturingUdpSim().use { sim ->
+            val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0xAAAA_0000L)
+            try {
+                // 1. Initial AO start packet is emitted.
+                awaitCondition(host, sim, { "initial AO stand start (runtime=${host.aoRuntime.value})" }) {
+                    host.aoRuntime.value.playingAssetId == standId &&
+                        sim.agentAnimations.any { it == listOf(standId to true) }
+                }
+                val startsAfterInitial = sim.agentAnimations.count { it == listOf(standId to true) }
+
+                // 2. Simulator confirms standId is active in AvatarAnimation -> zero duplicate start packets.
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(defaultStandId, standId),
+                    sources = listOf(agentId, agentId),
+                )
+                awaitCondition(host, sim, { "selfActiveAnimations confirmed standId" }) {
+                    standId in host.session.selfActiveAnimations.value
+                }
+                // Synchronously process confirmation so StateFlow conflation cannot skip the confirmed state.
+                invokeEvaluateAoNow(host)
+                assertEquals(startsAfterInitial, sim.agentAnimations.count { it == listOf(standId to true) })
+                assertEquals(standId, host.aoRuntime.value.playingAssetId)
+
+                // 3. External script calls llStopAnimation(standId): simulator sends AvatarAnimation without standId.
+                //    ClientAoController must emit a single restart packet and keep aoRuntime synchronized.
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(defaultStandId),
+                    sources = listOf(agentId),
+                )
+                awaitCondition(host, sim, { "single restart packet after external stop (packets=${sim.agentAnimations}, runtime=${host.aoRuntime.value})" }) {
+                    sim.agentAnimations.count { it == listOf(standId to true) } == startsAfterInitial + 1 &&
+                        host.aoRuntime.value.playingAssetId == standId &&
+                        host.aoRuntime.value.playingName == "Reconciled Stand"
+                }
+                assertFalse(
+                    "External stop recovery must not emit redundant stop packets",
+                    sim.agentAnimations.any { it == listOf(standId to false) },
+                )
+            } finally {
+                host.scope.cancel()
+                circuit.close()
+                circuitScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun animationExplorerSingleStopEchoFromSimulatorDoesNotRestartAoUntilExplicitEvaluate() = runBlocking {
+        val host = createHost("explorer_stop_sim_echo")
+        val standId = UUID.randomUUID()
+        val defaultStandId = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        configureStandAo(host, standId, "Explorer Echo Stand")
+        CapturingUdpSim().use { sim ->
+            val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0xBBBB_0000L)
+            try {
+                awaitCondition(host, sim, { "initial AO stand start (runtime=${host.aoRuntime.value})" }) {
+                    host.aoRuntime.value.playingAssetId == standId &&
+                        sim.agentAnimations.any { it == listOf(standId to true) }
+                }
+
+                // Confirm clip active in simulator.
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(defaultStandId, standId),
+                    sources = listOf(agentId, agentId),
+                )
+                awaitCondition(host, sim, { "selfActiveAnimations confirmed standId" }) {
+                    standId in host.session.selfActiveAnimations.value
+                }
+
+                val startsBeforeExplorerStop = sim.agentAnimations.count { it == listOf(standId to true) }
+                assertTrue(host.stopSingleAnimationForExplorer(standId).success)
+                assertNull(host.aoRuntime.value.playingAssetId)
+
+                // Simulator echoes the stop in AvatarAnimation -> AO must stay quiet.
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(defaultStandId),
+                    sources = listOf(agentId),
+                )
+                awaitCondition(host, sim, { "selfActiveAnimations echoed standId removal" }) {
+                    standId !in host.session.selfActiveAnimations.value
+                }
+                delay(100L)
+                assertNull(host.aoRuntime.value.playingAssetId)
+                assertEquals(
+                    "Simulator echo of Animation Explorer single-stop must not restart AO clip",
+                    startsBeforeExplorerStop,
+                    sim.agentAnimations.count { it == listOf(standId to true) },
+                )
+
+                // Explicit evaluateAoNow() resumes AO playback cleanly.
+                invokeEvaluateAoNow(host)
+                awaitCondition(host, sim, { "AO resumed after explicit evaluateAoNow" }) {
+                    host.aoRuntime.value.playingAssetId == standId &&
+                        sim.agentAnimations.count { it == listOf(standId to true) } == startsBeforeExplorerStop + 1
                 }
             } finally {
                 host.scope.cancel()

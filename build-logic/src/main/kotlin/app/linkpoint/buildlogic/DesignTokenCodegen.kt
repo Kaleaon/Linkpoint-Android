@@ -658,6 +658,94 @@ object IconRegistryCodegen {
 
     private val allowedFamilies = setOf("Filled", "AutoMirrored.Filled")
 
+    private val gitShaRegex = Regex("^[0-9a-f]{40}$")
+    private val contentHashRegex = Regex("^sha256:[0-9a-f]{64}$")
+
+    @Suppress("UNCHECKED_CAST")
+    fun verifyProvenance(
+        iconRegistryFile: File,
+        upstreamDesignRepoDir: File? = null,
+        verifyUpstreamRemote: Boolean = false,
+    ) {
+        if (!iconRegistryFile.isFile) {
+            throw GradleException(
+                "Missing required icon-registry.v1.json at ${iconRegistryFile.path}. " +
+                    "Sync docs/icon-registry.v1.json from linkpoint-design.",
+            )
+        }
+        val parsed =
+            try {
+                JsonSlurper().parse(iconRegistryFile) as? Map<String, Any?>
+            } catch (e: Exception) {
+                throw GradleException(
+                    "Failed to parse icon-registry.v1.json at ${iconRegistryFile.path}: ${e.message}",
+                    e,
+                )
+            }
+                ?: throw GradleException("icon-registry.v1.json root must be a JSON object.")
+
+        val errors = mutableListOf<String>()
+        val sourceCommit = parsed["sourceCommit"] as? String
+        if (sourceCommit == null || !gitShaRegex.matches(sourceCommit)) {
+            errors += "sourceCommit must be a 40-character lowercase hex Git SHA (found '$sourceCommit')"
+        }
+
+        val declaredHash = parsed["contentHash"] as? String
+        val declaredSourceHash = parsed["sourceContentHash"] as? String
+        val expectedHash = SkinContractsVerifier.computeContentHash(parsed)
+
+        if (declaredHash == null || !contentHashRegex.matches(declaredHash)) {
+            errors += "contentHash must match 'sha256:<64 hex chars>' (found '$declaredHash')"
+        } else if (declaredHash != expectedHash) {
+            errors +=
+                "contentHash mismatch: declared '$declaredHash' does not match computed '$expectedHash'. " +
+                "Do not hand-edit icon-registry.v1.json without updating linkpoint-design/docs/icon-registry.v1.json first " +
+                "and re-syncing sourceCommit, contentHash, and sourceContentHash."
+        }
+
+        if (declaredSourceHash == null || !contentHashRegex.matches(declaredSourceHash)) {
+            errors += "sourceContentHash must match 'sha256:<64 hex chars>' (found '$declaredSourceHash')"
+        } else if (declaredSourceHash != expectedHash) {
+            errors +=
+                "sourceContentHash mismatch: declared '$declaredSourceHash' does not match computed payload '$expectedHash'. " +
+                "Update linkpoint-design/docs/icon-registry.v1.json first and re-sync sourceCommit, contentHash, and sourceContentHash."
+        }
+
+        if (
+            (upstreamDesignRepoDir != null || verifyUpstreamRemote) &&
+            sourceCommit != null &&
+            gitShaRegex.matches(sourceCommit) &&
+            declaredSourceHash != null &&
+            contentHashRegex.matches(declaredSourceHash)
+        ) {
+            val upstreamParsed =
+                SkinContractsVerifier.loadUpstreamDesignJson(
+                    repoRelativePath = "docs/icon-registry.v1.json",
+                    sourceCommit = sourceCommit,
+                    upstreamDesignRepoDir = upstreamDesignRepoDir,
+                    verifyUpstreamRemote = verifyUpstreamRemote,
+                    errors = errors,
+                )
+            if (upstreamParsed != null) {
+                val upstreamHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
+                if (declaredSourceHash != upstreamHash) {
+                    errors +=
+                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
+                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/icon-registry.v1.json. " +
+                        "Update linkpoint-design/docs/icon-registry.v1.json first and re-sync Android."
+                }
+            }
+        }
+
+        if (errors.isNotEmpty()) {
+            throw GradleException(
+                "icon-registry.v1.json provenance verification failed:\n" +
+                    errors.joinToString("\n") { " - $it" } +
+                    "\nSync docs/icon-registry.v1.json from linkpoint-design and re-run `./gradlew :app:verifyDesignTokensParity`.",
+            )
+        }
+    }
+
     private fun toPascalCase(slug: String): String = slug
         .split('_')
         .filter { it.isNotEmpty() }
@@ -967,11 +1055,17 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
                 ?.let(::File)
+        val verifyRemote = verifyUpstreamRemote.getOrElse(false)
         SkinContractsVerifier.verify(
             skinContractsFile = skinContractsFile.get().asFile,
             canonicalTokensFile = canonicalSnapshot,
             upstreamDesignRepoDir = upstreamDir,
-            verifyUpstreamRemote = verifyUpstreamRemote.getOrElse(false),
+            verifyUpstreamRemote = verifyRemote,
+        )
+        IconRegistryCodegen.verifyProvenance(
+            iconRegistryFile = iconRegistryFile.get().asFile,
+            upstreamDesignRepoDir = upstreamDir,
+            verifyUpstreamRemote = verifyRemote,
         )
         val outFile = reportFile.get().asFile
         outFile.parentFile?.mkdirs()

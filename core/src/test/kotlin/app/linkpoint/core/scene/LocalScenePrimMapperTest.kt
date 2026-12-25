@@ -2,6 +2,9 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
@@ -204,5 +207,243 @@ class LocalScenePrimMapperTest {
         assertTrue(targetStore.contains(registeredEntry.id))
         assertArrayEquals(expectedPng, targetStore.readPngBytes(registeredEntry.id))
         assertNotNull(targetStore.resolveTextureData(registeredEntry.id))
+    }
+
+    @Test
+    fun toLocalScenePrimAndRestoreSceneSnapshotPreserveNameMediaInspectInventoryAndOverrides() {
+        val fullId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val media = listOf(
+            null,
+            MediaEntry(homeUrl = "https://studio.local/display", currentUrl = "https://studio.local/display", autoPlay = true),
+        )
+        val inspect = ObjectInspectInfo(
+            objectId = fullId,
+            baseMask = InventoryPermissions.PERM_ALL,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            name = "Display Pillar",
+            description = "Main hall exhibit",
+            saleType = 2,
+            salePrice = 50,
+        )
+        val scripts = listOf(
+            TaskInventoryItem(
+                itemId = UUID.fromString("22222222-3333-4444-8555-666666666666"),
+                parentId = fullId,
+                assetId = UUID.fromString("33333333-4444-4555-8666-777777777777"),
+                name = "Exhibit.lsl",
+                description = "Rotates display",
+                assetType = 10,
+                invType = 10,
+            ),
+        )
+        val overrides = mapOf(
+            0 to MaterialOverride(metallicFactor = 0.9f, roughnessFactor = 0.1f, doubleSided = true),
+        )
+        val simObj = SimObject(
+            localId = 1005L,
+            fullId = fullId,
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(1f, 1f, 2f),
+            mediaEntries = media,
+        )
+
+        val mapped = LocalScenePrimMapper.toLocalScenePrim(
+            obj = simObj,
+            inspectInfo = inspect,
+            taskInventory = scripts,
+            faceMaterialOverrides = overrides,
+        )
+        assertEquals("Display Pillar", mapped.name)
+        assertEquals(media, mapped.mediaEntries)
+        assertEquals(inspect, mapped.inspectInfo)
+        assertEquals(scripts, mapped.taskInventory)
+        assertEquals(overrides, mapped.faceMaterialOverrides)
+
+        val restored = LocalScenePrimMapper.restoreSceneSnapshot(listOf(mapped))
+        assertEquals(1, restored.objects.size)
+        assertEquals(media, restored.objects.single().mediaEntries)
+        assertEquals(mapOf(1005L to inspect), restored.inspectInfoByLocalId)
+        assertEquals(mapOf(1005L to scripts), restored.taskInventoryByLocalId)
+        assertEquals(mapOf(1005L to overrides), restored.faceMaterialOverridesByLocalId)
+    }
+
+    @Test
+    fun collectReferencedLocalTextureAssetsScansFacesLightImageSculptParticlesOverridesAndPbrMaterials() {
+        val store = StudioLocalAssetStore(
+            projectDir = tempFolder.newFolder("all-sources-assets"),
+            pngCodec = MinimalRgbaPngCodec,
+            autoLoad = false,
+        )
+        fun registerSwatch(label: String, byteVal: Int): UUID {
+            val rgba = ByteArray(4 * 4 * 4) { byteVal.toByte() }
+            val (entry, _) = store.register(
+                displayName = label,
+                width = 4,
+                height = 4,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+            )
+            return entry.id
+        }
+
+        val defaultFaceTex = registerSwatch("Default Face", 0x11)
+        val explicitFaceTex = registerSwatch("Explicit Face", 0x22)
+        val lightImageTex = registerSwatch("Light Projector", 0x33)
+        val sculptTex = registerSwatch("Sculpt Map", 0x44)
+        val particleTex = registerSwatch("Particle Sprite", 0x55)
+        val overrideTex = registerSwatch("Override Base", 0x66)
+        val pbrMaterialTex = registerSwatch("PBR Normal", 0x77)
+        val remoteGridTex = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val pbrMatId = UUID.fromString("99999999-8888-4777-8666-555555555555")
+
+        val prim = SimObject(
+            localId = 1010L,
+            fullId = UUID(0L, 1010L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = defaultFaceTex,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = mapOf(
+                    1 to FaceAppearance(
+                        textureId = explicitFaceTex,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                    2 to FaceAppearance(
+                        textureId = remoteGridTex,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                ),
+            ),
+            lightImage = LightImageParams(texture = lightImageTex, fov = 1f, focus = 0f, ambiance = 0f),
+            sculpt = SculptInfo(assetId = sculptTex, type = 1),
+            particles = ParticleParams(
+                partFlags = 0L,
+                pattern = 1,
+                maxAge = 1f,
+                startAge = 0f,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstRate = 0.1f,
+                burstRadius = 0.5f,
+                burstSpeedMin = 0.1f,
+                burstSpeedMax = 0.5f,
+                burstPartCount = 4,
+                angularVelocity = Vec3.ZERO,
+                partAcceleration = Vec3.ZERO,
+                textureId = particleTex,
+                targetId = FaceAppearance.NULL_ID,
+                dataFlags = 0L,
+                partMaxAge = 1f,
+                startColor = floatArrayOf(1f, 1f, 1f, 1f),
+                endColor = floatArrayOf(1f, 1f, 1f, 0f),
+                startScaleX = 0.5f,
+                startScaleY = 0.5f,
+                endScaleX = 0.5f,
+                endScaleY = 0.5f,
+            ),
+        ).toLocalScenePrim(
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(textures = listOf(overrideTex, remoteGridTex)),
+            ),
+        )
+        val pbrMaterials = mapOf(
+            pbrMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.NORMAL to pbrMaterialTex,
+                    TextureSlot.BASE_COLOR to remoteGridTex,
+                ),
+            ),
+        )
+
+        val bundled = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+            prims = listOf(prim),
+            textureStore = store,
+            pbrMaterials = pbrMaterials,
+        )
+        assertEquals(
+            setOf(
+                defaultFaceTex,
+                explicitFaceTex,
+                lightImageTex,
+                sculptTex,
+                particleTex,
+                overrideTex,
+                pbrMaterialTex,
+            ),
+            bundled.keys,
+        )
+    }
+
+    @Test
+    fun toLocalScenePrimRestoreSnapshotAndCollectAssetsHandleLegacyMaterialsAndMaps() {
+        val store = StudioLocalAssetStore(
+            projectDir = tempFolder.newFolder("legacy-map-assets"),
+            pngCodec = MinimalRgbaPngCodec,
+            autoLoad = false,
+        )
+        fun registerSwatch(label: String, byteVal: Int): UUID {
+            val rgba = ByteArray(4 * 4 * 4) { byteVal.toByte() }
+            val (entry, _) = store.register(
+                displayName = label,
+                width = 4,
+                height = 4,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+            )
+            return entry.id
+        }
+
+        val localNormTex = registerSwatch("Local Normal", 0x80)
+        val localSpecTex = registerSwatch("Local Specular", 0xC0)
+        val remoteTex = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val face0Legacy = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = localNormTex,
+            normTransform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f),
+            specMap = localSpecTex,
+            specTransform = TextureTransform(offsetU = -0.1f, offsetV = 0.4f, scaleU = 1.5f, scaleV = 2.5f, rotation = -0.25f),
+            specColorR = 0.9f,
+            specColorG = 0.7f,
+            specColorB = 0.5f,
+            specColorA = 1f,
+            specExp = 90,
+            envIntensity = 48,
+        )
+        val face1Legacy = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.NONE,
+            normMap = remoteTex,
+            specMap = null,
+        )
+        val simObj = SimObject(
+            localId = 2020L,
+            fullId = UUID(0L, 2020L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val legacyMap = mapOf(0 to face0Legacy, 1 to face1Legacy)
+        val mapped = simObj.toLocalScenePrim(faceLegacyMaterials = legacyMap)
+        assertEquals(legacyMap, mapped.faceLegacyMaterials)
+
+        val restored = LocalScenePrimMapper.restoreSceneSnapshot(listOf(mapped))
+        assertEquals(mapOf(2020L to legacyMap), restored.faceLegacyMaterialsByLocalId)
+
+        val bundled = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+            prims = listOf(mapped),
+            textureStore = store,
+        )
+        assertEquals(setOf(localNormTex, localSpecTex), bundled.keys)
     }
 }

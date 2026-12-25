@@ -38,6 +38,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -245,6 +246,112 @@ class LocalTextureSketchpadComposeRobolectricTest {
         assertTrue(host.session.scene.version > versionBefore)
 
         val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun hostCompleteLocalTexturePromotionOnBomOnlyTextureBumpsAppearanceRevision() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.MAGENTA)
+        val ext = LocalTextureBitmapHelper.extractRgbaBottomUp(bmp)
+        val png = LocalTextureBitmapHelper.encodeBitmapToPngBytes(bmp)
+        bmp.recycle()
+
+        val (entry, _) = host.session.localTextures.register(
+            displayName = "BoM Only Promotion",
+            width = ext.width,
+            height = ext.height,
+            rgbaBottomUp = ext.rgbaBottomUp,
+            hasAlpha = ext.hasAlpha,
+            pngBytes = png,
+        )
+        assertTrue(host.applyLocalBomOverride(AvatarTextureSlots.HEAD_BAKED, entry.id))
+        val appearanceBefore = host.session.scene.appearanceRevision.value
+        val structuralBefore = host.session.scene.structuralVersion
+        val versionBefore = host.session.scene.version
+
+        val dispatch = host.completeLocalTexturePromotion(entry.id, UUID.randomUUID())
+        assertEquals(0, dispatch.boundPrims)
+        assertEquals(0, dispatch.dispatchedPrims)
+        assertFalse(dispatch.shouldClaimPromoted)
+        assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+        assertEquals(appearanceBefore + 1L, host.session.scene.appearanceRevision.value)
+        assertEquals(structuralBefore + 1L, host.session.scene.structuralVersion)
+        assertEquals(versionBefore + 1L, host.session.scene.version)
+
+        val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun hostHotReloadLocalTextureEvictingAnotherBomTextureBumpsAppearanceRevision() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+        val originalMaxDim = host.session.localTextures.maxDimension
+        val originalMaxEntries = host.session.localTextures.maxEntries
+        val originalMaxBytes = host.session.localTextures.maxTotalBytes
+        try {
+            val _ = host.session.localTextures.updateBudget(
+                maxDimension = 256,
+                maxEntries = 4,
+                maxTotalBytes = 12L * 1024L,
+            )
+
+            val bmpSmall = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            bmpSmall.eraseColor(Color.RED)
+            val extSmall = LocalTextureBitmapHelper.extractRgbaBottomUp(bmpSmall)
+            bmpSmall.recycle()
+
+            val (bomEntry, _) = host.session.localTextures.register(
+                displayName = "Evicted BoM",
+                width = extSmall.width,
+                height = extSmall.height,
+                rgbaBottomUp = extSmall.rgbaBottomUp,
+                hasAlpha = extSmall.hasAlpha,
+            )
+            assertTrue(host.applyLocalBomOverride(AvatarTextureSlots.UPPER_BAKED, bomEntry.id))
+
+            val (growingEntry, _) = host.session.localTextures.register(
+                displayName = "Growing Prim",
+                width = extSmall.width,
+                height = extSmall.height,
+                rgbaBottomUp = extSmall.rgbaBottomUp,
+                hasAlpha = extSmall.hasAlpha,
+            )
+
+            val bmpLarge = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            bmpLarge.eraseColor(Color.CYAN)
+            val extLarge = LocalTextureBitmapHelper.extractRgbaBottomUp(bmpLarge)
+            bmpLarge.recycle()
+
+            val appearanceBefore = host.session.scene.appearanceRevision.value
+            val structuralBefore = host.session.scene.structuralVersion
+            val versionBefore = host.session.scene.version
+
+            val updated = host.hotReloadLocalTexture(
+                localTextureId = growingEntry.id,
+                width = extLarge.width,
+                height = extLarge.height,
+                rgbaBottomUp = extLarge.rgbaBottomUp,
+                hasAlpha = extLarge.hasAlpha,
+            )
+            assertNotNull(updated)
+            assertNull(host.session.localTextures.get(bomEntry.id))
+            assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+            assertEquals(appearanceBefore + 1L, host.session.scene.appearanceRevision.value)
+            assertEquals(structuralBefore + 1L, host.session.scene.structuralVersion)
+            assertEquals(versionBefore + 1L, host.session.scene.version)
+        } finally {
+            val _ = host.session.localTextures.clear()
+            val _ = host.session.localTextures.updateBudget(
+                maxDimension = originalMaxDim,
+                maxEntries = originalMaxEntries,
+                maxTotalBytes = originalMaxBytes,
+            )
+        }
     }
 
     @Test

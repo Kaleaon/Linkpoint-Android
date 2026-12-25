@@ -34,10 +34,13 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.theme.ColorContrast
@@ -78,9 +81,13 @@ internal const val PIP_BOY_OUTGOING_FILL_MIN_SEPARATION: Double = 1.20
 /** Preferred luminance separation ratio for live outgoing Pip-Boy terminal log row fills against background. */
 internal const val PIP_BOY_OUTGOING_LIVE_FILL_MIN_SEPARATION: Double = 1.28
 
+/** Shared Android accessibility minimum touch-target size enforced across Pip-Boy interactive controls and rows. */
+internal val PIP_BOY_MIN_TOUCH_TARGET: Dp = 48.dp
+
 /**
  * Luminance-aware, WCAG 2.1 AA contrast-verified runtime chrome tokens shared across Pip-Boy
- * terminal chat rows, composer frames, shell link gauges, map terrain scrims, and radar scopes.
+ * terminal chat rows, composer frames, shell link gauges, map terrain scrims, radar scopes,
+ * inactive control borders, section dividers, idle telemetry bars, and attached item badges.
  */
 @Immutable
 internal data class PipBoyRuntimeContrastTokens(
@@ -100,6 +107,10 @@ internal data class PipBoyRuntimeContrastTokens(
     val scopeMinorTick: Color,
     val scopeCrosshair: Color,
     val scopeHalo: Color,
+    val inactiveBorder: Color,
+    val sectionDivider: Color,
+    val telemetryIdleBar: Color,
+    val badgeBorder: Color,
 )
 
 private fun resolvePipBoyRowFill(
@@ -143,11 +154,13 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     trackOutline: Color = colorScheme.outlineVariant,
 ): PipBoyRuntimeContrastTokens {
     val bg = colorScheme.background.copy(alpha = 1f)
+    val surface = colorScheme.surface.copy(alpha = 1f)
     val primary = colorScheme.primary.copy(alpha = 1f)
     val primaryContainer = colorScheme.primaryContainer.copy(alpha = 1f)
     val surfaceLow = colorScheme.surfaceContainerLow.copy(alpha = 1f)
     val outlineVariant = colorScheme.outlineVariant.copy(alpha = 1f)
     val onSurface = colorScheme.onSurface.copy(alpha = 1f)
+    val chromeSurfaces = listOf(bg, surface, surfaceLow)
 
     val incomingBorderSeed = ColorContrast.blend(bg, primary, if (isLight) 0.68f else 0.42f)
     val incomingRowBorder = ColorContrast.ensureMinContrast(
@@ -200,7 +213,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val gaugeTint = colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
     val gaugeBackdrops = listOf(
         ColorContrast.compositeOver(gaugeTint, bg),
-        ColorContrast.compositeOver(gaugeTint, colorScheme.surface.copy(alpha = 1f)),
+        ColorContrast.compositeOver(gaugeTint, surface),
         ColorContrast.compositeOver(gaugeTint, surfaceLow),
     )
     val gaugeEmptySeed = if (isLight) {
@@ -237,6 +250,43 @@ internal fun resolvePipBoyRuntimeContrastTokens(
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
 
+    val inactiveBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = ColorContrast.blend(
+            a = if (isLight) surface else bg,
+            b = primary,
+            fraction = if (isLight) 0.72f else 0.55f,
+        ),
+        backgrounds = chromeSurfaces,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val sectionDivider = ColorContrast.ensureMinContrastAgainstAll(
+        fg = ColorContrast.blend(
+            a = if (isLight) surface else bg,
+            b = primary,
+            fraction = if (isLight) 0.68f else 0.48f,
+        ),
+        backgrounds = chromeSurfaces,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val telemetryIdleBar = ColorContrast.ensureMinContrastAgainstAll(
+        fg = ColorContrast.blend(
+            a = if (isLight) surfaceLow else bg,
+            b = primary,
+            fraction = if (isLight) 0.68f else 0.45f,
+        ),
+        backgrounds = chromeSurfaces,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val badgeBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = ColorContrast.blend(
+            a = if (isLight) surface else bg,
+            b = primary,
+            fraction = if (isLight) 0.72f else 0.60f,
+        ),
+        backgrounds = chromeSurfaces,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+
     return PipBoyRuntimeContrastTokens(
         incomingRowBorder = incomingRowBorder,
         outgoingHistoricalRowBorder = outgoingHistoricalRowBorder,
@@ -254,6 +304,10 @@ internal fun resolvePipBoyRuntimeContrastTokens(
         scopeMinorTick = scopeMinorTick,
         scopeCrosshair = scopeCrosshair,
         scopeHalo = scopeHalo,
+        inactiveBorder = inactiveBorder,
+        sectionDivider = sectionDivider,
+        telemetryIdleBar = telemetryIdleBar,
+        badgeBorder = badgeBorder,
     )
 }
 
@@ -505,11 +559,31 @@ internal fun PipBoyHeaderTelemetryRule(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
+    val opaqueSurface = surfaceBackground.copy(alpha = 1f)
     val resolvedAccent = resolvePipBoyTacticalAccentColor(
         accentColor = accentColor,
-        surfaceBackground = surfaceBackground,
+        surfaceBackground = opaqueSurface,
     )
-    val dimAccent = resolvedAccent.copy(alpha = 0.45f)
+    val dimAccent = ColorContrast.ensureMinContrast(
+        fg = if (accentColor == cs.primary) {
+            contrastTokens.telemetryIdleBar
+        } else {
+            ColorContrast.blend(
+                a = opaqueSurface,
+                b = resolvedAccent,
+                fraction = if (lp.isLight) 0.68f else 0.45f,
+            )
+        },
+        bg = opaqueSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     Canvas(modifier = modifier) {
         if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
         val gap = 3.dp.toPx()
@@ -714,28 +788,97 @@ internal fun DrawScope.drawPipBoyJoystickReticle(
 }
 
 /**
- * Monospace `>` command prompt prefix used beside Pip-Boy terminal chat inputs.
- * Cleared from TalkBack semantics so screen readers announce only the input label,
- * while optionally exposing [testTagValue] for automated UI assertions.
+ * Renders a purely decorative Pip-Boy terminal glyph (such as `>`, `" "`, or `[::]`)
+ * excluded from TalkBack semantics via [Modifier.clearAndSetSemantics], while optionally
+ * exposing [testTagValue] in the unmerged semantics tree for automated UI assertions.
+ */
+@Composable
+internal fun PipBoyDecorativeGlyph(
+    glyph: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    fontWeight: FontWeight? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    color: Color = MaterialTheme.colorScheme.primary,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    testTagValue: String? = null,
+) {
+    Text(
+        text = glyph,
+        style = style,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+        color = color,
+        maxLines = 1,
+        overflow = if (overflow == TextOverflow.Clip) TextOverflow.Ellipsis else overflow,
+        softWrap = false,
+        modifier = modifier.clearAndSetSemantics {
+            if (testTagValue != null) {
+                testTag = testTagValue
+            }
+        },
+    )
+}
+
+/**
+ * Monospace `>` command prompt prefix used beside Pip-Boy terminal chat inputs, active tabs,
+ * and focused inventory rows. Cleared from TalkBack semantics so screen readers announce only
+ * the control label, while optionally exposing [testTagValue] for automated UI assertions.
  */
 @Composable
 internal fun PipBoyTerminalPromptPrefix(
     modifier: Modifier = Modifier,
+    glyph: String = ">",
+    style: TextStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+        fontWeight = FontWeight.Bold,
+    ),
+    fontWeight: FontWeight? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    color: Color = MaterialTheme.colorScheme.primary,
     testTagValue: String? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    Text(
-        text = ">",
-        style = MaterialTheme.typography.bodyMedium.copy(
-            fontFamily = look.monoFontFamily,
-            fontWeight = FontWeight.Bold,
-        ),
-        color = cs.primary,
-        maxLines = 1,
+    PipBoyDecorativeGlyph(
+        glyph = glyph,
+        modifier = modifier,
+        style = style,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+        color = color,
         overflow = TextOverflow.Ellipsis,
-        softWrap = false,
+        testTagValue = testTagValue,
+    )
+}
+
+/**
+ * Renders a Pip-Boy bracketed command label ([label] wrapped in square brackets) visually while
+ * overriding semantics via [Modifier.clearAndSetSemantics] so TalkBack announces only [label]
+ * without bracket glyphs.
+ */
+@Composable
+internal fun PipBoyBracketedLabel(
+    label: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
+    fontWeight: FontWeight? = FontWeight.Bold,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    color: Color = MaterialTheme.colorScheme.primary,
+    maxLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    softWrap: Boolean = false,
+    testTagValue: String? = null,
+) {
+    Text(
+        text = "[$label]",
+        style = style,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+        color = color,
+        maxLines = maxLines,
+        overflow = overflow,
+        softWrap = softWrap,
         modifier = modifier.clearAndSetSemantics {
+            text = AnnotatedString(label)
             if (testTagValue != null) {
                 testTag = testTagValue
             }
@@ -825,6 +968,7 @@ internal fun PipBoyTerminalLogRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color.Transparent)
+                // guardrail-allow-literal-padding: layout pack density clamp bounds
                 .padding(
                     horizontal = densityTokens.controlHorizontalPadding.coerceAtMost(10.dp),
                     vertical = densityTokens.rowVerticalPadding.coerceAtMost(8.dp),
@@ -839,7 +983,7 @@ internal fun PipBoyTerminalLogRow(
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(6.dp)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
                         .audioCombinedClickable(
                             role = Role.Button,
                             onClickLabel = messageActionLabel,

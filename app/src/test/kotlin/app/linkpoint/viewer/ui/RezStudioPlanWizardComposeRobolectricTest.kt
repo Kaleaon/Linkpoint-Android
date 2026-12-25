@@ -104,7 +104,10 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         val linkedCalls = ArrayList<List<Long>>()
+        val delinkedCalls = ArrayList<List<Long>>()
+        val deletedCalls = ArrayList<Long>()
         var autoEmitObjectUpdate: Boolean = true
+        var autoUpdateSceneOnDelink: Boolean = true
         var onRezPrim: ((Int, Long) -> Unit)? = null
         private var nextLocalId = 5001L
         private var rezCalls = 0
@@ -177,8 +180,18 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override fun inspectObject(localId: Long) {}
         override fun deselectObject(localId: Long) {}
 
-        fun emitPrimUpdate(localId: Long, updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED) {
-            scene.process(Received(Msg.ObjectUpdate, minimalFullObjectUpdate(localId, updateFlags = updateFlags)))
+        fun emitPrimUpdate(
+            localId: Long,
+            updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
+            parentId: Long = 0L,
+            fullId: UUID = UUID.randomUUID(),
+        ) {
+            scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    minimalFullObjectUpdate(localId, updateFlags = updateFlags, parentId = parentId, fullId = fullId),
+                ),
+            )
         }
 
         override fun updateObjectShape(localId: Long, params: PrimParams) {}
@@ -203,6 +216,25 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override fun updateObjectClickAction(localId: Long, clickAction: Int) {}
         override fun linkObjects(localIds: List<Long>) {
             linkedCalls += localIds
+        }
+
+        override fun delinkObjects(localIds: List<Long>) {
+            delinkedCalls += localIds
+            if (autoUpdateSceneOnDelink) {
+                for (id in localIds) {
+                    val existing = scene.get(id) ?: continue
+                    emitPrimUpdate(
+                        localId = existing.localId,
+                        updateFlags = existing.updateFlags,
+                        parentId = 0L,
+                        fullId = existing.fullId ?: UUID.randomUUID(),
+                    )
+                }
+            }
+        }
+
+        override fun deleteObject(localId: Long) {
+            deletedCalls += localId
         }
     }
 
@@ -538,13 +570,20 @@ class RezStudioPlanWizardComposeRobolectricTest {
             },
         )
 
+        val complexProjectBase = complexPlan.toPrimforgeProject()
+        val complexProject = complexProjectBase.copy(
+            prims = complexProjectBase.prims.mapIndexed { idx, prim ->
+                if (idx == 0) prim.copy(materialIds = listOf(UUID(1L, 1L))) else prim
+            },
+        )
+
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 RezStudioPlanWizardDialog(
                     rezSession = session,
                     rlvaAllowsRez = true,
                     onDismiss = {},
-                    initialPlan = complexPlan,
+                    initialProject = complexProject,
                     initialTargetParcelBudget = 5,
                 )
             }
@@ -567,7 +606,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
             areaSqm = 512,
             ownerId = SELF_ID,
             maxPrims = 100,
-            totalPrims = 92, // 8 remaining slots: raw prim count (3) fits, but twisted tori LI > 8
+            totalPrims = 92, // 8 remaining slots: raw prim count (3) fits, but mesh-accounted twisted tori LI > 8
             musicUrl = "",
             mediaUrl = "",
             parcelFlags = ParcelFlags.CREATE_OBJECTS,
@@ -589,6 +628,12 @@ class RezStudioPlanWizardComposeRobolectricTest {
                 )
             },
         )
+        val complexProjectBase = complexPlan.toPrimforgeProject()
+        val complexProject = complexProjectBase.copy(
+            prims = complexProjectBase.prims.mapIndexed { idx, prim ->
+                if (idx == 0) prim.copy(materialIds = listOf(UUID(1L, 1L))) else prim
+            },
+        )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -596,7 +641,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                     rezSession = session,
                     rlvaAllowsRez = true,
                     onDismiss = {},
-                    initialPlan = complexPlan,
+                    initialProject = complexProject,
                 )
             }
         }
@@ -754,6 +799,232 @@ class RezStudioPlanWizardComposeRobolectricTest {
         composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
     }
 
+    @Test
+    fun preflightBlocksOversizedLinksetOver255PrimsAndRendersBanner() {
+        val parcel = ParcelInfo(
+            localId = 1,
+            name = "Large Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 1000,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(parcel)
+        val oversizedProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-260", projectName = "Mega Tower"),
+            regionName = "Sandbox",
+            prims = (1..260).map { idx ->
+                LocalScenePrim(
+                    localId = idx.toLong(),
+                    name = "Block $idx",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = if (idx == 1) 0L else 1L,
+                )
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = oversizedProject,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_blocker_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("260", substring = true)
+            .assertTextContains("255", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun wizardSurfacesRemovedPrimCountDefaultsToUntrackOnlyAndSupportsDeleteRemoteOptIn() {
+        val parcel = ParcelInfo(
+            localId = 1,
+            name = "Builder Parcel",
+            description = "",
+            areaSqm = 1024,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(parcel)
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "agni_ui_removed"
+        val rootUuid = UUID.fromString("aaaaaaaa-1111-4111-8111-000000000001")
+        val removedUuid = UUID.fromString("aaaaaaaa-1111-4111-8111-000000000002")
+        session.emitPrimUpdate(localId = 6001L, parentId = 0L, fullId = rootUuid)
+        session.emitPrimUpdate(localId = 6002L, parentId = 6001L, fullId = removedUuid)
+
+        val regionId = canonicalRegionIdentity(session.region.value)
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = accountScope,
+                projectId = "proj-ui-removed",
+                projectName = "Kiosk",
+                regionId = regionId,
+                anchorPosition = listOf(128f, 128f, 25f),
+                prims = mapOf(
+                    1L to StudioBuildSyncPrimRecord(
+                        localPrimId = 1L,
+                        gridFullId = rootUuid.toString(),
+                        lastGridLocalId = 6001L,
+                        lastSyncedPropertyHash = "hash-1",
+                        isLinksetRoot = true,
+                    ),
+                    2L to StudioBuildSyncPrimRecord(
+                        localPrimId = 2L,
+                        gridFullId = removedUuid.toString(),
+                        lastGridLocalId = 6002L,
+                        lastSyncedPropertyHash = "hash-2",
+                        isLinksetRoot = false,
+                    ),
+                ),
+            ),
+        )
+
+        val shrunkProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-removed", projectName = "Kiosk"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = shrunkProject,
+                    manifestStore = manifestStore,
+                    accountScope = accountScope,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_removed_prims_count")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("1", substring = true)
+
+        // Opt into DELETE_REMOTE via the switch row, then trigger sync.
+        composeRule.onNodeWithTag("rez_studio_plan_delete_remote_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            session.deletedCalls.isNotEmpty()
+        }
+        assertEquals(listOf(listOf(6002L)), session.delinkedCalls)
+        assertEquals(listOf(6002L), session.deletedCalls)
+
+        composeRule.onNodeWithTag("rez_studio_plan_outcome_deleted_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("1", substring = true)
+    }
+
+    @Test
+    fun wideLinksetExceeding54mDisplaysLocalizedBlockerAndDisablesRez() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val wideProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-wide", projectName = "Wide Bridge"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root Pier",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Far Pier",
+                    x = 188f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = wideProject,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_blocker_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("60.0", substring = true)
+            .assertTextContains("54", substring = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")
@@ -762,6 +1033,8 @@ class RezStudioPlanWizardComposeRobolectricTest {
         private fun minimalFullObjectUpdate(
             localId: Long,
             updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
+            parentId: Long = 0L,
+            fullId: UUID = UUID.randomUUID(),
         ): ByteArray {
             val out = java.io.ByteArrayOutputStream()
             fun u8(v: Int) = out.write(v and 0xFF)
@@ -789,7 +1062,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
             // ID (u32), State (u8), FullID (16), CRC (u32), PCode (u8), Material (u8), ClickAction (u8)
             u32(localId)
             u8(0)
-            uuid(UUID.randomUUID())
+            uuid(fullId)
             u32(0)
             u8(9) // PCode.PRIM
             u8(3)
@@ -806,7 +1079,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
             u8(60)
             out.write(objData.array())
             // ParentID (u32), UpdateFlags (u32)
-            u32(0)
+            u32(parentId)
             u32(updateFlags)
             // Path/Profile shape params (19 bytes)
             u8(0x10) // PathCurve

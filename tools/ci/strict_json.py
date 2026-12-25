@@ -57,13 +57,17 @@ def require_valid_commit_sha(sha: Any, context: str) -> str:
 def parse_refresh_workflow_defaults(
     workflow_path: str,
     *,
-    job_id: str | None = None,
+    job_id: str | tuple[str, ...] | None = None,
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Extract workflow_dispatch input defaults and job env fallbacks using stdlib only."""
     if not os.path.isfile(workflow_path):
         raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
     with open(workflow_path, encoding="utf-8") as fh:
         lines = fh.readlines()
+
+    target_job_ids: tuple[str, ...] | None = (
+        (job_id,) if isinstance(job_id, str) else job_id
+    )
 
     input_defaults: dict[str, str] = {}
     env_fallbacks: dict[str, str] = {}
@@ -107,7 +111,7 @@ def parse_refresh_workflow_defaults(
         else:
             if indent == 2 and stripped.endswith(":"):
                 found_job = stripped[:-1].strip()
-                in_target_job = (job_id is None) or (found_job == job_id)
+                in_target_job = (target_job_ids is None) or (found_job in target_job_ids)
             elif in_target_job:
                 match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
                 if match:
@@ -122,7 +126,7 @@ def validate_threshold_workflow_alignment(
     workflow_path: str,
     *,
     baseline_source: str = "<baseline>",
-    job_id: str | None = None,
+    job_id: str | tuple[str, ...] | None = None,
     expected_mappings: tuple[tuple[str, str, str, type], ...] = (
         ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
         ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
@@ -134,7 +138,12 @@ def validate_threshold_workflow_alignment(
         raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
 
     input_defaults, env_fallbacks = parse_refresh_workflow_defaults(workflow_path, job_id=job_id)
-    job_label = f"jobs.{job_id}" if job_id else "jobs"
+    if isinstance(job_id, str):
+        job_label = f"jobs.{job_id}"
+    elif isinstance(job_id, tuple) and job_id:
+        job_label = f"jobs.({'|'.join(job_id)})"
+    else:
+        job_label = "jobs"
 
     mismatches: list[str] = []
     for baseline_key, input_key, env_key, caster in expected_mappings:

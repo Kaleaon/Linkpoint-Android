@@ -152,7 +152,7 @@ class SceneStore(
     /**
      * Monotonic revision counter incremented non-blockingly only when the local avatar object
      * or an object parented to the local avatar changes topology, attachment point, flags,
-     * or geometry.
+     * geometry, media, or PBR material overrides.
      */
     val selfAttachmentRevision: StateFlow<Long> = _selfAttachmentRevision.asStateFlow()
 
@@ -263,8 +263,13 @@ class SceneStore(
     /** Live reflection probe volumes in the current region ($O(\text{probes})$). */
     fun reflectionProbeObjects(): List<SimObject> = collectBucket(reflectionProbeIds)
 
+    /** Optional test-only callback invoked at the start of each [forEachReflectionProbe] scan. */
+    @PublishedApi
+    internal var onReflectionProbeScan: (() -> Unit)? = null
+
     /** Iterates live reflection probe objects without allocating a snapshot list. */
     inline fun forEachReflectionProbe(action: (SimObject) -> Unit) {
+        onReflectionProbeScan?.invoke()
         for (id in reflectionProbeIds) {
             val obj = get(id) ?: continue
             if (obj.reflectionProbe != null) action(obj)
@@ -650,11 +655,12 @@ class SceneStore(
         val selfId = currentSelfAvatarId()
         val affectsSelf = isSelfAvatarOrDescendant(existing, selfId, currentSelfLocalId(selfId))
         val rootWorldTransform = worldTransform(existing)
-        val wasAttached = isAttachedObject(existing)
+        val wasAttached = isAttached(existing)
         val removed = objects.remove(localId) ?: return false
         val _ = motionStates.remove(localId)
         val _ = activeMovingIds.remove(localId)
         val _ = overrides.remove(localId)
+        val _ = localLegacyMaterials.remove(localId)
         val cleanup = removeObjectAndDescendants(
             removed = removed,
             rootWorldTransform = rootWorldTransform,
@@ -691,6 +697,7 @@ class SceneStore(
         activeMovingIds.clear()
         for (q in motionQueues) q.clear()
         overrides.clear()
+        localLegacyMaterials.clear()
         pendingMedia.clear()
         avatarStates.clear()
         serverAvatarAnimations.clear()
@@ -1271,7 +1278,7 @@ class SceneStore(
     }
 
     private fun applyMediaTo(obj: SimObject, entries: List<MediaEntry?>, versionString: String) {
-        objects.computeIfPresent(obj.localId) { _, o ->
+        val updated = objects.computeIfPresent(obj.localId) { _, o ->
             o.copy(
                 mediaTextureIds = ObjectMedia.mediaTextureIdsFor(entries, o.mediaTextureIds),
                 mediaEntries = entries,
@@ -1279,6 +1286,10 @@ class SceneStore(
             )
         }
         bumpStructuralVersion()
+        val selfId = currentSelfAvatarId()
+        if (isSelfAvatarOrDescendant(updated ?: obj, selfId, currentSelfLocalId(selfId))) {
+            bumpSelfAttachmentRevision()
+        }
         version++
     }
 
@@ -1289,9 +1300,35 @@ class SceneStore(
      * before the object is found).
      */
     private val overrides = ConcurrentHashMap<Long, Map<Int, MaterialOverride>>()
+    private val localLegacyMaterials = ConcurrentHashMap<Long, Map<Int, LegacyMaterial>>()
 
     /** The per-face overrides for one object, or null when none have arrived. */
     fun overridesFor(localId: Long): Map<Int, MaterialOverride>? = overrides[localId]
+
+    /** Per-face local legacy Blinn-Phong materials set in offline sandbox sessions, or null if none. */
+    fun localLegacyMaterialsFor(localId: Long): Map<Int, LegacyMaterial>? = localLegacyMaterials[localId]
+
+    /**
+     * Locally set or clear a single face's [LegacyMaterial] (used by offline Build Studio sessions)
+     * without sending simulator traffic. Bumps [version] and [structuralVersion] so renderers re-sync.
+     */
+    fun setLocalLegacyMaterial(localId: Long, faceIndex: Int, material: LegacyMaterial?) {
+        val existing = localLegacyMaterials[localId]
+        val next = HashMap<Int, LegacyMaterial>(existing?.size ?: 1)
+        if (existing != null) next.putAll(existing)
+        if (material == null) {
+            val _ = next.remove(faceIndex)
+        } else {
+            next[faceIndex] = material
+        }
+        if (next.isEmpty()) {
+            val _ = localLegacyMaterials.remove(localId)
+        } else {
+            localLegacyMaterials[localId] = next
+        }
+        bumpStructuralVersion()
+        version++
+    }
 
     /**
      * Apply one 0x4175 override payload (LLGLTFMaterialList::applyOverrideMessage):
@@ -1300,8 +1337,13 @@ class SceneStore(
      * renderer re-syncs and rebuilds the affected instances.
      */
     fun applyOverride(payload: OverridePayload) {
-        overrides[payload.localId.toLong()] = payload.faces.toMap()
+        val localId = payload.localId.toLong()
+        overrides[localId] = payload.faces.toMap()
         bumpStructuralVersion()
+        val selfId = currentSelfAvatarId()
+        if (isSelfAvatarOrDescendant(objects[localId], selfId, currentSelfLocalId(selfId))) {
+            bumpSelfAttachmentRevision()
+        }
         version++
     }
 
@@ -1324,6 +1366,10 @@ class SceneStore(
             overrides[localId] = next
         }
         bumpStructuralVersion()
+        val selfId = currentSelfAvatarId()
+        if (isSelfAvatarOrDescendant(objects[localId], selfId, currentSelfLocalId(selfId))) {
+            bumpSelfAttachmentRevision()
+        }
         version++
     }
 
@@ -1505,7 +1551,7 @@ class SceneStore(
                             (killedSelfLocalId != null && c.localId == killedSelfLocalId)
                         )
                     val rootWorldTransform = existing?.let(::worldTransform)
-                    val wasAttached = existing != null && isAttachedObject(existing)
+                    val wasAttached = existing != null && isAttached(existing)
                     val removed = objects.remove(c.localId)
                     motionStates.remove(c.localId)
                     activeMovingIds.remove(c.localId)
@@ -1775,6 +1821,53 @@ class SceneStore(
     }
 
     /**
+     * Computes the region-space position and rotation of [o], composing a linkset's parents without
+     * allocating a [Pair], [Vec3], or [Quat], writing `(px, py, pz, rx, ry, rz, rw)` into [out]
+     * starting at [offset]. Returns `true` when the parent chain resolves, or `false` if a parent
+     * is unknown or cyclic.
+     */
+    fun worldTransformInto(o: SimObject, out: FloatArray, offset: Int = 0): Boolean {
+        var px = o.position.x
+        var py = o.position.y
+        var pz = o.position.z
+        var rx = o.rotation.x
+        var ry = o.rotation.y
+        var rz = o.rotation.z
+        var rw = o.rotation.w
+        var cur = o
+        var depth = 0
+        while (cur.parentId != 0L) {
+            val p = objects[cur.parentId] ?: return false
+            val q = p.rotation
+            val tx = 2f * (q.y * pz - q.z * py)
+            val ty = 2f * (q.z * px - q.x * pz)
+            val tz = 2f * (q.x * py - q.y * px)
+            px = p.position.x + px + q.w * tx + (q.y * tz - q.z * ty)
+            py = p.position.y + py + q.w * ty + (q.z * tx - q.x * tz)
+            pz = p.position.z + pz + q.w * tz + (q.x * ty - q.y * tx)
+
+            val nrx = q.w * rx + q.x * rw + q.y * rz - q.z * ry
+            val nry = q.w * ry - q.x * rz + q.y * rw + q.z * rx
+            val nrz = q.w * rz + q.x * ry - q.y * rx + q.z * rw
+            val nrw = q.w * rw - q.x * rx - q.y * ry - q.z * rz
+            rx = nrx
+            ry = nry
+            rz = nrz
+            rw = nrw
+            cur = p
+            if (++depth > 8) return false
+        }
+        out[offset] = px
+        out[offset + 1] = py
+        out[offset + 2] = pz
+        out[offset + 3] = rx
+        out[offset + 4] = ry
+        out[offset + 5] = rz
+        out[offset + 6] = rw
+        return true
+    }
+
+    /**
      * Resolves the non-avatar linkset root for [o]: for worn attachments returns the attachment
      * root (never the avatar), for world objects returns [root] when non-avatar, and returns
      * null for avatars themselves or when the parent chain is broken.
@@ -1890,7 +1983,23 @@ class SceneStore(
         return null
     }
 
-    private fun isAttachedObject(o: SimObject): Boolean {
+    /**
+     * If [o] is attached to an avatar (either the attachment root itself or a child prim of
+     * an attachment linkset), returns the wearing avatar [SimObject]. Returns null for avatars
+     * themselves, world objects, or attachments whose wearing avatar is not in [SceneStore].
+     */
+    fun wearingAvatar(o: SimObject): SimObject? {
+        val attachRoot = attachmentRoot(o) ?: return null
+        return objects[attachRoot.parentId]?.takeIf { it.isAvatar }
+    }
+
+    /**
+     * Returns true if [o] is worn as an attachment — either carrying a non-zero
+     * [SimObject.attachmentPoint] directly or descending from an avatar or an ancestor
+     * with a non-zero attachment point (handling attachments that arrive before the wearing
+     * avatar object is present in [SceneStore]).
+     */
+    fun isAttached(o: SimObject): Boolean {
         if (o.isAvatar) return false
         if (o.attachmentPoint != 0) return true
         if (o.parentId == 0L) return false
@@ -1904,6 +2013,11 @@ class SceneStore(
         }
         return false
     }
+
+    /**
+     * Returns true if [o] is eligible to be a sit target (neither an avatar nor a worn attachment).
+     */
+    fun canSitOn(o: SimObject): Boolean = !o.isAvatar && !isAttached(o)
 
     private fun recordKilledFullId(fullId: java.util.UUID, isAttached: Boolean) {
         val _ = killedFullIds.merge(fullId, isAttached) { prev, next -> prev || next }
@@ -2330,7 +2444,7 @@ class SceneStore(
 
     private fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
         if (prev?.fullId != null && prev.fullId != next.fullId) {
-            recordKilledFullId(prev.fullId, isAttached = isAttachedObject(prev))
+            recordKilledFullId(prev.fullId, isAttached = isAttached(prev))
         }
         val mediaChanged = if (prev == null) {
             next.mediaVersion != null

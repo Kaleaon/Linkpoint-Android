@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">Matriz linear</string>
-    <string name="offline_array_hint">Desloque cada cópia dos conjuntos vinculados nos eixos globais.</string>
-    <string name="offline_array_count">Cópias adicionais (1–64)</string>
-    <string name="offline_array_step">Passo %1$s (m)</string>
     <string name="offline_array_add">Adicionar peças (%1$d)</string>
+    <string name="offline_array_count">Cópias adicionais (1–64)</string>
+    <string name="offline_array_hint">Desloque cada cópia dos conjuntos vinculados nos eixos globais.</string>
     <string name="offline_array_invalid">Confira a quantidade, os limites da região e o passo (mínimo de 1 mm). Até 512 peças conforme o espaço disponível.</string>
+    <string name="offline_array_step">Passo %1$s (m)</string>
+    <string name="offline_array_title">Matriz linear</string>
 </resources>

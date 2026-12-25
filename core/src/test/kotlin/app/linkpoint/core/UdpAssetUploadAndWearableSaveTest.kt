@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncFailureReason
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
@@ -1375,8 +1377,19 @@ class UdpAssetUploadAndWearableSaveTest {
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000004")
             val noModMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
 
+            val legacyFetchStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val activeLegacyFetches = java.util.concurrent.atomic.AtomicInteger()
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                    if (!url.startsWith("https://sim.test/viewer-asset")) return HttpResponse(404, ByteArray(0))
+                    val _ = activeLegacyFetches.incrementAndGet()
+                    legacyFetchStarted.complete(Unit)
+                    try {
+                        kotlinx.coroutines.awaitCancellation()
+                    } finally {
+                        val _ = activeLegacyFetches.decrementAndGet()
+                    }
+                }
 
                 override suspend fun post(
                     url: String,
@@ -1388,7 +1401,7 @@ class UdpAssetUploadAndWearableSaveTest {
                 ): HttpResponse = when (url) {
                     "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-items")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-items", "ViewerAsset" to "https://sim.test/viewer-asset")).toByteArray(),
                     )
 
                     "https://sim.test/fetch-items" -> {
@@ -1458,13 +1471,17 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertFalse(session.canModifyWornShape())
                 assertFalse(session.canModifyWearable(WearableType.SHIRT))
 
+                // An already-running legacy bake must not overwrite this save's terminal failure.
+                session.syncAppearanceToGrid()
+                kotlinx.coroutines.withTimeout(5_000L) { legacyFetchStarted.await() }
+                assertTrue(activeLegacyFetches.get() > 0)
                 assertFalse(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
+                assertEquals(0, activeLegacyFetches.get())
                 val failedState = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
                 assertNotNull(failedState)
-                assertTrue(failedState!!.requiresSaveAsNew)
-
-                val shapeRes = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected NotModifiable, got $shapeRes", shapeRes is app.linkpoint.core.model.ShapeSaveResult.NotModifiable)
+                assertEquals(AppearanceSyncFailureReason.WornShapeNoModify, failedState!!.failureReason)
+                assertTrue(failedState.requiresSaveAsNew)
+                assertFalse(failedState.retryable)
 
                 try {
                     val _ = session.saveWearableInPlace(WearableType.SHIRT, LLWearable.createDefault(WearableType.SHIRT, "Locked Shirt"))
@@ -1516,10 +1533,6 @@ class UdpAssetUploadAndWearableSaveTest {
                     app.linkpoint.core.model.AppearanceSyncFailureReason.WornShapeMetadataUnavailable,
                     syncFailed.failureReason,
                 )
-
-                val shapeRes = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected Error when metadata cannot be fetched, got $shapeRes", shapeRes is app.linkpoint.core.model.ShapeSaveResult.Error)
-                assertTrue((shapeRes as app.linkpoint.core.model.ShapeSaveResult.Error).reason.contains("Save as New"))
 
                 try {
                     val _ = session.saveWearableInPlace(WearableType.SHAPE, LLWearable.createDefault(WearableType.SHAPE, "Unloaded"))
@@ -1670,6 +1683,244 @@ class UdpAssetUploadAndWearableSaveTest {
                 fallbackResponder.join()
                 assertEquals(expectedFallbackAsset, savedAsset)
                 assertEquals(expectedFallbackAsset, session.inventory.value.findItem(shapeItemId)?.assetId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun syncAvatarAppearanceOnNonSsaPersistsShapeClearsDirtyAndSurvivesHoverHeightUpdate() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val secureId = UUID.randomUUID()
+            val session = ViewerSession(
+                http = buildNonSsaHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, secureId))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
+                assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
+                session.fetchInventoryFolder(bodyPartsId)
+                injectWornShape(sim)
+                val _ = session.wornWearables.awaitState(what = "initial worn shape") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                }
+
+                val initialParams = VisualParams.defaultParams()
+                val editedParams = initialParams.copyOf().also {
+                    it[VisualParams.IDX_HEIGHT] = 240.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = initialParams,
+                    appearanceVersion = 1,
+                    cofVersion = 0,
+                    authoritative = true,
+                )
+                session.setDirtyAppearanceLayers(setOf(WearableType.SHAPE to shapeItemId))
+                assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+
+                var expectedNewAssetId: UUID? = null
+                val uploadResponder = scope.launch {
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest, timeoutMs = 5_000L)
+                    val rr = WireReader(reqBody)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    rr.bool() // tempfile
+                    rr.bool() // storeLocal
+                    val inlineData = rr.bin2()
+                    val derivedAssetId = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    expectedNewAssetId = derivedAssetId
+                    if (inlineData.isEmpty()) {
+                        val reqXfer = WireWriter()
+                            .u64(0x71700001L)
+                            .str1("")
+                            .u8(0)
+                            .bool(false)
+                            .bool(false)
+                            .uuid(derivedAssetId)
+                            .s16(assetType)
+                            .toByteArray()
+                        sim.inject(Outgoing(Msg.RequestXfer, reqXfer, true))
+                        var seenChunks = 0
+                        while (true) {
+                            val xferPkt = sim.awaitState(timeoutMs = 5_000L, what = "SendXferPacket") { f ->
+                                f.packets.filter { it.first == Msg.SendXferPacket }.getOrNull(seenChunks)
+                            }
+                            seenChunks++
+                            val pr = WireReader(xferPkt.second)
+                            val xferId = pr.u64()
+                            val packetNum = pr.u32().toInt()
+                            pr.bin2()
+                            sim.inject(
+                                Outgoing(
+                                    Msg.ConfirmXferPacket,
+                                    WireWriter().u64(xferId).u32(packetNum.toLong() and 0xFFFFFFFFL).toByteArray(),
+                                    true,
+                                ),
+                            )
+                            if ((packetNum and 0x80000000.toInt()) != 0) break
+                        }
+                    }
+                    sim.inject(
+                        Outgoing(
+                            Msg.AssetUploadComplete,
+                            WireWriter().uuid(derivedAssetId).u8(assetType).bool(true).toByteArray(),
+                            true,
+                        ),
+                    )
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem, timeoutMs = 5_000L)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derivedAssetId))
+                }
+
+                session.syncAvatarAppearance(editedParams)
+                uploadResponder.join()
+
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000L, what = "Succeeded after non-SSA syncAvatarAppearance") {
+                    it is AppearanceSyncState.Succeeded
+                }
+                assertNotNull("Expected UDP Shape upload to derive a new asset ID", expectedNewAssetId)
+                assertEquals(
+                    "Worn shape assetId must update to the uploaded Shape asset",
+                    expectedNewAssetId,
+                    session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId,
+                )
+                assertEquals(
+                    "persistedVisualParams must reflect the saved shape edit",
+                    editedParams[VisualParams.IDX_HEIGHT],
+                    session.scene.avatarAppearance(sim.agent)?.persistedVisualParams?.get(VisualParams.IDX_HEIGHT),
+                )
+                val _ = session.dirtyAppearanceSlots.awaitState(timeoutMs = 5_000L, what = "SHAPE dirty state cleared") {
+                    WearableType.SHAPE !in it
+                }
+                assertTrue(
+                    "WearableType.SHAPE dirty state must be cleared after persistence",
+                    WearableType.SHAPE !in session.dirtyAppearanceSlots.value,
+                )
+
+                // Subsequent setLocalHoverHeight() without AgentPreferences calls sendAgentSetAppearance()
+                // with visualParams = null and must keep the persisted shape instead of reverting.
+                val beforeHoverCount = sim.packets.count { it.first == Msg.AgentSetAppearance }
+                session.setLocalHoverHeight(0.35f, syncToGrid = true)
+                sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance from setLocalHoverHeight") { f ->
+                    f.packets.count { it.first == Msg.AgentSetAppearance } > beforeHoverCount
+                }
+                val hoverPkt = sim.packets.last { it.first == Msg.AgentSetAppearance }
+                val r = WireReader(hoverPkt.second)
+                r.uuid() // AgentID
+                r.uuid() // SessionID
+                r.u32() // SerialNum
+                r.vec3() // Size
+                val wearableCount = r.u8()
+                repeat(wearableCount) {
+                    r.uuid()
+                    r.u8()
+                }
+                r.bin2() // TextureEntry
+                val vpCount = r.u8()
+                val sentVp = ByteArray(vpCount) { r.u8().toByte() }
+                assertEquals(
+                    "setLocalHoverHeight fallback must keep persisted shape height instead of reverting",
+                    editedParams[VisualParams.IDX_HEIGHT],
+                    sentVp[VisualParams.IDX_HEIGHT],
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun syncAvatarAppearanceOnNonSsaFailsWithoutClearingDirtyWhenNoModifyOrRlvaRestricted() = runBlocking {
+        // 1. No-modify worn shape must fail with WornShapeNoModify + requiresSaveAsNew and preserve dirty state.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = ViewerSession(
+                http = buildNonSsaHttp(shapeOwnerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
+                assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
+                session.fetchInventoryFolder(bodyPartsId)
+                injectWornShape(sim)
+                val _ = session.wornWearables.awaitState(what = "worn no-modify shape") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                }
+
+                session.setDirtyAppearanceLayers(setOf(WearableType.SHAPE to shapeItemId))
+                session.syncAvatarAppearance(VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 220.toByte() })
+
+                val failed = session.appearanceSyncState.awaitStateValue(timeoutMs = 5_000L, what = "Failed state for no-modify shape") {
+                    it as? AppearanceSyncState.Failed
+                }
+                assertEquals(AppearanceSyncFailureReason.WornShapeNoModify, failed.failureReason)
+                assertTrue("No-modify shape failure must set requiresSaveAsNew = true", failed.requiresSaveAsNew)
+                assertFalse("No-modify shape must not be retryable in place", failed.retryable)
+                assertTrue(
+                    "WearableType.SHAPE dirty state must remain set on no-modify failure",
+                    WearableType.SHAPE in session.dirtyAppearanceSlots.value,
+                )
+                assertTrue(
+                    "No-modify shape must never initiate AssetUploadRequest",
+                    sim.packets.none { it.first == Msg.AssetUploadRequest },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // 2. RLVa-restricted shape must fail with RlvaShapeRestricted and preserve dirty state.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = ViewerSession(
+                http = buildNonSsaHttp(shapeOwnerMask = InventoryItem.PERM_ALL),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
+                assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
+                session.fetchInventoryFolder(bodyPartsId)
+                injectWornShape(sim)
+                val _ = session.wornWearables.awaitState(what = "worn modifiable shape") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                }
+
+                session.rlva.enabled = true
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "RLV Collar", "@remoutfit:shape=n")
+                session.setDirtyAppearanceLayers(setOf(WearableType.SHAPE to shapeItemId))
+                session.syncAvatarAppearance(VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 225.toByte() })
+
+                val failed = session.appearanceSyncState.awaitStateValue(timeoutMs = 5_000L, what = "Failed state for RLVa restriction") {
+                    it as? AppearanceSyncState.Failed
+                }
+                assertEquals(AppearanceSyncFailureReason.RlvaShapeRestricted, failed.failureReason)
+                assertFalse("RLVa restriction failure must not be retryable", failed.retryable)
+                assertTrue(
+                    "WearableType.SHAPE dirty state must remain set on RLVa failure",
+                    WearableType.SHAPE in session.dirtyAppearanceSlots.value,
+                )
+                assertTrue(
+                    "RLVa-restricted shape must never initiate AssetUploadRequest",
+                    sim.packets.none { it.first == Msg.AssetUploadRequest },
+                )
             } finally {
                 session.logout()
                 scope.cancel()

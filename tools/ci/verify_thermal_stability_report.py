@@ -44,6 +44,9 @@ DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
 DEFAULT_GPU_MODE = "swiftshader_indirect"
 REPORT_GLOB = "thermal-stability-report-*.json"
 DIAGNOSTICS_GLOB = "thermal-stability-diagnostics-*.json"
+LIVE_SOAK_REPORT_GLOB = "thermal-live-soak-report-*.json"
+LIVE_SOAK_DIAGNOSTICS_GLOB = "thermal-live-soak-diagnostics-*.json"
+REQUIRED_LIVE_SOAK_MODE = "live_sensor_soak"
 EXPECTED_PHASES = ("nominal", "elevated", "throttling", "recovery")
 VALID_BUDGET_TIERS = {"FULL", "BALANCED", "CONSERVE"}
 VALID_THERMAL_PRESSURES = {"NONE", "ELEVATED", "THROTTLING"}
@@ -369,8 +372,15 @@ def validate_report_payload(
     path: str,
     *,
     baseline: dict[str, Any] | None = None,
+    allow_ceiling_breach_candidate: bool = False,
+    breach_warnings_out: list[str] | None = None,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     errors: list[str] = []
+    soft_target = (
+        breach_warnings_out
+        if allow_ceiling_breach_candidate and breach_warnings_out is not None
+        else errors
+    )
     if not isinstance(payload, dict):
         return None, [f"{path}: JSON root must be an object"]
 
@@ -382,8 +392,19 @@ def validate_report_payload(
     if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
 
-    if not isinstance(payload.get("passed"), bool) or not payload["passed"]:
+    if not isinstance(payload.get("passed"), bool):
         errors.append(f"{path} ({backend}): report passed={payload.get('passed')!r}")
+    elif not payload["passed"]:
+        soft_target.append(f"{path} ({backend}): report passed={payload.get('passed')!r}")
+
+    if allow_ceiling_breach_candidate and breach_warnings_out is not None:
+        raw_violations = payload.get("violations")
+        if isinstance(raw_violations, list):
+            for violation in raw_violations:
+                if isinstance(violation, str) and violation.strip():
+                    msg = f"{path} ({backend}): {violation.strip()}"
+                    if msg not in breach_warnings_out:
+                        breach_warnings_out.append(msg)
 
     osc = payload.get("oscillationCount")
     max_osc = payload.get("maxAllowedOscillations")
@@ -399,7 +420,7 @@ def validate_report_payload(
     ):
         effective_max_osc = min(max_osc, MAX_LIVE_OSCILLATIONS)
         if osc > effective_max_osc:
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}): oscillationCount {osc} exceeds maxAllowedOscillations {effective_max_osc}"
             )
 
@@ -430,15 +451,15 @@ def validate_report_payload(
 
         tier = entry.get("budgetTier")
         if phase_name == "elevated" and tier not in {"BALANCED", "CONSERVE"}:
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}): elevated phase expected budgetTier in ('BALANCED', 'CONSERVE'), got {tier!r}"
             )
         if phase_name == "throttling" and tier != "CONSERVE":
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}): throttling phase expected budgetTier='CONSERVE', got {tier!r}"
             )
         if phase_name == "recovery" and tier not in {"BALANCED", "FULL"}:
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}): recovery phase expected live step-up budgetTier in ('BALANCED', 'FULL'), "
                 f"got {tier!r} (emaFrameTimeMs={metrics['finalEmaFrameTimeMs']})"
             )
@@ -460,8 +481,11 @@ def validate_report_payload(
                     f"is less than finalEmaFrameTimeMs ({metrics['finalEmaFrameTimeMs']})"
                 )
 
-        if "pacingBudgetPassed" in entry and entry.get("pacingBudgetPassed") is not True:
-            errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
+        if "pacingBudgetPassed" in entry:
+            if not isinstance(entry.get("pacingBudgetPassed"), bool):
+                errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected bool")
+            elif entry.get("pacingBudgetPassed") is not True:
+                soft_target.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
 
         if "jankPercent" in entry and (
             not _is_finite_number(entry.get("jankPercent"))
@@ -503,7 +527,7 @@ def validate_report_payload(
             and metrics["pacingRatio"] is not None
             and metrics["pacingRatio"] > effective_max_ratio
         ):
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}) phase={phase_name}: pacing ratio {metrics['pacingRatio']:.2f} "
                 f"(budgetTier={tier}, emaFrameTimeMs={metrics['finalEmaFrameTimeMs']:.2f}ms / "
                 f"targetFrameTimeMs={metrics['targetFrameTimeMs']:.2f}ms) exceeds maxPacingRatio "
@@ -526,7 +550,7 @@ def validate_report_payload(
             )
         for flag in REQUIRED_LIVE_RAMP_TRUE_FLAGS:
             if ramp.get(flag) is not True:
-                errors.append(f"{path} ({backend}): governorRamp.{flag} is {ramp.get(flag)!r}, expected True")
+                soft_target.append(f"{path} ({backend}): governorRamp.{flag} is {ramp.get(flag)!r}, expected True")
 
     summary = {
         "backend": backend,
@@ -535,6 +559,230 @@ def validate_report_payload(
         "phaseCount": len(phases),
         "phases": phase_metrics,
         "provenance": ramp.get("provenance") if isinstance(ramp, dict) else None,
+        "passed": bool(payload.get("passed")) and not errors,
+    }
+    return summary, errors
+
+
+def validate_live_soak_report_payload(
+    payload: Any,
+    path: str,
+    *,
+    allow_ceiling_breach_candidate: bool = False,
+    breach_warnings_out: list[str] | None = None,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Validate an optional thermal-live-soak-report-<backend>.json artifact."""
+    errors: list[str] = []
+    soft_target = (
+        breach_warnings_out
+        if allow_ceiling_breach_candidate and breach_warnings_out is not None
+        else errors
+    )
+    if not isinstance(payload, dict):
+        return None, [f"{path}: live soak JSON root must be an object"]
+
+    backend = str(payload.get("backend") or "").strip()
+    if not backend:
+        errors.append(f"{path}: missing required 'backend' field")
+        backend = "unknown"
+
+    if payload.get("schemaVersion") != SCHEMA_VERSION:
+        errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
+
+    mode = payload.get("mode")
+    if mode != REQUIRED_LIVE_SOAK_MODE:
+        errors.append(f"{path} ({backend}): mode is {mode!r}, expected {REQUIRED_LIVE_SOAK_MODE!r}")
+
+    if payload.get("thermalOverrideActive") is not False:
+        errors.append(
+            f"{path} ({backend}): thermalOverrideActive must be False for live-sensor soak "
+            f"(got {payload.get('thermalOverrideActive')!r})"
+        )
+
+    if not isinstance(payload.get("passed"), bool):
+        errors.append(f"{path} ({backend}): report passed={payload.get('passed')!r}")
+    elif not payload["passed"]:
+        soft_target.append(f"{path} ({backend}): live soak report passed=False")
+
+    if allow_ceiling_breach_candidate and breach_warnings_out is not None:
+        raw_violations = payload.get("violations")
+        if isinstance(raw_violations, list):
+            for violation in raw_violations:
+                if isinstance(violation, str) and violation.strip():
+                    msg = f"{path} ({backend}): {violation.strip()}"
+                    if msg not in breach_warnings_out:
+                        breach_warnings_out.append(msg)
+
+    duration_ms = payload.get("durationMs")
+    if not _is_non_negative_int(duration_ms) or int(duration_ms) <= 0:
+        errors.append(f"{path} ({backend}): invalid durationMs {duration_ms!r}")
+    sample_count = payload.get("sampleCount")
+    if not _is_non_negative_int(sample_count) or int(sample_count) <= 0:
+        errors.append(f"{path} ({backend}): invalid sampleCount {sample_count!r}")
+    viewport_w = payload.get("viewportWidthPx")
+    viewport_h = payload.get("viewportHeightPx")
+    if not _is_non_negative_int(viewport_w) or int(viewport_w) <= 0:
+        errors.append(f"{path} ({backend}): invalid viewportWidthPx {viewport_w!r}")
+    if not _is_non_negative_int(viewport_h) or int(viewport_h) <= 0:
+        errors.append(f"{path} ({backend}): invalid viewportHeightPx {viewport_h!r}")
+    teleports_completed = payload.get("teleportsCompleted")
+    if not _is_non_negative_int(teleports_completed):
+        errors.append(f"{path} ({backend}): invalid teleportsCompleted {teleports_completed!r}")
+    camera_orbit_steps = payload.get("cameraOrbitSteps")
+    if not _is_non_negative_int(camera_orbit_steps):
+        errors.append(f"{path} ({backend}): invalid cameraOrbitSteps {camera_orbit_steps!r}")
+
+    workload = payload.get("workload")
+    if not isinstance(workload, dict):
+        errors.append(f"{path} ({backend}): missing or non-object 'workload' block")
+    else:
+        for pos_int_key in ("textureSizePx", "primTexturesPerRegion", "meshesPerRegion", "regionCount"):
+            val = workload.get(pos_int_key)
+            if not _is_non_negative_int(val) or int(val) <= 0:
+                errors.append(f"{path} ({backend}).workload: invalid '{pos_int_key}' {val!r}")
+        if not _is_non_negative_int(workload.get("extraAvatarsPerRegion")):
+            errors.append(
+                f"{path} ({backend}).workload: invalid 'extraAvatarsPerRegion' "
+                f"{workload.get('extraAvatarsPerRegion')!r}"
+            )
+
+    thermal = payload.get("thermalTelemetry")
+    initial_headroom: float | None = None
+    final_headroom: float | None = None
+    max_headroom: float | None = None
+    max_os_thermal_status: int | None = None
+    valid_headroom_samples: int | None = None
+    if not isinstance(thermal, dict):
+        errors.append(f"{path} ({backend}): missing or non-object 'thermalTelemetry' block")
+    else:
+        for hr_key in (
+            "initialThermalHeadroom",
+            "finalThermalHeadroom",
+            "minThermalHeadroom",
+            "maxThermalHeadroom",
+        ):
+            if hr_key not in thermal or not _is_nullable_non_negative_finite_number(thermal.get(hr_key)):
+                errors.append(f"{path} ({backend}).thermalTelemetry: invalid '{hr_key}' {thermal.get(hr_key)!r}")
+        delta_val = thermal.get("headroomDelta")
+        if "headroomDelta" not in thermal or (delta_val is not None and not _is_finite_number(delta_val)):
+            errors.append(f"{path} ({backend}).thermalTelemetry: invalid 'headroomDelta' {delta_val!r}")
+        if not _is_non_negative_int(thermal.get("validHeadroomSampleCount")):
+            errors.append(
+                f"{path} ({backend}).thermalTelemetry: invalid 'validHeadroomSampleCount' "
+                f"{thermal.get('validHeadroomSampleCount')!r}"
+            )
+        else:
+            valid_headroom_samples = int(thermal["validHeadroomSampleCount"])
+        if not _is_non_negative_int(thermal.get("maxOsThermalStatus")):
+            errors.append(
+                f"{path} ({backend}).thermalTelemetry: invalid 'maxOsThermalStatus' "
+                f"{thermal.get('maxOsThermalStatus')!r}"
+            )
+        else:
+            max_os_thermal_status = int(thermal["maxOsThermalStatus"])
+        pressures = thermal.get("observedThermalPressures")
+        if not isinstance(pressures, list) or not pressures or any(p not in VALID_THERMAL_PRESSURES for p in pressures):
+            errors.append(
+                f"{path} ({backend}).thermalTelemetry: invalid 'observedThermalPressures' {pressures!r}"
+            )
+        hr_tiers = thermal.get("observedHeadroomTiers")
+        if not isinstance(hr_tiers, list) or not hr_tiers or any(t not in VALID_HEADROOM_TIERS for t in hr_tiers):
+            errors.append(
+                f"{path} ({backend}).thermalTelemetry: invalid 'observedHeadroomTiers' {hr_tiers!r}"
+            )
+        if not isinstance(thermal.get("sawPreferPowerEfficiencyTrue"), bool):
+            errors.append(
+                f"{path} ({backend}).thermalTelemetry: non-boolean 'sawPreferPowerEfficiencyTrue' "
+                f"{thermal.get('sawPreferPowerEfficiencyTrue')!r}"
+            )
+        if _is_non_negative_finite_number(thermal.get("initialThermalHeadroom")):
+            initial_headroom = float(thermal["initialThermalHeadroom"])
+        if _is_non_negative_finite_number(thermal.get("finalThermalHeadroom")):
+            final_headroom = float(thermal["finalThermalHeadroom"])
+        if _is_non_negative_finite_number(thermal.get("maxThermalHeadroom")):
+            max_headroom = float(thermal["maxThermalHeadroom"])
+
+    pacing = payload.get("framePacing")
+    final_ema: float | None = None
+    max_ema: float | None = None
+    final_ratio: float | None = None
+    max_allowed_ratio: float | None = None
+    if not isinstance(pacing, dict):
+        errors.append(f"{path} ({backend}): missing or non-object 'framePacing' block")
+    else:
+        for pos_float_key in (
+            "finalEmaFrameTimeMs",
+            "maxEmaFrameTimeMs",
+            "meanEmaFrameTimeMs",
+            "targetFrameTimeMs",
+            "finalPacingRatio",
+            "maxAllowedPacingRatio",
+        ):
+            val = pacing.get(pos_float_key)
+            if not _is_finite_number(val) or float(val) <= 0.0:
+                errors.append(f"{path} ({backend}).framePacing: invalid '{pos_float_key}' {val!r}")
+        if _is_finite_number(pacing.get("finalEmaFrameTimeMs")):
+            final_ema = float(pacing["finalEmaFrameTimeMs"])
+        if _is_finite_number(pacing.get("maxEmaFrameTimeMs")):
+            max_ema = float(pacing["maxEmaFrameTimeMs"])
+        if final_ema is not None and max_ema is not None and max_ema + 1e-4 < final_ema:
+            errors.append(
+                f"{path} ({backend}).framePacing: maxEmaFrameTimeMs ({max_ema}) < finalEmaFrameTimeMs ({final_ema})"
+            )
+        if _is_finite_number(pacing.get("finalPacingRatio")):
+            final_ratio = float(pacing["finalPacingRatio"])
+        if _is_finite_number(pacing.get("maxAllowedPacingRatio")):
+            max_allowed_ratio = float(pacing["maxAllowedPacingRatio"])
+        if final_ratio is not None and max_allowed_ratio is not None and final_ratio > max_allowed_ratio:
+            soft_target.append(
+                f"{path} ({backend}): live soak finalPacingRatio {final_ratio:.2f} "
+                f"exceeds maxAllowedPacingRatio {max_allowed_ratio:.2f}"
+            )
+        jank = pacing.get("jankPercent")
+        if not _is_finite_number(jank) or float(jank) < 0.0 or float(jank) > 100.0:
+            errors.append(f"{path} ({backend}).framePacing: invalid 'jankPercent' {jank!r}")
+        for latency_key in ("p95Ms", "p99Ms"):
+            if not _is_non_negative_finite_number(pacing.get(latency_key)):
+                errors.append(f"{path} ({backend}).framePacing: invalid '{latency_key}' {pacing.get(latency_key)!r}")
+        if not _is_non_negative_int(pacing.get("gpuSampleCount")):
+            errors.append(
+                f"{path} ({backend}).framePacing: invalid 'gpuSampleCount' {pacing.get('gpuSampleCount')!r}"
+            )
+
+    osc = payload.get("oscillationCount")
+    max_osc = payload.get("maxAllowedOscillations")
+    if not _is_non_negative_int(osc):
+        errors.append(f"{path} ({backend}): invalid oscillationCount {osc!r}")
+    if not _is_non_negative_int(max_osc):
+        errors.append(f"{path} ({backend}): invalid maxAllowedOscillations {max_osc!r}")
+    if _is_non_negative_int(osc) and _is_non_negative_int(max_osc) and int(osc) > int(max_osc):
+        soft_target.append(
+            f"{path} ({backend}): live soak oscillationCount {osc} exceeds maxAllowedOscillations {max_osc}"
+        )
+
+    transitions = payload.get("tierTransitions")
+    if not isinstance(transitions, list) or not transitions or any(t not in VALID_BUDGET_TIERS for t in transitions):
+        errors.append(f"{path} ({backend}): invalid 'tierTransitions' {transitions!r}")
+
+    summary = {
+        "backend": backend,
+        "activeGraphicsApi": str(payload.get("activeGraphicsApi") or "").strip() or "—",
+        "viewportWidthPx": viewport_w if _is_non_negative_int(viewport_w) else None,
+        "viewportHeightPx": viewport_h if _is_non_negative_int(viewport_h) else None,
+        "durationMs": duration_ms if _is_non_negative_int(duration_ms) else None,
+        "sampleCount": sample_count if _is_non_negative_int(sample_count) else None,
+        "teleportsCompleted": teleports_completed if _is_non_negative_int(teleports_completed) else None,
+        "initialThermalHeadroom": initial_headroom,
+        "finalThermalHeadroom": final_headroom,
+        "maxThermalHeadroom": max_headroom,
+        "validHeadroomSampleCount": valid_headroom_samples,
+        "maxOsThermalStatus": max_os_thermal_status,
+        "finalEmaFrameTimeMs": final_ema,
+        "maxEmaFrameTimeMs": max_ema,
+        "finalPacingRatio": final_ratio,
+        "maxAllowedPacingRatio": max_allowed_ratio,
+        "oscillationCount": osc if _is_non_negative_int(osc) else None,
+        "maxAllowedOscillations": max_osc if _is_non_negative_int(max_osc) else None,
         "passed": bool(payload.get("passed")) and not errors,
     }
     return summary, errors
@@ -974,7 +1222,7 @@ def validate_baseline_workflow_alignment(
         baseline_doc,
         workflow_path,
         baseline_source=baseline_source,
-        job_id="refresh-thermal-stability-baseline",
+        job_id=("refresh-thermal-stability-baseline", "report-instrumentation"),
     )
 
 
@@ -1137,12 +1385,17 @@ def verify_directory_with_baseline(
     hard_threshold_pct: float | None = None,
     fail_on_regression: bool = True,
     fail_on_new: bool = False,
+    allow_ceiling_breach_candidate: bool = False,
 ) -> tuple[list[dict[str, Any]], int, list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
+    breach_warnings: list[str] = []
     summaries: list[dict[str, Any]] = []
 
     report_files = _discover_files(results_dir, REPORT_GLOB)
     diag_files = _discover_files(results_dir, DIAGNOSTICS_GLOB)
+    live_soak_report_files = _discover_files(results_dir, LIVE_SOAK_REPORT_GLOB)
+    live_soak_diag_files = _discover_files(results_dir, LIVE_SOAK_DIAGNOSTICS_GLOB)
+    live_soak_summaries: list[dict[str, Any]] = []
 
     if require_reports and not report_files:
         errors.append(f"No thermal stability reports matching '{REPORT_GLOB}' found under {results_dir!r}")
@@ -1158,7 +1411,13 @@ def verify_directory_with_baseline(
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{path}: failed to parse JSON: {exc}")
             continue
-        summary, report_errors = validate_report_payload(payload, path, baseline=baseline)
+        summary, report_errors = validate_report_payload(
+            payload,
+            path,
+            baseline=baseline,
+            allow_ceiling_breach_candidate=allow_ceiling_breach_candidate,
+            breach_warnings_out=breach_warnings,
+        )
         if summary is not None:
             summaries.append(summary)
         errors.extend(report_errors)
@@ -1169,6 +1428,32 @@ def verify_directory_with_baseline(
                 payload = json.load(fh)
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{path}: failed to parse SceneDiagnostics JSON: {exc}")
+            continue
+        errors.extend(validate_diagnostics_snapshot(payload, path))
+
+    for path in live_soak_report_files:
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                payload = json.load(fh)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{path}: failed to parse live soak JSON: {exc}")
+            continue
+        soak_summary, soak_errors = validate_live_soak_report_payload(
+            payload,
+            path,
+            allow_ceiling_breach_candidate=allow_ceiling_breach_candidate,
+            breach_warnings_out=breach_warnings,
+        )
+        if soak_summary is not None:
+            live_soak_summaries.append(soak_summary)
+        errors.extend(soak_errors)
+
+    for path in live_soak_diag_files:
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                payload = json.load(fh)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{path}: failed to parse live soak SceneDiagnostics JSON: {exc}")
             continue
         errors.extend(validate_diagnostics_snapshot(payload, path))
 
@@ -1211,6 +1496,9 @@ def verify_directory_with_baseline(
         else:
             warnings.extend(regression_failures)
 
+    comparison["breachWarnings"] = breach_warnings
+    comparison["liveSoakSummaries"] = live_soak_summaries
+    comparison["liveSoakDiagnosticsCount"] = len(live_soak_diag_files)
     return summaries, len(diag_files), errors, warnings, comparison
 
 
@@ -1239,20 +1527,29 @@ def render_markdown_summary(
     errors: list[str],
     *,
     warnings: list[str] | None = None,
+    breach_warnings: list[str] | None = None,
     comparison: dict[str, Any] | None = None,
     baseline_path: str = "",
     step_outcome: str = "",
 ) -> str:
     warnings = warnings or []
+    breach_warnings = breach_warnings or []
     normalized_outcome = (step_outcome or "").strip().lower()
     upstream_failed = bool(normalized_outcome) and normalized_outcome != "success"
 
+    live_soak_summaries = (
+        comparison.get("liveSoakSummaries", [])
+        if isinstance(comparison, dict) and isinstance(comparison.get("liveSoakSummaries"), list)
+        else []
+    )
     lines = [
         f"## {title}",
         "",
         f"- Summary reports validated: **{len(summaries)}**",
         f"- SceneDiagnostics JSON snapshots validated: **{diagnostics_count}**",
     ]
+    if live_soak_summaries:
+        lines.append(f"- Live-sensor sustained soak reports validated: **{len(live_soak_summaries)}**")
     if normalized_outcome:
         lines.append(f"- Upstream instrumentation step outcome: `{normalized_outcome}`")
     if baseline_path:
@@ -1317,6 +1614,67 @@ def render_markdown_summary(
                 f"| `{row['backend']}` | `{row['phase']}` | {tier_str} | `{row['metric']}` "
                 f"| {base_str} | {actual_str} | {delta_str} | **{row['status']}** |"
             )
+        lines.append("")
+
+    if live_soak_summaries:
+        lines.extend([
+            "### Live-Sensor Sustained Thermal Soak",
+            "",
+            "| Backend | API | Viewport | Duration | Teleports | Headroom (Init -> Final / Max) | Peak OS Thermal | Final / Max EMA | Pacing Ratio | Oscillations | Status |",
+            "| :--- | :--- | :--- | ---: | ---: | :--- | ---: | ---: | ---: | ---: | :--- |",
+        ])
+        for item in sorted(live_soak_summaries, key=lambda entry: str(entry.get("backend", ""))):
+            vp_w = item.get("viewportWidthPx")
+            vp_h = item.get("viewportHeightPx")
+            vp_str = f"{vp_w}x{vp_h}" if vp_w and vp_h else "—"
+            dur_ms = item.get("durationMs")
+            dur_str = f"{dur_ms / 1000.0:.1f}s" if isinstance(dur_ms, (int, float)) else "—"
+            tp_str = str(item["teleportsCompleted"]) if item.get("teleportsCompleted") is not None else "—"
+            init_hr = item.get("initialThermalHeadroom")
+            final_hr = item.get("finalThermalHeadroom")
+            max_hr = item.get("maxThermalHeadroom")
+            if init_hr is not None and final_hr is not None and max_hr is not None:
+                hr_str = f"{init_hr:.2f} -> {final_hr:.2f} (max {max_hr:.2f})"
+            else:
+                hr_str = "unavailable"
+            os_status = item.get("maxOsThermalStatus")
+            os_str = str(os_status) if os_status is not None else "—"
+            final_ema = item.get("finalEmaFrameTimeMs")
+            max_ema = item.get("maxEmaFrameTimeMs")
+            ema_str = (
+                f"{final_ema:.2f} / {max_ema:.2f} ms"
+                if final_ema is not None and max_ema is not None
+                else "—"
+            )
+            ratio = item.get("finalPacingRatio")
+            ratio_limit = item.get("maxAllowedPacingRatio")
+            ratio_str = (
+                f"{ratio:.2f}x / {ratio_limit:.2f}x"
+                if ratio is not None and ratio_limit is not None
+                else "—"
+            )
+            osc = item.get("oscillationCount")
+            max_osc = item.get("maxAllowedOscillations")
+            osc_str = f"{osc} / {max_osc}" if osc is not None and max_osc is not None else "—"
+            status = "PASS" if item.get("passed") else "FAIL"
+            lines.append(
+                f"| `{item.get('backend', 'unknown')}` | `{item.get('activeGraphicsApi', '—')}` "
+                f"| {vp_str} | {dur_str} | {tp_str} | {hr_str} | {os_str} | {ema_str} "
+                f"| {ratio_str} | {osc_str} | {status} |"
+            )
+        lines.append("")
+
+    if breach_warnings:
+        lines.append("### Candidate Baseline Threshold & Pacing Violations (Review Required)")
+        lines.append("")
+        lines.append(
+            "> **Reviewer action required:** Candidate baseline JSON was emitted in refresh mode "
+            "despite one or more pacing, oscillation, or governor threshold violations. Review the "
+            "violations below and decide whether to fix the regression or promote the candidate baseline."
+        )
+        lines.append("")
+        for warn in breach_warnings:
+            lines.append(f"- {warn}")
         lines.append("")
 
     if warnings:
@@ -1425,6 +1783,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--allow-ceiling-breach-candidate",
+        action="store_true",
+        help=(
+            "Refresh-only mode (requires --write-baseline): write the candidate baseline JSON and "
+            "downgrade pacing, oscillation, phase-tier, and governor-ramp violations to ::warning "
+            "annotations and a step-summary review callout instead of exiting non-zero. Structural "
+            "schema errors, missing reports/diagnostics, and parse errors still fail."
+        ),
+    )
+    parser.add_argument(
         "--step-outcome",
         default="",
         help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
@@ -1470,6 +1838,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.results_dir:
         parser.error("--results-dir is required unless --validate-baseline is specified.")
+    if args.allow_ceiling_breach_candidate and not args.write_baseline:
+        parser.error("--allow-ceiling-breach-candidate requires --write-baseline.")
 
     baseline_data: dict[str, Any] | None = None
     baseline_errors: list[str] = []
@@ -1487,8 +1857,10 @@ def main(argv: list[str] | None = None) -> int:
         hard_threshold_pct=args.hard_threshold_pct,
         fail_on_regression=not args.no_fail_on_regression,
         fail_on_new=args.fail_on_new,
+        allow_ceiling_breach_candidate=args.allow_ceiling_breach_candidate,
     )
     errors = baseline_errors + errors
+    breach_warnings = list(comparison.get("breachWarnings", []))
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
     upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
@@ -1519,6 +1891,7 @@ def main(argv: list[str] | None = None) -> int:
         diag_count,
         [] if upstream_failed else errors,
         warnings=[] if upstream_failed else warnings,
+        breach_warnings=[] if upstream_failed else breach_warnings,
         comparison=comparison,
         baseline_path=args.baseline,
         step_outcome=normalized_step_outcome,
@@ -1533,6 +1906,8 @@ def main(argv: list[str] | None = None) -> int:
     if upstream_failed:
         return 0
 
+    for warn in breach_warnings:
+        print(f"::warning::{warn}", file=sys.stderr)
     for warn in warnings:
         print(f"::warning::{warn}", file=sys.stderr)
 

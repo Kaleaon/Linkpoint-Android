@@ -1,0 +1,101 @@
+        { type : float4, name : uColor },
+        { type : float,  name : uRoughness },
+        { type : float,  name : uMetallic },
+        { type : float3, name : uEmissive },
+        { type : float,  name : uGlow },
+        { type : float,  name : uEmissiveMask },
+        { type : float,  name : uUseTexture },
+        { type : float4, name : uUvXform },
+        { type : float,  name : uRotation },
+        { type : float4, name : uKhrXform },
+        { type : float,  name : uKhrRotation },
+        // Sampler 1/9: base color
+        { type : sampler2d, name : uTexture },
+        { type : float,  name : uUseNormalMap },
+        { type : float,  name : uNormalScale },
+        { type : float,  name : uLegacyNormalUv },
+        { type : float4, name : uKhrNormalXform },
+        { type : float,  name : uKhrNormalRotation },
+        // Sampler 2/9: base normal map
+        { type : sampler2d, name : uNormalMap },
+        { type : float,  name : uUseMetallicRoughnessMap },
+        // Packed ORM occlusion only (0 = none, 1 = reuse mr.r from uMetallicRoughnessMap)
+        { type : float,  name : uUseOcclusionMap },
+        { type : float,  name : uOcclusionStrength },
+        { type : float,  name : uLegacySpecularMode },
+        { type : float3, name : uSpecColor },
+        { type : float,  name : uSpecExp },
+        { type : float,  name : uEnvIntensity },
+        { type : float4, name : uKhrMrXform },
+        { type : float,  name : uKhrMrRotation },
+        // Sampler 3/9: metallic-roughness (and packed ORM occlusion in R)
+        { type : sampler2d, name : uMetallicRoughnessMap },
+        { type : float,  name : uUseEmissiveMap },
+        { type : float4, name : uKhrEmissiveXform },
+        { type : float,  name : uKhrEmissiveRotation },
+        // Sampler 4/9: emissive map
+        { type : sampler2d, name : uEmissiveMap },
+        { type : float,  name : uIor },
+        { type : float,  name : uSpecularFactor },
+        { type : float3, name : uSpecularColorFactor },
+        { type : float,  name : uUseSpecularMap },
+        { type : float,  name : uSpecularChannelMask },
+        { type : float4, name : uKhrSpecularXform },
+        { type : float,  name : uKhrSpecularRotation },
+        // Sampler 5/9: KHR_materials_specular map
+        { type : sampler2d, name : uSpecularMap },
+        // KHR_materials_clearcoat (scalar + packed RG map + clearcoat normal map)
+        { type : float,  name : uClearCoat },
+        { type : float,  name : uClearCoatRoughness },
+        { type : float,  name : uUseClearcoatMap },
+        { type : float,  name : uClearcoatChannelMask },
+        { type : float4, name : uKhrClearcoatXform },
+        { type : float,  name : uKhrClearcoatRotation },
+        // Sampler 6/9: KHR_materials_clearcoat (R = factor, G = roughness)
+        { type : sampler2d, name : uClearcoatMap },
+        { type : float,  name : uUseClearcoatNormalMap },
+        { type : float,  name : uClearcoatNormalScale },
+        { type : float4, name : uKhrClearcoatNormalXform },
+        { type : float,  name : uKhrClearcoatNormalRotation },
+        // Sampler 7/9: KHR_materials_clearcoat normal map
+        { type : sampler2d, name : uClearcoatNormalMap },
+        // KHR_materials_sheen (scalar + packed RGBA map: RGB sRGB color, A linear roughness)
+        { type : float3, name : uSheenColor },
+        { type : float,  name : uSheenRoughness },
+        { type : float,  name : uUseSheenMap },
+        { type : float,  name : uSheenChannelMask },
+        { type : float4, name : uKhrSheenXform },
+        { type : float,  name : uKhrSheenRotation },
+        // Sampler 8/9: KHR_materials_sheen map
+        { type : sampler2d, name : uSheenMap },
+        // KHR_materials_anisotropy (scalar + optional linear RG direction / B strength map)
+        { type : float,  name : uAnisotropy },
+        { type : float3, name : uAnisotropyDirection },
+//!ifndef PBR_LIT_EXT_LOCAL_PROBE
+        { type : float,  name : uUseAnisotropyMap },
+        { type : float4, name : uKhrAnisotropyXform },
+        { type : float,  name : uKhrAnisotropyRotation },
+        // Sampler 9/9: KHR_materials_anisotropy map (stays within Filament FL1 9-sampler cap)
+        { type : sampler2d, name : uAnisotropyMap },
+//!endif
+//!ifdef PBR_LIT_EXT_LOCAL_PROBE
+        // Oriented box reflection probe parallax (replaces uAnisotropyMap to stay within 9 FL1 samplers):
+        { type : float,  name : uLocalProbeWeight },
+        { type : float3, name : uLocalProbeCenter },
+        { type : float3, name : uLocalProbeAxisX },
+        { type : float3, name : uLocalProbeAxisY },
+        { type : float3, name : uLocalProbeAxisZ },
+        { type : float3, name : uLocalProbeHalfExtents },
+        { type : float4, name : uLocalProbeParams },
+        // Sampler 9/9: local box-probe cubemap (stays within Filament FL1 9-sampler cap)
+        { type : samplerCubemap, name : uLocalProbeMap },
+        // 2-band diffuse spherical harmonics irradiance (L00, L1-1, L10, L11)
+        { type : float3, name : uIblDiffuseSh0 },
+        { type : float3, name : uIblDiffuseSh1 },
+        { type : float3, name : uIblDiffuseSh2 },
+        { type : float3, name : uIblDiffuseSh3 },
+//!endif
+        // Analytic amblit term (zero extra samplers)
+        { type : float,  name : uAmblitGrey },
+        { type : float3, name : uAmblitLightDir },
+        { type : float,  name : uAmblitWeight }

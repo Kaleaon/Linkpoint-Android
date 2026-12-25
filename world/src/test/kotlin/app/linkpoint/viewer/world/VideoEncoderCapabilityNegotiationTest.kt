@@ -881,7 +881,12 @@ class VideoEncoderCapabilityNegotiationTest {
         // Verify rotated projection maps upright (vx, vy) to (-f*vy, (f/aspect)*vx) without stretching
         val rotProj = customProjections.single()
         val uprightAspect = 1008.0 / 1792.0
-        val expectedUpright = buildPerspectiveProjectionMatrix(60.0, uprightAspect, 0.1, 500.0)
+        val expectedVideoFov = computeCenterCropVideoVerticalFovDegrees(
+            displayFovDegrees = 60.0,
+            displayAspect = 1080.0 / 2400.0,
+            videoAspect = uprightAspect,
+        )
+        val expectedUpright = buildPerspectiveProjectionMatrix(expectedVideoFov, uprightAspect, 0.1, 500.0)
         assertEquals(0.0, rotProj[0], 1e-6)
         assertEquals(expectedUpright[0], rotProj[1], 1e-6)
         assertEquals(-expectedUpright[5], rotProj[4], 1e-6)

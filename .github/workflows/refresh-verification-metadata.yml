@@ -181,12 +181,13 @@ jobs:
           path.write_text(text, encoding="utf-8")
           PY
 
-          # Resolve JVM-only configurations (Spotless/ktlint, :core, :mockgrid) and export fetched PGP keys.
+          # Resolve JVM-only configurations (Spotless/ktlint, :build-logic, :core, :mockgrid) and export fetched PGP keys.
           ./gradlew \
             spotlessCheck \
             -PspotlessRatchetFrom=HEAD \
+            :build-logic:compileKotlin \
             :core:compileTestKotlin \
-            :core:settingsTest \
+            :core:compileSettingsTestKotlin \
             :core:compileBenchmarkTestKotlin \
             :core:compileLiveTestKotlin \
             :mockgrid:compileTestKotlin \
@@ -194,13 +195,15 @@ jobs:
             --write-verification-metadata pgp,sha256 \
             --export-keys \
             --no-configuration-cache \
-            --build-cache \
+            --no-build-cache \
             --no-daemon \
             --stacktrace
 
           # Resolve all Android, Wear, and macrobenchmark configurations and compile Kotlin/AAR metadata without running unit tests, lint analysis, or full APK builds.
           ./gradlew \
             resolveVerificationDependencies \
+            :viewer-contracts:compileDebugUnitTestKotlin \
+            :viewer-contracts:compileReleaseKotlin \
             :world:compileDebugUnitTestKotlin \
             :world:compileDebugTestFixturesKotlin \
             :world:compileReleaseKotlin \
@@ -223,7 +226,7 @@ jobs:
             --write-verification-metadata pgp,sha256 \
             --export-keys \
             --no-configuration-cache \
-            --build-cache \
+            --no-build-cache \
             --no-daemon \
             --stacktrace
 
@@ -244,6 +247,7 @@ jobs:
             --no-daemon \
             --stacktrace
           ./gradlew \
+            :build-logic:compileKotlin \
             :core:compileTestKotlin \
             :core:settingsTest \
             :core:compileBenchmarkTestKotlin \
@@ -251,11 +255,13 @@ jobs:
             :mockgrid:compileTestKotlin \
             -Plinkpoint.jvmOnly=true \
             --dependency-verification=strict \
-            --build-cache \
+            --no-build-cache \
             --no-daemon \
             --stacktrace
           ./gradlew \
             resolveVerificationDependencies \
+            :viewer-contracts:compileDebugUnitTestKotlin \
+            :viewer-contracts:compileReleaseKotlin \
             :world:compileDebugUnitTestKotlin \
             :world:compileDebugTestFixturesKotlin \
             :world:compileReleaseKotlin \

@@ -299,6 +299,22 @@ enum class CameraRailDirection(
 }
 
 /**
+ * Immutable snapshot of a [CameraRig] pose used to anchor procedural [CameraRailPreset] builds
+ * across Preview, Record, and Save actions and to restore pre-preview poses.
+ */
+data class CameraRailAnchorPose(
+    val mode: CameraMode,
+    val yaw: Float,
+    val pitch: Float,
+    val distance: Float,
+    val fovDegrees: Float,
+    val rollDegrees: Float,
+    val focusTarget: Vec3? = null,
+    val freeOffset: Vec3 = Vec3.ZERO,
+    val maxDistance: Float = CameraRig.MAX_DISTANCE,
+)
+
+/**
  * One-tap procedural camera motion presets that generate 5 to 8 [CameraBookmark] keyframes
  * relative to the active avatar or focus target for execution through [CameraRailPlayer].
  */
@@ -312,14 +328,46 @@ enum class CameraRailPreset(
     DOLLY_PUSH_IN("Dolly Push-In", keyframeCount = 5),
     ;
 
-    fun defaultRailName(durationSeconds: Float): String {
+    fun defaultRailName(
+        durationSeconds: Float,
+        direction: CameraRailDirection = CameraRailDirection.CLOCKWISE,
+    ): String {
         val roundedSec = durationSeconds
             .takeIf { it.isFinite() }
             ?.coerceIn(CameraRail.MIN_DURATION_SECONDS, CameraRail.MAX_DURATION_SECONDS)
             ?.toInt()
             ?: CameraRail.DEFAULT_DURATION_SECONDS.toInt()
-        return "$label (${roundedSec}s)"
+        return "$label ${direction.label} (${roundedSec}s)"
     }
+
+    /**
+     * Build a [CameraRail] anchored on an immutable [CameraRailAnchorPose] snapshot so repeated
+     * Preview, Record, and Save actions produce identical trajectories even if the live camera
+     * moves during playback.
+     */
+    fun buildRailFromAnchor(
+        anchor: CameraRailAnchorPose,
+        direction: CameraRailDirection = CameraRailDirection.CLOCKWISE,
+        durationSeconds: Float = CameraRail.DEFAULT_DURATION_SECONDS,
+        easing: CameraRailEasing = CameraRailEasing.EASE_IN_OUT,
+        recordOnPlay: Boolean = false,
+        id: String = UUID.randomUUID().toString(),
+        name: String = defaultRailName(durationSeconds, direction),
+    ): CameraRail = buildRail(
+        startYaw = anchor.yaw,
+        basePitch = anchor.pitch,
+        baseDistance = anchor.distance,
+        fovDegrees = anchor.fovDegrees,
+        rollDegrees = anchor.rollDegrees,
+        focusTarget = anchor.focusTarget,
+        maxDistance = anchor.maxDistance,
+        direction = direction,
+        durationSeconds = durationSeconds,
+        easing = easing,
+        recordOnPlay = recordOnPlay,
+        id = id,
+        name = name,
+    )
 
     /**
      * Build a [CameraRail] with [keyframeCount] (5..8) keyframes anchored on the provided camera
@@ -340,7 +388,7 @@ enum class CameraRailPreset(
         easing: CameraRailEasing = CameraRailEasing.EASE_IN_OUT,
         recordOnPlay: Boolean = false,
         id: String = UUID.randomUUID().toString(),
-        name: String = defaultRailName(durationSeconds),
+        name: String = defaultRailName(durationSeconds, direction),
     ): CameraRail {
         val safeStartYaw = if (startYaw.isFinite()) CameraRig.wrapAngle(startYaw) else 0f
         val safePitch = if (basePitch.isFinite()) basePitch.coerceIn(-0.45f, 1.42f) else CameraRig.DEFAULT_PITCH
@@ -566,6 +614,8 @@ class CameraRailPlayer {
     private var elapsedSeconds: Float = 0f
     private var recordingActive: Boolean = false
     private var onCompletedCallback: ((Boolean) -> Unit)? = null
+    private var prePlaybackPose: CameraRailAnchorPose? = null
+    private var restoreTargetRig: CameraRig? = null
 
     val isPlaying: Boolean
         get() = activeRail != null
@@ -573,11 +623,15 @@ class CameraRailPlayer {
     /**
      * Begin playing [rail]. Returns `false` if the rail has fewer than 2 keyframes or an
      * invalid duration. Optional [onCompleted] receives `true` when the rail finishes naturally
-     * and `false` when cancelled early.
+     * and `false` when cancelled early. When [restorePoseOnEnd] is `true`, [recordingActive] is
+     * `false`, and [rig] is supplied, the rig's pre-preview pose is captured and restored when
+     * playback completes or cancels (unless RLVa mouselook lock is active).
      */
     fun start(
         rail: CameraRail,
         recordingActive: Boolean = rail.recordOnPlay,
+        restorePoseOnEnd: Boolean = false,
+        rig: CameraRig? = null,
         onCompleted: ((completedNaturally: Boolean) -> Unit)? = null,
     ): Boolean {
         val kfs = rail.keyframes.take(CameraRail.MAX_KEYFRAMES)
@@ -596,13 +650,20 @@ class CameraRailPlayer {
             val delta = CameraRig.wrapAngle(kfs[i].yaw - prevWrapped)
             yaws[i] = yaws[i - 1] + delta
         }
-        // Cancel any previously running rail before starting the new one.
+        // Cancel any previously running rail (restoring its pre-preview pose if active) before capturing the new start pose.
         cancel()
+        val capturedPose = if (restorePoseOnEnd && !recordingActive && rig != null) {
+            rig.captureRailAnchorPose()
+        } else {
+            null
+        }
         activeRail = normalizedRail
         unwrappedYaws = yaws
         elapsedSeconds = 0f
         this.recordingActive = recordingActive
         onCompletedCallback = onCompleted
+        prePlaybackPose = capturedPose
+        restoreTargetRig = if (capturedPose != null) rig else null
         _stateFlow.value = CameraRailPlaybackState(
             isPlaying = true,
             railId = normalizedRail.id,
@@ -619,13 +680,20 @@ class CameraRailPlayer {
     fun cancel() {
         val hadActive = activeRail != null
         val cb = onCompletedCallback
+        val savedPose = prePlaybackPose
+        val targetRig = restoreTargetRig
         activeRail = null
         unwrappedYaws = FloatArray(0)
         elapsedSeconds = 0f
         recordingActive = false
         onCompletedCallback = null
+        prePlaybackPose = null
+        restoreTargetRig = null
         if (hadActive || _stateFlow.value.isPlaying) {
             _stateFlow.value = CameraRailPlaybackState()
+        }
+        if (hadActive && savedPose != null && targetRig != null && !targetRig.isMouselookForced()) {
+            targetRig.restoreRailAnchorPose(savedPose)
         }
         if (hadActive) {
             cb?.invoke(false)
@@ -653,12 +721,18 @@ class CameraRailPlayer {
 
         if (rawT >= 1f) {
             val cb = onCompletedCallback
+            val savedPose = prePlaybackPose
             activeRail = null
             unwrappedYaws = FloatArray(0)
             elapsedSeconds = 0f
             recordingActive = false
             onCompletedCallback = null
+            prePlaybackPose = null
+            restoreTargetRig = null
             _stateFlow.value = CameraRailPlaybackState()
+            if (savedPose != null && !rig.isMouselookForced()) {
+                rig.restoreRailAnchorPose(savedPose)
+            }
             cb?.invoke(true)
         } else {
             _stateFlow.value = CameraRailPlaybackState(
@@ -1003,6 +1077,33 @@ class CameraRig {
     val isRailPlaying: Boolean
         get() = railPlayer.isPlaying
 
+    /** Capture an immutable [CameraRailAnchorPose] from this rig's current pose and limits. */
+    fun captureRailAnchorPose(): CameraRailAnchorPose = CameraRailAnchorPose(
+        mode = _mode,
+        yaw = yaw,
+        pitch = pitch,
+        distance = distance,
+        fovDegrees = fovDegrees,
+        rollDegrees = rollDegrees,
+        focusTarget = if (_mode == CameraMode.FOCUS) focusTarget?.fallbackPosition else null,
+        freeOffset = if (_mode == CameraMode.FREE_PAN) freeOffset else Vec3.ZERO,
+        maxDistance = baseMaxDistance(),
+    )
+
+    /** Restore a previously captured [CameraRailAnchorPose] while enforcing active RLVa limits. */
+    internal fun restoreRailAnchorPose(pose: CameraRailAnchorPose) {
+        applyRailPose(
+            mode = pose.mode,
+            yaw = pose.yaw,
+            pitch = pose.pitch,
+            distance = pose.distance,
+            fovDegrees = pose.fovDegrees,
+            rollDegrees = pose.rollDegrees,
+            focusTarget = pose.focusTarget,
+            freeOffset = pose.freeOffset,
+        )
+    }
+
     /**
      * Build a procedural [CameraRail] anchored on this rig's current pose and active focus target.
      * The returned rail can be executed via [startCameraRail] so all frames honor active RLVa
@@ -1015,15 +1116,9 @@ class CameraRig {
         easing: CameraRailEasing = CameraRailEasing.EASE_IN_OUT,
         recordOnPlay: Boolean = false,
         id: String = UUID.randomUUID().toString(),
-        name: String = preset.defaultRailName(durationSeconds),
-    ): CameraRail = preset.buildRail(
-        startYaw = yaw,
-        basePitch = pitch,
-        baseDistance = distance,
-        fovDegrees = fovDegrees,
-        rollDegrees = rollDegrees,
-        focusTarget = if (_mode == CameraMode.FOCUS) focusTarget?.fallbackPosition else null,
-        maxDistance = baseMaxDistance(),
+        name: String = preset.defaultRailName(durationSeconds, direction),
+    ): CameraRail = preset.buildRailFromAnchor(
+        anchor = captureRailAnchorPose(),
         direction = direction,
         durationSeconds = durationSeconds,
         easing = easing,
@@ -1036,12 +1131,15 @@ class CameraRig {
     fun startCameraRail(
         rail: CameraRail,
         recordingActive: Boolean = rail.recordOnPlay,
+        restorePoseOnEnd: Boolean = false,
         onCompleted: ((completedNaturally: Boolean) -> Unit)? = null,
     ): Boolean {
         if (isMouselookForced()) return false
         return railPlayer.start(
             rail = rail,
             recordingActive = recordingActive,
+            restorePoseOnEnd = restorePoseOnEnd,
+            rig = this,
             onCompleted = onCompleted,
         )
     }

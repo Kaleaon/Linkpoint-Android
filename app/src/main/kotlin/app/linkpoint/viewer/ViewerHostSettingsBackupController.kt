@@ -63,6 +63,7 @@ internal class ViewerHostSettingsBackupController(
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
+        host.compactDensityEnabled.value = prefs.compactDensityEnabled
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
@@ -78,14 +79,24 @@ internal class ViewerHostSettingsBackupController(
             showParcelsForSale = prefs.miniMapShowParcelsForSale,
         )
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
+        val previousLanguageTag = host.appLanguageTag.value
+        val previousShareLanguageWithObjects = host._shareLanguageWithObjects.value
         val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        val restoredShareLanguageWithObjects = prefs.shareLanguageWithObjects
         host.appLanguageTag.value = restoredLanguageTag
+        host._shareLanguageWithObjects.value = restoredShareLanguageWithObjects
         AppLocaleController.applyAppLocaleAndRefresh(
             context = host.app,
             languageTag = restoredLanguageTag,
             onRefresh = (host.app as? LinkpointApp)?.let { it::enqueueLocaleRefresh }
                 ?: LocaleRefreshCoordinator::refresh,
         )
+        if (
+            restoredLanguageTag != previousLanguageTag ||
+            restoredShareLanguageWithObjects != previousShareLanguageWithObjects
+        ) {
+            host.syncAgentLanguageToSession()
+        }
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
@@ -138,6 +149,7 @@ internal class ViewerHostSettingsBackupController(
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.applyMaxTextureDimension(prefs.maxTextureDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
+        host.avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
         host.alwaysShowFriends.value = prefs.alwaysShowFriends
         val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
         host.avatarOverrideRecords.value = reloadedAvatarOverrides
@@ -157,6 +169,7 @@ internal class ViewerHostSettingsBackupController(
         host.pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
         host.showRenderStats.value = prefs.showRenderStats
         host.showLagMeter.value = prefs.showLagMeter
+        host.telemetryVerbosity.value = prefs.telemetryVerbosity
         host.xrIpdMm.value = prefs.xrIpdMm
         host.xrHeadTrackingEnabled.value = prefs.xrHeadTrackingEnabled
         host.savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()
@@ -233,6 +246,9 @@ internal class ViewerHostSettingsBackupController(
         // Grids & Navigation
         host.savedAccounts.value = prefs.loadSavedAccounts()
         host.autoReconnect.value = prefs.autoReconnect
+        val restoredBandwidthKbps = prefs.maxBandwidthKbps
+        host.maxBandwidthKbps.value = restoredBandwidthKbps
+        host.session.setMaxBandwidthKbps(restoredBandwidthKbps)
         host.keepWifiOn.value = prefs.keepWifiOn
         host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveGridKey)
         host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)
@@ -286,6 +302,9 @@ internal class ViewerHostSettingsBackupController(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)
+        val reloadedLslBridgeConfig = prefs.loadLslBridgeConfig()
+        host.lslBridgeConfig.value = reloadedLslBridgeConfig
+        host.session.configureLslBridge(reloadedLslBridgeConfig)
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
         host.reloadAccountScopedPreferencesFromStore()
         host.notifyVipFriendIm.value = prefs.notifyVipFriendIm
@@ -450,21 +469,22 @@ internal class ViewerHostSettingsBackupController(
                         host.notificationChannelRevisions.value[channel]
                             ?: prefs.notificationChannelRevision(channel.channelId)
                         ).coerceAtLeast(1)
-                    val nextRevision = previousRevision + 1
                     host.withToneRotationLock {
                         if (host.isLatestToneRequest(channelKey, seq)) {
                             prefs.setNotificationToneUri(channel.channelId, cleanNext)
                             host.notificationToneUris.update { it + (channel to cleanNext) }
                         }
                     }
-                    host.backgroundNotifications.rotateChannelTone(
+                    val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                        context = host.app,
+                        prefs = prefs,
                         channel = channel,
                         previousRevision = previousRevision,
-                        newRevision = nextRevision,
                         toneUri = cleanNext,
+                        rotateChannel = host.backgroundNotifications::rotateChannelTone,
+                        onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                     )
-                    prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-                    host.notificationChannelRevisions.update { it + (channel to nextRevision) }
+                    host.notificationChannelRevisions.update { it + (channel to result.newRevision) }
                 }
             }
         }
@@ -504,21 +524,20 @@ internal class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.incomingVoiceCallChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-                val nextRevision = previousRevision + 1
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.incomingVoiceCallRingtoneUri = cleanNext
                         host.incomingVoiceCallRingtoneUri.value = cleanNext
                     }
                 }
-                val _ = app.linkpoint.viewer.voice.VoiceCallNotifications.rotateIncomingCallChannel(
+                val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
                     context = host.app,
+                    prefs = prefs,
                     previousRevision = previousRevision,
-                    newRevision = nextRevision,
                     toneUri = cleanNext,
+                    onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
-                prefs.incomingVoiceCallChannelRevision = nextRevision
-                host.incomingVoiceCallChannelRevision.value = nextRevision
+                host.incomingVoiceCallChannelRevision.value = result.newRevision
             }
         }
 
@@ -557,21 +576,20 @@ internal class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.missedVoiceCallChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-                val nextRevision = previousRevision + 1
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.missedVoiceCallToneUri = cleanNext
                         host.missedVoiceCallToneUri.value = cleanNext
                     }
                 }
-                val _ = app.linkpoint.viewer.voice.VoiceCallNotifications.rotateMissedCallChannel(
+                val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
                     context = host.app,
+                    prefs = prefs,
                     previousRevision = previousRevision,
-                    newRevision = nextRevision,
                     toneUri = cleanNext,
+                    onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
-                prefs.missedVoiceCallChannelRevision = nextRevision
-                host.missedVoiceCallChannelRevision.value = nextRevision
+                host.missedVoiceCallChannelRevision.value = result.newRevision
             }
         }
 
@@ -610,21 +628,20 @@ internal class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.appUpdatesChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.update.UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-                val nextRevision = previousRevision + 1
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.appUpdatesToneUri = cleanNext
                         host.appUpdatesToneUri.value = cleanNext
                     }
                 }
-                val _ = app.linkpoint.viewer.update.UpdateNotifications.rotateChannel(
+                val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
                     context = host.app,
+                    prefs = prefs,
                     previousRevision = previousRevision,
-                    newRevision = nextRevision,
                     toneUri = cleanNext,
+                    onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
-                prefs.appUpdatesChannelRevision = nextRevision
-                host.appUpdatesChannelRevision.value = nextRevision
+                host.appUpdatesChannelRevision.value = result.newRevision
             }
         }
     }

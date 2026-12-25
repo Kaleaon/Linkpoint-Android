@@ -120,18 +120,550 @@ cleanup_temp_files() {
 }
 trap cleanup_temp_files EXIT
 
+read -r -d '' JSON_HELPER_PY <<'PYEOF' || true
+import json
+import sys
+from pathlib import Path
+
+
+def ruby_inspect(value):
+    if value is None:
+        return "nil"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(ruby_inspect(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{ruby_inspect(k)}=>{ruby_inspect(v)}" for k, v in value.items()) + "}"
+    return repr(value)
+
+
+def ruby_class(value):
+    if value is None:
+        return "NilClass"
+    if isinstance(value, bool):
+        return "TrueClass" if value else "FalseClass"
+    if isinstance(value, int):
+        return "Integer"
+    if isinstance(value, float):
+        return "Float"
+    if isinstance(value, str):
+        return "String"
+    if isinstance(value, list):
+        return "Array"
+    if isinstance(value, dict):
+        return "Hash"
+    return type(value).__name__
+
+
+def strict_eq(a, b):
+    if isinstance(a, bool) != isinstance(b, bool):
+        return False
+    return a == b
+
+
+def is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def dig(obj, *keys):
+    cur = obj
+    for k in keys:
+        if not isinstance(cur, dict):
+            return None
+        cur = cur.get(k)
+    return cur
+
+
+cmd = sys.argv[1]
+args = sys.argv[2:]
+
+if cmd == "phase1":
+    data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    phase2_only = {"required_status_checks", "merge_queue"}
+    data["rules"] = [
+        r for r in (data.get("rules") or [])
+        if not (isinstance(r, dict) and r.get("type") in phase2_only)
+    ]
+    Path(args[1]).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+elif cmd == "ruleset_name":
+    data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    print(data["name"])
+
+elif cmd == "find_ruleset_id":
+    target = args[0]
+    items = json.loads(sys.stdin.read())
+    for r in items:
+        if isinstance(r, dict) and r.get("name") == target and r.get("target") == "branch":
+            print(r["id"])
+            break
+
+elif cmd == "count_active_branch_rulesets":
+    items = json.loads(sys.stdin.read())
+    active = [
+        r for r in items
+        if isinstance(r, dict) and r.get("target") == "branch" and r.get("enforcement") == "active"
+    ]
+    print(len(active))
+
+elif cmd == "verify_live_ruleset":
+    expected = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    repo = args[1]
+    live = json.loads(sys.stdin.read())
+    errors = []
+    if live.get("enforcement") != "active":
+        errors.append(f"enforcement={ruby_inspect(live.get('enforcement'))} (expected active)")
+    if live.get("target") != "branch":
+        errors.append(f"target={ruby_inspect(live.get('target'))} (expected branch)")
+    bypass = live.get("bypass_actors") or []
+    if len(bypass) > 0:
+        errors.append(f"bypass_actors must be empty, got {ruby_inspect(bypass)}")
+
+    exp_includes = sorted(dig(expected, "conditions", "ref_name", "include") or [])
+    live_includes = sorted(dig(live, "conditions", "ref_name", "include") or [])
+    if live_includes != exp_includes:
+        errors.append(
+            f"ref_name.include mismatch: live={ruby_inspect(live_includes)}, expected={ruby_inspect(exp_includes)}"
+        )
+
+    exp_rules = expected.get("rules") or []
+    exp_types = [r.get("type") for r in exp_rules]
+    live_rules = live.get("rules") or []
+    live_types = [r.get("type") for r in live_rules]
+    for req_type in exp_types:
+        if req_type not in live_types:
+            errors.append(f"missing rule type {req_type}")
+
+    for forbidden_type in ("deletion", "pull_request", "non_fast_forward", "required_status_checks", "merge_queue"):
+        if forbidden_type not in exp_types and forbidden_type in live_types:
+            errors.append(f"unexpected rule type {forbidden_type} (must be excluded)")
+
+    exp_pr = next((r for r in exp_rules if r.get("type") == "pull_request"), None)
+    if exp_pr is not None:
+        pr = next((r for r in live_rules if r.get("type") == "pull_request"), None)
+        if pr is not None:
+            params = pr.get("parameters") or {}
+            exp_params = exp_pr.get("parameters") or {}
+            for key in (
+                "required_review_thread_resolution",
+                "dismiss_stale_reviews_on_push",
+                "required_approving_review_count",
+                "require_code_owner_review",
+                "require_last_push_approval",
+            ):
+                if key not in exp_params:
+                    continue
+                if not strict_eq(params.get(key), exp_params[key]):
+                    errors.append(
+                        f"pull_request.{key}={ruby_inspect(params.get(key))} (expected {ruby_inspect(exp_params[key])})"
+                    )
+            for req_true in (
+                "dismiss_stale_reviews_on_push",
+                "require_code_owner_review",
+                "required_review_thread_resolution",
+            ):
+                if params.get(req_true) is not True:
+                    errors.append(
+                        f"pull_request.{req_true} must be true, got {ruby_inspect(params.get(req_true))}"
+                    )
+
+    exp_rsc = next((r for r in exp_rules if r.get("type") == "required_status_checks"), None)
+    if exp_rsc is not None:
+        rsc = next((r for r in live_rules if r.get("type") == "required_status_checks"), None)
+        if rsc is not None:
+            params = rsc.get("parameters") or {}
+            if params.get("strict_required_status_checks_policy") is not True:
+                errors.append("strict_required_status_checks_policy must be true")
+            live_contexts = sorted(c.get("context") for c in (params.get("required_status_checks") or []))
+            exp_contexts = sorted(
+                c.get("context") for c in (dig(exp_rsc, "parameters", "required_status_checks") or [])
+            )
+            if live_contexts != exp_contexts:
+                errors.append(
+                    f"required_status_checks mismatch: live={ruby_inspect(live_contexts)}, expected={ruby_inspect(exp_contexts)}"
+                )
+
+    exp_mq = next((r for r in exp_rules if r.get("type") == "merge_queue"), None)
+    if exp_mq is not None:
+        mq = next((r for r in live_rules if r.get("type") == "merge_queue"), None)
+        if mq is not None:
+            mq_params = mq.get("parameters") or {}
+            exp_mq_params = exp_mq.get("parameters") or {}
+            for key in (
+                "grouping_strategy",
+                "merge_method",
+                "check_response_timeout_minutes",
+                "max_entries_to_build",
+                "max_entries_to_merge",
+                "min_entries_to_merge",
+                "min_entries_to_merge_wait_minutes",
+            ):
+                if key not in exp_mq_params:
+                    continue
+                if not strict_eq(mq_params.get(key), exp_mq_params[key]):
+                    errors.append(
+                        f"merge_queue.{key} mismatch: live={ruby_inspect(mq_params.get(key))}, expected={ruby_inspect(exp_mq_params[key])}"
+                    )
+
+    if errors:
+        for e in errors:
+            sys.stderr.write(f"apply_main_ruleset verify error ({expected.get('name')}): {e}\n")
+        sys.exit(1)
+    print(f"[apply_main_ruleset] Verified active ruleset #{live.get('id')} ({live.get('name')}) on {repo}.")
+
+elif cmd == "verify_repo_settings":
+    repo_name = args[0]
+    repo_data = json.loads(sys.stdin.read())
+    if repo_data.get("delete_branch_on_merge") is not True:
+        sys.stderr.write(
+            f"apply_main_ruleset verify error: delete_branch_on_merge={ruby_inspect(repo_data.get('delete_branch_on_merge'))} (expected true)\n"
+        )
+        sys.exit(1)
+    print(f"[apply_main_ruleset] Verified delete_branch_on_merge=true on {repo_name}.")
+
+elif cmd == "verify_env_policy":
+    env_name = args[0]
+    errors = []
+    try:
+        data = json.loads(sys.stdin.read())
+    except json.JSONDecodeError as e:
+        sys.stderr.write(f"apply_main_ruleset verify error (environment {env_name}): invalid JSON API response: {e}\n")
+        sys.exit(1)
+
+    if not isinstance(data, dict):
+        sys.stderr.write(
+            f"apply_main_ruleset verify error (environment {env_name}): unexpected API response type {ruby_class(data)}\n"
+        )
+        sys.exit(1)
+
+    policy = data.get("deployment_branch_policy")
+    if not isinstance(policy, dict):
+        errors.append(
+            f"deployment_branch_policy={ruby_inspect(policy)} (expected custom_branch_policies=true, protected_branches=false)"
+        )
+        custom_flag = "false"
+    else:
+        custom_flag = "true" if policy.get("custom_branch_policies") is True else "false"
+        if policy.get("custom_branch_policies") is not True:
+            errors.append(
+                f"deployment_branch_policy.custom_branch_policies={ruby_inspect(policy.get('custom_branch_policies'))} (expected true)"
+            )
+        if policy.get("protected_branches") is not False:
+            errors.append(
+                f"deployment_branch_policy.protected_branches={ruby_inspect(policy.get('protected_branches'))} (expected false)"
+            )
+
+    print(custom_flag, flush=True)
+    if errors:
+        for e in errors:
+            sys.stderr.write(f"apply_main_ruleset verify error (environment {env_name}): {e}\n")
+        sys.exit(1)
+
+elif cmd == "verify_branch_policies":
+    env_name = args[0]
+    errors = []
+    try:
+        data = json.loads(sys.stdin.read())
+    except json.JSONDecodeError as e:
+        sys.stderr.write(
+            f"apply_main_ruleset verify error (environment {env_name}): invalid JSON branch-policies response: {e}\n"
+        )
+        sys.exit(1)
+
+    policies = data.get("branch_policies") if isinstance(data, dict) else None
+    if not isinstance(policies, list):
+        sys.stderr.write(
+            f"apply_main_ruleset verify error (environment {env_name}): unexpected branch_policies response {ruby_inspect(data)}\n"
+        )
+        sys.exit(1)
+
+    normalized = [
+        {"name": p.get("name"), "type": p.get("type")} if isinstance(p, dict) else p
+        for p in policies
+    ]
+    if normalized != [{"name": "main", "type": "branch"}]:
+        errors.append(
+            f'deployment-branch-policies mismatch: live={ruby_inspect(normalized)}, expected=[{{"name"=>"main", "type"=>"branch"}}]'
+        )
+
+    if errors:
+        for e in errors:
+            sys.stderr.write(f"apply_main_ruleset verify error (environment {env_name}): {e}\n")
+        sys.exit(1)
+
+elif cmd == "build_env_payload":
+    raw = sys.stdin.read()
+    payload = {
+        "deployment_branch_policy": {
+            "protected_branches": False,
+            "custom_branch_policies": True,
+        }
+    }
+    if raw.strip():
+        try:
+            existing = json.loads(raw)
+        except json.JSONDecodeError:
+            existing = None
+        if isinstance(existing, dict):
+            rules = existing.get("protection_rules")
+            if not isinstance(rules, list):
+                rules = []
+            wait_rule = next((r for r in rules if isinstance(r, dict) and r.get("type") == "wait_timer"), None)
+            if wait_rule is not None and is_int(wait_rule.get("wait_timer")):
+                payload["wait_timer"] = wait_rule["wait_timer"]
+            elif is_int(existing.get("wait_timer")):
+                payload["wait_timer"] = existing["wait_timer"]
+
+            rev_rule = next((r for r in rules if isinstance(r, dict) and r.get("type") == "required_reviewers"), None)
+            if rev_rule is not None:
+                if "prevent_self_review" in rev_rule and rev_rule["prevent_self_review"] is not None:
+                    payload["prevent_self_review"] = rev_rule["prevent_self_review"]
+                if isinstance(rev_rule.get("reviewers"), list):
+                    mapped = []
+                    for entry in rev_rule["reviewers"]:
+                        if not isinstance(entry, dict):
+                            continue
+                        rev_type = entry.get("type")
+                        rev_id = dig(entry, "reviewer", "id")
+                        if rev_id is None:
+                            rev_id = entry.get("id")
+                        if isinstance(rev_type, str) and rev_type and is_int(rev_id):
+                            mapped.append({"type": rev_type, "id": rev_id})
+                    if mapped:
+                        payload["reviewers"] = mapped
+            else:
+                if "prevent_self_review" in existing and existing["prevent_self_review"] is not None:
+                    payload["prevent_self_review"] = existing["prevent_self_review"]
+                if isinstance(existing.get("reviewers"), list) and existing["reviewers"]:
+                    payload["reviewers"] = existing["reviewers"]
+
+    Path(args[0]).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+elif cmd == "reconcile_branch_policies":
+    data = json.loads(sys.stdin.read())
+    policies = data.get("branch_policies") if isinstance(data, dict) and isinstance(data.get("branch_policies"), list) else []
+    has_main = False
+    delete_ids = []
+    for p in policies:
+        if not isinstance(p, dict):
+            continue
+        if p.get("name") == "main" and p.get("type") == "branch" and not has_main:
+            has_main = True
+        elif p.get("id") is not None:
+            delete_ids.append(p["id"])
+    for policy_id in delete_ids:
+        print(f"DELETE {policy_id}")
+    if not has_main:
+        print("CREATE_MAIN")
+
+elif cmd == "sync_branches":
+    data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    includes = dig(data, "conditions", "ref_name", "include")
+    if not isinstance(includes, list) or not includes:
+        sys.stderr.write(f"apply_main_ruleset verify-effective error: {args[0]} has no conditions.ref_name.include entries\n")
+        sys.exit(1)
+    prefix = "refs/heads/"
+    for ref in includes:
+        if not (isinstance(ref, str) and ref.startswith(prefix) and len(ref) > len(prefix)):
+            sys.stderr.write(f"apply_main_ruleset verify-effective error: unsupported branch ref {ruby_inspect(ref)} in {args[0]}\n")
+            sys.exit(1)
+        print(ref[len(prefix):])
+
+elif cmd == "verify_effective_branch_rules":
+    expected = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    repo = args[1]
+    branch = args[2]
+    ruleset_rel = args[3]
+    errors = []
+    try:
+        live_rules = json.loads(sys.stdin.read())
+    except json.JSONDecodeError as e:
+        errors.append(f"invalid JSON API response: {e}")
+        live_rules = []
+
+    if not isinstance(live_rules, list):
+        errors.append(f"unexpected API response type {ruby_class(live_rules)} (expected JSON array of active rules)")
+        live_rules = []
+
+    exp_rules = expected.get("rules") if isinstance(expected.get("rules"), list) else []
+    exp_types = []
+    for r in exp_rules:
+        if isinstance(r, dict) and r.get("type") is not None and r.get("type") not in exp_types:
+            exp_types.append(r.get("type"))
+    live_types = [r.get("type") for r in live_rules if isinstance(r, dict)]
+    for req_type in exp_types:
+        if req_type not in live_types:
+            errors.append(f"missing effective rule type {req_type}")
+
+    for forbidden_type in ("deletion", "pull_request", "non_fast_forward"):
+        if forbidden_type not in exp_types and forbidden_type in live_types:
+            errors.append(f"unexpected effective rule type {forbidden_type} (must be excluded)")
+
+    exp_pr = next((r for r in exp_rules if isinstance(r, dict) and r.get("type") == "pull_request"), None)
+    pr_rules = [r for r in live_rules if isinstance(r, dict) and r.get("type") == "pull_request"]
+    if exp_pr is not None and pr_rules:
+        exp_pr_params = exp_pr.get("parameters") if isinstance(exp_pr.get("parameters"), dict) else {}
+        pr_keys = [
+            key for key in (
+                "required_approving_review_count",
+                "dismiss_stale_reviews_on_push",
+                "require_code_owner_review",
+                "require_last_push_approval",
+                "required_review_thread_resolution",
+            )
+            if key in exp_pr_params
+        ]
+        pr_match = any(
+            isinstance(r.get("parameters"), dict)
+            and all(strict_eq(r["parameters"].get(key), exp_pr_params[key]) for key in pr_keys)
+            for r in pr_rules
+        )
+        if not pr_match:
+            key_errors = []
+            for key in pr_keys:
+                key_ok = any(
+                    isinstance(r.get("parameters"), dict)
+                    and strict_eq(r["parameters"].get(key), exp_pr_params[key])
+                    for r in pr_rules
+                )
+                if key_ok:
+                    continue
+                actual_vals = []
+                for r in pr_rules:
+                    val = r["parameters"].get(key) if isinstance(r.get("parameters"), dict) else None
+                    if not any(strict_eq(val, existing) for existing in actual_vals):
+                        actual_vals.append(val)
+                live_repr = ruby_inspect(actual_vals[0]) if len(actual_vals) == 1 else ruby_inspect(actual_vals)
+                if exp_pr_params[key] is True:
+                    key_errors.append(f"pull_request.{key} must be true (live={live_repr})")
+                else:
+                    key_errors.append(
+                        f"pull_request.{key} mismatch: live={live_repr}, expected={ruby_inspect(exp_pr_params[key])}"
+                    )
+            if not key_errors:
+                errors.append("no effective pull_request rule matches all expected parameters")
+            else:
+                errors.extend(key_errors)
+
+    exp_rsc = next((r for r in exp_rules if isinstance(r, dict) and r.get("type") == "required_status_checks"), None)
+    rsc_rules = [r for r in live_rules if isinstance(r, dict) and r.get("type") == "required_status_checks"]
+    if exp_rsc is not None and rsc_rules:
+        strict_ok = any(
+            isinstance(r.get("parameters"), dict)
+            and r["parameters"].get("strict_required_status_checks_policy") is True
+            for r in rsc_rules
+        )
+        if not strict_ok:
+            errors.append("strict_required_status_checks_policy must be true")
+
+        live_checks = []
+        for r in rsc_rules:
+            params = r.get("parameters") if isinstance(r.get("parameters"), dict) else {}
+            checks = params.get("required_status_checks")
+            if isinstance(checks, list):
+                for c in checks:
+                    if isinstance(c, dict):
+                        live_checks.append(c)
+
+        exp_checks = dig(exp_rsc, "parameters", "required_status_checks") or []
+        for exp in exp_checks:
+            exp_ctx = exp.get("context")
+            exp_id = exp.get("integration_id")
+            matching_ctx = [c for c in live_checks if c.get("context") == exp_ctx]
+            if not matching_ctx:
+                errors.append(f"missing required status check {ruby_inspect(exp_ctx)}")
+            elif exp_id is not None and not any(strict_eq(c.get("integration_id"), exp_id) for c in matching_ctx):
+                actual_ids = []
+                for c in matching_ctx:
+                    cid = c.get("integration_id")
+                    if not any(strict_eq(cid, existing) for existing in actual_ids):
+                        actual_ids.append(cid)
+                errors.append(
+                    f"required status check {ruby_inspect(exp_ctx)} has integration_id={ruby_inspect(actual_ids)} (expected {ruby_inspect(exp_id)})"
+                )
+
+    exp_mq = next((r for r in exp_rules if isinstance(r, dict) and r.get("type") == "merge_queue"), None)
+    mq_rules = [r for r in live_rules if isinstance(r, dict) and r.get("type") == "merge_queue"]
+    if exp_mq is not None and mq_rules:
+        exp_mq_params = exp_mq.get("parameters") if isinstance(exp_mq.get("parameters"), dict) else {}
+        mq_keys = [
+            key for key in (
+                "grouping_strategy",
+                "merge_method",
+                "check_response_timeout_minutes",
+                "max_entries_to_build",
+                "max_entries_to_merge",
+                "min_entries_to_merge",
+                "min_entries_to_merge_wait_minutes",
+            )
+            if key in exp_mq_params
+        ]
+        mq_match = any(
+            isinstance(r.get("parameters"), dict)
+            and all(strict_eq(r["parameters"].get(key), exp_mq_params[key]) for key in mq_keys)
+            for r in mq_rules
+        )
+        if not mq_match:
+            key_errors = []
+            for key in mq_keys:
+                key_ok = any(
+                    isinstance(r.get("parameters"), dict)
+                    and strict_eq(r["parameters"].get(key), exp_mq_params[key])
+                    for r in mq_rules
+                )
+                if key_ok:
+                    continue
+                actual_vals = []
+                for r in mq_rules:
+                    val = r["parameters"].get(key) if isinstance(r.get("parameters"), dict) else None
+                    if not any(strict_eq(val, existing) for existing in actual_vals):
+                        actual_vals.append(val)
+                live_repr = ruby_inspect(actual_vals[0]) if len(actual_vals) == 1 else ruby_inspect(actual_vals)
+                key_errors.append(
+                    f"merge_queue.{key} mismatch: live={live_repr}, expected={ruby_inspect(exp_mq_params[key])}"
+                )
+            if not key_errors:
+                errors.append("no effective merge_queue rule matches all expected parameters")
+            else:
+                errors.extend(key_errors)
+
+    if errors:
+        for e in errors:
+            sys.stderr.write(f"apply_main_ruleset verify-effective error ({branch}): {e}\n")
+        sys.stderr.write("\n")
+        sys.stderr.write(
+            f"Remediation: Effective branch rules on {repo} ({branch}) have drifted from {ruleset_rel}.\n"
+        )
+        sys.stderr.write(
+            "A repository administrator should dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:\n"
+        )
+        sys.stderr.write(f"  ./tools/ci/apply_main_ruleset.sh --repo {repo}\n")
+        sys.stderr.write(f"  ./tools/ci/apply_main_ruleset.sh --repo {repo} --verify\n")
+        sys.exit(1)
+
+    print(f"[apply_main_ruleset] Verified effective branch rules on {repo} ({branch}).")
+
+else:
+    sys.stderr.write(f"apply_main_ruleset internal error: unknown helper command {cmd!r}\n")
+    sys.exit(2)
+PYEOF
+
+run_json_helper() {
+    python3 -c "$JSON_HELPER_PY" "$@"
+}
+
 if [ "$SYNC_BRANCHES_ONLY" = true ]; then
     RULESET_FILES=(
         "$SYNC_RULESET_FILE"
     )
 elif [ "$PHASE" = "phase1" ]; then
     PHASE1_TEMP_FILE="$(mktemp)"
-    ruby -rjson -e '
-        data = JSON.parse(File.read(ARGV[0]))
-        phase2_only = %w[required_status_checks merge_queue]
-        data["rules"] = (data["rules"] || []).reject { |r| r.is_a?(Hash) && phase2_only.include?(r["type"]) }
-        File.write(ARGV[1], JSON.pretty_generate(data) + "\n")
-    ' "$MAIN_RULESET_FILE" "$PHASE1_TEMP_FILE"
+    run_json_helper phase1 "$MAIN_RULESET_FILE" "$PHASE1_TEMP_FILE"
     EFFECTIVE_MAIN_RULESET_FILE="$PHASE1_TEMP_FILE"
     RULESET_FILES=(
         "$EFFECTIVE_MAIN_RULESET_FILE"
@@ -141,7 +673,7 @@ elif [ "$PHASE" = "phase1" ]; then
 fi
 
 ruleset_name_for_file() {
-    ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("name")' "$1"
+    run_json_helper ruleset_name "$1"
 }
 
 if [ "$MODE" = "dry-run" ]; then
@@ -179,14 +711,28 @@ API_HEADERS=(
     -H "X-GitHub-Api-Version: 2022-11-28"
 )
 
+RULESETS_LIST_CACHE=""
+RULESETS_LIST_CACHED=false
+
+fetch_repo_rulesets_json() {
+    if [ "$RULESETS_LIST_CACHED" = true ]; then
+        printf '%s' "$RULESETS_LIST_CACHE"
+        return 0
+    fi
+    gh api "${API_HEADERS[@]}" "/repos/${REPO}/rulesets"
+}
+
+populate_rulesets_list_cache() {
+    local fetched
+    if fetched="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/rulesets")"; then
+        RULESETS_LIST_CACHE="$fetched"
+        RULESETS_LIST_CACHED=true
+    fi
+}
+
 find_existing_ruleset_id() {
     local target_name="$1"
-    gh api "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" | ruby -rjson -e '
-        target = ARGV[0]
-        list = JSON.parse(STDIN.read)
-        match = list.find { |r| r["name"] == target && r["target"] == "branch" }
-        puts match["id"] if match
-    ' "$target_name"
+    fetch_repo_rulesets_json | run_json_helper find_ruleset_id "$target_name"
 }
 
 verify_live_ruleset() {
@@ -203,115 +749,12 @@ verify_live_ruleset() {
 
     local live_json
     live_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/rulesets/${ruleset_id}")"
-    printf '%s' "$live_json" | ruby -rjson -e '
-        expected = JSON.parse(File.read(ARGV[0]))
-        live = JSON.parse(STDIN.read)
-        errors = []
-        errors << "enforcement=#{live["enforcement"].inspect} (expected active)" unless live["enforcement"] == "active"
-        errors << "target=#{live["target"].inspect} (expected branch)" unless live["target"] == "branch"
-        bypass = live["bypass_actors"] || []
-        errors << "bypass_actors must be empty, got #{bypass.inspect}" unless bypass.empty?
-
-        exp_includes = (expected.dig("conditions", "ref_name", "include") || []).sort
-        live_includes = (live.dig("conditions", "ref_name", "include") || []).sort
-        unless live_includes == exp_includes
-            errors << "ref_name.include mismatch: live=#{live_includes.inspect}, expected=#{exp_includes.inspect}"
-        end
-
-        exp_rules = expected["rules"] || []
-        exp_types = exp_rules.map { |r| r["type"] }
-        live_rules = live["rules"] || []
-        live_types = live_rules.map { |r| r["type"] }
-        exp_types.each do |req_type|
-            errors << "missing rule type #{req_type}" unless live_types.include?(req_type)
-        end
-
-        %w[deletion pull_request non_fast_forward required_status_checks merge_queue].each do |forbidden_type|
-            if !exp_types.include?(forbidden_type) && live_types.include?(forbidden_type)
-                errors << "unexpected rule type #{forbidden_type} (must be excluded)"
-            end
-        end
-
-        exp_pr = exp_rules.find { |r| r["type"] == "pull_request" }
-        if exp_pr
-            pr = live_rules.find { |r| r["type"] == "pull_request" }
-            if pr
-                params = pr["parameters"] || {}
-                exp_params = exp_pr["parameters"] || {}
-                %w[
-                    required_review_thread_resolution
-                    dismiss_stale_reviews_on_push
-                    required_approving_review_count
-                    require_code_owner_review
-                    require_last_push_approval
-                ].each do |key|
-                    next unless exp_params.key?(key)
-                    unless params[key] == exp_params[key]
-                        errors << "pull_request.#{key}=#{params[key].inspect} (expected #{exp_params[key].inspect})"
-                    end
-                end
-                %w[dismiss_stale_reviews_on_push require_code_owner_review required_review_thread_resolution].each do |req_true|
-                    unless params[req_true] == true
-                        errors << "pull_request.#{req_true} must be true, got #{params[req_true].inspect}"
-                    end
-                end
-            end
-        end
-
-        exp_rsc = exp_rules.find { |r| r["type"] == "required_status_checks" }
-        if exp_rsc
-            rsc = live_rules.find { |r| r["type"] == "required_status_checks" }
-            if rsc
-                params = rsc["parameters"] || {}
-                unless params["strict_required_status_checks_policy"] == true
-                    errors << "strict_required_status_checks_policy must be true"
-                end
-                live_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }.sort
-                exp_contexts = exp_rsc.dig("parameters", "required_status_checks").map { |c| c["context"] }.sort
-                unless live_contexts == exp_contexts
-                    errors << "required_status_checks mismatch: live=#{live_contexts.inspect}, expected=#{exp_contexts.inspect}"
-                end
-            end
-        end
-
-        exp_mq = exp_rules.find { |r| r["type"] == "merge_queue" }
-        if exp_mq
-            mq = live_rules.find { |r| r["type"] == "merge_queue" }
-            if mq
-                mq_params = mq["parameters"] || {}
-                exp_mq_params = exp_mq["parameters"] || {}
-                %w[
-                    grouping_strategy
-                    merge_method
-                    check_response_timeout_minutes
-                    max_entries_to_build
-                    max_entries_to_merge
-                    min_entries_to_merge
-                    min_entries_to_merge_wait_minutes
-                ].each do |key|
-                    next unless exp_mq_params.key?(key)
-                    unless mq_params[key] == exp_mq_params[key]
-                        errors << "merge_queue.#{key} mismatch: live=#{mq_params[key].inspect}, expected=#{exp_mq_params[key].inspect}"
-                    end
-                end
-            end
-        end
-
-        unless errors.empty?
-            errors.each { |e| STDERR.puts "apply_main_ruleset verify error (#{expected["name"]}): #{e}" }
-            exit 1
-        end
-        puts "[apply_main_ruleset] Verified active ruleset ##{live["id"]} (#{live["name"]}) on #{ARGV[1]}."
-    ' "$ruleset_file" "$REPO"
+    printf '%s' "$live_json" | run_json_helper verify_live_ruleset "$ruleset_file" "$REPO"
 }
 
 check_active_branch_rulesets_present() {
     local active_count
-    active_count="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" | ruby -rjson -e '
-        list = JSON.parse(STDIN.read)
-        active_branch = list.select { |r| r["target"] == "branch" && r["enforcement"] == "active" }
-        puts active_branch.length
-    ')"
+    active_count="$(fetch_repo_rulesets_json | run_json_helper count_active_branch_rulesets)"
     if [ "${active_count}" -eq 0 ]; then
         echo "apply_main_ruleset error: refs/heads/main has zero active branch rulesets on ${REPO}. Run ./tools/ci/apply_main_ruleset.sh --repo ${REPO} with repository admin credentials." >&2
         return 1
@@ -321,14 +764,7 @@ check_active_branch_rulesets_present() {
 verify_repo_settings() {
     local repo_json
     repo_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}")"
-    printf '%s' "$repo_json" | ruby -rjson -e '
-        repo = JSON.parse(STDIN.read)
-        unless repo["delete_branch_on_merge"] == true
-            STDERR.puts "apply_main_ruleset verify error: delete_branch_on_merge=#{repo["delete_branch_on_merge"].inspect} (expected true)"
-            exit 1
-        end
-        puts "[apply_main_ruleset] Verified delete_branch_on_merge=true on #{ARGV[0]}."
-    ' "$REPO"
+    printf '%s' "$repo_json" | run_json_helper verify_repo_settings "$REPO"
 }
 
 verify_production_release_environment() {
@@ -340,41 +776,7 @@ verify_production_release_environment() {
 
     local custom_enabled
     local env_check_failed=0
-    if ! custom_enabled="$(printf '%s' "$env_json" | ruby -rjson -e '
-        env_name = ARGV[0]
-        errors = []
-        begin
-            data = JSON.parse(STDIN.read)
-        rescue JSON::ParserError => e
-            STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): invalid JSON API response: #{e.message}"
-            exit 1
-        end
-
-        unless data.is_a?(Hash)
-            STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): unexpected API response type #{data.class}"
-            exit 1
-        end
-
-        policy = data["deployment_branch_policy"]
-        if !policy.is_a?(Hash)
-            errors << "deployment_branch_policy=#{policy.inspect} (expected custom_branch_policies=true, protected_branches=false)"
-            custom_flag = "false"
-        else
-            custom_flag = policy["custom_branch_policies"] == true ? "true" : "false"
-            unless policy["custom_branch_policies"] == true
-                errors << "deployment_branch_policy.custom_branch_policies=#{policy["custom_branch_policies"].inspect} (expected true)"
-            end
-            unless policy["protected_branches"] == false
-                errors << "deployment_branch_policy.protected_branches=#{policy["protected_branches"].inspect} (expected false)"
-            end
-        end
-
-        puts custom_flag
-        unless errors.empty?
-            errors.each { |e| STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): #{e}" }
-            exit 1
-        end
-    ' "$PRODUCTION_RELEASE_ENV")"; then
+    if ! custom_enabled="$(printf '%s' "$env_json" | run_json_helper verify_env_policy "$PRODUCTION_RELEASE_ENV")"; then
         env_check_failed=1
     fi
 
@@ -384,34 +786,7 @@ verify_production_release_environment() {
             echo "apply_main_ruleset verify error (environment ${PRODUCTION_RELEASE_ENV}): failed to query GET /repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies." >&2
             env_check_failed=1
         else
-            if ! printf '%s' "$policies_json" | ruby -rjson -e '
-                env_name = ARGV[0]
-                errors = []
-                begin
-                    data = JSON.parse(STDIN.read)
-                rescue JSON::ParserError => e
-                    STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): invalid JSON branch-policies response: #{e.message}"
-                    exit 1
-                end
-
-                policies = data.is_a?(Hash) ? data["branch_policies"] : nil
-                unless policies.is_a?(Array)
-                    STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): unexpected branch_policies response #{data.inspect}"
-                    exit 1
-                end
-
-                normalized = policies.map do |p|
-                    p.is_a?(Hash) ? { "name" => p["name"], "type" => p["type"] } : p
-                end
-                unless normalized == [{ "name" => "main", "type" => "branch" }]
-                    errors << "deployment-branch-policies mismatch: live=#{normalized.inspect}, expected=[{\"name\"=>\"main\", \"type\"=>\"branch\"}]"
-                end
-
-                unless errors.empty?
-                    errors.each { |e| STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): #{e}" }
-                    exit 1
-                end
-            ' "$PRODUCTION_RELEASE_ENV"; then
+            if ! printf '%s' "$policies_json" | run_json_helper verify_branch_policies "$PRODUCTION_RELEASE_ENV"; then
                 env_check_failed=1
             fi
         fi
@@ -438,56 +813,7 @@ apply_production_release_environment() {
     fi
     ENV_PAYLOAD_TEMP_FILE="$(mktemp)"
 
-    printf '%s' "$existing_env_json" | ruby -rjson -e '
-        raw = STDIN.read
-        payload = {
-            "deployment_branch_policy" => {
-                "protected_branches" => false,
-                "custom_branch_policies" => true
-            }
-        }
-        unless raw.strip.empty?
-            existing = begin
-                JSON.parse(raw)
-            rescue JSON::ParserError
-                nil
-            end
-            if existing.is_a?(Hash)
-                rules = existing["protection_rules"].is_a?(Array) ? existing["protection_rules"] : []
-                wait_rule = rules.find { |r| r.is_a?(Hash) && r["type"] == "wait_timer" }
-                if wait_rule && wait_rule["wait_timer"].is_a?(Integer)
-                    payload["wait_timer"] = wait_rule["wait_timer"]
-                elsif existing["wait_timer"].is_a?(Integer)
-                    payload["wait_timer"] = existing["wait_timer"]
-                end
-
-                rev_rule = rules.find { |r| r.is_a?(Hash) && r["type"] == "required_reviewers" }
-                if rev_rule
-                    if rev_rule.key?("prevent_self_review") && !rev_rule["prevent_self_review"].nil?
-                        payload["prevent_self_review"] = rev_rule["prevent_self_review"]
-                    end
-                    if rev_rule["reviewers"].is_a?(Array)
-                        mapped = rev_rule["reviewers"].filter_map do |entry|
-                            next unless entry.is_a?(Hash)
-                            rev_type = entry["type"]
-                            rev_id = entry.dig("reviewer", "id") || entry["id"]
-                            next unless rev_type.is_a?(String) && !rev_type.empty? && rev_id.is_a?(Integer)
-                            { "type" => rev_type, "id" => rev_id }
-                        end
-                        payload["reviewers"] = mapped unless mapped.empty?
-                    end
-                else
-                    if existing.key?("prevent_self_review") && !existing["prevent_self_review"].nil?
-                        payload["prevent_self_review"] = existing["prevent_self_review"]
-                    end
-                    if existing["reviewers"].is_a?(Array) && !existing["reviewers"].empty?
-                        payload["reviewers"] = existing["reviewers"]
-                    end
-                end
-            end
-        end
-        File.write(ARGV[0], JSON.pretty_generate(payload) + "\n")
-    ' "$ENV_PAYLOAD_TEMP_FILE"
+    printf '%s' "$existing_env_json" | run_json_helper build_env_payload "$ENV_PAYLOAD_TEMP_FILE"
 
     echo "[apply_main_ruleset] Configuring environment '${PRODUCTION_RELEASE_ENV}' deployment branch policy on ${REPO}..."
     gh api --method PUT "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}" --input "$ENV_PAYLOAD_TEMP_FILE" > /dev/null
@@ -496,22 +822,7 @@ apply_production_release_environment() {
     policies_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies")"
 
     local reconcile_lines
-    reconcile_lines="$(printf '%s' "$policies_json" | ruby -rjson -e '
-        data = JSON.parse(STDIN.read)
-        policies = (data.is_a?(Hash) && data["branch_policies"].is_a?(Array)) ? data["branch_policies"] : []
-        has_main = false
-        delete_ids = []
-        policies.each do |p|
-            next unless p.is_a?(Hash)
-            if p["name"] == "main" && p["type"] == "branch" && !has_main
-                has_main = true
-            elsif !p["id"].nil?
-                delete_ids << p["id"]
-            end
-        end
-        delete_ids.each { |id| puts "DELETE #{id}" }
-        puts "CREATE_MAIN" unless has_main
-    ')"
+    reconcile_lines="$(printf '%s' "$policies_json" | run_json_helper reconcile_branch_policies)"
 
     local action
     local target_id
@@ -544,21 +855,7 @@ apply_ruleset() {
 }
 
 sync_branches_for_file() {
-    ruby -rjson -e '
-        data = JSON.parse(File.read(ARGV[0]))
-        includes = data.dig("conditions", "ref_name", "include")
-        unless includes.is_a?(Array) && !includes.empty?
-            STDERR.puts "apply_main_ruleset verify-effective error: #{ARGV[0]} has no conditions.ref_name.include entries"
-            exit 1
-        end
-        includes.each do |ref|
-            unless ref.is_a?(String) && ref.start_with?("refs/heads/") && ref.length > "refs/heads/".length
-                STDERR.puts "apply_main_ruleset verify-effective error: unsupported branch ref #{ref.inspect} in #{ARGV[0]}"
-                exit 1
-            end
-            puts ref.delete_prefix("refs/heads/")
-        end
-    ' "$1"
+    run_json_helper sync_branches "$1"
 }
 
 verify_effective_branch_rules() {
@@ -570,155 +867,7 @@ verify_effective_branch_rules() {
         echo "apply_main_ruleset verify-effective error (${branch}): failed to query GET /repos/${REPO}/rules/branches/${branch}." >&2
         return 1
     fi
-    printf '%s' "$live_json" | ruby -rjson -e '
-        expected = JSON.parse(File.read(ARGV[0]))
-        repo = ARGV[1]
-        branch = ARGV[2]
-        ruleset_rel = ARGV[3]
-        errors = []
-        begin
-            live_rules = JSON.parse(STDIN.read)
-        rescue JSON::ParserError => e
-            errors << "invalid JSON API response: #{e.message}"
-            live_rules = []
-        end
-
-        unless live_rules.is_a?(Array)
-            errors << "unexpected API response type #{live_rules.class} (expected JSON array of active rules)"
-            live_rules = []
-        end
-
-        exp_rules = expected["rules"].is_a?(Array) ? expected["rules"] : []
-        exp_types = exp_rules.select { |r| r.is_a?(Hash) }.map { |r| r["type"] }.compact.uniq
-        live_types = live_rules.select { |r| r.is_a?(Hash) }.map { |r| r["type"] }
-        exp_types.each do |req_type|
-            errors << "missing effective rule type #{req_type}" unless live_types.include?(req_type)
-        end
-
-        %w[deletion pull_request non_fast_forward].each do |forbidden_type|
-            if !exp_types.include?(forbidden_type) && live_types.include?(forbidden_type)
-                errors << "unexpected effective rule type #{forbidden_type} (must be excluded)"
-            end
-        end
-
-        exp_pr = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "pull_request" }
-        pr_rules = live_rules.select { |r| r.is_a?(Hash) && r["type"] == "pull_request" }
-        if exp_pr && !pr_rules.empty?
-            exp_pr_params = exp_pr["parameters"].is_a?(Hash) ? exp_pr["parameters"] : {}
-            pr_keys = %w[
-                required_approving_review_count
-                dismiss_stale_reviews_on_push
-                require_code_owner_review
-                require_last_push_approval
-                required_review_thread_resolution
-            ].select { |key| exp_pr_params.key?(key) }
-
-            pr_match = pr_rules.any? do |r|
-                params = r["parameters"]
-                params.is_a?(Hash) && pr_keys.all? { |key| params[key] == exp_pr_params[key] }
-            end
-            unless pr_match
-                key_errors = []
-                pr_keys.each do |key|
-                    key_ok = pr_rules.any? do |r|
-                        r["parameters"].is_a?(Hash) && r["parameters"][key] == exp_pr_params[key]
-                    end
-                    next if key_ok
-                    actual_vals = pr_rules.map { |r| r["parameters"].is_a?(Hash) ? r["parameters"][key] : nil }.uniq
-                    live_repr = actual_vals.length == 1 ? actual_vals[0].inspect : actual_vals.inspect
-                    if exp_pr_params[key] == true
-                        key_errors << "pull_request.#{key} must be true (live=#{live_repr})"
-                    else
-                        key_errors << "pull_request.#{key} mismatch: live=#{live_repr}, expected=#{exp_pr_params[key].inspect}"
-                    end
-                end
-                if key_errors.empty?
-                    errors << "no effective pull_request rule matches all expected parameters"
-                else
-                    errors.concat(key_errors)
-                end
-            end
-        end
-
-        exp_rsc = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "required_status_checks" }
-        rsc_rules = live_rules.select { |r| r.is_a?(Hash) && r["type"] == "required_status_checks" }
-        if exp_rsc && !rsc_rules.empty?
-            strict_ok = rsc_rules.any? do |r|
-                r["parameters"].is_a?(Hash) && r["parameters"]["strict_required_status_checks_policy"] == true
-            end
-            unless strict_ok
-                errors << "strict_required_status_checks_policy must be true"
-            end
-
-            live_checks = rsc_rules.flat_map do |r|
-                params = r["parameters"].is_a?(Hash) ? r["parameters"] : {}
-                checks = params["required_status_checks"]
-                checks.is_a?(Array) ? checks : []
-            end.select { |c| c.is_a?(Hash) }
-
-            exp_checks = exp_rsc.dig("parameters", "required_status_checks") || []
-            exp_checks.each do |exp|
-                exp_ctx = exp["context"]
-                exp_id = exp["integration_id"]
-                matching_ctx = live_checks.select { |c| c["context"] == exp_ctx }
-                if matching_ctx.empty?
-                    errors << "missing required status check #{exp_ctx.inspect}"
-                elsif !exp_id.nil? && matching_ctx.none? { |c| c["integration_id"] == exp_id }
-                    actual_ids = matching_ctx.map { |c| c["integration_id"] }.uniq
-                    errors << "required status check #{exp_ctx.inspect} has integration_id=#{actual_ids.inspect} (expected #{exp_id.inspect})"
-                end
-            end
-        end
-
-        exp_mq = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "merge_queue" }
-        mq_rules = live_rules.select { |r| r.is_a?(Hash) && r["type"] == "merge_queue" }
-        if exp_mq && !mq_rules.empty?
-            exp_mq_params = exp_mq["parameters"].is_a?(Hash) ? exp_mq["parameters"] : {}
-            mq_keys = %w[
-                grouping_strategy
-                merge_method
-                check_response_timeout_minutes
-                max_entries_to_build
-                max_entries_to_merge
-                min_entries_to_merge
-                min_entries_to_merge_wait_minutes
-            ].select { |key| exp_mq_params.key?(key) }
-
-            mq_match = mq_rules.any? do |r|
-                params = r["parameters"]
-                params.is_a?(Hash) && mq_keys.all? { |key| params[key] == exp_mq_params[key] }
-            end
-            unless mq_match
-                key_errors = []
-                mq_keys.each do |key|
-                    key_ok = mq_rules.any? do |r|
-                        r["parameters"].is_a?(Hash) && r["parameters"][key] == exp_mq_params[key]
-                    end
-                    next if key_ok
-                    actual_vals = mq_rules.map { |r| r["parameters"].is_a?(Hash) ? r["parameters"][key] : nil }.uniq
-                    live_repr = actual_vals.length == 1 ? actual_vals[0].inspect : actual_vals.inspect
-                    key_errors << "merge_queue.#{key} mismatch: live=#{live_repr}, expected=#{exp_mq_params[key].inspect}"
-                end
-                if key_errors.empty?
-                    errors << "no effective merge_queue rule matches all expected parameters"
-                else
-                    errors.concat(key_errors)
-                end
-            end
-        end
-
-        unless errors.empty?
-            errors.each { |e| STDERR.puts "apply_main_ruleset verify-effective error (#{branch}): #{e}" }
-            STDERR.puts ""
-            STDERR.puts "Remediation: Effective branch rules on #{repo} (#{branch}) have drifted from #{ruleset_rel}."
-            STDERR.puts "A repository administrator should dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:"
-            STDERR.puts "  ./tools/ci/apply_main_ruleset.sh --repo #{repo}"
-            STDERR.puts "  ./tools/ci/apply_main_ruleset.sh --repo #{repo} --verify"
-            exit 1
-        end
-
-        puts "[apply_main_ruleset] Verified effective branch rules on #{repo} (#{branch})."
-    ' "$ruleset_file" "$REPO" "$branch" "$ruleset_rel"
+    printf '%s' "$live_json" | run_json_helper verify_effective_branch_rules "$ruleset_file" "$REPO" "$branch" "$ruleset_rel"
 }
 
 verify_effective_rules() {
@@ -764,6 +913,7 @@ verify_effective_rules() {
 
 if [ "$MODE" = "verify" ]; then
     verify_failed=0
+    populate_rulesets_list_cache
     if [ "$SYNC_BRANCHES_ONLY" != true ]; then
         if ! check_active_branch_rulesets_present; then
             verify_failed=1
@@ -804,6 +954,7 @@ if [ "$SYNC_BRANCHES_ONLY" != true ]; then
 fi
 
 verify_failed=0
+populate_rulesets_list_cache
 for ruleset_file in "${RULESET_FILES[@]}"; do
     if ! verify_live_ruleset "$ruleset_file"; then
         verify_failed=1

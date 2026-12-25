@@ -14,6 +14,7 @@ import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.login.LoginFailureReason
+import app.linkpoint.core.model.AccountMaturityError
 import app.linkpoint.core.model.AppearanceBakeStage
 import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
@@ -31,6 +32,7 @@ import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.LibraryItemAction
+import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.OutfitFolderAction
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
@@ -47,8 +49,10 @@ import app.linkpoint.core.scene.StudioPlanParseFailure
 import app.linkpoint.core.scene.StudioPlanRezFailureReason
 import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
 import app.linkpoint.core.scene.StudioPlanRezOutcome
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkValidationError
+import app.linkpoint.core.tools.LovenseError
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +74,52 @@ class LocalizedCoreMessagesTest {
 
     private val context: Application
         get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun countableUiMessagesUseSingularAndPluralIndependently() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val resources = enContext.resources
+        assertEquals(
+            "Search 1 ability…",
+            resources.getQuantityString(R.plurals.group_role_abilities_search_placeholder, 1, 1),
+        )
+        assertEquals(
+            "Search 2 abilities…",
+            resources.getQuantityString(R.plurals.group_role_abilities_search_placeholder, 2, 2),
+        )
+        assertEquals(
+            "1 match. Top match: Cube",
+            resources.getQuantityString(R.plurals.world_command_palette_matches_announcement, 1, 1, "Cube"),
+        )
+        assertEquals(
+            "2 matches. Top match: Cube",
+            resources.getQuantityString(R.plurals.world_command_palette_matches_announcement, 2, 2, "Cube"),
+        )
+        assertEquals(
+            "1 asset failed to download; 2 content items failed to download.",
+            enContext.getString(
+                R.string.world_oxp_backup_failed_downloads_detail,
+                resources.getQuantityString(R.plurals.world_oxp_backup_failed_downloads_assets, 1, 1),
+                resources.getQuantityString(R.plurals.world_oxp_backup_failed_downloads_contents, 2, 2),
+            ),
+        )
+        assertEquals(
+            "0 assets failed to download; 1 content item failed to download.",
+            enContext.getString(
+                R.string.world_oxp_backup_failed_downloads_detail,
+                resources.getQuantityString(R.plurals.world_oxp_backup_failed_downloads_assets, 0, 0),
+                resources.getQuantityString(R.plurals.world_oxp_backup_failed_downloads_contents, 1, 1),
+            ),
+        )
+        val textureId = UUID.fromString("12345678-1111-4222-8333-444444444444")
+        val materialId = UUID.fromString("12345678-1111-4222-8333-444444444445")
+        val single = StudioPlanRezFailureReason.MissingBundledAssetPayload(listOf(textureId), emptyList())
+        val multiple = StudioPlanRezFailureReason.MissingBundledAssetPayload(listOf(textureId), listOf(materialId))
+        assertTrue(single.formatLocalized(enContext).contains("1 referenced bundled asset payload is missing"))
+        assertTrue(multiple.formatLocalized(enContext).contains("2 referenced bundled asset payloads are missing"))
+    }
 
     @Test
     fun allLoginFailureReasonsFormatWithoutMissingPlaceholders() {
@@ -208,6 +258,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RegionRestartCancelled(null))
             add(SessionNoticeReason.RegionRestartCancelled("Ahern"))
             add(SessionNoticeReason.StandUpBeforeFlying)
+            add(SessionNoticeReason.StandUpBeforeMoving)
             add(SessionNoticeReason.UnableToSitOnObject)
             add(SessionNoticeReason.ResidentNotInRegion)
             add(SessionNoticeReason.ResidentNotNearbyToFollow)
@@ -239,6 +290,8 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.WornItemCannotTrash("Demo Shirt"))
             add(SessionNoticeReason.WornItemCannotDelete(null))
             add(SessionNoticeReason.WornItemCannotDelete("Demo Shirt"))
+            add(SessionNoticeReason.WornItemCannotShare(null))
+            add(SessionNoticeReason.WornItemCannotShare("Demo Shirt"))
             app.linkpoint.core.model.WornItemBlockedAction.entries.forEach { action ->
                 add(SessionNoticeReason.AncestorContainsWornItem("Drafts", "Demo Shirt", action))
             }
@@ -1010,6 +1063,125 @@ class LocalizedCoreMessagesTest {
                 assertFalse("Unformatted placeholder in $tag for resId=$resId -> $translated", translated.contains("%1$"))
                 assertNotEquals("Expected $tag metadata to differ from EN for resId=$resId", enValue, translated)
             }
+        }
+    }
+
+    @Test
+    fun accountMaturityVideoBlockAndLovenseErrorsLocalizeAcrossAllTenLocales() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val nonEnglishLocales = listOf(
+            Locale.forLanguageTag("ar"),
+            Locale.forLanguageTag("de"),
+            Locale.forLanguageTag("es"),
+            Locale.forLanguageTag("fr"),
+            Locale.forLanguageTag("it"),
+            Locale.forLanguageTag("ja"),
+            Locale.forLanguageTag("ko"),
+            Locale.forLanguageTag("pt-BR"),
+            Locale.forLanguageTag("ru"),
+            Locale.forLanguageTag("zh-CN"),
+        )
+        val localizedContexts = nonEnglishLocales.map { locale ->
+            locale to context.createConfigurationContext(
+                Configuration(context.resources.configuration).apply { setLocale(locale) },
+            )
+        }
+
+        val maturityErrors = listOf(
+            AccountMaturityError.Disconnected,
+            AccountMaturityError.MissingGridLimit,
+            AccountMaturityError.ExceedsEligibility(
+                requested = MaturityRating.ADULT,
+                maxAllowed = MaturityRating.MODERATE,
+            ),
+            AccountMaturityError.UnsupportedCapabilities,
+            AccountMaturityError.HttpRejected(503),
+            AccountMaturityError.UpdateFailed(),
+            AccountMaturityError.UpdateFailed("Timeout"),
+        )
+        val lovenseErrors = listOf(
+            LovenseError.Disabled,
+            LovenseError.CompanionUnreachable(),
+            LovenseError.CompanionUnreachable("ECONNREFUSED"),
+            LovenseError.HttpStatus(502),
+            LovenseError.ApiError(402),
+            LovenseError.ApiError(402, "Toy not found"),
+            LovenseError.TestPulseFailed(),
+            LovenseError.TestPulseFailed("Timed out"),
+            LovenseError.CommandFailed(),
+            LovenseError.CommandFailed("Socket closed"),
+        )
+
+        val enMaturity = maturityErrors.associateWith { it.formatLocalized(enContext) }
+        val enLovense = lovenseErrors.associateWith { it.formatLocalized(enContext) }
+        val enVideoBlocks = VideoPolicyBlockReason.entries.associateWith { enContext.getString(it.labelRes()) }
+        val enLovensePrefix = enContext.getString(R.string.settings_lovense_error_status, "detail")
+
+        // Verify English rendering includes expected dynamic arguments and no raw placeholders.
+        for ((err, rendered) in enMaturity) {
+            assertTrue("Expected non-blank EN maturity error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
+        }
+        assertTrue(enMaturity.getValue(AccountMaturityError.HttpRejected(503)).contains("503"))
+        assertTrue(enMaturity.getValue(AccountMaturityError.UpdateFailed("Timeout")).contains("Timeout"))
+
+        for ((err, rendered) in enLovense) {
+            assertTrue("Expected non-blank EN lovense error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
+        }
+        assertTrue(enLovense.getValue(LovenseError.HttpStatus(502)).contains("502"))
+        assertTrue(enLovense.getValue(LovenseError.ApiError(402, "Toy not found")).contains("402"))
+        assertTrue(enLovense.getValue(LovenseError.ApiError(402, "Toy not found")).contains("Toy not found"))
+
+        for ((locale, locCtx) in localizedContexts) {
+            val tag = locale.toLanguageTag()
+
+            // AccountMaturityError across all 10 locales
+            val localizedAdult = locCtx.getString(MaturityRating.ADULT.labelRes())
+            val localizedModerate = locCtx.getString(MaturityRating.MODERATE.labelRes())
+            for ((err, enText) in enMaturity) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag maturity error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%2$"))
+                assertNotEquals("Expected $tag maturity error to differ from EN for $err", enText, localized)
+                if (err is AccountMaturityError.ExceedsEligibility) {
+                    assertTrue(
+                        "Expected $tag ExceedsEligibility to contain localized Adult ($localizedAdult): $localized",
+                        localized.contains(localizedAdult),
+                    )
+                    assertTrue(
+                        "Expected $tag ExceedsEligibility to contain localized Moderate ($localizedModerate): $localized",
+                        localized.contains(localizedModerate),
+                    )
+                }
+            }
+
+            // VideoPolicyBlockReason across all 10 locales
+            for ((reason, enText) in enVideoBlocks) {
+                val localized = locCtx.getString(reason.labelRes())
+                assertTrue("Expected non-blank $tag video block for $reason", localized.isNotBlank())
+                assertNotEquals("Expected $tag video block to differ from EN for $reason", enText, localized)
+            }
+
+            // LovenseError across all 10 locales
+            for ((err, enText) in enLovense) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag lovense error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%2$"))
+                assertNotEquals("Expected $tag lovense error to differ from EN for $err", enText, localized)
+            }
+
+            // Localized "Error: %1$s" prefix
+            val localizedPrefix = locCtx.getString(R.string.settings_lovense_error_status, "detail")
+            assertTrue("Expected non-blank $tag lovense error status", localizedPrefix.isNotBlank())
+            assertTrue("Expected detail in $tag lovense error status: $localizedPrefix", localizedPrefix.contains("detail"))
+            assertNotEquals("Expected $tag lovense error prefix to differ from EN", enLovensePrefix, localizedPrefix)
         }
     }
 }

@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">Matriz lineal</string>
-    <string name="offline_array_hint">Repite conjuntos vinculados con un desplazamiento global por copia.</string>
-    <string name="offline_array_count">Copias adicionales (1–64)</string>
-    <string name="offline_array_step">Paso %1$s (m)</string>
     <string name="offline_array_add">Añadir piezas (%1$d)</string>
+    <string name="offline_array_count">Copias adicionales (1–64)</string>
+    <string name="offline_array_hint">Repite conjuntos vinculados con un desplazamiento global por copia.</string>
     <string name="offline_array_invalid">Comprueba la cantidad, los límites de la región y el paso (mínimo 1 mm). Hasta 512 piezas nuevas según el espacio del proyecto.</string>
+    <string name="offline_array_step">Paso %1$s (m)</string>
+    <string name="offline_array_title">Matriz lineal</string>
 </resources>

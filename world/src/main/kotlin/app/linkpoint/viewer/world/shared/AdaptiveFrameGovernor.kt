@@ -103,6 +103,16 @@ class AdaptiveFrameGovernor(
         } else {
             RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY
         },
+        val maxMorphedRemoteAvatarsCeiling: Int = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_MAX_MORPHED_REMOTE_AVATARS
+        } else {
+            RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS
+        },
+        val avatarMorphMaxDistanceCeilingMeters: Float = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS
+        } else {
+            RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
+        },
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -433,13 +443,15 @@ class AdaptiveFrameGovernor(
          * [swapInterval] `<= 1`), asynchronous pipelined GPU execution [gpuExecutionNanos], and the
          * wall-clock [presentedIntervalNanos] between consecutive accepted frames.
          *
-         * Because CPU submission and GPU execution run pipelined across frames, asynchronous
-         * [gpuExecutionNanos] is combined via `maxOf(safeWork + countedSwapWait, safeGpuExecution)`
-         * rather than summed serially with CPU work. On-target V-Sync intervals within
-         * [presentedDeadlineThresholdNanos] return that pipelined work duration so V-Sync idle wait
-         * does not block recovery; missed V-Sync deadlines return
-         * `maxOf(measuredWorkNanos, effectivePresentedIntervalNanos)` so GPU stalls drive governor
-         * step-down.
+         * When [gpuTimingMode] is [GpuTimingMode.ACTIVE_GPU_EXECUTION] (e.g. GLES
+         * `GL_EXT_disjoint_timer_query`), asynchronous [gpuExecutionNanos] is combined via
+         * `maxOf(safeWork + countedSwapWait, safeGpuExecution)` rather than summed serially with
+         * CPU work. When [gpuTimingMode] is [GpuTimingMode.SWAP_COMPLETION_WALL_TIME] (e.g.
+         * Filament `SwapChain.setFrameCompletedCallback` or software-GLES swap-phase wall
+         * fallback), [gpuExecutionNanos] includes command-queue and V-Sync presentation latency and
+         * is excluded from `measuredWorkNanos` so V-Sync wait does not inflate governor EMA or
+         * block recovery; real missed V-Sync deadlines still drive governor step-down via
+         * [presentedIntervalNanos] > [presentedDeadlineThresholdNanos].
          *
          * When [isSoftwareGlRenderer] is `true`, blocking software swap wait ([excludedSwapWaitNanos],
          * defaulting to [swapWaitNanos]) is subtracted from [presentedIntervalNanos] (clamped at `0L`)
@@ -458,11 +470,18 @@ class AdaptiveFrameGovernor(
             swapWaitNanos: Long = gpuWaitNanos,
             isSoftwareGlRenderer: Boolean = false,
             excludedSwapWaitNanos: Long = swapWaitNanos,
+            gpuTimingMode: GpuTimingMode = GpuTimingMode.ACTIVE_GPU_EXECUTION,
         ): Long {
             val safeWork = workNanos.coerceAtLeast(0L)
             val countedSwapWait = if (!isSoftwareGlRenderer && swapInterval <= 1) swapWaitNanos.coerceAtLeast(0L) else 0L
-            val safeGpuExecution = if (gpuExecutionNanos > 0L) gpuExecutionNanos else 0L
-            val measuredWorkNanos = maxOf(safeWork + countedSwapWait, safeGpuExecution)
+            val safeActiveGpuExecution = if (
+                gpuExecutionNanos > 0L && gpuTimingMode == GpuTimingMode.ACTIVE_GPU_EXECUTION
+            ) {
+                gpuExecutionNanos
+            } else {
+                0L
+            }
+            val measuredWorkNanos = maxOf(safeWork + countedSwapWait, safeActiveGpuExecution)
             if (presentedIntervalNanos <= 0L) return measuredWorkNanos
             val effectivePresentedIntervalNanos = if (isSoftwareGlRenderer) {
                 (presentedIntervalNanos - excludedSwapWaitNanos.coerceAtLeast(0L)).coerceAtLeast(0L)
@@ -480,4 +499,20 @@ class AdaptiveFrameGovernor(
             }
         }
     }
+}
+
+/**
+ * Semantic classification for GPU duration samples passed to [AdaptiveFrameGovernor] and
+ * [SharedFramePacingCoordinator].
+ *
+ * - [ACTIVE_GPU_EXECUTION]: Active GPU execution time measured by hardware timer queries (e.g.
+ *   OpenGL ES `GL_EXT_disjoint_timer_query` `GL_TIME_ELAPSED_EXT`), excluding command-queue and
+ *   V-Sync presentation wait.
+ * - [SWAP_COMPLETION_WALL_TIME]: End-to-end wall-clock latency from CPU frame submission to
+ *   swapchain completion (e.g. Filament `SwapChain.setFrameCompletedCallback` or software-GLES
+ *   swap-phase wall fallback), which includes command-queue and V-Sync presentation wait.
+ */
+enum class GpuTimingMode {
+    ACTIVE_GPU_EXECUTION,
+    SWAP_COMPLETION_WALL_TIME,
 }

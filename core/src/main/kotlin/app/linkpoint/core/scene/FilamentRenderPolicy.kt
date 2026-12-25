@@ -70,6 +70,10 @@ data class FilamentPowerLoadPolicy(
     /** Directional PCF shadow reception inside planar mirror passes requires normal power, thermal, GPU, and budget headroom. */
     val allowPlanarMirrorShadows: Boolean
         get() = !isConstrained
+
+    /** Local point-light 6-face shadow maps require normal power, thermal, GPU, and budget headroom. */
+    val allowPointLightShadows: Boolean
+        get() = !isConstrained
 }
 
 /**
@@ -210,13 +214,12 @@ data class FilamentViewQualityPlan(
 )
 
 /**
- * Resolved Filament 1.81 `View.FogOptions` configuration.
+ * Resolved Filament `View.FogOptions` configuration.
  *
  * Linkpoint world space is Z-up, whereas Filament's built-in `View.FogOptions` assumes Y-up
- * (`worldPosition.y - fog.height`) and applies across unlit/device-domain layers. Therefore
- * view fog is disabled by default (underwater fog is already handled in Z-up shaders) and,
- * even when explicitly enabled for diagnostics, disables Y-up height falloff, IBL fog color
- * injection, and radial in-scattering so it cannot create a screen-covering white haze oval.
+ * (`worldPosition.y - fog.height`) and applies across unlit/device-domain layers. Built-in
+ * `View.FogOptions` is therefore permanently disabled in favor of Z-up shader aerial perspective
+ * ([FilamentAerialFogPlan]) above water and `pbr_water_fog.glsl` below water.
  */
 data class FilamentViewFogPlan(
     val enabled: Boolean,
@@ -232,6 +235,27 @@ data class FilamentViewFogPlan(
     val colorR: Float,
     val colorG: Float,
     val colorB: Float,
+)
+
+/**
+ * Resolved Z-up above-water aerial perspective parameters forwarded into Filament lit world
+ * shaders (`pbr_aerial_fog.glsl`). Replaces Filament's Y-up `View.FogOptions` above water so
+ * high-altitude skyboxes attenuate ground haze via Z-up exponential height falloff and distant
+ * geometry blends smoothly into the EEP horizon with directional sun/moon in-scattering.
+ */
+data class FilamentAerialFogPlan(
+    val enabled: Boolean,
+    val density: Float,
+    val heightFalloff: Float,
+    val startDistance: Float,
+    val maxOpacity: Float,
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+    val inscatterR: Float,
+    val inscatterG: Float,
+    val inscatterB: Float,
+    val inscatterPower: Float,
 )
 
 /**
@@ -1263,53 +1287,74 @@ object FilamentRenderPolicy {
     /**
      * Resolve Filament `View.FogOptions`.
      *
-     * Enabled by default above water when `auroraFrame.fogDensity > 0.0005f` using Z-up-safe
-     * flat distance fog (`height = 0f`, `heightFalloff = 0f`, `fogColorFromIbl = false`, and
-     * `inScatteringSize = -1f`). Always disabled underwater (where dedicated Z-up water-fog
-     * shaders handle attenuation), when `fogDensity <= 0.0005f`, or when explicitly disabled
-     * via Diagnostics (`filter.showFilamentViewFog == false`).
+     * Always disabled so Filament's built-in Y-up `View.FogOptions` never double-fogs world
+     * geometry or washes out high-altitude skyboxes. Above-water Z-up aerial perspective is
+     * resolved by [resolveAerialFog] and evaluated in `postLightingColor` (`pbr_aerial_fog.glsl`).
      */
     fun resolveViewFog(
         auroraFrame: AuroraAtmosphereFrame,
         drawDistanceMeters: Float,
         cameraFar: Float,
         filter: RenderDebugFilter = RenderDebugFilter(),
-    ): FilamentViewFogPlan {
+    ): FilamentViewFogPlan = FilamentViewFogPlan(
+        enabled = false,
+        distance = 0f,
+        cutOffDistance = Float.POSITIVE_INFINITY,
+        maximumOpacity = 0f,
+        density = 0f,
+        height = 0f,
+        heightFalloff = 0f,
+        inScatteringStart = 0f,
+        inScatteringSize = -1f,
+        fogColorFromIbl = false,
+        colorR = 0f,
+        colorG = 0f,
+        colorB = 0f,
+    )
+
+    /**
+     * Resolve Z-up above-water aerial perspective parameters for Filament lit world materials.
+     *
+     * Enabled above water when `filter.showFilamentViewFog` is true and
+     * `auroraFrame.fogDensity > 0.0005f`. Disabled underwater (where dedicated Z-up water-fog
+     * shaders handle attenuation), when `fogDensity <= 0.0005f`, or when explicitly disabled
+     * via Diagnostics (`filter.showFilamentViewFog == false`).
+     */
+    fun resolveAerialFog(
+        auroraFrame: AuroraAtmosphereFrame,
+        drawDistanceMeters: Float,
+        filter: RenderDebugFilter = RenderDebugFilter(),
+    ): FilamentAerialFogPlan {
         val enabled = filter.showFilamentViewFog && !auroraFrame.underwater && auroraFrame.fogDensity > 0.0005f
         if (!enabled) {
-            return FilamentViewFogPlan(
+            return FilamentAerialFogPlan(
                 enabled = false,
-                distance = 0f,
-                cutOffDistance = Float.POSITIVE_INFINITY,
-                maximumOpacity = 0f,
                 density = 0f,
-                height = 0f,
                 heightFalloff = 0f,
-                inScatteringStart = 0f,
-                inScatteringSize = -1f,
-                fogColorFromIbl = false,
+                startDistance = 36f,
+                maxOpacity = 0f,
                 colorR = 0f,
                 colorG = 0f,
                 colorB = 0f,
+                inscatterR = 0f,
+                inscatterG = 0f,
+                inscatterB = 0f,
+                inscatterPower = 6.5f,
             )
         }
-        return FilamentViewFogPlan(
+        return FilamentAerialFogPlan(
             enabled = true,
-            distance = 36f,
-            cutOffDistance = (drawDistanceMeters * 1.10f).coerceIn(64f, (cameraFar - 40f).coerceAtLeast(64f)),
-            maximumOpacity = (auroraFrame.fogDensity * 14f).coerceIn(0.04f, 0.45f),
-            density = (auroraFrame.fogDensity * 0.25f).coerceIn(0.0005f, 0.012f),
-            // Filament View.FogOptions treats `height` as world Y; disable height falloff so
-            // Z-up region movement along Y never saturates fog density.
-            height = 0f,
-            heightFalloff = 0f,
-            inScatteringStart = 0f,
-            inScatteringSize = -1f,
-            // Never inject bright HDR IBL cubemap radiance into fog color.
-            fogColorFromIbl = false,
+            density = auroraFrame.fogDensity.coerceIn(0.0005f, 0.035f),
+            heightFalloff = auroraFrame.fogHeightFalloff.coerceIn(0f, 0.05f),
+            startDistance = (drawDistanceMeters * 0.25f).coerceIn(16f, 36f),
+            maxOpacity = 0.88f,
             colorR = auroraFrame.fogHorizonColor.getOrElse(0) { 0.6f }.coerceIn(0f, 1f),
             colorG = auroraFrame.fogHorizonColor.getOrElse(1) { 0.7f }.coerceIn(0f, 1f),
             colorB = auroraFrame.fogHorizonColor.getOrElse(2) { 0.85f }.coerceIn(0f, 1f),
+            inscatterR = auroraFrame.fogInscatterColor.getOrElse(0) { 1.0f }.coerceIn(0f, 1.15f),
+            inscatterG = auroraFrame.fogInscatterColor.getOrElse(1) { 0.92f }.coerceIn(0f, 1.15f),
+            inscatterB = auroraFrame.fogInscatterColor.getOrElse(2) { 0.78f }.coerceIn(0f, 1.15f),
+            inscatterPower = auroraFrame.fogInscatterPower.coerceIn(1f, 16f),
         )
     }
 
@@ -2367,5 +2412,301 @@ object FilamentRenderPolicy {
         val t = (distanceMeters - PARTICLE_NEAR_FADE_START_METERS) /
             (PARTICLE_NEAR_FADE_END_METERS - PARTICLE_NEAR_FADE_START_METERS)
         return t * t * (3f - 2f * t)
+    }
+
+    // --- Centralized Per-Frame Offscreen Pass Budget Arbiter ---
+
+    /** Cost weight (units) for a single-view offscreen pass (refraction, planar mirror, water reflection, 1-face probe capture). */
+    const val OFFSCREEN_PASS_SINGLE_VIEW_COST: Int = 1
+
+    /** Cost weight (units) for a multi-view offscreen pass (2-slot projector shadow atlas, 6-face sky/probe GGX prefilter). */
+    const val OFFSCREEN_PASS_MULTI_VIEW_COST: Int = 2
+
+    /** Per-frame offscreen pass cost cap under `BudgetTier.FULL` on standard/high devices under normal load. */
+    const val OFFSCREEN_PASS_BUDGET_FULL_UNITS: Int = 2
+
+    /** Per-frame offscreen pass cost cap under `BudgetTier.BALANCED`, moderate load, or `DeviceTier.CONSTRAINED`. */
+    const val OFFSCREEN_PASS_BUDGET_BALANCED_UNITS: Int = 1
+
+    /** Per-frame optional offscreen pass cost cap under `BudgetTier.CONSERVE`, constrained power policy, or active GPU backoff. */
+    const val OFFSCREEN_PASS_BUDGET_CONSERVE_UNITS: Int = 0
+
+    /** Default consecutive-deferral ceiling before camera-coupled passes are promoted to top priority. */
+    const val OFFSCREEN_CAMERA_PASS_STARVATION_CEILING_FRAMES: Int = 2
+
+    /** Default consecutive-deferral ceiling before `ProjectorShadowPass` is promoted to top priority. */
+    const val OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES: Int = 4
+
+    /** Default consecutive-deferral ceiling before amortized background passes (`LocalProbeCapturePass`, sky GGX prefilter) are promoted. */
+    const val OFFSCREEN_BACKGROUND_PASS_STARVATION_CEILING_FRAMES: Int = 6
+
+    /**
+     * Resolve the per-frame offscreen pass cost cap (in cost units) from [deviceTier],
+     * [budgetTier], [powerPolicy], [moderateLoad], and active [gpuBackpressure].
+     *
+     * - `0` optional units under [OffscreenPassBudgetTier.CONSERVE], constrained [powerPolicy],
+     *   or active [gpuBackpressure].
+     * - `1` cost unit under [OffscreenPassBudgetTier.BALANCED], [moderateLoad], or
+     *   [DeviceTier.CONSTRAINED].
+     * - `2` cost units under [OffscreenPassBudgetTier.FULL] on [DeviceTier.STANDARD] or
+     *   [DeviceTier.HIGH_END] under normal load.
+     */
+    fun resolveOffscreenPassBudgetCap(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        budgetTier: OffscreenPassBudgetTier = OffscreenPassBudgetTier.FULL,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        moderateLoad: Boolean = false,
+        gpuBackpressure: Boolean = false,
+    ): Int {
+        if (budgetTier == OffscreenPassBudgetTier.CONSERVE || powerPolicy.isConstrained || gpuBackpressure) {
+            return OFFSCREEN_PASS_BUDGET_CONSERVE_UNITS
+        }
+        if (budgetTier == OffscreenPassBudgetTier.BALANCED || moderateLoad || deviceTier == DeviceTier.CONSTRAINED) {
+            return OFFSCREEN_PASS_BUDGET_BALANCED_UNITS
+        }
+        return OFFSCREEN_PASS_BUDGET_FULL_UNITS
+    }
+
+    /**
+     * Resolve the offscreen cost weight for `ProjectorShadowPass`: 2 units when rendering 2 or more
+     * shadow atlas slots, 1 unit for a single slot.
+     */
+    fun resolveProjectorShadowPassCost(activeSlotCount: Int): Int = if (activeSlotCount >= 2) {
+        OFFSCREEN_PASS_MULTI_VIEW_COST
+    } else {
+        OFFSCREEN_PASS_SINGLE_VIEW_COST
+    }
+
+    /**
+     * Resolve the offscreen cost weight for `LocalProbeCapturePass`: 2 units for 6-face GGX
+     * prefilter mip passes, 1 unit for single-face cubemap scene capture.
+     */
+    fun resolveLocalProbePassCost(isPrefiltering: Boolean): Int = if (isPrefiltering) {
+        OFFSCREEN_PASS_MULTI_VIEW_COST
+    } else {
+        OFFSCREEN_PASS_SINGLE_VIEW_COST
+    }
+
+    /** Default starvation ceiling (consecutive deferred frames) for [pass]. */
+    fun defaultOffscreenPassStarvationCeiling(pass: OffscreenPassKind): Int = when (pass) {
+        OffscreenPassKind.WATER_REFRACTION,
+        OffscreenPassKind.PLANAR_MIRROR,
+        OffscreenPassKind.WATER_PLANAR_REFLECTION,
+        -> OFFSCREEN_CAMERA_PASS_STARVATION_CEILING_FRAMES
+
+        OffscreenPassKind.PROJECTOR_SHADOW -> OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES
+
+        OffscreenPassKind.LOCAL_PROBE,
+        OffscreenPassKind.SKY_GGX_PREFILTER,
+        -> OFFSCREEN_BACKGROUND_PASS_STARVATION_CEILING_FRAMES
+    }
+}
+
+/**
+ * The six offscreen GPU render passes coordinated by [OffscreenPassBudgetArbiter] within a single
+ * `beginFrame`..`endFrame` command buffer.
+ */
+enum class OffscreenPassKind(
+    /** Visual urgency band: 0 = camera-coupled, 1 = projector shadow, 2 = amortized background. */
+    val urgencyBand: Int,
+) {
+    WATER_REFRACTION(urgencyBand = 0),
+    PLANAR_MIRROR(urgencyBand = 0),
+    WATER_PLANAR_REFLECTION(urgencyBand = 0),
+    PROJECTOR_SHADOW(urgencyBand = 1),
+    LOCAL_PROBE(urgencyBand = 2),
+    SKY_GGX_PREFILTER(urgencyBand = 2),
+}
+
+/**
+ * Pure-Kotlin budget tier mirroring `AdaptiveFrameGovernor.BudgetTier` without coupling `:core`
+ * to Android/world classes.
+ */
+enum class OffscreenPassBudgetTier {
+    FULL,
+    BALANCED,
+    CONSERVE,
+}
+
+/**
+ * Candidate offscreen pass submitted to [OffscreenPassBudgetArbiter.planFrame] for the current frame.
+ */
+data class OffscreenPassRequest(
+    val pass: OffscreenPassKind,
+    val eligible: Boolean,
+    val costUnits: Int = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+    val missingOrInvalidTarget: Boolean = false,
+    val isOptional: Boolean = true,
+)
+
+/**
+ * Arbitrated per-frame offscreen pass execution plan produced by [OffscreenPassBudgetArbiter].
+ */
+data class OffscreenPassFramePlan(
+    val budgetCapUnits: Int,
+    val usedCostUnits: Int,
+    val executedPasses: Set<OffscreenPassKind>,
+    val deferredPasses: Set<OffscreenPassKind>,
+    val starvedPromotedPasses: Set<OffscreenPassKind> = emptySet(),
+) {
+    /** True when [pass] was granted budget to execute on this frame. */
+    fun shouldExecute(pass: OffscreenPassKind): Boolean = pass in executedPasses
+
+    /** True when [pass] was eligible on this frame but deferred to a subsequent frame. */
+    fun isDeferred(pass: OffscreenPassKind): Boolean = pass in deferredPasses
+}
+
+/**
+ * Pure-Kotlin per-frame offscreen pass budget arbiter coordinating all six offscreen passes:
+ * sky GGX prefilter, projector shadows, water refraction, planar mirrors, water planar
+ * reflections, and local reflection probe capture/prefilter.
+ *
+ * Guarantees:
+ * - Bounds total offscreen pass cost per frame to the tier-scaled cap (with a single-pass floor
+ *   when `budgetCapUnits >= 1` so 2-unit passes never deadlock under `BALANCED`).
+ * - Orders eligible passes by visual urgency: starved promotions -> missing/invalid targets ->
+ *   camera-coupled passes -> projector shadows -> amortized background passes, with deferral-age
+ *   fairness within each urgency band.
+ * - Tracks consecutive deferred frames per pass and promotes any pass that reaches its starvation
+ *   ceiling to top priority so background passes always converge under continuous camera motion.
+ */
+class OffscreenPassBudgetArbiter(
+    private val starvationCeilings: Map<OffscreenPassKind, Int> = emptyMap(),
+) {
+    private val consecutiveDeferred = IntArray(OffscreenPassKind.entries.size)
+
+    /** Current consecutive deferred frame count for [pass]. */
+    fun consecutiveDeferredFrames(pass: OffscreenPassKind): Int = consecutiveDeferred[pass.ordinal]
+
+    /** Configured starvation promotion ceiling (frames) for [pass]. */
+    fun starvationCeilingFor(pass: OffscreenPassKind): Int = (starvationCeilings[pass] ?: FilamentRenderPolicy.defaultOffscreenPassStarvationCeiling(pass))
+        .coerceAtLeast(1)
+
+    /** Reset all per-pass deferral counters (e.g. on surface/world reset). */
+    fun reset() {
+        consecutiveDeferred.fill(0)
+    }
+
+    /**
+     * Arbitrate [requests] for a single frame under [budgetCapUnits] and update internal
+     * consecutive-deferral counters.
+     */
+    fun planFrame(
+        budgetCapUnits: Int,
+        requests: List<OffscreenPassRequest>,
+    ): OffscreenPassFramePlan {
+        val safeCap = budgetCapUnits.coerceAtLeast(0)
+        val byPass = arrayOfNulls<OffscreenPassRequest>(OffscreenPassKind.entries.size)
+        for (i in requests.indices) {
+            val req = requests[i]
+            byPass[req.pass.ordinal] = req
+        }
+
+        val eligible = ArrayList<OffscreenPassRequest>(OffscreenPassKind.entries.size)
+        val starvedSet = LinkedHashSet<OffscreenPassKind>()
+        for (pass in OffscreenPassKind.entries) {
+            val req = byPass[pass.ordinal]
+            if (req == null || !req.eligible) {
+                consecutiveDeferred[pass.ordinal] = 0
+                continue
+            }
+            eligible.add(req)
+            if (consecutiveDeferred[pass.ordinal] >= starvationCeilingFor(pass)) {
+                starvedSet.add(pass)
+            }
+        }
+
+        if (eligible.isEmpty()) {
+            return OffscreenPassFramePlan(
+                budgetCapUnits = safeCap,
+                usedCostUnits = 0,
+                executedPasses = emptySet(),
+                deferredPasses = emptySet(),
+                starvedPromotedPasses = emptySet(),
+            )
+        }
+
+        eligible.sortWith { a, b -> compareCandidates(a, b, starvedSet) }
+
+        val executed = LinkedHashSet<OffscreenPassKind>()
+        val deferred = LinkedHashSet<OffscreenPassKind>()
+        var usedCost = 0
+
+        if (safeCap == 0) {
+            for (i in eligible.indices) {
+                val req = eligible[i]
+                val cost = req.costUnits.coerceAtLeast(1)
+                if (!req.isOptional && executed.isEmpty()) {
+                    executed.add(req.pass)
+                    usedCost += cost
+                } else {
+                    deferred.add(req.pass)
+                }
+            }
+        } else {
+            for (i in eligible.indices) {
+                val req = eligible[i]
+                val cost = req.costUnits.coerceAtLeast(1)
+                val starvedSinglePassFloor = executed.isEmpty() && req.pass in starvedSet
+                if (usedCost + cost <= safeCap || starvedSinglePassFloor) {
+                    executed.add(req.pass)
+                    usedCost += cost
+                } else {
+                    deferred.add(req.pass)
+                }
+            }
+            // Single-pass floor: when budgetCap >= 1 and no eligible pass fit within safeCap
+            // (e.g. only 2-unit passes are eligible under a 1-unit BALANCED cap), execute the
+            // highest-priority pass so multi-view passes never deadlock.
+            if (executed.isEmpty() && eligible.isNotEmpty()) {
+                val top = eligible[0]
+                executed.add(top.pass)
+                deferred.remove(top.pass)
+                usedCost += top.costUnits.coerceAtLeast(1)
+            }
+        }
+
+        for (pass in executed) {
+            consecutiveDeferred[pass.ordinal] = 0
+        }
+        for (pass in deferred) {
+            consecutiveDeferred[pass.ordinal]++
+        }
+
+        return OffscreenPassFramePlan(
+            budgetCapUnits = safeCap,
+            usedCostUnits = usedCost,
+            executedPasses = executed,
+            deferredPasses = deferred,
+            starvedPromotedPasses = starvedSet,
+        )
+    }
+
+    private fun compareCandidates(
+        a: OffscreenPassRequest,
+        b: OffscreenPassRequest,
+        starvedSet: Set<OffscreenPassKind>,
+    ): Int {
+        val aStarved = a.pass in starvedSet
+        val bStarved = b.pass in starvedSet
+        if (aStarved != bStarved) return if (aStarved) -1 else 1
+        if (aStarved && bStarved) {
+            val aExcess = consecutiveDeferred[a.pass.ordinal] - starvationCeilingFor(a.pass)
+            val bExcess = consecutiveDeferred[b.pass.ordinal] - starvationCeilingFor(b.pass)
+            if (aExcess != bExcess) return bExcess.compareTo(aExcess)
+            val aDef = consecutiveDeferred[a.pass.ordinal]
+            val bDef = consecutiveDeferred[b.pass.ordinal]
+            if (aDef != bDef) return bDef.compareTo(aDef)
+        }
+        if (a.missingOrInvalidTarget != b.missingOrInvalidTarget) {
+            return if (a.missingOrInvalidTarget) -1 else 1
+        }
+        if (a.pass.urgencyBand != b.pass.urgencyBand) {
+            return a.pass.urgencyBand.compareTo(b.pass.urgencyBand)
+        }
+        val aDef = consecutiveDeferred[a.pass.ordinal]
+        val bDef = consecutiveDeferred[b.pass.ordinal]
+        if (aDef != bDef) return bDef.compareTo(aDef)
+        return a.pass.ordinal.compareTo(b.pass.ordinal)
     }
 }

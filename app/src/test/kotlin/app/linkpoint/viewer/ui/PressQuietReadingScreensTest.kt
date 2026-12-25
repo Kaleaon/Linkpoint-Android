@@ -37,6 +37,7 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -664,6 +666,74 @@ class PressQuietReadingScreensTest {
             colorScheme = boxCs,
         )
         assertEquals(0.dp, boxedRule.bottomRuleWidth)
+    }
+
+    @Test
+    fun m3ExpressiveNotificationCardStyleOmitsBordersAndPreservesTonalFills() {
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        for (palette in Palettes.ALL) {
+            val m3Cs = buildLinkpointColorScheme(palette, m3Pack)
+            val m3Extra = buildLinkpointExtraColors(palette, m3Pack)
+            val m3Look = LookResolver.resolve(m3Pack, m3Cs, m3Extra)
+
+            val activeDefault = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = false,
+                isCautionCard = false,
+                alertSeverity = null,
+            )
+            assertEquals(m3Cs.surfaceContainerHigh, activeDefault.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE active notification card must omit border", activeDefault.border)
+            assertNull(activeDefault.accentBarColor)
+
+            val inactive = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = false,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = null,
+            )
+            assertEquals(m3Cs.surfaceContainerLow, inactive.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE inactive notification card must omit border", inactive.border)
+            assertNull(inactive.accentBarColor)
+
+            val caution = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = true,
+                alertSeverity = NotificationAlertSeverity.CRITICAL,
+            )
+            assertEquals(m3Cs.subtleContainerTint(ContainerTone.ERROR), caution.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE caution notification card must omit border", caution.border)
+            assertNull(caution.accentBarColor)
+
+            val warning = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = NotificationAlertSeverity.WARNING,
+            )
+            assertEquals(m3Cs.subtleContainerTint(ContainerTone.TERTIARY), warning.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE warning notification card must omit border", warning.border)
+
+            val info = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = NotificationAlertSeverity.INFO,
+            )
+            assertEquals(m3Cs.subtleContainerTint(ContainerTone.PRIMARY), info.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE info notification card must omit border", info.border)
+        }
     }
 
     @Test
@@ -1289,6 +1359,245 @@ class PressQuietReadingScreensTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Elena Vance").assertIsDisplayed()
+    }
+
+    @Test
+    fun metroNotificationCardsUseBorderlessTonalFillsSemanticAccentBarAndTransparentInactiveBar() {
+        val metroLightPack = metroPack.copy(useVoidBackground = false)
+        val cases = Palettes.ALL.map { it to metroPack } +
+            Palettes.ALL.filter { it.light }.map { it to metroLightPack }
+
+        for ((palette, pack) in cases) {
+            val label = "${palette.key}/${if (pack.useVoidBackground) "void" else "light"}"
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val look = LookResolver.resolve(pack, cs, buildLinkpointExtraColors(palette, pack))
+
+            assertEquals("$label: expected CardStyle.FLAT", CardStyle.FLAT, look.look.card)
+            assertNull("$label: expected null default cardBorder", look.cardBorder)
+            assertEquals("$label: expected 4dp cardAccentBarWidth", 4.dp, look.cardAccentBarWidth)
+
+            val accentedStates = listOf(
+                Triple(true, false, NotificationAlertSeverity.INFO),
+                Triple(true, false, NotificationAlertSeverity.WARNING),
+                Triple(true, false, NotificationAlertSeverity.CRITICAL),
+                Triple(true, true, NotificationAlertSeverity.CRITICAL),
+                Triple(true, false, null),
+            )
+            for ((isUnread, isCaution, severity) in accentedStates) {
+                val style = resolveNotificationCardSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    isActive = true,
+                    isUnread = isUnread,
+                    isCautionCard = isCaution,
+                    alertSeverity = severity,
+                )
+                assertNotEquals("$label: Metro notification must keep opaque tonal fill", Color.Transparent, style.containerColor)
+                assertNull("$label: Metro notification must omit 4-sided border", style.border)
+                val accent = requireNotNull(style.accentBarColor) {
+                    "$label: Metro active/unread/severity notification must provide explicit accentBarColor"
+                }
+                assertNotEquals("$label: Metro semantic accentBarColor must not be transparent", Color.Transparent, accent)
+                assertTrue(
+                    "$label: Metro notification accent bar must meet WCAG AA chrome contrast against background",
+                    ColorContrast.contrastRatio(accent, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$label: Metro notification accent bar must meet WCAG AA chrome contrast against card fill",
+                    ColorContrast.contrastRatio(
+                        accent,
+                        ColorContrast.compositeOver(style.containerColor, cs.background),
+                    ) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
+            val inactiveUnread = resolveNotificationCardSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                isActive = false,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = NotificationAlertSeverity.WARNING,
+            )
+            assertEquals("$label: Metro inactive card must use surfaceContainerLow", cs.surfaceContainerLow, inactiveUnread.containerColor)
+            assertNull("$label: Metro inactive unread card must omit 4-sided border", inactiveUnread.border)
+            val inactiveUnreadAccent = requireNotNull(inactiveUnread.accentBarColor)
+            assertNotEquals(Color.Transparent, inactiveUnreadAccent)
+            assertTrue(
+                "$label: Metro inactive unread accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(inactiveUnreadAccent, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val neutralStates = listOf(
+                Triple(true, false, null),
+                Triple(false, false, null),
+                Triple(false, false, NotificationAlertSeverity.WARNING),
+                Triple(false, false, NotificationAlertSeverity.CRITICAL),
+            )
+            for ((isActive, isUnread, severity) in neutralStates) {
+                val style = resolveNotificationCardSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    isActive = isActive,
+                    isUnread = isUnread,
+                    isCautionCard = false,
+                    alertSeverity = severity,
+                )
+                assertNotEquals("$label: Metro neutral notification must keep opaque fill", Color.Transparent, style.containerColor)
+                assertNull("$label: Metro neutral notification must omit 4-sided border", style.border)
+                assertEquals(
+                    "$label: Metro neutral/inactive read notification must return Color.Transparent (not null) to suppress default primary bar",
+                    Color.Transparent,
+                    style.accentBarColor,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun metroNoticesScreenSuppressesDuplicateInnerSeverityBarWhileMarkingUnreadOnClick() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        val activeNoticeId = "metro-notice-1"
+        val inactiveAlertId = "metro-alert-2"
+        setSessionFlow(
+            host.session,
+            "_notifications",
+            listOf(
+                NotificationRecord(
+                    id = activeNoticeId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.GROUP_NOTICE,
+                    title = "Metro Dispatch",
+                    subtitle = "Transit Guild",
+                    body = "Platform update at 20:00 SLT.",
+                    timestampMs = 1_700_000_000_000L,
+                    status = NotificationStatus.UNREAD,
+                ),
+                NotificationRecord(
+                    id = inactiveAlertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Past Region Notice",
+                    subtitle = "Mainland",
+                    body = "Restart completed.",
+                    timestampMs = 1_700_000_030_000L,
+                    status = NotificationStatus.RESOLVED,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                NotificationCenterDrawer(
+                    host = host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("notification_card_group_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("notification_card_simulator_alert").assertIsDisplayed()
+        composeRule.onNodeWithTag("notification_severity_accent_$activeNoticeId", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("notification_severity_accent_$inactiveAlertId", useUnmergedTree = true).assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("notification_card_group_notice").performClick()
+        composeRule.waitForIdle()
+        val updatedNotice = host.session.notifications.value.first { it.id == activeNoticeId }
+        assertEquals(NotificationStatus.READ, updatedNotice.status)
+    }
+
+    @Test
+    fun metroRadarCardsUseBorderlessAccentBarForSelectionAndTransparentWhenUnselected() {
+        val metroLightPack = metroPack.copy(useVoidBackground = false)
+        val cases = Palettes.ALL.map { it to metroPack } +
+            Palettes.ALL.filter { it.light }.map { it to metroLightPack }
+
+        for ((palette, pack) in cases) {
+            val label = "${palette.key}/${if (pack.useVoidBackground) "void" else "light"}"
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val look = LookResolver.resolve(pack, cs, buildLinkpointExtraColors(palette, pack))
+
+            assertEquals("$label: expected CardStyle.FLAT", CardStyle.FLAT, look.look.card)
+
+            val unselected = resolveRadarCardBorderStyle(
+                look = look,
+                colorScheme = cs,
+                isSelected = false,
+                isConferenceSelected = false,
+            )
+            assertNull("$label: Metro unselected radar card must omit 4-sided border", unselected.border)
+            assertNull("$label: Metro unselected radar card must omit borderColor", unselected.borderColor)
+            assertEquals(
+                "$label: Metro unselected radar card must return Color.Transparent (not null) to suppress default primary bar",
+                Color.Transparent,
+                unselected.accentBarColor,
+            )
+
+            for ((isSelected, isConferenceSelected) in listOf(true to false, false to true, true to true)) {
+                val selected = resolveRadarCardBorderStyle(
+                    look = look,
+                    colorScheme = cs,
+                    isSelected = isSelected,
+                    isConferenceSelected = isConferenceSelected,
+                )
+                assertNull("$label: Metro selected radar card must omit 4-sided border", selected.border)
+                assertNull("$label: Metro selected radar card must omit borderColor", selected.borderColor)
+                val accent = requireNotNull(selected.accentBarColor) {
+                    "$label: Metro selected radar card must provide explicit accentBarColor"
+                }
+                assertNotEquals("$label: Metro selected radar accentBarColor must not be transparent", Color.Transparent, accent)
+                assertTrue(
+                    "$label: Metro selected radar accent bar must meet WCAG AA chrome contrast against background",
+                    ColorContrast.contrastRatio(accent, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$label: Metro selected radar accent bar must meet WCAG AA chrome contrast against card surface",
+                    ColorContrast.contrastRatio(
+                        accent,
+                        ColorContrast.compositeOver(look.cardSurface, cs.background),
+                    ) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun metroRadarScreenRendersNearbyAvatarRowCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = PEER_ID,
+                    name = "Elena Vance",
+                    x = 132,
+                    y = 128,
+                    z = 25,
+                    distance = 8.0,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, "radar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    RadarScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Elena Vance").assertIsDisplayed()
     }
 
     private companion object {

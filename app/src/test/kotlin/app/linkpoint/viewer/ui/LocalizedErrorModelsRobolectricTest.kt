@@ -98,6 +98,36 @@ class LocalizedErrorModelsRobolectricTest {
     }
 
     @Test
+    fun formatScriptLintDiagnosticUsesSingularAndPluralForWrongArgCount() {
+        val enContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val deContext = germanContext()
+
+        val singularDiag = ScriptLintDiagnostic(
+            line = 4,
+            column = 1,
+            severity = ScriptLintSeverity.ERROR,
+            reason = ScriptLintReason.WrongArgCount("llOwnerSay", 1, 0, "llOwnerSay(string msg)"),
+        )
+        val pluralDiag = ScriptLintDiagnostic(
+            line = 5,
+            column = 1,
+            severity = ScriptLintSeverity.ERROR,
+            reason = ScriptLintReason.WrongArgCount("llSay", 2, 1, "llSay(integer channel, string msg)"),
+        )
+
+        val enSingular = formatScriptLintDiagnostic(enContext, singularDiag)
+        val enPlural = formatScriptLintDiagnostic(enContext, pluralDiag)
+        assertTrue("Expected singular English form, got: $enSingular", enSingular.contains("expects 1 argument, got 0"))
+        assertTrue("Expected plural English form, got: $enPlural", enPlural.contains("expects 2 arguments, got 1"))
+        assertFalse("English singular must not embed '(s)': $enSingular", enSingular.contains("(s)"))
+
+        val deSingular = formatScriptLintDiagnostic(deContext, singularDiag)
+        val dePlural = formatScriptLintDiagnostic(deContext, pluralDiag)
+        assertTrue("Expected singular German form, got: $deSingular", deSingular.contains("erwartet 1 Argument,"))
+        assertTrue("Expected plural German form, got: $dePlural", dePlural.contains("erwartet 2 Argumente,"))
+    }
+
+    @Test
     fun myLandScreenRendersLocalizedTimeoutAndCustomErrorInGerman() {
         val deContext = germanContext()
         val expectedTimeout = deContext.getString(R.string.my_land_parcels_timeout_error)

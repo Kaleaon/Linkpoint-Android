@@ -47,6 +47,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -450,7 +451,7 @@ private fun MediaErrorBanner(
             text = message,
             style = MaterialTheme.typography.labelMedium,
             color = cs.onErrorContainer,
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
         )
     }
 }
@@ -634,7 +635,7 @@ private fun BuildStudioMediaGeneralControls(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
@@ -717,7 +718,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoPlayChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_auto_play"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -728,7 +729,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoLoopChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_auto_loop"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -739,7 +740,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoScaleChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_auto_scale"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -750,7 +751,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoZoomChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_auto_zoom"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -761,7 +762,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onFirstClickInteractChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_first_click_interact"),
             )
         }
@@ -806,7 +807,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                         expandedStateLabel = stringResource(R.string.a11y_state_expanded),
                         collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("build_media_permissions_accordion"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -922,7 +923,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                         expandedStateLabel = stringResource(R.string.a11y_state_expanded),
                         collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("build_media_whitelist_accordion"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,

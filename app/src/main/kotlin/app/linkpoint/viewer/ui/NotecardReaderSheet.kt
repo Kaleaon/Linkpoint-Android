@@ -18,15 +18,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,8 +52,8 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -66,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -128,8 +125,8 @@ internal object NotecardReaderLogic {
         10, 11 -> LinkpointIcons.Inventory.LslScript
         20 -> Icons.Filled.Animation
         21 -> Icons.Filled.RecordVoiceOver
-        56 -> Icons.Filled.WbSunny
-        57 -> Icons.Filled.Palette
+        56 -> LinkpointIcons.World.EnvironmentSun
+        57 -> LinkpointIcons.System.ThemeStudio
         else -> LinkpointIcons.Inventory.Object
     }
 
@@ -299,7 +296,7 @@ internal fun NotecardReaderBottomSheet(
                         LinkpointLoadingState(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                             layout = LinkpointLoadingLayout.Block,
                             label = stringResource(R.string.notecard_loading),
                         )
@@ -392,14 +389,9 @@ internal fun NotecardReaderBottomSheet(
                                     )
                                 }
 
-                                val attachmentSpacing = if (look.look.card == CardStyle.QUIET) {
-                                    look.look.gap
-                                } else {
-                                    look.listSpacing
-                                }
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(attachmentSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                                 ) {
                                     embeddedItems.forEachIndexed { index, item ->
                                         val copyState = itemCopyStates[item.itemId] ?: NotecardAttachmentCopyState.Idle
@@ -538,7 +530,7 @@ internal fun NotecardReaderBottomSheet(
                                                                     .testTag("notecard_attachment_copy_button_$index"),
                                                             ) {
                                                                 Icon(
-                                                                    imageVector = Icons.Filled.Check,
+                                                                    imageVector = LinkpointIcons.Status.Confirm,
                                                                     contentDescription = null,
                                                                     modifier = Modifier.size(18.dp),
                                                                 )
@@ -588,10 +580,10 @@ internal fun NotecardReaderBottomSheet(
             }
 
             ThemedHorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -618,7 +610,7 @@ internal fun NotecardReaderBottomSheet(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("inventory_notecard_edit_button"),
                     ) {
-                        Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.social_info_edit))
                     }

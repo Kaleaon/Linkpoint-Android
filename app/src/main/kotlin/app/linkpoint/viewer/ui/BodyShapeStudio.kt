@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.CloudDone
@@ -53,6 +54,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -389,12 +391,21 @@ internal fun BodyShapeStudioContent(
         )
     }
 
+    val shapeListState = rememberLazyListState()
+    LaunchedEffect(trimmedQuery) {
+        // Header + search + category chips fill the first screen; bring the
+        // first matching slider into view when a search is entered.
+        if (trimmedQuery.isNotEmpty() && grouped.isNotEmpty()) {
+            shapeListState.scrollToItem(4)
+        }
+    }
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = shapeListState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("shape_studio_list"),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compactHeader) 8.dp else 14.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (compactHeader) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.menuItemHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             item(key = "shape_header") {
@@ -579,7 +590,7 @@ internal fun BodyShapeStudioContent(
                         text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             } else {
@@ -719,7 +730,7 @@ internal fun BodyShapeHistoryBar(
             onClick = onUndo,
             variant = ThemedButtonVariant.OUTLINED,
             enabled = editorState.canUndo && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = undoStateDesc }
@@ -733,7 +744,7 @@ internal fun BodyShapeHistoryBar(
             onClick = onRedo,
             variant = ThemedButtonVariant.OUTLINED,
             enabled = editorState.canRedo && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = redoStateDesc }
@@ -747,7 +758,7 @@ internal fun BodyShapeHistoryBar(
             onClick = onToggleCompare,
             variant = if (editorState.comparingBaseline) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
             enabled = editorState.canCompare && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = compareStateDesc }
@@ -786,7 +797,7 @@ private fun BodyShapeActionRow(
                 onClick = onRevert,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = editorState.canRevert && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_revert"),
@@ -797,7 +808,7 @@ private fun BodyShapeActionRow(
                 onClick = onResetNeutral,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_reset_defaults"),
@@ -813,7 +824,7 @@ private fun BodyShapeActionRow(
             ThemedButton(
                 onClick = onSyncToGrid,
                 enabled = canPersist,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_sync_grid"),
@@ -834,7 +845,7 @@ private fun BodyShapeActionRow(
                 onClick = onSaveAsNew,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = canPersist,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_save_as_new"),
@@ -853,7 +864,7 @@ private fun BodyShapeActionRow(
                 onClick = onExportXml,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -871,7 +882,7 @@ private fun BodyShapeActionRow(
                 onClick = onImportXml,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -935,7 +946,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_progress_banner"),
@@ -943,7 +954,7 @@ private fun BodyShapeStatusBanner(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
                         .linkpointPoliteStatus(progressText, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -968,7 +979,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.55f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_error_banner"),
@@ -976,7 +987,7 @@ private fun BodyShapeStatusBanner(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -1026,7 +1037,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.45f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_disconnected_banner"),
@@ -1034,7 +1045,7 @@ private fun BodyShapeStatusBanner(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -1061,7 +1072,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_success_banner"),
@@ -1069,7 +1080,7 @@ private fun BodyShapeStatusBanner(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .linkpointPoliteStatus(successMessage, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1093,7 +1104,7 @@ private fun BodyShapeStatusBanner(
         ThemedSurface(
             shape = MaterialTheme.shapes.small,
             containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-            borderColor = cs.error.copy(alpha = 0.55f),
+            borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("shape_xml_error_banner"),
@@ -1101,7 +1112,7 @@ private fun BodyShapeStatusBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1262,5 +1273,9 @@ internal fun shapeCategoryLabel(category: String): String = when (category) {
     "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
     "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
     "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
+    VisualParams.PHYSICS_CAT_BREAST_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_bounce)
+    VisualParams.PHYSICS_CAT_BREAST_CLEAVAGE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_cleavage_sway)
+    VisualParams.PHYSICS_CAT_BELLY_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_belly_bounce)
+    VisualParams.PHYSICS_CAT_BUTT_BOUNCE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_butt_bounce_sway)
     else -> category
 }

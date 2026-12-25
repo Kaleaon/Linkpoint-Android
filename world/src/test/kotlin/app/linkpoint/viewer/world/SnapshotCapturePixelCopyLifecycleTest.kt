@@ -499,7 +499,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
         val result = assertNotNullAndReturn(deferred.await())
         try {
             assertTrue("Camera background bitmap must be recycled after compositing", cameraBg.isRecycled)
-            assertTrue("3D overlay bitmap must be recycled after compositing", overlay.isRecycled)
+            assertTrue("Mutable 3D overlay bitmap should be composited in place", result === overlay)
             assertFalse("Composited output bitmap must remain valid", result.isRecycled)
 
             val bgPixel = result.getPixel(2, 2)

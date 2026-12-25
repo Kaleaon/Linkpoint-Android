@@ -30,15 +30,6 @@ import java.util.concurrent.atomic.AtomicReference
  * See tools/opensim/live.py for setting the simulator up.
  */
 class OpenSimLiveTest {
-    private suspend fun <T> eventually(timeoutMs: Long = 30_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(50)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
-
     private suspend fun login(http: UrlConnectionHttp, url: String): LoginResult = LoginClient.login(
         http,
         LoginRequest(
@@ -51,12 +42,12 @@ class OpenSimLiveTest {
 
     /** OpenSim answers "already logged in" for about a minute after a session ended without a logout. */
     private suspend fun loginPatiently(http: UrlConnectionHttp, url: String): LoginResult {
-        val end = System.currentTimeMillis() + 120_000
+        val deadlineNs = System.nanoTime() + 120_000L * 1_000_000L
         while (true) {
             try {
                 return login(http, url)
             } catch (e: LoginFailure) {
-                if (!e.message.contains("already logged in") || System.currentTimeMillis() > end) throw e
+                if (!e.message.contains("already logged in") || System.nanoTime() > deadlineNs) throw e
                 delay(3000)
             }
         }
@@ -70,30 +61,58 @@ class OpenSimLiveTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            val result = recorder.measure("login", recorder.budgets.loginMs) {
-                val loginResult = loginPatiently(http, url!!)
-                s.connect(loginResult)
-                loginResult
+            val loginStartNs = System.nanoTime()
+            val result = loginPatiently(http, url!!)
+            val connectStartNs = System.nanoTime()
+            val regionHandshakeArrival = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                val info = s.region.awaitStateValue(timeoutMs = 30_000L, what = "region handshake") {
+                    it?.takeIf { regionInfo -> !regionInfo.name.isNullOrEmpty() }
+                }
+                info to System.nanoTime()
             }
+            val capabilitiesArrival = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                val caps = s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") {
+                    it.takeIf { map -> map.isNotEmpty() }
+                }
+                caps to System.nanoTime()
+            }
+            s.connect(result)
+            recorder.recordOperationNanos("login", System.nanoTime() - loginStartNs, recorder.budgets.loginMs)
             assertEquals(ConnectionState.CONNECTED, s.state.value)
-            val region = recorder.measure("region_handshake", recorder.budgets.regionHandshakeMs) {
-                eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-            }
+            val (region, regionDoneNs) = regionHandshakeArrival.await()
+            recorder.recordOperationNanos(
+                "region_handshake",
+                (regionDoneNs - connectStartNs).coerceAtLeast(1L),
+                recorder.budgets.regionHandshakeMs,
+            )
             println("LIVE region=${region.name} grid=${region.gridX},${region.gridY} water=${region.waterHeight} terrainInfo=${region.terrain != null}")
             val _ = recorder.measure("terrain_completion", recorder.budgets.terrainCompletionMs) {
-                eventually(what = "terrain") { s.heightmap.takeIf { it.isComplete } }
+                s.terrainVersion.awaitStateValue(timeoutMs = 30_000L, what = "terrain") {
+                    s.heightmap.takeIf { it.isComplete }
+                }
             }
             println("LIVE terrain complete; height at 128,128 = ${s.heightmap.at(128f, 128f)}")
-            val _ = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
-                eventually(what = "capabilities") { s.capabilities.value.takeIf { it.isNotEmpty() } }
-            }
+            val (_, capsDoneNs) = capabilitiesArrival.await()
+            recorder.recordOperationNanos(
+                "capabilities",
+                (capsDoneNs - connectStartNs).coerceAtLeast(1L),
+                recorder.budgets.capabilitiesMs,
+            )
             println("LIVE caps=${s.capabilities.value.keys.sorted()}")
             delay(5000)
             println("LIVE objects=${s.scene.size} avatars=${s.scene.snapshot().count { it.isAvatar }} inventoryRoot=${result.inventoryRootId}")
+            val chatMessage = "hello from Linkpoint core"
+            val baselineChatCount = s.chat.value.count { it.text == chatMessage }
             val chatStartNs = System.nanoTime()
-            s.sendChat("hello from Linkpoint core")
-            val _ = eventually(what = "own chat echo") { s.chat.value.lastOrNull { it.text == "hello from Linkpoint core" } }
-            recorder.recordOperation("chat_echo", (System.nanoTime() - chatStartNs) / 1_000_000L, recorder.budgets.chatEchoMs)
+            s.sendChat(chatMessage)
+            val _ = s.chat.awaitStateValue(timeoutMs = 30_000L, what = "own chat echo") { list ->
+                if (list.count { it.text == chatMessage } > baselineChatCount) {
+                    list.lastOrNull { it.text == chatMessage }
+                } else {
+                    null
+                }
+            }
+            recorder.recordOperationNanos("chat_echo", System.nanoTime() - chatStartNs, recorder.budgets.chatEchoMs)
             recorder.recordCircuit(s.currentCircuit)
             s.logout()
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
@@ -115,14 +134,16 @@ class OpenSimLiveTest {
         quietWindowMs: Long = 500L,
         maxWaitMs: Long = 10_000L,
     ) {
-        val deadline = System.currentTimeMillis() + maxWaitMs
+        val deadlineNs = System.nanoTime() + maxWaitMs * 1_000_000L
         val _ = scene.awaitSceneValue(timeoutMs = maxWaitMs, what = "non-avatar objects streamed") {
             it.snapshot().firstOrNull { obj -> !obj.isAvatar }
         }
         var lastRev = scene.structuralRevision.value
-        while (System.currentTimeMillis() < deadline) {
-            val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
-            val nextRev = withTimeoutOrNull(minOf(quietWindowMs, remaining)) {
+        while (true) {
+            val remainingNs = deadlineNs - System.nanoTime()
+            if (remainingNs <= 0L) break
+            val remainingMs = (remainingNs / 1_000_000L).coerceAtLeast(1L)
+            val nextRev = withTimeoutOrNull(minOf(quietWindowMs, remainingMs)) {
                 scene.structuralRevision.first { it != lastRev }
             } ?: break
             lastRev = nextRev
@@ -140,14 +161,17 @@ class OpenSimLiveTest {
         val ais3Url = AtomicReference<String?>(null)
 
         val eventQueueSamplesMs = CopyOnWriteArrayList<Long>()
+        val eventQueueSamplesNs = CopyOnWriteArrayList<Long>()
         val getTextureSamplesMs = CopyOnWriteArrayList<Long>()
         val getMesh2SamplesMs = CopyOnWriteArrayList<Long>()
         val ais3SamplesMs = CopyOnWriteArrayList<Long>()
 
-        private fun recordIfMatched(url: String, elapsedMs: Long) {
+        private fun recordIfMatched(url: String, elapsedNs: Long) {
+            val elapsedMs = (elapsedNs / 1_000_000L).coerceAtLeast(0L)
             val eq = eventQueueUrl.get()
             if (eq != null && url.startsWith(eq)) {
                 eventQueueSamplesMs += elapsedMs
+                eventQueueSamplesNs += elapsedNs.coerceAtLeast(0L)
                 return
             }
             val tex = getTextureUrl.get()
@@ -178,7 +202,7 @@ class OpenSimLiveTest {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
             val startNs = System.nanoTime()
             val response = delegate.get(url, headers, timeoutMs, maxResponseBytes)
-            recordIfMatched(url, (System.nanoTime() - startNs) / 1_000_000L)
+            recordIfMatched(url, System.nanoTime() - startNs)
             return response
         }
 
@@ -192,11 +216,11 @@ class OpenSimLiveTest {
         ): HttpResponse {
             val startNs = System.nanoTime()
             val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
-            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            val elapsedNs = System.nanoTime() - startNs
             captureCapabilitiesFromSeed(url, response)
             // Exclude HTTP 499/502 idle EventQueueGet long-poll timeouts (~25-30s) from latency samples.
             if (response.ok) {
-                recordIfMatched(url, elapsedMs)
+                recordIfMatched(url, elapsedNs)
             }
             return response
         }
@@ -211,14 +235,14 @@ class OpenSimLiveTest {
         ): HttpResponse {
             val startNs = System.nanoTime()
             val response = delegate.put(url, body, contentType, headers, timeoutMs, maxResponseBytes)
-            recordIfMatched(url, (System.nanoTime() - startNs) / 1_000_000L)
+            recordIfMatched(url, System.nanoTime() - startNs)
             return response
         }
 
         override suspend fun delete(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
             val startNs = System.nanoTime()
             val response = delegate.delete(url, headers, timeoutMs, maxResponseBytes)
-            recordIfMatched(url, (System.nanoTime() - startNs) / 1_000_000L)
+            recordIfMatched(url, System.nanoTime() - startNs)
             return response
         }
 
@@ -233,7 +257,7 @@ class OpenSimLiveTest {
         ): HttpResponse {
             val startNs = System.nanoTime()
             val response = delegate.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
-            recordIfMatched(url, (System.nanoTime() - startNs) / 1_000_000L)
+            recordIfMatched(url, System.nanoTime() - startNs)
             return response
         }
 
@@ -268,7 +292,7 @@ class OpenSimLiveTest {
             val objStartNs = System.nanoTime()
             awaitSceneSettled(s.scene, quietWindowMs = 500L, maxWaitMs = recorder.budgets.objectStreamingMs)
             val objs = s.scene.snapshot().filter { !it.isAvatar }
-            recorder.recordOperation("object_streaming", (System.nanoTime() - objStartNs) / 1_000_000L, recorder.budgets.objectStreamingMs)
+            recorder.recordOperationNanos("object_streaming", System.nanoTime() - objStartNs, recorder.budgets.objectStreamingMs)
             println("LIVE scene: ${objs.size} objects")
             val texIds = LinkedHashSet<java.util.UUID>()
             val geoStartNs = System.nanoTime()
@@ -288,7 +312,7 @@ class OpenSimLiveTest {
                     }
                 println("LIVE  #${o.localId} pcode=${o.pcode} pos=${o.position} scale=${o.scale} parent=${o.parentId} text='${o.text}' particles=${o.particles != null} -> $geo")
             }
-            recorder.recordOperation("prim_geometry", (System.nanoTime() - geoStartNs) / 1_000_000L, recorder.budgets.primGeometryMs)
+            recorder.recordOperationNanos("prim_geometry", System.nanoTime() - geoStartNs, recorder.budgets.primGeometryMs)
             val assetStartNs = System.nanoTime()
             val texScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default)
             val textures = TextureFetcher(http, texScope, { caps["GetTexture"] })
@@ -296,10 +320,10 @@ class OpenSimLiveTest {
             val texStartNs = System.nanoTime()
             wanted.forEach { val _ = textures.request(it) }
             texScope.awaitIdle(timeoutMs = recorder.budgets.getTextureMs.coerceAtLeast(8_000L), what = "GetTexture fetches")
-            val texElapsedMs = (System.nanoTime() - texStartNs) / 1_000_000L
-            recorder.recordCapabilityLatency(
+            val texElapsedNs = System.nanoTime() - texStartNs
+            recorder.recordCapabilityLatencyNanos(
                 capability = "GetTexture",
-                elapsedMs = texElapsedMs,
+                elapsedNanos = texElapsedNs,
                 samplesMs = http.getTextureSamplesMs.toList(),
             )
             for (id in wanted) println("LIVE  texture $id -> ${textures.peek(id)?.let { "${it.width}x${it.height}, ${it.levels.size} mips" } ?: "NOT LOADED"}")
@@ -322,19 +346,18 @@ class OpenSimLiveTest {
                 }
             }
             val _ = withTimeoutOrNull(recorder.budgets.getMesh2Ms.coerceAtLeast(8_000L)) { meshDeferreds.awaitAll() }
-            val meshElapsedMs = (System.nanoTime() - meshStartNs) / 1_000_000L
+            val meshElapsedNs = System.nanoTime() - meshStartNs
             val meshSamples = if (http.getMesh2SamplesMs.isNotEmpty()) http.getMesh2SamplesMs.toList() else meshSampleTimes.toList()
-            recorder.recordCapabilityLatency(
+            recorder.recordCapabilityLatencyNanos(
                 capability = "GetMesh2",
-                elapsedMs = meshElapsedMs,
+                elapsedNanos = meshElapsedNs,
                 samplesMs = meshSamples,
             )
 
             val sculptStartNs = System.nanoTime()
             sculptAssetIds.forEach { val _ = sculpts.request(it) }
             sculptScope.awaitIdle(timeoutMs = recorder.budgets.sculptFetchMs.coerceAtLeast(8_000L), what = "sculpt fetches")
-            val sculptElapsedMs = (System.nanoTime() - sculptStartNs) / 1_000_000L
-            recorder.recordOperation("sculpt_fetch", sculptElapsedMs, recorder.budgets.sculptFetchMs)
+            recorder.recordOperationNanos("sculpt_fetch", System.nanoTime() - sculptStartNs, recorder.budgets.sculptFetchMs)
 
             for (o in objs) {
                 val sc = o.sculpt ?: continue
@@ -344,14 +367,15 @@ class OpenSimLiveTest {
                     println("LIVE  sculpt ${sc.assetId} -> ${sculpts.peek(sc.assetId)?.let { img -> "${Sculpt.build(img, sc.type).vertexCount} verts" } ?: "NOT LOADED"}")
                 }
             }
-            recorder.recordOperation("asset_fetch", (System.nanoTime() - assetStartNs) / 1_000_000L, recorder.budgets.assetFetchMs)
+            recorder.recordOperationNanos("asset_fetch", System.nanoTime() - assetStartNs, recorder.budgets.assetFetchMs)
 
             // Record EventQueueGet P50/P95 samples collected during the session.
             val eqSamples = http.eventQueueSamplesMs.toList()
-            if (eqSamples.isNotEmpty()) {
-                recorder.recordCapabilityLatency(
+            val eqSamplesNs = http.eventQueueSamplesNs.toList()
+            if (eqSamples.isNotEmpty() && eqSamplesNs.isNotEmpty()) {
+                recorder.recordCapabilityLatencyNanos(
                     capability = "EventQueueGet",
-                    elapsedMs = eqSamples.last(),
+                    elapsedNanos = eqSamplesNs.last(),
                     samplesMs = eqSamples,
                 )
             } else {
@@ -375,11 +399,11 @@ class OpenSimLiveTest {
                     val ais = AisClient(HttpAisTransport(http), aisUrl)
                     val aisStartNs = System.nanoTime()
                     val createdFolderId = ais.createFolder(parentId = rootId.toString(), name = "LinkpointLiveAisProbe")
-                    val aisElapsedMs = (System.nanoTime() - aisStartNs) / 1_000_000L
+                    val aisElapsedNs = System.nanoTime() - aisStartNs
                     val _ = runCatching { ais.deleteFolder(createdFolderId) }
-                    recorder.recordCapabilityLatency(
+                    recorder.recordCapabilityLatencyNanos(
                         capability = "AIS3",
-                        elapsedMs = aisElapsedMs,
+                        elapsedNanos = aisElapsedNs,
                         samplesMs = http.ais3SamplesMs.toList(),
                     )
                 }
@@ -430,13 +454,13 @@ class OpenSimLiveTest {
                 result
             }
             val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
-                eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
+                s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") { it.takeIf { map -> "GetTexture" in map } }
             }
             // Wait for the object stream to settle.
             var last = -1
             var stable = 0
-            val t0 = System.currentTimeMillis()
-            while (stable < 6 && System.currentTimeMillis() - t0 < 120_000) {
+            val t0Ns = System.nanoTime()
+            while (stable < 6 && System.nanoTime() - t0Ns < 120_000_000_000L) {
                 delay(1000)
                 val n = s.scene.size
                 if (n == last) {
@@ -446,10 +470,10 @@ class OpenSimLiveTest {
                     last = n
                 }
             }
-            val objectStreamMs = System.currentTimeMillis() - t0
-            recorder.recordOperation("object_streaming", objectStreamMs, recorder.budgets.bigObjectStreamingMs)
+            val objectStreamNs = System.nanoTime() - t0Ns
+            recorder.recordOperationNanos("object_streaming", objectStreamNs, recorder.budgets.bigObjectStreamingMs)
             val objs = s.scene.snapshot().filter { !it.isAvatar }
-            println("LIVE streamed ${objs.size} objects in ${objectStreamMs / 1000}s; root=${objs.count { it.parentId == 0L }} child=${objs.count { it.parentId != 0L }}")
+            println("LIVE streamed ${objs.size} objects in ${objectStreamNs / 1_000_000_000L}s; root=${objs.count { it.parentId == 0L }} child=${objs.count { it.parentId != 0L }}")
             println("LIVE kinds: plain=${objs.count { it.sculpt == null }} mesh=${objs.count { it.sculpt?.kind == SculptKind.MESH }} sculpt=${objs.count { it.sculpt?.kind == SculptKind.SCULPT }} particles=${objs.count { it.particles != null }} text=${objs.count { !it.text.isNullOrEmpty() }} withTextures=${objs.count { it.textures != null }}")
 
             var tris = 0L
@@ -461,9 +485,9 @@ class OpenSimLiveTest {
                     geoFail += "${o.localId}: $e"
                 }
             }
-            val primGeoMs = (System.nanoTime() - g0) / 1_000_000L
-            recorder.recordOperation("prim_geometry", primGeoMs, recorder.budgets.primGeometryMs)
-            println("LIVE prim geometry: ${objs.count { it.sculpt == null } - geoFail.size} ok, ${geoFail.size} failed, $tris triangles, $primGeoMs ms; ${geoFail.take(3)}")
+            val primGeoNs = System.nanoTime() - g0
+            recorder.recordOperationNanos("prim_geometry", primGeoNs, recorder.budgets.primGeometryMs)
+            println("LIVE prim geometry: ${objs.count { it.sculpt == null } - geoFail.size} ok, ${geoFail.size} failed, $tris triangles, ${LiveLatencyRecorder.nanosToElapsedMs(primGeoNs)} ms; ${geoFail.take(3)}")
 
             // OARs often omit assets they reference; OPENSIM_ASSET_IDS (one id per line) restricts requests to ones the archive holds.
             val present = System.getenv("OPENSIM_ASSET_IDS")?.let { f -> java.io.File(f).readLines().map { it.trim() }.toHashSet() }
@@ -485,7 +509,7 @@ class OpenSimLiveTest {
             val meshes = MeshFetcher(http, scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
             val sculpts = SculptFetcher(http, scope, { caps["GetTexture"] })
             val textures = TextureFetcher(http, scope, { caps["GetTexture"] })
-            val a0 = System.currentTimeMillis()
+            val a0Ns = System.nanoTime()
             meshIds.forEach { val _ = meshes.request(it) }
             sculptIds.forEach { val _ = sculpts.request(it) }
             texList.forEach { val _ = textures.request(it) }
@@ -493,26 +517,26 @@ class OpenSimLiveTest {
             fun sculptsDone() = sculptIds.all { sculpts.peek(it) != null || sculpts.failure(it) != null }
             fun texturesDone() = texList.all { textures.peek(it) != null || textures.failure(it) != null }
             fun done() = meshesDone() && sculptsDone() && texturesDone()
-            var meshDoneAt: Long? = if (meshIds.isEmpty()) a0 else null
-            var sculptDoneAt: Long? = if (sculptIds.isEmpty()) a0 else null
-            var texDoneAt: Long? = if (texList.isEmpty()) a0 else null
-            while (!done() && System.currentTimeMillis() - a0 < 300_000) {
-                val now = System.currentTimeMillis()
-                if (meshDoneAt == null && meshesDone()) meshDoneAt = now
-                if (sculptDoneAt == null && sculptsDone()) sculptDoneAt = now
-                if (texDoneAt == null && texturesDone()) texDoneAt = now
+            var meshDoneAtNs: Long? = if (meshIds.isEmpty()) a0Ns else null
+            var sculptDoneAtNs: Long? = if (sculptIds.isEmpty()) a0Ns else null
+            var texDoneAtNs: Long? = if (texList.isEmpty()) a0Ns else null
+            while (!done() && System.nanoTime() - a0Ns < 300_000_000_000L) {
+                val nowNs = System.nanoTime()
+                if (meshDoneAtNs == null && meshesDone()) meshDoneAtNs = nowNs
+                if (sculptDoneAtNs == null && sculptsDone()) sculptDoneAtNs = nowNs
+                if (texDoneAtNs == null && texturesDone()) texDoneAtNs = nowNs
                 delay(500)
             }
-            val finishedAt = System.currentTimeMillis()
-            val assetFetchMs = finishedAt - a0
-            val texFetchMs = (texDoneAt ?: finishedAt) - a0
-            val meshFetchMs = (meshDoneAt ?: finishedAt) - a0
-            val sculptFetchMs = (sculptDoneAt ?: finishedAt) - a0
-            recorder.recordOperation("get_texture", texFetchMs, maxOf(recorder.budgets.getTextureMs, recorder.budgets.bigAssetFetchMs))
-            recorder.recordOperation("get_mesh2", meshFetchMs, maxOf(recorder.budgets.getMesh2Ms, recorder.budgets.bigAssetFetchMs))
-            recorder.recordOperation("sculpt_fetch", sculptFetchMs, maxOf(recorder.budgets.sculptFetchMs, recorder.budgets.bigAssetFetchMs))
-            recorder.recordOperation("asset_fetch", assetFetchMs, recorder.budgets.bigAssetFetchMs)
-            println("LIVE assets waited ${assetFetchMs / 1000}s, finished=${done()}")
+            val finishedAtNs = System.nanoTime()
+            val assetFetchNs = finishedAtNs - a0Ns
+            val texFetchNs = (texDoneAtNs ?: finishedAtNs) - a0Ns
+            val meshFetchNs = (meshDoneAtNs ?: finishedAtNs) - a0Ns
+            val sculptFetchNs = (sculptDoneAtNs ?: finishedAtNs) - a0Ns
+            recorder.recordOperationNanos("get_texture", texFetchNs, maxOf(recorder.budgets.getTextureMs, recorder.budgets.bigAssetFetchMs))
+            recorder.recordOperationNanos("get_mesh2", meshFetchNs, maxOf(recorder.budgets.getMesh2Ms, recorder.budgets.bigAssetFetchMs))
+            recorder.recordOperationNanos("sculpt_fetch", sculptFetchNs, maxOf(recorder.budgets.sculptFetchMs, recorder.budgets.bigAssetFetchMs))
+            recorder.recordOperationNanos("asset_fetch", assetFetchNs, recorder.budgets.bigAssetFetchMs)
+            println("LIVE assets waited ${assetFetchNs / 1_000_000_000L}s, finished=${done()}")
             val mOk = meshIds.count { meshes.peek(it) != null }
             val mFail = meshIds.mapNotNull { meshes.failure(it)?.toString() }
             println("LIVE meshes: requested ${meshIds.size}, decoded $mOk, failed ${mFail.size}, pending ${meshIds.size - mOk - mFail.size}; triangles=${meshIds.sumOf { meshes.peek(it)?.faces?.sumOf { f -> f.indices.size / 3 } ?: 0 }}; failures: ${mFail.groupingBy { it.take(90) }.eachCount().entries.take(5)}")

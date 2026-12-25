@@ -506,6 +506,98 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun chatAnnouncementCoalescerTailFirstScanFiltersImHandlesBurstsAndHistoricalEntries() {
+        val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
+        val localFilter: (ChatEntry) -> Boolean = {
+            it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM
+        }
+
+        class CountingList(private val delegate: List<ChatEntry>) : AbstractList<ChatEntry>() {
+            var reads: Long = 0L
+                private set
+
+            override val size: Int
+                get() = delegate.size
+
+            override fun get(index: Int): ChatEntry {
+                reads++
+                return delegate[index]
+            }
+        }
+
+        val initial = (1L..1_000L).map { id ->
+            ChatEntry(
+                id = id,
+                kind = ChatKind.LOCAL,
+                fromName = "History",
+                fromId = alice,
+                text = "Line $id",
+                timestampMs = id * 10L,
+                isHistorical = id <= 100L,
+            )
+        }
+        val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+        assertFalse(coalescer.ingest(initial, entryFilter = localFilter))
+
+        // 1-on-1 IM appended at tail must be skipped in O(1) without queuing, while advancing lastSeenId.
+        val withIm = CountingList(
+            initial + ChatEntry(
+                id = 1_001L,
+                kind = ChatKind.IM,
+                fromName = "Alice",
+                fromId = alice,
+                text = "Private IM",
+                outgoing = false,
+                timestampMs = 20_000L,
+            ),
+        )
+        assertFalse(coalescer.ingest(withIm, entryFilter = localFilter))
+        assertNull(coalescer.flush(nowMs = 20_000L))
+        assertTrue("Expected O(1) tail scan for IM (<= 5 reads), got ${withIm.reads}", withIm.reads <= 5L)
+
+        // Burst of 15 local messages (>12) interleaved with an IM and a historical entry.
+        val burstAdditions = buildList {
+            for (i in 1..15) {
+                this += ChatEntry(
+                    id = 1_001L + i.toLong(),
+                    kind = ChatKind.LOCAL,
+                    fromName = "Bob",
+                    fromId = bob,
+                    text = "Burst $i",
+                    outgoing = false,
+                    timestampMs = 21_000L + i * 10L,
+                )
+            }
+            this += ChatEntry(
+                id = 1_017L,
+                kind = ChatKind.IM,
+                fromName = "Alice",
+                fromId = alice,
+                text = "Ignored IM in burst",
+                outgoing = false,
+                timestampMs = 21_200L,
+            )
+            this += ChatEntry(
+                id = 1_018L,
+                kind = ChatKind.LOCAL,
+                fromName = "Archive",
+                fromId = alice,
+                text = "Historical replay",
+                outgoing = false,
+                timestampMs = 21_250L,
+                isHistorical = true,
+            )
+        }
+        val withBurst = CountingList(withIm + burstAdditions)
+        assertTrue(coalescer.ingest(withBurst, entryFilter = localFilter))
+        assertTrue("Expected bounded tail scan for burst (<= 50 reads), got ${withBurst.reads}", withBurst.reads <= 50L)
+
+        val announcement = coalescer.flush(nowMs = 22_000L)
+        assertEquals("15 new messages. Latest from Bob: Burst 15", announcement)
+    }
+
+    @Test
     fun chatAnnouncementCoalescerHandlesGroupChatAndSuppressionWithoutReplay() {
         val groupId = UUID.randomUUID()
         val mutedSender = UUID.randomUUID()
@@ -1127,6 +1219,10 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesHomeActionsBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesLandmarkCardHeader.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateFolderDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedInlineStatusBanner.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/HoldActionAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
@@ -1135,6 +1231,17 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCaptureTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SecurityBiometricSettingsPanel.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AccountMaturitySettingsPanel.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsChatCommandAndAutoReplaceSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsDialogHost.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsOverheadChatBubblesSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsHudOverlayLayoutPanel.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
@@ -1634,10 +1741,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriRoutineTriggerConfirmDialogContent.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriGroupInspectorDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
             )
         for (relPath in groupFiles) {
             val content = resolveAppFile(relPath).readText()
@@ -2778,6 +2882,26 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun modalDialogsDoNotHideSoftKeyBarWithoutReplacement() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val hideSoftKeyBarRegex = Regex("""showSoftKeyBar\s*=\s*false""")
+        val replacementSoftKeyBarRegex = Regex("""(?:Modal)?SoftKeyBar\s*\(""")
+        val violations = mutableListOf<String>()
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val src = file.readText()
+                if (hideSoftKeyBarRegex.find(src) != null && replacementSoftKeyBarRegex.find(src) == null) {
+                    violations += "${file.name} sets showSoftKeyBar = false without rendering a replacement SoftKeyBar"
+                }
+            }
+        assertTrue(
+            "Modal dialogs must not hide ModalSoftKeyBar without rendering a replacement:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun voiceCockpitPillHoldToTalkDelegatesToThemedHoldActionButtonAndUpdatesPttState() {
         assertTrue(
             shouldUseDirectHoldToTalkPill(
@@ -3257,11 +3381,10 @@ class AccessibleControlsTest {
             ),
         )
 
-        // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
-        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
-        val hostFn = controlsSrc
+        // Verify AccessibleModalOverlayHost wiring in AccessibleModalOverlayHost.kt
+        val hostFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt")
+            .readText()
             .substringAfter("fun AccessibleModalOverlayHost(")
-            .substringBefore("internal class WorldTextInputFocusHandle(")
         assertTrue("AccessibleModalOverlayHost must use Dialog", hostFn.contains("Dialog("))
         assertTrue(
             "AccessibleModalOverlayHost must configure DialogProperties with full-bleed non-outside-dismiss modal isolation",
@@ -3295,13 +3418,41 @@ class AccessibleControlsTest {
         )
         assertFalse("PlacesDrawer must not attach indication = null to a focusable scrim", placesFn.contains("indication = null"))
 
+        // SnapshotPreviewSheet migrated from the Dialog-based AccessibleModalOverlayHost to
+        // ThemedBottomSheet, which provides the same accessibleOverlayPane paneTitle semantics
+        // and Escape dismissal (asserted on ThemedBottomSheetImpl below) plus adaptive
+        // bottom/side/centered presentation. Pin the equivalent host contract instead of the
+        // old host name: pane title, dismiss gating, and delegated focusable header.
         val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
             .readText()
             .substringAfter("fun SnapshotPreviewSheet(")
-        assertTrue("SnapshotPreviewSheet must use AccessibleModalOverlayHost", snapshotFn.contains("AccessibleModalOverlayHost("))
-        assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
+        assertTrue("SnapshotPreviewSheet must use ThemedBottomSheet", "ThemedBottomSheet(" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must pass pane title into ThemedBottomSheet", "paneTitleText = sheetTitle" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into ThemedBottomSheet", "canDismiss = canDismiss" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must route dismissal through dismissSheet", "onDismissRequest = dismissSheet" in snapshotFn)
+        assertTrue(
+            "SnapshotPreviewSheet must delegate header focus into ThemedBottomSheet",
+            "delegateHeaderFocus = true" in snapshotFn &&
+                "headerFocusRequester = headerFocusRequester" in snapshotFn,
+        )
         assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
         assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
+
+        // ThemedBottomSheet must keep providing the semantics AccessibleModalOverlayHost gave
+        // SnapshotPreviewSheet: accessibleOverlayPane paneTitle and Escape dismissal gated
+        // on canDismiss via shouldDismissOverlayOnKeyEvent.
+        val themedSheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt")
+            .readText()
+        assertTrue(
+            "ThemedBottomSheet must apply accessibleOverlayPane(paneTitleText)",
+            "Modifier.accessibleOverlayPane(paneTitleText)" in themedSheetSrc,
+        )
+        val themedSheetImpl = themedSheetSrc.substringAfter("private fun ThemedBottomSheetImpl(")
+        assertTrue(
+            "ThemedBottomSheet must handle Escape via onPreviewKeyEvent",
+            ".onPreviewKeyEvent" in themedSheetImpl &&
+                "shouldDismissOverlayOnKeyEvent(" in themedSheetImpl,
+        )
     }
 
     @Test
@@ -3598,6 +3749,71 @@ class AccessibleControlsTest {
                 "calls outside components/ThemedControls.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
+        )
+    }
+
+    private fun findRawBasicTextFieldWithoutFocusRing(relPath: String, lines: List<String>): List<String> {
+        val codeLines = stripCommentsPreservingLineCount(lines)
+        val rawBasicTextFieldRegex = Regex("""(?<![A-Za-z0-9_])BasicTextField\s*\(""")
+        val focusRingRegex = Regex("""\blinkpointFocusRing(?:Indicator)?\s*\(""")
+        val interactionSourceRegex = Regex("""\binteractionSource\s*=""")
+        val fullCode = codeLines.joinToString("\n")
+        val hasFocusRingWiring = focusRingRegex.find(fullCode) != null && interactionSourceRegex.find(fullCode) != null
+        val violations = mutableListOf<String>()
+
+        for (idx in codeLines.indices) {
+            val codeLine = codeLines[idx]
+            var searchFrom = 0
+            while (searchFrom < codeLine.length) {
+                val match = rawBasicTextFieldRegex.find(codeLine, searchFrom) ?: break
+                searchFrom = match.range.last + 1
+                if (!hasFocusRingWiring) {
+                    violations += "$relPath:${idx + 1}: raw BasicTextField lacks linkpointFocusRing/interactionSource wiring; " +
+                        "use LinkpointInlineTextField or attach linkpointFocusRing"
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun allUiBasicTextFieldsAttachFocusRing() {
+        val approvedWrapperFiles = setOf("components/AccessibleControls.kt")
+        val violations = mutableListOf<String>()
+        for ((relPath, lines) in readUiKotlinFiles()) {
+            if (relPath in approvedWrapperFiles) continue
+            violations += findRawBasicTextFieldWithoutFocusRing(relPath, lines)
+        }
+
+        assertEquals(
+            "Expected 0 raw BasicTextField calls without linkpointFocusRing/interactionSource wiring " +
+                "outside components/AccessibleControls.kt, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun rawBasicTextFieldScannerRejectsMissingFocusRingAndAcceptsWiredOrWrapperCalls() {
+        val safeLines = listOf(
+            "// BasicTextField(value = \"\", onValueChange = {})",
+            "LinkpointInlineTextField(value = \"\", onValueChange = {}, fieldLabel = \"Query\")",
+            "val source = remember { MutableInteractionSource() }",
+            "ThemedSurface(modifier = Modifier.linkpointFocusRing(source)) {",
+            "    BasicTextField(value = \"\", onValueChange = {}, interactionSource = source)",
+            "}",
+        )
+        assertEquals(emptyList<String>(), findRawBasicTextFieldWithoutFocusRing("SafeInput.kt", safeLines))
+
+        val violatingLines = listOf(
+            "BasicTextField(value = query, onValueChange = onQueryChange)",
+        )
+        assertEquals(
+            listOf(
+                "UnsafeInput.kt:1: raw BasicTextField lacks linkpointFocusRing/interactionSource wiring; " +
+                    "use LinkpointInlineTextField or attach linkpointFocusRing",
+            ),
+            findRawBasicTextFieldWithoutFocusRing("UnsafeInput.kt", violatingLines),
         )
     }
 

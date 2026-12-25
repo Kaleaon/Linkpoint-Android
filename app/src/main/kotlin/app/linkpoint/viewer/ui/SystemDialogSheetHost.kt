@@ -25,12 +25,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +74,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
@@ -136,7 +135,7 @@ sealed class SystemDialogMoment(val priority: Int) {
     /** Priority 5: Standard script runtime permission (`llRequestPermissions`). */
     data class ScriptPermission(val prompt: ScriptPermissionPrompt) : SystemDialogMoment(5)
 
-    /** Priority 5: Second Life Experience permission request (`ExperiencePermissionRequest`). */
+    /** Priority 5: Second Life Experience permission request (UDP `ScriptQuestion` with `ExperienceID`). */
     data class ExperiencePermission(val prompt: ExperiencePermissionPrompt) : SystemDialogMoment(5)
 
     /** Priority 6: General simulator / estate alert (`NotificationKind.SIMULATOR_ALERT`). */
@@ -256,17 +255,17 @@ fun AutoPilotFloatingChip(
     }
     ThemedSurface(
         modifier = modifier
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .widthIn(max = 420.dp)
             .testTag("autopilot_status_banner"),
         role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.chipShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
     ) {
         Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -286,7 +285,7 @@ fun AutoPilotFloatingChip(
             ThemedButton(
                 onClick = onStop,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
@@ -677,7 +676,7 @@ private fun SystemDialogSheetContainer(
                         .fillMaxWidth()
                         .heightIn(max = constrainedMaxHeight)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding)
                         .testTag(sheetTestTag),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -717,7 +716,7 @@ private fun SystemDialogSheetContainer(
                                         text = stringResource(R.string.system_dialog_queue_counter, queueSize),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                                     )
                                 }
                             }
@@ -1070,7 +1069,7 @@ private fun OfferSheetContent(
 
         is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to Icons.Filled.Place
 
-        is PendingOffer.Friend -> stringResource(R.string.system_dialog_category_friendship_offer) to Icons.Filled.Groups
+        is PendingOffer.Friend -> stringResource(R.string.system_dialog_category_friendship_offer) to LinkpointIcons.Avatar.NearbyGroup
 
         is PendingOffer.InventoryOffer ->
             (
@@ -1081,9 +1080,9 @@ private fun OfferSheetContent(
                 }
                 ) to LinkpointIcons.Inventory.Object
 
-        is PendingOffer.GroupInvitation -> stringResource(R.string.system_dialog_category_group_invitation) to Icons.Filled.Groups
+        is PendingOffer.GroupInvitation -> stringResource(R.string.system_dialog_category_group_invitation) to LinkpointIcons.Avatar.NearbyGroup
 
-        is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_category_conference_invitation) to Icons.Filled.Groups
+        is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_category_conference_invitation) to LinkpointIcons.Avatar.NearbyGroup
     }
 
     val displaySender = if (hideNames && offer !is PendingOffer.InventoryOffer) {
@@ -1188,7 +1187,7 @@ private fun OfferSheetContent(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     )
                 }
                 if (offer.text.isNotBlank()) {
@@ -1669,7 +1668,7 @@ private fun ScriptDialogSheetContent(
         } else {
             stringResource(R.string.system_dialog_category_script_dialog)
         },
-        icon = Icons.Filled.Terminal,
+        icon = LinkpointIcons.System.DebugConsole,
         queueSize = queueSize,
         onClose = { session.dismissDialog(dialog) },
         modifier = modifier,
@@ -1713,6 +1712,8 @@ private fun ScriptDialogSheetContent(
                 sent
             },
         )
+        val objectFallback = stringResource(R.string.system_dialog_object_fallback)
+        val residentFallback = stringResource(R.string.notif_fallback_resident)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
@@ -1724,7 +1725,7 @@ private fun ScriptDialogSheetContent(
                         if (objectMuted) {
                             session.unmuteEntity(dialog.objectId, dialog.objectName)
                         } else {
-                            session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { "Object" }, isObject = true)
+                            session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { objectFallback }, isObject = true)
                         }
                     }
                 },
@@ -1751,7 +1752,7 @@ private fun ScriptDialogSheetContent(
                             if (ownerMuted) {
                                 session.unmuteEntity(ownerId, dialog.ownerName)
                             } else {
-                                session.muteEntity(ownerId, dialog.ownerName.ifBlank { "Resident" }, isObject = false)
+                                session.muteEntity(ownerId, dialog.ownerName.ifBlank { residentFallback }, isObject = false)
                             }
                         }
                     },

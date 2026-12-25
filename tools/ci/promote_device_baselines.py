@@ -1,0 +1,846 @@
+#!/usr/bin/env python3
+"""Validate and promote CI-calibrated device baselines and ART profiles.
+
+Ingests candidate artifacts produced by the read-only refresh workflows:
+- Emulator macrobenchmark (`macrobenchmark-baseline-refresh.yml`)
+- Emulator multi-teleport PSS soak (`pss-soak-baseline-refresh.yml`)
+- Emulator thermal stability (`thermal-stability-baseline-refresh.yml`)
+- ART baseline & startup profiles (`baseline-profile-refresh.yml` / `physical-device-lab.yml`)
+- Physical ARM64 macrobenchmark, PSS soak & thermal stability (`physical-device-lab.yml`)
+
+Validates every required candidate in the requested scope BEFORE writing any
+files (fail-closed, atomic validation), stages updated baselines/profiles into
+the repository, activates the corresponding one-way CI ratchets, and emits a
+Markdown provenance summary suitable for PR descriptions.
+
+Uses only the Python standard library.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any, Sequence
+
+_CI_DIR = Path(__file__).resolve().parent
+if str(_CI_DIR) not in sys.path:
+    sys.path.insert(0, str(_CI_DIR))
+
+import report_benchmarks
+import report_junit
+import report_pss_soak
+from strict_json import load_json_strict
+import verify_thermal_stability_report
+
+VALID_SCOPES: tuple[str, ...] = (
+    "emulator-macrobenchmark",
+    "emulator",
+    "profile",
+    "emulator-and-profile",
+    "physical",
+    "opensim",
+    "all",
+)
+
+SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
+    "emulator-macrobenchmark": ("macrobenchmark",),
+    "emulator": ("macrobenchmark", "pss_soak", "thermal_stability"),
+    "profile": ("baseline_profile", "startup_profile"),
+    "emulator-and-profile": (
+        "macrobenchmark",
+        "pss_soak",
+        "thermal_stability",
+        "baseline_profile",
+        "startup_profile",
+    ),
+    "physical": (
+        "physical_macrobenchmark",
+        "physical_pss_soak",
+        "physical_thermal_stability",
+    ),
+    "opensim": ("opensim_live_latency", "opensim_workload"),
+    "all": (
+        "macrobenchmark",
+        "pss_soak",
+        "thermal_stability",
+        "baseline_profile",
+        "startup_profile",
+        "physical_macrobenchmark",
+        "physical_pss_soak",
+        "physical_thermal_stability",
+        "opensim_live_latency",
+        "opensim_workload",
+    ),
+}
+
+DEFAULT_CANDIDATE_FILENAMES: dict[str, str] = {
+    "macrobenchmark": "macrobenchmark_baseline_candidate.json",
+    "pss_soak": "pss_soak_baseline_candidate.json",
+    "thermal_stability": "thermal_stability_baseline_candidate.json",
+    "baseline_profile": "baseline-prof.txt",
+    "startup_profile": "startup-prof.txt",
+    "physical_macrobenchmark": "macrobenchmark_baseline_physical_candidate.json",
+    "physical_pss_soak": "pss_soak_baseline_physical_candidate.json",
+    "physical_thermal_stability": "thermal_stability_baseline_physical_candidate.json",
+    "opensim_live_latency": "opensim_live_latency_baseline_candidate.json",
+    "opensim_workload": "opensim_workload_baseline_candidate.json",
+}
+
+TARGET_REL_PATHS: dict[str, str] = {
+    "macrobenchmark": "tools/ci/macrobenchmark_baseline.json",
+    "pss_soak": "tools/ci/pss_soak_baseline.json",
+    "thermal_stability": "tools/ci/thermal_stability_baseline.json",
+    "baseline_profile": "app/src/main/baseline-prof.txt",
+    "startup_profile": "app/src/main/startup-prof.txt",
+    "physical_macrobenchmark": "tools/ci/macrobenchmark_baseline_physical.json",
+    "physical_pss_soak": "tools/ci/pss_soak_baseline_physical.json",
+    "physical_thermal_stability": "tools/ci/thermal_stability_baseline_physical.json",
+    "opensim_live_latency": "tools/ci/opensim_live_latency_baseline.json",
+    "opensim_workload": "tools/ci/opensim_workload_baseline.json",
+}
+
+REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
+    "macrobenchmark": ".github/workflows/macrobenchmark-baseline-refresh.yml",
+    "pss_soak": ".github/workflows/pss-soak-baseline-refresh.yml",
+    "thermal_stability": ".github/workflows/thermal-stability-baseline-refresh.yml",
+    "physical_macrobenchmark": ".github/workflows/physical-device-lab.yml",
+    "physical_pss_soak": ".github/workflows/physical-device-lab.yml",
+    "physical_thermal_stability": ".github/workflows/physical-device-lab.yml",
+    "opensim_live_latency": ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+    "opensim_workload": ".github/workflows/benchmark-baseline-refresh.yml",
+}
+
+_ART_RULE_RE = re.compile(r"^[HSP]*L")
+_WILDCARD_METHOD_TOKEN = "->**(**)**"
+MIN_BASELINE_PROFILE_RULES = 10
+MIN_STARTUP_PROFILE_RULES = 1
+
+
+class PromotionValidationError(ValueError):
+    """Raised when a candidate artifact is missing or fails strict validation."""
+
+
+@dataclass(frozen=True)
+class ValidatedArtifact:
+    artifact_key: str
+    source_path: Path
+    target_rel_path: str
+    rendered_text: str
+    workflow: str
+    run_id: str
+    commit_sha: str
+    detail: str
+
+
+def _discover_candidate_file(artifacts_dir: Path, filename: str) -> Path:
+    if not artifacts_dir.is_dir():
+        raise PromotionValidationError(
+            f"Artifacts directory does not exist: {artifacts_dir}"
+        )
+    matches = sorted(
+        p for p in artifacts_dir.rglob(filename) if p.is_file()
+    )
+    if not matches:
+        raise PromotionValidationError(
+            f"Required candidate artifact {filename!r} not found under {artifacts_dir}"
+        )
+    if len(matches) > 1:
+        listed = ", ".join(str(p) for p in matches[:5])
+        raise PromotionValidationError(
+            f"Multiple candidate artifacts named {filename!r} found under {artifacts_dir}: {listed}; "
+            f"pass an explicit candidate path flag to disambiguate."
+        )
+    return matches[0]
+
+
+def _resolve_candidate_path(
+    artifact_key: str,
+    explicit_path: Path | None,
+    artifacts_dir: Path | None,
+) -> Path:
+    if explicit_path is not None:
+        if not explicit_path.is_file():
+            raise PromotionValidationError(
+                f"Candidate file for {artifact_key!r} does not exist: {explicit_path}"
+            )
+        return explicit_path
+    if artifacts_dir is not None:
+        return _discover_candidate_file(
+            artifacts_dir, DEFAULT_CANDIDATE_FILENAMES[artifact_key]
+        )
+    raise PromotionValidationError(
+        f"No candidate source provided for {artifact_key!r}; "
+        f"pass --artifacts-dir or the explicit candidate path flag."
+    )
+
+
+def _format_json_document(data: dict[str, Any]) -> str:
+    return json.dumps(data, indent=2) + "\n"
+
+
+def validate_macrobenchmark_candidate(
+    candidate_path: Path,
+    *,
+    repo_root: Path,
+    artifact_key: str,
+) -> ValidatedArtifact:
+    try:
+        data = load_json_strict(str(candidate_path))
+        validated = report_benchmarks.validate_baseline_document(
+            data,
+            source=str(candidate_path),
+            require_commit=True,
+            require_run_provenance=True,
+            require_max_spread=True,
+            require_renderer_trace_baselines=True,
+        )
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
+        if workflow_path.is_file():
+            report_benchmarks.validate_baseline_workflow_alignment(
+                validated,
+                str(workflow_path),
+                baseline_source=str(candidate_path),
+            )
+    except (OSError, ValueError) as exc:
+        raise PromotionValidationError(
+            f"Macrobenchmark candidate ({artifact_key}) failed validation: {exc}"
+        ) from exc
+
+    commit = validated["commit"]
+    benchmarks = validated["benchmarks"]
+    renderer_keys = sum(
+        1
+        for entry in benchmarks.values()
+        if any(
+            f".{metric}." in str(entry.get("metric", ""))
+            for metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS
+        )
+    )
+    digest = str(commit["benchmarksSha256"])
+    return ValidatedArtifact(
+        artifact_key=artifact_key,
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS[artifact_key],
+        rendered_text=_format_json_document(validated),
+        workflow=str(commit["workflow"]),
+        run_id=str(commit["runId"]),
+        commit_sha=str(commit["sha"]),
+        detail=(
+            f"{len(benchmarks)} benchmark(s), {renderer_keys} renderer* trace entries, "
+            f"benchmarksSha256={digest[:12]}..."
+        ),
+    )
+
+
+def validate_pss_soak_candidate(
+    candidate_path: Path,
+    *,
+    repo_root: Path,
+    artifact_key: str = "pss_soak",
+) -> ValidatedArtifact:
+    try:
+        data = load_json_strict(str(candidate_path))
+        validated = report_pss_soak.validate_baseline_document(
+            data,
+            source=str(candidate_path),
+            require_run_provenance=True,
+        )
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
+        if workflow_path.is_file():
+            report_pss_soak.validate_baseline_workflow_alignment(
+                validated,
+                str(workflow_path),
+                baseline_source=str(candidate_path),
+            )
+    except (OSError, ValueError) as exc:
+        raise PromotionValidationError(
+            f"PSS soak candidate ({artifact_key}) failed validation: {exc}"
+        ) from exc
+
+    provenance = validated["provenance"]
+    backends = sorted(validated["backends"].keys())
+    return ValidatedArtifact(
+        artifact_key=artifact_key,
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS[artifact_key],
+        rendered_text=_format_json_document(validated),
+        workflow=str(provenance["workflow"]),
+        run_id=str(provenance["runId"]),
+        commit_sha=str(provenance["commitSha"]),
+        detail=f"{len(backends)} backend(s) ({', '.join(backends)})",
+    )
+
+
+def validate_thermal_stability_candidate(
+    candidate_path: Path,
+    *,
+    repo_root: Path,
+    artifact_key: str = "thermal_stability",
+) -> ValidatedArtifact:
+    try:
+        data = load_json_strict(str(candidate_path))
+        validated = verify_thermal_stability_report.validate_baseline_document(
+            data,
+            source=str(candidate_path),
+            require_run_provenance=True,
+        )
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
+        if workflow_path.is_file():
+            verify_thermal_stability_report.validate_baseline_workflow_alignment(
+                validated,
+                str(workflow_path),
+                baseline_source=str(candidate_path),
+            )
+    except (OSError, ValueError) as exc:
+        raise PromotionValidationError(
+            f"Thermal stability candidate ({artifact_key}) failed validation: {exc}"
+        ) from exc
+
+    provenance = validated["provenance"]
+    backends = sorted(validated["backends"].keys())
+    return ValidatedArtifact(
+        artifact_key=artifact_key,
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS[artifact_key],
+        rendered_text=_format_json_document(validated),
+        workflow=str(provenance["workflow"]),
+        run_id=str(provenance["runId"]),
+        commit_sha=str(provenance["commitSha"]),
+        detail=f"{len(backends)} backend(s) ({', '.join(backends)})",
+    )
+
+
+def validate_art_profile_candidate(
+    candidate_path: Path,
+    *,
+    artifact_key: str,
+    min_rules: int,
+    require_method_rules: bool,
+) -> ValidatedArtifact:
+    try:
+        raw_text = candidate_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise PromotionValidationError(
+            f"ART profile candidate ({artifact_key}) could not be read: {exc}"
+        ) from exc
+
+    rule_lines: list[str] = []
+    for raw_line in raw_text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        rule_lines.append(stripped)
+
+    if not rule_lines:
+        raise PromotionValidationError(
+            f"ART profile candidate {candidate_path} ({artifact_key}) contains no profile rules."
+        )
+
+    wildcard_lines = [line for line in rule_lines if _WILDCARD_METHOD_TOKEN in line]
+    if wildcard_lines:
+        raise PromotionValidationError(
+            f"ART profile candidate {candidate_path} ({artifact_key}) contains "
+            f"{len(wildcard_lines)} forbidden wildcard '{_WILDCARD_METHOD_TOKEN}' rule(s); "
+            f"expected trace-captured concrete ART rules."
+        )
+
+    art_rules = [line for line in rule_lines if _ART_RULE_RE.match(line)]
+    if len(art_rules) < min_rules:
+        raise PromotionValidationError(
+            f"ART profile candidate {candidate_path} ({artifact_key}) contains "
+            f"{len(art_rules)} valid ART rule(s), fewer than required minimum {min_rules}."
+        )
+
+    method_rules = [line for line in art_rules if "->" in line]
+    if require_method_rules and not method_rules:
+        raise PromotionValidationError(
+            f"ART profile candidate {candidate_path} ({artifact_key}) contains 0 concrete "
+            f"method signature rules (only class-level rules); expected trace-captured methods."
+        )
+
+    normalized = raw_text if raw_text.endswith("\n") else raw_text + "\n"
+    return ValidatedArtifact(
+        artifact_key=artifact_key,
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS[artifact_key],
+        rendered_text=normalized,
+        workflow="Baseline Profile Refresh",
+        run_id="—",
+        commit_sha="—",
+        detail=f"{len(art_rules)} ART rule(s), {len(method_rules)} concrete method rule(s), 0 wildcards",
+    )
+
+
+def validate_opensim_live_latency_candidate(
+    candidate_path: Path,
+    *,
+    repo_root: Path,
+) -> ValidatedArtifact:
+    try:
+        data = load_json_strict(str(candidate_path))
+        validated = report_junit.validate_latency_baseline_document(
+            data,
+            source=str(candidate_path),
+            require_run_provenance=True,
+        )
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_live_latency"]
+        if workflow_path.is_file():
+            report_junit.validate_latency_baseline_workflow_alignment(
+                validated,
+                str(workflow_path),
+                baseline_source=str(candidate_path),
+            )
+    except (OSError, ValueError) as exc:
+        raise PromotionValidationError(
+            f"OpenSim live latency candidate failed validation: {exc}"
+        ) from exc
+
+    commit = validated["commit"]
+    metrics = validated["metrics"]
+    telemetry = validated.get("telemetry") if isinstance(validated.get("telemetry"), dict) else {}
+    return ValidatedArtifact(
+        artifact_key="opensim_live_latency",
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS["opensim_live_latency"],
+        rendered_text=_format_json_document(validated),
+        workflow=str(commit["workflow"]),
+        run_id=str(commit["runId"]),
+        commit_sha=str(commit["sha"]),
+        detail=f"{len(metrics)} latency metric(s), {len(telemetry)} telemetry entry(s)",
+    )
+
+
+def validate_opensim_workload_candidate(
+    candidate_path: Path,
+    *,
+    repo_root: Path,
+) -> ValidatedArtifact:
+    try:
+        data = load_json_strict(str(candidate_path))
+        validated = report_benchmarks.validate_baseline_document(
+            data,
+            source=str(candidate_path),
+            require_commit=True,
+            require_run_provenance=True,
+            require_max_spread=True,
+            require_renderer_trace_baselines=False,
+        )
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_workload"]
+        if workflow_path.is_file():
+            alignment_source = (
+                str(candidate_path)
+                if "opensim" in candidate_path.name.lower()
+                else f"opensim_workload_baseline ({candidate_path.name})"
+            )
+            report_benchmarks.validate_baseline_workflow_alignment(
+                validated,
+                str(workflow_path),
+                baseline_source=alignment_source,
+            )
+    except (OSError, ValueError) as exc:
+        raise PromotionValidationError(
+            f"OpenSim workload candidate failed validation: {exc}"
+        ) from exc
+
+    commit = validated["commit"]
+    benchmarks = validated["benchmarks"]
+    digest = str(commit["benchmarksSha256"])
+    return ValidatedArtifact(
+        artifact_key="opensim_workload",
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS["opensim_workload"],
+        rendered_text=_format_json_document(validated),
+        workflow=str(commit["workflow"]),
+        run_id=str(commit["runId"]),
+        commit_sha=str(commit["sha"]),
+        detail=f"{len(benchmarks)} benchmark(s), benchmarksSha256={digest[:12]}...",
+    )
+
+
+def _replace_ratchet_token(
+    file_path: Path,
+    pattern: str,
+    replacement: str,
+) -> bool:
+    if not file_path.is_file():
+        return False
+    original = file_path.read_text(encoding="utf-8")
+    updated, count = re.subn(pattern, replacement, original, count=1, flags=re.MULTILINE)
+    if count > 0 and updated != original:
+        file_path.write_text(updated, encoding="utf-8")
+        return True
+    return False
+
+
+def apply_ci_ratchets(
+    repo_root: Path,
+    promoted_keys: set[str],
+) -> list[str]:
+    """Activate one-way strict CI ratchets for promoted artifact scopes."""
+    activated: list[str] = []
+    guardrails_path = repo_root / "tools" / "ci" / "check_repo_guardrails.sh"
+    reusable_verify_path = repo_root / ".github" / "workflows" / "reusable-verify.yml"
+    physical_lab_path = repo_root / ".github" / "workflows" / "physical-device-lab.yml"
+
+    if "macrobenchmark" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^EMULATOR_MACROBENCHMARK_STRICT="\$\{EMULATOR_MACROBENCHMARK_STRICT:-0\}"$',
+            'EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: EMULATOR_MACROBENCHMARK_STRICT=1")
+        if _replace_ratchet_token(
+            reusable_verify_path,
+            r"^(\s*EMULATOR_MACROBENCHMARK_FAIL_ON_NEW:\s*)'0'$",
+            r"\g<1>'1'",
+        ):
+            activated.append("reusable-verify.yml: EMULATOR_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)")
+
+    if "pss_soak" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^PSS_SOAK_STRICT="\$\{PSS_SOAK_STRICT:-0\}"$',
+            'PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: PSS_SOAK_STRICT=1")
+
+    if "thermal_stability" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^THERMAL_STABILITY_STRICT="\$\{THERMAL_STABILITY_STRICT:-0\}"$',
+            'THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: THERMAL_STABILITY_STRICT=1")
+
+    if {"baseline_profile", "startup_profile"}.issubset(promoted_keys):
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^STRICT_BASELINE_PROFILE="\$\{STRICT_BASELINE_PROFILE:-0\}"$',
+            'STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: STRICT_BASELINE_PROFILE=1")
+
+    if "physical_macrobenchmark" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^PHYSICAL_MACROBENCHMARK_STRICT="\$\{PHYSICAL_MACROBENCHMARK_STRICT:-0\}"$',
+            'PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: PHYSICAL_MACROBENCHMARK_STRICT=1")
+        if _replace_ratchet_token(
+            physical_lab_path,
+            r"^(\s*PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW:\s*)'0'$",
+            r"\g<1>'1'",
+        ):
+            activated.append("physical-device-lab.yml: PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)")
+
+    if "physical_pss_soak" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^PHYSICAL_PSS_SOAK_STRICT="\$\{PHYSICAL_PSS_SOAK_STRICT:-0\}"$',
+            'PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: PHYSICAL_PSS_SOAK_STRICT=1")
+
+    if "physical_thermal_stability" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^PHYSICAL_THERMAL_STABILITY_STRICT="\$\{PHYSICAL_THERMAL_STABILITY_STRICT:-0\}"$',
+            'PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: PHYSICAL_THERMAL_STABILITY_STRICT=1")
+
+    if "opensim_live_latency" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^OPENSIM_LIVE_LATENCY_STRICT="\$\{OPENSIM_LIVE_LATENCY_STRICT:-0\}"$',
+            'OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: OPENSIM_LIVE_LATENCY_STRICT=1")
+
+    if "opensim_workload" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^OPENSIM_WORKLOAD_STRICT="\$\{OPENSIM_WORKLOAD_STRICT:-0\}"$',
+            'OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1")
+
+    return activated
+
+
+def render_promotion_summary(
+    *,
+    scope: str,
+    artifacts: Sequence[ValidatedArtifact],
+    activated_ratchets: Sequence[str],
+    dry_run: bool,
+) -> str:
+    mode_label = "Dry Run (Validation Only)" if dry_run else "Promoted"
+    lines = [
+        f"## Device Baseline & ART Profile Promotion (`{scope}` — {mode_label})",
+        "",
+        "| Artifact | Target | Source Workflow | Run ID | Commit SHA | Details |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for item in artifacts:
+        short_sha = item.commit_sha[:12] if len(item.commit_sha) == 40 else item.commit_sha
+        lines.append(
+            f"| `{item.artifact_key}` | `{item.target_rel_path}` | "
+            f"{item.workflow} | `{item.run_id}` | `{short_sha}` | {item.detail} |"
+        )
+    if activated_ratchets:
+        lines.append("")
+        lines.append("### Activated One-Way CI Ratchets")
+        for ratchet in activated_ratchets:
+            lines.append(f"- `{ratchet}`")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def promote_baselines(
+    *,
+    repo_root: Path,
+    scope: str,
+    artifacts_dir: Path | None = None,
+    explicit_candidates: dict[str, Path] | None = None,
+    dry_run: bool = False,
+    enable_ratchets: bool = True,
+    summary_out: Path | None = None,
+) -> tuple[list[ValidatedArtifact], list[str], str]:
+    if scope not in SCOPE_TO_ARTIFACTS:
+        raise PromotionValidationError(
+            f"Unsupported scope {scope!r}; expected one of {', '.join(VALID_SCOPES)}"
+        )
+
+    explicit = explicit_candidates or {}
+    required_keys = SCOPE_TO_ARTIFACTS[scope]
+
+    # Phase 1: Discover and strictly validate EVERY required candidate before writing anything.
+    validated: list[ValidatedArtifact] = []
+    for key in required_keys:
+        candidate_path = _resolve_candidate_path(
+            key, explicit.get(key), artifacts_dir
+        )
+        if key in ("macrobenchmark", "physical_macrobenchmark"):
+            validated.append(
+                validate_macrobenchmark_candidate(
+                    candidate_path, repo_root=repo_root, artifact_key=key
+                )
+            )
+        elif key in ("pss_soak", "physical_pss_soak"):
+            validated.append(
+                validate_pss_soak_candidate(
+                    candidate_path, repo_root=repo_root, artifact_key=key
+                )
+            )
+        elif key in ("thermal_stability", "physical_thermal_stability"):
+            validated.append(
+                validate_thermal_stability_candidate(
+                    candidate_path, repo_root=repo_root, artifact_key=key
+                )
+            )
+        elif key == "baseline_profile":
+            validated.append(
+                validate_art_profile_candidate(
+                    candidate_path,
+                    artifact_key="baseline_profile",
+                    min_rules=MIN_BASELINE_PROFILE_RULES,
+                    require_method_rules=True,
+                )
+            )
+        elif key == "startup_profile":
+            validated.append(
+                validate_art_profile_candidate(
+                    candidate_path,
+                    artifact_key="startup_profile",
+                    min_rules=MIN_STARTUP_PROFILE_RULES,
+                    require_method_rules=False,
+                )
+            )
+        elif key == "opensim_live_latency":
+            validated.append(
+                validate_opensim_live_latency_candidate(
+                    candidate_path,
+                    repo_root=repo_root,
+                )
+            )
+        elif key == "opensim_workload":
+            validated.append(
+                validate_opensim_workload_candidate(
+                    candidate_path,
+                    repo_root=repo_root,
+                )
+            )
+        else:
+            raise PromotionValidationError(f"Unknown artifact key: {key!r}")
+
+    # Phase 2: Stage validated files and activate one-way ratchets (skipped in --dry-run).
+    activated_ratchets: list[str] = []
+    if not dry_run:
+        for item in validated:
+            target_path = repo_root / item.target_rel_path
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            target_path.write_text(item.rendered_text, encoding="utf-8")
+        if enable_ratchets:
+            activated_ratchets = apply_ci_ratchets(
+                repo_root, {item.artifact_key for item in validated}
+            )
+
+    summary_md = render_promotion_summary(
+        scope=scope,
+        artifacts=validated,
+        activated_ratchets=activated_ratchets,
+        dry_run=dry_run,
+    )
+    if summary_out is not None:
+        summary_out.parent.mkdir(parents=True, exist_ok=True)
+        summary_out.write_text(summary_md, encoding="utf-8")
+
+    return validated, activated_ratchets, summary_md
+
+
+def _default_repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Validate and promote CI-calibrated device baselines and ART profiles.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=str(_default_repo_root()),
+        help="Path to repository root (default: auto-detected).",
+    )
+    parser.add_argument(
+        "--scope",
+        choices=VALID_SCOPES,
+        default="emulator",
+        help="Staged promotion scope (default: emulator).",
+    )
+    parser.add_argument(
+        "--artifacts-dir",
+        default=None,
+        help="Directory containing downloaded refresh workflow candidate artifacts.",
+    )
+    parser.add_argument(
+        "--macrobenchmark-candidate",
+        default=None,
+        help="Explicit path to macrobenchmark_baseline_candidate.json.",
+    )
+    parser.add_argument(
+        "--pss-soak-candidate",
+        default=None,
+        help="Explicit path to pss_soak_baseline_candidate.json.",
+    )
+    parser.add_argument(
+        "--thermal-stability-candidate",
+        default=None,
+        help="Explicit path to thermal_stability_baseline_candidate.json.",
+    )
+    parser.add_argument(
+        "--baseline-profile-candidate",
+        default=None,
+        help="Explicit path to trace-captured baseline-prof.txt.",
+    )
+    parser.add_argument(
+        "--startup-profile-candidate",
+        default=None,
+        help="Explicit path to trace-captured startup-prof.txt.",
+    )
+    parser.add_argument(
+        "--physical-macrobenchmark-candidate",
+        default=None,
+        help="Explicit path to macrobenchmark_baseline_physical_candidate.json.",
+    )
+    parser.add_argument(
+        "--physical-pss-soak-candidate",
+        default=None,
+        help="Explicit path to pss_soak_baseline_physical_candidate.json.",
+    )
+    parser.add_argument(
+        "--physical-thermal-stability-candidate",
+        default=None,
+        help="Explicit path to thermal_stability_baseline_physical_candidate.json.",
+    )
+    parser.add_argument(
+        "--opensim-live-latency-candidate",
+        default=None,
+        help="Explicit path to opensim_live_latency_baseline_candidate.json.",
+    )
+    parser.add_argument(
+        "--opensim-workload-candidate",
+        default=None,
+        help="Explicit path to opensim_workload_baseline_candidate.json.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate all candidates and emit summary without modifying repository files.",
+    )
+    parser.add_argument(
+        "--no-ratchet",
+        action="store_true",
+        help="Skip flipping strict CI ratchet defaults after staging candidate files.",
+    )
+    parser.add_argument(
+        "--summary-out",
+        default=None,
+        help="Optional file path to write the Markdown provenance summary.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    explicit: dict[str, Path] = {}
+    flag_map = (
+        ("macrobenchmark", args.macrobenchmark_candidate),
+        ("pss_soak", args.pss_soak_candidate),
+        ("thermal_stability", args.thermal_stability_candidate),
+        ("baseline_profile", args.baseline_profile_candidate),
+        ("startup_profile", args.startup_profile_candidate),
+        ("physical_macrobenchmark", args.physical_macrobenchmark_candidate),
+        ("physical_pss_soak", args.physical_pss_soak_candidate),
+        ("physical_thermal_stability", args.physical_thermal_stability_candidate),
+        ("opensim_live_latency", args.opensim_live_latency_candidate),
+        ("opensim_workload", args.opensim_workload_candidate),
+    )
+    for key, raw_path in flag_map:
+        if raw_path:
+            explicit[key] = Path(raw_path).resolve()
+
+    artifacts_dir = Path(args.artifacts_dir).resolve() if args.artifacts_dir else None
+    summary_out = Path(args.summary_out).resolve() if args.summary_out else None
+
+    try:
+        validated, activated, summary_md = promote_baselines(
+            repo_root=Path(args.repo_root).resolve(),
+            scope=args.scope,
+            artifacts_dir=artifacts_dir,
+            explicit_candidates=explicit,
+            dry_run=args.dry_run,
+            enable_ratchets=not args.no_ratchet,
+            summary_out=summary_out,
+        )
+    except PromotionValidationError as exc:
+        print(f"promote_device_baselines error: {exc}", file=sys.stderr)
+        return 1
+
+    print(summary_md)
+    print(
+        f"[promote_device_baselines] OK: {'validated' if args.dry_run else 'promoted'} "
+        f"{len(validated)} artifact(s) for scope '{args.scope}'"
+        + (f" ({len(activated)} CI ratchet(s) activated)" if activated else "")
+        + "."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.viewer.world.gles.GlesDiffuseAlphaPolicy
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesResolvedTextureBinding
@@ -55,6 +56,8 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         emissiveTextureId: UUID? = null,
         occlusionTextureId: UUID? = null,
         specularTextureId: UUID? = null,
+        specularChannelMask: Float = if (specularTexGlId != 0) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
+        pendingSpecularChannelMask: Float = specularChannelMask,
         diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
         usesAvatarPlaceholderTint: Boolean = false,
     ): GlesDrawItem<String> = GlesDrawItem(
@@ -81,6 +84,8 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         hasEmissiveMap = emissiveTexGlId != 0,
         hasOcclusionMap = occlusionTexGlId != 0,
         hasSpecularMap = specularTexGlId != 0,
+        specularChannelMask = specularChannelMask,
+        pendingSpecularChannelMask = pendingSpecularChannelMask,
         diffuseTextureId = diffuseTextureId,
         normalTextureId = normalTextureId,
         mrTextureId = mrTextureId,
@@ -479,6 +484,7 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
                         mesh = "gltf_specular_mesh",
                         isPbr = true,
                         specularTextureId = specUuid,
+                        pendingSpecularChannelMask = SpecularChannelMode.MASK_RGBA,
                     ),
                 )
             }
@@ -486,6 +492,7 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         assertFalse(buckets.opaque.single().hasSpecularMap)
         assertFalse(buckets.opaque.single().specularTexFlipY)
         assertFalse(buckets.opaque.single().specularTexIsSrgb)
+        assertEquals(SpecularChannelMode.MASK_NONE, buckets.opaque.single().specularChannelMask, 1e-6f)
 
         // Late-arriving specular upload binds in place without invalidating the retained cache.
         val requiresRebuild =
@@ -506,6 +513,7 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         assertTrue(boundItem.hasSpecularMap)
         assertTrue(boundItem.specularTexFlipY)
         assertTrue(boundItem.specularTexIsSrgb)
+        assertEquals(SpecularChannelMode.MASK_RGBA, boundItem.specularChannelMask, 1e-6f)
         assertTrue(cache.isTextureReferenced(510))
 
         // Preview-mip promotion replaces specular GL ID, flip-Y, sRGB flag, and refcounts in place.
@@ -524,8 +532,9 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         assertTrue(promotedItem.hasSpecularMap)
         assertFalse(promotedItem.specularTexFlipY)
         assertFalse(promotedItem.specularTexIsSrgb)
+        assertEquals(SpecularChannelMode.MASK_RGBA, promotedItem.specularChannelMask, 1e-6f)
 
-        // Eviction clears specular GL ID, flag, flip-Y, sRGB flag, and refcount, and invalidates the cache.
+        // Eviction clears specular GL ID, flag, flip-Y, sRGB flag, channel mask, and refcount, and invalidates the cache.
         cache.onBeforeDestroyTexture(oldGlId = 511, replacementGlId = null, whiteTextureId = WHITE_TEX)
         assertTrue(cache.isDirty)
         assertFalse(cache.isTextureReferenced(511))
@@ -534,8 +543,9 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         assertFalse(evictedItem.hasSpecularMap)
         assertFalse(evictedItem.specularTexFlipY)
         assertFalse(evictedItem.specularTexIsSrgb)
+        assertEquals(SpecularChannelMode.MASK_NONE, evictedItem.specularChannelMask, 1e-6f)
 
-        // Explicit uploadedIds filtering in applyUploadedTexturesToDrawItems also binds SPECULAR.
+        // Explicit uploadedIds filtering in applyUploadedTexturesToDrawItems also binds SPECULAR and restores mask.
         val items = mutableListOf(evictedItem)
         val rebindRes =
             applyUploadedTexturesToDrawItems(
@@ -550,11 +560,141 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
                     }
                 },
             )
+        assertFalse(rebindRes.requiresFullRebuild)
         assertEquals(1, rebindRes.updatedCount)
         assertEquals(512, items.single().specularTexGlId)
         assertTrue(items.single().hasSpecularMap)
         assertTrue(items.single().specularTexFlipY)
         assertTrue(items.single().specularTexIsSrgb)
+        assertEquals(SpecularChannelMode.MASK_RGBA, items.single().specularChannelMask, 1e-6f)
+    }
+
+    @Test
+    fun specularRebindRestoresPendingChannelMaskForAlphaRgbAndPackedRgbaModes() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val alphaSpecUuid = UUID.randomUUID()
+        val rgbSpecUuid = UUID.randomUUID()
+        val packedSpecUuid = UUID.randomUUID()
+
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 101L,
+                        mesh = "alpha_only_spec",
+                        isPbr = true,
+                        specularTextureId = alphaSpecUuid,
+                        specularChannelMask = SpecularChannelMode.MASK_NONE,
+                        pendingSpecularChannelMask = SpecularChannelMode.MASK_ALPHA,
+                    ),
+                    drawItem(
+                        localId = 102L,
+                        mesh = "rgb_only_spec",
+                        isPbr = true,
+                        specularTextureId = rgbSpecUuid,
+                        specularChannelMask = SpecularChannelMode.MASK_NONE,
+                        pendingSpecularChannelMask = SpecularChannelMode.MASK_RGB,
+                    ),
+                    drawItem(
+                        localId = 103L,
+                        mesh = "packed_rgba_spec",
+                        isPbr = true,
+                        specularTextureId = packedSpecUuid,
+                        specularChannelMask = SpecularChannelMode.MASK_NONE,
+                        pendingSpecularChannelMask = SpecularChannelMode.MASK_RGBA,
+                    ),
+                )
+            }
+
+        val bindings =
+            mapOf(
+                alphaSpecUuid to GlesResolvedTextureBinding(glId = 601, isTopDown = false, isSrgb = false),
+                rgbSpecUuid to GlesResolvedTextureBinding(glId = 602, isTopDown = true, isSrgb = true),
+                packedSpecUuid to GlesResolvedTextureBinding(glId = 603, isTopDown = false, isSrgb = true),
+            )
+        val requiresRebuild =
+            cache.rebindPendingResidentTextures(
+                whiteTextureId = WHITE_TEX,
+                resolveBinding = { id, slot ->
+                    if (slot == GlesTextureSlot.SPECULAR) bindings[id] else null
+                },
+            )
+
+        assertFalse("Pending specular maps with valid pending masks must bind in place", requiresRebuild)
+        assertFalse(cache.isDirty)
+
+        val alphaItem = buckets.opaque.first { it.localId == 101L }
+        assertEquals(601, alphaItem.specularTexGlId)
+        assertTrue(alphaItem.hasSpecularMap)
+        assertEquals(SpecularChannelMode.MASK_ALPHA, alphaItem.specularChannelMask, 1e-6f)
+
+        val rgbItem = buckets.opaque.first { it.localId == 102L }
+        assertEquals(602, rgbItem.specularTexGlId)
+        assertTrue(rgbItem.hasSpecularMap)
+        assertEquals(SpecularChannelMode.MASK_RGB, rgbItem.specularChannelMask, 1e-6f)
+
+        val packedItem = buckets.opaque.first { it.localId == 103L }
+        assertEquals(603, packedItem.specularTexGlId)
+        assertTrue(packedItem.hasSpecularMap)
+        assertEquals(SpecularChannelMode.MASK_RGBA, packedItem.specularChannelMask, 1e-6f)
+
+        // Preview-mip promotion when specularChannelMask is already non-zero rebinds in place without rebuild.
+        val promotedItems = mutableListOf(alphaItem)
+        val promoResult =
+            applyUploadedTexturesToDrawItems(
+                items = promotedItems,
+                uploadedIds = setOf(alphaSpecUuid),
+                whiteTextureId = WHITE_TEX,
+                resolveBinding = { id, slot ->
+                    if (id == alphaSpecUuid && slot == GlesTextureSlot.SPECULAR) {
+                        GlesResolvedTextureBinding(glId = 611, isTopDown = true, isSrgb = false)
+                    } else {
+                        null
+                    }
+                },
+            )
+        assertFalse(promoResult.requiresFullRebuild)
+        assertEquals(1, promoResult.updatedCount)
+        assertEquals(611, promotedItems.single().specularTexGlId)
+        assertEquals(SpecularChannelMode.MASK_ALPHA, promotedItems.single().specularChannelMask, 1e-6f)
+    }
+
+    @Test
+    fun specularRebindRequestsFullRebuildWhenPendingChannelMaskIsUnset() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val specUuid = UUID.randomUUID()
+
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 104L,
+                        mesh = "unset_mask_spec",
+                        isPbr = true,
+                        specularTextureId = specUuid,
+                        specularChannelMask = SpecularChannelMode.MASK_NONE,
+                        pendingSpecularChannelMask = SpecularChannelMode.MASK_NONE,
+                    ),
+                )
+            }
+
+        val requiresRebuild =
+            cache.rebindPendingResidentTextures(
+                whiteTextureId = WHITE_TEX,
+                resolveBinding = { id, slot ->
+                    if (id == specUuid && slot == GlesTextureSlot.SPECULAR) {
+                        GlesResolvedTextureBinding(glId = 701, isTopDown = false, isSrgb = true)
+                    } else {
+                        null
+                    }
+                },
+            )
+        assertTrue("Unset pending specular mask must trigger full rebuild instead of binding zero mask", requiresRebuild)
+        val item = buckets.opaque.single()
+        assertEquals(0, item.specularTexGlId)
+        assertFalse(item.hasSpecularMap)
+        assertEquals(SpecularChannelMode.MASK_NONE, item.specularChannelMask, 1e-6f)
+        assertFalse(cache.isTextureReferenced(701))
     }
 
     companion object {

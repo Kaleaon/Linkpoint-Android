@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.scene.BuildSelectionFilterEvaluator
 import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -90,6 +91,41 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
 
 @Composable
 internal fun WorldScreenState.WorldToolAndSessionEffects() {
+    val buildGridSettings = host.buildGridSettings.collectAsStateWithLifecycle().value
+    val quickTouchEnabled = host.quickTouchEnabled.collectAsStateWithLifecycle().value
+    LaunchedEffect(renderer, activeTool, buildEditLinkedMode, buildGridSettings, quickTouchEnabled) {
+        val buildSelectionActive = activeTool == ActiveWorldTool.BUILD_STUDIO && !quickTouchEnabled
+        renderer.buildModeSelectionActive = buildSelectionActive
+        renderer.buildPickCandidateFilter = if (
+            buildSelectionActive &&
+            buildGridSettings.hasActiveSelectionFilters
+        ) {
+            { candidate, rayOrigin ->
+                val target = BuildSelectionFilterEvaluator.resolveTargetObject(
+                    obj = candidate,
+                    scene = host.session.scene,
+                    editLinkedMode = buildEditLinkedMode,
+                )
+                val inspectInfo = host.session.objectPropertiesFor(target.localId, target.fullId)
+                val targetPos = host.session.scene.worldTransform(target)?.first ?: target.position
+                val originPos = host.session.agentPosition.value ?: rayOrigin
+                val isGroupMember = inspectInfo?.groupId?.let { gid ->
+                    host.session.groups.value.any { it.id == gid }
+                } == true
+                BuildSelectionFilterEvaluator.isSelectable(
+                    obj = target,
+                    settings = buildGridSettings,
+                    selfAgentId = host.session.selfId,
+                    inspectInfo = inspectInfo,
+                    originPosition = originPos,
+                    objectPosition = targetPos,
+                    isGroupMember = isGroupMember,
+                )
+            }
+        } else {
+            null
+        }
+    }
     LaunchedEffect(renderer, selectedPick, buildStudioTarget, buildMultiSelectedIds, quickBuyTarget, sharedMediaTarget) {
         val ids = LinkedHashSet<Long>()
         selectedPick?.obj?.localId?.let { ids += it }
@@ -255,8 +291,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             detachedSessionHuds = emptyList()
         }
     }
-    LaunchedEffect(displayedHud) {
-        if (displayedHud == null && hudLowerOffsetActive) {
+    LaunchedEffect(displayedHud, isSuppressingHudForSnapshot) {
+        if (displayedHud == null && !isSuppressingHudForSnapshot && hudLowerOffsetActive) {
             hudLowerOffsetActive = false
         }
     }
@@ -355,6 +391,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         val liveObj = host.session.scene.get(req.localId)
         if (liveObj != null) {
             sharedMediaTarget = null
+            inspectAvatarAttachmentsTarget = null
             quickBuyTarget = null
             buildEditLinkedMode = false
             selectBuildStudioObject(liveObj, tab = req.initialTab)
@@ -416,6 +453,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             hudMenuOpen = false
             selectedPick = null
             sharedMediaTarget = null
+            inspectAvatarAttachmentsTarget = null
             quickBuyTarget = null
             hudEditLayoutMode = false
             hud2dEditLayoutMode = false
@@ -443,6 +481,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 }
                 selectedPick = null
                 sharedMediaTarget = null
+                inspectAvatarAttachmentsTarget = null
                 host.session.clearObjectMediaFocus()
                 quickBuyTarget = null
                 buildStudioTarget = null
@@ -466,6 +505,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             buildMultiSelectedIds = emptyList()
             buildEditLinkedMode = false
             sharedMediaTarget = null
+            inspectAvatarAttachmentsTarget = null
             host.session.clearObjectMediaFocus()
             quickBuyTarget = null
             quickTouchBanner = null

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -10,7 +11,9 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -469,8 +472,19 @@ class ThemedControlStateTokensTest {
                     colorScheme = cs,
                     stateTokens = tokens,
                 )
-                if (calibratedTonalIcon.containerColor != cs.errorContainer || calibratedTonalIcon.contentColor != cs.onErrorContainer) {
-                    failures += "$ctx filled tonal icon enabled colors were altered"
+                if (calibratedTonalIcon.containerColor != cs.errorContainer) {
+                    failures += "$ctx filled tonal icon enabled containerColor was altered"
+                }
+                if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                    val base = cs.errorContainer.copy(alpha = 1f)
+                    val glossed = ColorContrast.aeroGlossCompositedSurface(base, glossHighlight)
+                    if (ColorContrast.contrastRatio(calibratedTonalIcon.contentColor, base) < ColorContrast.WCAG_AA_TEXT ||
+                        ColorContrast.contrastRatio(calibratedTonalIcon.contentColor, glossed) < ColorContrast.WCAG_AA_TEXT
+                    ) {
+                        failures += "$ctx GLOSS filled tonal icon custom contentColor failed WCAG_AA_TEXT"
+                    }
+                } else if (calibratedTonalIcon.contentColor != cs.onErrorContainer) {
+                    failures += "$ctx non-gloss filled tonal icon enabled contentColor was altered"
                 }
                 if (calibratedTonalIcon.disabledContainerColor.alpha != 1f ||
                     ColorContrast.contrastRatio(calibratedTonalIcon.disabledContentColor, calibratedTonalIcon.disabledContainerColor) < ColorContrast.WCAG_AA_CHROME
@@ -485,5 +499,489 @@ class ThemedControlStateTokensTest {
                 failures.take(25).joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun resolveThemedSurfaceBackdropPolicyZeroesElevationForTransparentAndGlossShaderContainers() {
+        val aeroPalette = Palettes.ALL.first { it.key == "aero" }
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val cs = buildLinkpointColorScheme(aeroPalette, aeroPack)
+        val extra = buildLinkpointExtraColors(aeroPalette, aeroPack)
+        val look = LookResolver.resolve(aeroPack, cs, extra)
+
+        for (treatment in SurfaceTreatment.entries) {
+            for (glassEnabled in listOf(true, false)) {
+                val transparentPolicy = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = treatment,
+                    colorScheme = cs,
+                    glassEnabled = glassEnabled,
+                    resolvedContainerColor = Color.Transparent,
+                    defaultBorder = look.cardBorder,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 4.dp,
+                )
+                assertFalse("$treatment glass=$glassEnabled transparent must not use shader backdrop", transparentPolicy.useShaderBackdrop)
+                assertEquals("$treatment glass=$glassEnabled transparent must zero tonalElevation", 0.dp, transparentPolicy.tonalElevation)
+                assertEquals("$treatment glass=$glassEnabled transparent must zero shadowElevation", 0.dp, transparentPolicy.shadowElevation)
+            }
+        }
+
+        // GLOSS container routed through ThemedSurface with surfaceContainerHigh zeroes elevation when glassEnabled=true
+        val glossGlassOn = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.GLOSS,
+            colorScheme = cs,
+            glassEnabled = true,
+            resolvedContainerColor = cs.surfaceContainerHigh,
+            defaultBorder = look.cardBorder,
+            tonalElevation = 4.dp,
+            shadowElevation = look.cardElevation,
+        )
+        assertTrue("GLOSS with glassEnabled=true must use shader backdrop", glossGlassOn.useShaderBackdrop)
+        assertEquals(Color.Transparent, glossGlassOn.surfaceColor)
+        assertEquals(0.dp, glossGlassOn.tonalElevation)
+        assertEquals(0.dp, glossGlassOn.shadowElevation)
+
+        // GLOSS with glassEnabled=false preserves caller elevation on opaque surfaceContainerHigh
+        val glossGlassOff = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.GLOSS,
+            colorScheme = cs,
+            glassEnabled = false,
+            resolvedContainerColor = cs.surfaceContainerHigh,
+            defaultBorder = look.cardBorder,
+            tonalElevation = 4.dp,
+            shadowElevation = look.cardElevation,
+        )
+        assertFalse("GLOSS with glassEnabled=false must not use shader backdrop", glossGlassOff.useShaderBackdrop)
+        assertEquals(cs.surfaceContainerHigh.copy(alpha = 1f), glossGlassOff.surfaceColor)
+        assertEquals(4.dp, glossGlassOff.tonalElevation)
+        assertEquals(look.cardElevation, glossGlassOff.shadowElevation)
+
+        // Non-gloss/non-frosted opaque surfaces preserve caller elevation unchanged
+        val standardOpaque = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.STANDARD,
+            colorScheme = cs,
+            glassEnabled = true,
+            resolvedContainerColor = cs.surfaceContainerHigh,
+            defaultBorder = look.cardBorder,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
+        )
+        assertFalse(standardOpaque.useShaderBackdrop)
+        assertEquals(3.dp, standardOpaque.tonalElevation)
+        assertEquals(6.dp, standardOpaque.shadowElevation)
+    }
+
+    @Test
+    fun resolveThemedSurfaceBackdropPolicyClampsAquaPorcelainWhenReducedEffectsEnabled() {
+        val aquaPalette = Palettes.byKey("aqua_pinstripe")
+        val aquaPack = LayoutPacks.MAC_AQUA
+        val cs = buildLinkpointColorScheme(aquaPalette, aquaPack)
+        val extra = buildLinkpointExtraColors(aquaPalette, aquaPack)
+        val look = LookResolver.resolve(aquaPack, cs, extra)
+
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, look.surfaceTreatment)
+        assertTrue("Expected translucent Mac Aqua panelSurface", look.panelSurface.alpha < 1f)
+
+        val reducedEffectsPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+            colorScheme = cs,
+            glassEnabled = false,
+            resolvedContainerColor = look.panelSurface,
+            defaultBorder = look.panelBorder,
+            tonalElevation = 2.dp,
+            shadowElevation = 6.dp,
+        )
+        assertFalse("AQUA_PORCELAIN must not use shader backdrop", reducedEffectsPolicy.useShaderBackdrop)
+        assertEquals(
+            "AQUA_PORCELAIN must clamp translucent container to alpha=1f when glassEnabled=false",
+            look.panelSurface.copy(alpha = 1f),
+            reducedEffectsPolicy.surfaceColor,
+        )
+        assertEquals(1f, reducedEffectsPolicy.surfaceColor.alpha, 0.0001f)
+        assertEquals(look.panelBorder, reducedEffectsPolicy.surfaceBorder)
+        assertEquals(2.dp, reducedEffectsPolicy.tonalElevation)
+        assertEquals(6.dp, reducedEffectsPolicy.shadowElevation)
+
+        val transparentReducedEffectsPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+            colorScheme = cs,
+            glassEnabled = false,
+            resolvedContainerColor = Color.Transparent,
+            defaultBorder = look.panelBorder,
+            tonalElevation = 2.dp,
+            shadowElevation = 6.dp,
+        )
+        assertFalse(transparentReducedEffectsPolicy.useShaderBackdrop)
+        assertEquals(
+            "AQUA_PORCELAIN Color.Transparent container must stay transparent when glassEnabled=false",
+            Color.Transparent,
+            transparentReducedEffectsPolicy.surfaceColor,
+        )
+        assertEquals(0.dp, transparentReducedEffectsPolicy.tonalElevation)
+        assertEquals(0.dp, transparentReducedEffectsPolicy.shadowElevation)
+    }
+
+    @Test
+    fun calibrationPreservesDivergentAlphaTintedAndNonFilledDefaultFallbacks() {
+        val palette = Palettes.ALL.first()
+        val layout = LayoutPacks.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, layout)
+        val lp = buildLinkpointExtraColors(palette, layout)
+        val look = LookResolver.resolve(layout, cs, lp)
+        val tokens = ThemedControlStateTokens.resolve(look, cs)
+
+        val surfaceOpaque = cs.surface.copy(alpha = 1f)
+        val cardSurfaceOpaque = if (look.cardSurface.alpha < 1f) {
+            ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
+        } else {
+            look.cardSurface.copy(alpha = 1f)
+        }
+
+        // 1. 0.12f alpha-tinted enabled container:
+        //    - Icon buttons treat enabledContainer.copy(alpha = 0.12f) as an M3 default and recalibrate
+        //      it with stateTokens.disabledAlpha.
+        //    - Regular buttons do NOT treat enabledContainer.copy(alpha = 0.12f) as an M3 default, so
+        //      an explicit passing disabledContentColor preserves the 0.12f container verbatim, while
+        //      an M3 default disabledContentColor composites the 0.12f container over cardSurfaceOpaque.
+        val distinctEnabledContainer = Color(0xFF1E40AF)
+        val alphaTintedDisabledContainer = distinctEnabledContainer.copy(alpha = 0.12f)
+        assertNotEquals(cs.onSurface.copy(alpha = 0.12f), alphaTintedDisabledContainer)
+
+        val effOverCard = ColorContrast.blend(cardSurfaceOpaque, alphaTintedDisabledContainer, 0.12f)
+        val effOverSurface = ColorContrast.blend(surfaceOpaque, alphaTintedDisabledContainer, 0.12f)
+        val highContrastDisabledContent = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = Color.White,
+            bg1 = effOverCard,
+            bg2 = effOverSurface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val calibratedButtonAlphaPreserved = calibrateThemedButtonColors(
+            colors = ButtonColors(
+                containerColor = distinctEnabledContainer,
+                contentColor = Color.White,
+                disabledContainerColor = alphaTintedDisabledContainer,
+                disabledContentColor = highContrastDisabledContent,
+            ),
+            variant = ThemedButtonVariant.PRIMARY,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            "Button calibration must preserve explicit 0.12f alpha-tinted container when contrast passes",
+            alphaTintedDisabledContainer,
+            calibratedButtonAlphaPreserved.disabledContainerColor,
+        )
+        assertEquals(
+            highContrastDisabledContent,
+            calibratedButtonAlphaPreserved.disabledContentColor,
+        )
+
+        val calibratedIconAlphaRecalibrated = calibrateThemedIconButtonColors(
+            colors = IconButtonColors(
+                containerColor = distinctEnabledContainer,
+                contentColor = Color.White,
+                disabledContainerColor = alphaTintedDisabledContainer,
+                disabledContentColor = highContrastDisabledContent,
+            ),
+            isFilledTonal = true,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        val expectedIconRecalibratedContainer = ColorContrast.blend(
+            cardSurfaceOpaque,
+            distinctEnabledContainer,
+            tokens.disabledAlpha,
+        )
+        assertEquals(
+            "IconButton calibration must treat enabledContainer.copy(alpha = 0.12f) as M3 default",
+            expectedIconRecalibratedContainer,
+            calibratedIconAlphaRecalibrated.disabledContainerColor,
+        )
+        assertTrue(
+            ColorContrast.contrastRatio(
+                calibratedIconAlphaRecalibrated.disabledContentColor,
+                calibratedIconAlphaRecalibrated.disabledContainerColor,
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val calibratedButtonAlphaDefaultContent = calibrateThemedButtonColors(
+            colors = ButtonColors(
+                containerColor = distinctEnabledContainer,
+                contentColor = Color.White,
+                disabledContainerColor = alphaTintedDisabledContainer,
+                disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+            ),
+            variant = ThemedButtonVariant.PRIMARY,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            "Button calibration must composite explicit 0.12f container over card surface rather than disabledAlpha blend",
+            effOverCard,
+            calibratedButtonAlphaDefaultContent.disabledContainerColor,
+        )
+
+        // 2. Non-filled control with M3 filled disabled container default (onSurface @ 0.12f):
+        //    - Buttons fall back to Color.Transparent with WCAG_AA_CHROME content against both surfaces.
+        //    - Standard IconButtons fall back to stateTokens.iconButtonDisabled* colors.
+        //    - Filled Tonal IconButtons fall back to stateTokens.filledTonalIconButtonDisabled* colors.
+        val m3DefaultFilledDisabledContainer = cs.onSurface.copy(alpha = 0.12f)
+        val m3DefaultDisabledContent = cs.onSurface.copy(alpha = 0.38f)
+
+        val calibratedNonFilledButton = calibrateThemedButtonColors(
+            colors = ButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = cs.primary,
+                disabledContainerColor = m3DefaultFilledDisabledContainer,
+                disabledContentColor = m3DefaultDisabledContent,
+            ),
+            variant = ThemedButtonVariant.TEXT,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            "Non-filled button with M3 default disabled container must fall back to Color.Transparent",
+            Color.Transparent,
+            calibratedNonFilledButton.disabledContainerColor,
+        )
+        assertTrue(
+            ColorContrast.contrastRatio(calibratedNonFilledButton.disabledContentColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            ColorContrast.contrastRatio(calibratedNonFilledButton.disabledContentColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val calibratedNonFilledStandardIcon = calibrateThemedIconButtonColors(
+            colors = IconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = cs.primary,
+                disabledContainerColor = m3DefaultFilledDisabledContainer,
+                disabledContentColor = m3DefaultDisabledContent,
+            ),
+            isFilledTonal = false,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            tokens.iconButtonDisabledContainerColor,
+            calibratedNonFilledStandardIcon.disabledContainerColor,
+        )
+        assertEquals(
+            tokens.iconButtonDisabledContentColor,
+            calibratedNonFilledStandardIcon.disabledContentColor,
+        )
+
+        val calibratedNonFilledTonalIcon = calibrateThemedIconButtonColors(
+            colors = IconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = cs.primary,
+                disabledContainerColor = m3DefaultFilledDisabledContainer,
+                disabledContentColor = m3DefaultDisabledContent,
+            ),
+            isFilledTonal = true,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            tokens.filledTonalIconButtonDisabledContainerColor,
+            calibratedNonFilledTonalIcon.disabledContainerColor,
+        )
+        assertEquals(
+            tokens.filledTonalIconButtonDisabledContentColor,
+            calibratedNonFilledTonalIcon.disabledContentColor,
+        )
+    }
+
+    @Test
+    fun resolveThemedTabRowStyleHonorsFrostedHostAndMeetsWcagAaAcrossAll64PalettesAnd4FrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val lp = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, lp, palette.effects)
+                val ctx = "${palette.key}/${pack.key}"
+
+                val nestedStyle = resolveThemedTabRowStyle(
+                    look = look,
+                    inFrostedHost = true,
+                    glassEnabled = true,
+                    colorScheme = cs,
+                )
+                if (pack == LayoutPacks.PSP_XMB) {
+                    assertEquals("$ctx SegStyle.TEXT tab row remains transparent", Color.Transparent, nestedStyle.containerColor)
+                    assertTrue("$ctx SegStyle.TEXT tab row keeps divider", nestedStyle.showDivider)
+                    continue
+                }
+                val expectedInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+                assertEquals("$ctx nested tab row container must use tonal inset fill", expectedInset, nestedStyle.containerColor)
+                assertTrue("$ctx nested tab row must keep divider visible", nestedStyle.showDivider)
+
+                val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = cs.surfaceContainerHigh,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = look.specularHighlight,
+                    isLight = look.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                )
+                val nestedEnvelope = hostEnvelope + hostEnvelope.map { ColorContrast.compositeOver(expectedInset, it) }
+                for (bg in nestedEnvelope) {
+                    assertTrue(
+                        "$ctx nested tab contentColor contrast < 4.5",
+                        ColorContrast.contrastRatio(nestedStyle.contentColor, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$ctx nested tab unselectedContentColor contrast < 4.5",
+                        ColorContrast.contrastRatio(nestedStyle.unselectedContentColor, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$ctx nested tab dividerColor contrast < 3.0",
+                        ColorContrast.contrastRatio(nestedStyle.dividerColor, bg) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                // When glass is disabled, nested flag falls back to standalone style.
+                val disabledGlassStyle = resolveThemedTabRowStyle(
+                    look = look,
+                    inFrostedHost = true,
+                    glassEnabled = false,
+                    colorScheme = cs,
+                )
+                assertEquals("$ctx disabled glass must match standalone style", resolveThemedTabRowStyle(look), disabledGlassStyle)
+            }
+        }
+
+        // Non-frosted packs are unaffected by inFrostedHost.
+        val samplePalette = Palettes.ALL.first()
+        val nonFrostedPacks = listOf(
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.WIN95,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.SWISS,
+            LayoutPacks.METRO,
+            LayoutPacks.PIP_BOY,
+        )
+        for (pack in nonFrostedPacks) {
+            val cs = buildLinkpointColorScheme(samplePalette, pack)
+            val lp = buildLinkpointExtraColors(samplePalette, pack)
+            val look = LookResolver.resolve(pack, cs, lp, samplePalette.effects)
+            assertEquals(
+                "${pack.key} tab row style must be unchanged when inFrostedHost=true",
+                resolveThemedTabRowStyle(look),
+                resolveThemedTabRowStyle(look, inFrostedHost = true, glassEnabled = true, colorScheme = cs),
+            )
+        }
+    }
+
+    @Test
+    fun resolveFrostedSegmentedPillStyleMeetsWcagAaAcrossAll64PalettesAnd4FrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val lp = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, lp, palette.effects)
+                val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+
+                for (inFrostedHost in listOf(false, true)) {
+                    val ctx = "${palette.key}/${pack.key}/inHost=$inFrostedHost"
+                    val pillStyle = resolveFrostedSegmentedPillStyle(
+                        look = look,
+                        colorScheme = cs,
+                        inFrostedHost = inFrostedHost,
+                    )
+                    assertEquals(
+                        "$ctx activeFill must preserve segmented active RGB",
+                        look.segActiveContainer.copy(alpha = 1f),
+                        pillStyle.activeFill.copy(alpha = 1f),
+                    )
+                    assertTrue(
+                        "$ctx activeFill alpha must be in [LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA, 1f], was ${pillStyle.activeFill.alpha}",
+                        pillStyle.activeFill.alpha in ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA..1f,
+                    )
+                    val trackEnvelope = if (inFrostedHost) {
+                        val insetOverlay = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+                        val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                            baseSurface = cs.surfaceContainerHigh,
+                            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                            highlight = look.specularHighlight,
+                            isLight = look.isLight,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                            overlayColor = overlayColor,
+                            overlayOpacity = overlayOpacity,
+                            overlayBlendMode = overlayBlendMode,
+                        )
+                        hostEnvelope + hostEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) }
+                    } else {
+                        val standaloneBaseSurface = if (
+                            look.segInactiveContainer == Color.Transparent ||
+                            look.segInactiveContainer.alpha == 0f
+                        ) {
+                            cs.surfaceContainerHigh
+                        } else {
+                            look.segInactiveContainer
+                        }
+                        ColorContrast.frostedControlCompositeEnvelope(
+                            baseSurface = standaloneBaseSurface,
+                            alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                            highlight = look.specularHighlight,
+                            isLight = look.isLight,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                            overlayColor = overlayColor,
+                            overlayOpacity = overlayOpacity,
+                            overlayBlendMode = overlayBlendMode,
+                        )
+                    }
+                    val activePillEnvelope = listOf(look.segActiveContainer.copy(alpha = 1f)) +
+                        trackEnvelope.map { ColorContrast.compositeOver(pillStyle.activeFill, it) }
+
+                    for (bg in activePillEnvelope) {
+                        assertTrue(
+                            "$ctx activeContent contrast < 4.5",
+                            ColorContrast.contrastRatio(pillStyle.activeContent, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertTrue(
+                            "$ctx activeBorder contrast < 3.0",
+                            ColorContrast.contrastRatio(pillStyle.activeBorder, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                    for (bg in trackEnvelope) {
+                        assertTrue(
+                            "$ctx inactiveContent contrast < 4.5",
+                            ColorContrast.contrastRatio(pillStyle.inactiveContent, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

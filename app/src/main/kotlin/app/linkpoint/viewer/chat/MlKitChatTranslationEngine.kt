@@ -289,7 +289,7 @@ class MlKitChatTranslationEngine internal constructor(
             }
             remoteModelBackend.downloadModel(mlKitCode, requireWifi)
             governance?.recordUsage(normalized)
-            val _ = governance?.refreshStorageSnapshot(downloadedModelCount = listDownloadedModels().size)
+            val _ = governance?.refreshStorageSnapshot(downloadedModels = listDownloadedModels())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

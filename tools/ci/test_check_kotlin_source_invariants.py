@@ -14,6 +14,7 @@ if _TOOLS_CI_DIR not in sys.path:
 from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
+    ICON_REGISTRY_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
@@ -40,7 +41,9 @@ from check_kotlin_source_invariants import (
     find_themed_bottom_sheet_archetype_violations,
     is_package_level_wildcard,
     load_collect_as_state_allowlist,
+    load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
+    raw_material_icons_allowlist_shard_name,
 )
 
 
@@ -70,7 +73,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
         self.assertEqual(
-            find_raw_compose_dialog_violations(raw_source, "components/AccessibleControls.kt"),
+            find_raw_compose_dialog_violations(raw_source, "components/AccessibleModalOverlayHost.kt"),
             [],
         )
 
@@ -730,30 +733,80 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         stale = find_stale_raw_material_icons_allowlist_entries({}, {rel_path: 1})
         self.assertEqual(len(stale), 1)
         self.assertIn("stale raw Icons.* allowlist entry", stale[0])
+        self.assertIn("delete tools/ci/raw_material_icons_allowlist/legacyscreen.txt", stale[0])
+
+    def test_raw_material_icons_allowlist_shard_name_is_deterministic_lowercase_ascii(self) -> None:
+        self.assertEqual(
+            raw_material_icons_allowlist_shard_name(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+            ),
+            "legacyscreen.txt",
+        )
+        self.assertEqual(
+            raw_material_icons_allowlist_shard_name(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt"
+            ),
+            "components__accessiblecontrols.txt",
+        )
 
     def test_load_raw_material_icons_allowlist_rejects_zero_or_invalid_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            allowlist_file = Path(tmp) / "raw_material_icons_allowlist.txt"
-            allowlist_file.write_text(
+            allowlist_dir = Path(tmp) / "raw_material_icons_allowlist"
+            allowlist_dir.mkdir()
+            (allowlist_dir / "a.txt").write_text(
                 "# Comment\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 2\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n"
-                "bad-line\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 2\n",
+                encoding="utf-8",
+            )
+            (allowlist_dir / "zero.txt").write_text(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n",
+                encoding="utf-8",
+            )
+            (allowlist_dir / "bad.txt").write_text(
+                "bad-line\n",
+                encoding="utf-8",
+            )
+            (allowlist_dir / "dup.txt").write_text(
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 1\n",
                 encoding="utf-8",
             )
-            parsed, errors = load_raw_material_icons_allowlist(allowlist_file)
-            self.assertEqual(parsed, {"app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt": 2})
-            self.assertEqual(len(errors), 3)
+            (allowlist_dir / "empty.txt").write_text(
+                "# only comments\n\n",
+                encoding="utf-8",
+            )
+            (allowlist_dir / "multi.txt").write_text(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Multi.kt 1\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Other.kt 1\n",
+                encoding="utf-8",
+            )
+            parsed, errors = load_raw_material_icons_allowlist(allowlist_dir)
+            self.assertEqual(
+                parsed,
+                {
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt": 2,
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/Multi.kt": 1,
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/Other.kt": 1,
+                },
+            )
+            joined = "\n".join(errors)
+            self.assertIn("must be > 0", joined)
+            self.assertIn("malformed allowlist entry", joined)
+            self.assertIn("duplicate allowlist entry", joined)
+            self.assertIn("empty allowlist shard file", joined)
+            self.assertIn("must contain exactly 1 entry", joined)
+            self.assertIn("does not match expected", joined)
 
     def test_check_repo_enforces_raw_material_icons_allowlist_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             ui_dir = root / UI_KOTLIN_REL_PATH
             ui_dir.mkdir(parents=True)
-            (root / "tools/ci").mkdir(parents=True)
-            allowlist_file = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            allowlist_file.write_text(
+            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_dir.mkdir(parents=True)
+            legacy_shard = allowlist_dir / raw_material_icons_allowlist_shard_name(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+            )
+            legacy_shard.write_text(
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 1\n",
                 encoding="utf-8",
             )
@@ -777,6 +830,93 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("NewScreen.kt:1:", violations[0])
             self.assertIn("LinkpointIcons", violations[0])
+
+            # Removing raw Icons.* from an allowlisted file flags the stale shard for deletion
+            (ui_dir / "NewScreen.kt").write_text(
+                "val a = LinkpointIcons.Nav.ChevronRight\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "LegacyScreen.kt").write_text(
+                "val a = LinkpointIcons.Nav.ChevronRight\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("delete tools/ci/raw_material_icons_allowlist/legacyscreen.txt", violations[0])
+
+    def test_raw_material_icons_rejects_registry_mapped_icons_even_when_allowlisted(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+        registry_names = {
+            "Folder": ("LinkpointIcons.Inventory.Folder",),
+            "Person": ("LinkpointIcons.Avatar.Profile", "LinkpointIcons.Avatar.ResidentRound"),
+        }
+        source_mixed = "val a = Icons.Filled.Folder\nval b = Icons.Filled.Place\n"
+        violations, count = find_raw_material_icons_violations(
+            source_mixed,
+            rel_path,
+            {rel_path: 2},
+            registry_material_names=registry_names,
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("Icons.Filled.Folder", violations[0])
+        self.assertIn("icon-registry.v1.json", violations[0])
+        self.assertIn("LinkpointIcons.Inventory.Folder", violations[0])
+
+        source_unmapped = "val b = Icons.Filled.Place\n"
+        unmapped_violations, unmapped_count = find_raw_material_icons_violations(
+            source_unmapped,
+            rel_path,
+            {rel_path: 1},
+            registry_material_names=registry_names,
+        )
+        self.assertEqual(unmapped_count, 1)
+        self.assertEqual(unmapped_violations, [])
+
+    def test_check_repo_rejects_registry_mapped_raw_icon_in_allowlisted_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (root / "tools/ci").mkdir(parents=True)
+            registry_file = root / ICON_REGISTRY_REL_PATH
+            registry_file.parent.mkdir(parents=True)
+            registry_file.write_text(
+                '{"schemaVersion": 1, "icons": ['
+                '{"key": "inventory.folder", "semanticRole": "inventory", '
+                '"androidMaterial": {"family": "Filled", "name": "Folder", "autoMirrored": false}}'
+                "]}\n",
+                encoding="utf-8",
+            )
+            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_dir.mkdir(parents=True)
+            rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+            (allowlist_dir / raw_material_icons_allowlist_shard_name(rel_path)).write_text(
+                f"{rel_path} 2\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "LegacyScreen.kt").write_text(
+                "val a = Icons.Filled.Folder\nval b = Icons.Filled.Place\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("LegacyScreen.kt:1:", violations[0])
+            self.assertIn("icon-registry.v1.json", violations[0])
+            self.assertIn("LinkpointIcons.Inventory.Folder", violations[0])
+
+    def test_load_icon_registry_material_names_reads_live_registry(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        registry_path = repo_root / ICON_REGISTRY_REL_PATH
+        mapping, errors = load_icon_registry_material_names(registry_path)
+        self.assertEqual(errors, [])
+        self.assertIn("Folder", mapping)
+        self.assertIn("LinkpointIcons.Inventory.Folder", mapping["Folder"])
+        self.assertIn("Person", mapping)
+        self.assertEqual(
+            mapping["Person"],
+            ("LinkpointIcons.Avatar.Profile", "LinkpointIcons.Avatar.ResidentRound"),
+        )
 
     # --- End-to-end check_repo on temporary directory ---
 
@@ -1409,6 +1549,192 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 2)
             self.assertTrue(any("OutfitAppearanceSnapshot'" in v for v in violations))
             self.assertTrue(any("SnapshotAttachment'" in v for v in violations))
+
+    def test_world_modal_tool_sheet_scroll_contract(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_world_modal_tool_sheet_scroll_contract_violations,
+        )
+
+        host_src = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun WorldOverlaySheetHost() {
+    WorldModalToolSheet(onDismissRequest = {}) {
+        when (activeTool) {
+            ActiveWorldTool.TOOLS_MENU -> WorldToolsMenuSheetContent()
+            else -> Box {
+                when (activeTool) {
+                    ActiveWorldTool.SCROLLABLE -> ScrollableToolSheet(embeddedInSheet = true)
+                    ActiveWorldTool.LAZY -> WeightedLazyToolSheet(embeddedInSheet = true)
+                    ActiveWorldTool.VERTICAL -> VerticalScrollToolSheet()
+                    ActiveWorldTool.DELEGATED -> DelegatedToolSheet(embeddedInSheet = true)
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
+"""
+        valid_ui = {
+            "WorldOverlaySheetHost.kt": host_src,
+            "ScrollableToolSheet.kt": """
+@Composable
+fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "S", scrollableBody = true, embeddedInSheet = embeddedInSheet) {
+        Text("ok")
+    }
+}
+""",
+            "WeightedLazyToolSheet.kt": """
+@Composable
+fun WeightedLazyToolSheet(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "L", embeddedInSheet = embeddedInSheet) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            item { Text("ok") }
+        }
+    }
+}
+""",
+            "VerticalScrollToolSheet.kt": """
+@Composable
+fun VerticalScrollToolSheet() {
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Text("ok")
+    }
+}
+""",
+            "DelegatedToolSheet.kt": """
+@Composable
+fun DelegatedToolSheet(embeddedInSheet: Boolean = false) {
+    DelegatedToolSheetContent(embeddedInSheet = embeddedInSheet)
+}
+@Composable
+internal fun DelegatedToolSheetContent(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "D", scrollableBody = embeddedInSheet, embeddedInSheet = embeddedInSheet) {
+        Text("ok")
+    }
+}
+""",
+        }
+        self.assertEqual(find_world_modal_tool_sheet_scroll_contract_violations(valid_ui), [])
+
+        # Omitting both scrollableBody = true and a weighted LazyColumn must fail.
+        broken_ui = dict(valid_ui)
+        broken_ui["ScrollableToolSheet.kt"] = """
+@Composable
+fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "S", embeddedInSheet = embeddedInSheet) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
+            item { Text("unweighted") }
+        }
+    }
+}
+"""
+        violations = find_world_modal_tool_sheet_scroll_contract_violations(broken_ui)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("ActiveWorldTool.SCROLLABLE", violations[0])
+        self.assertIn("ScrollableToolSheet", violations[0])
+
+    def test_filament_effective_draw_distance_wiring_contract(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_filament_effective_draw_distance_violations,
+        )
+
+        particle_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt"
+        )
+        scene_sync_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt"
+        )
+        env_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt"
+        )
+
+        valid_sources = {
+            particle_rel: """
+fun stepParticles(dt: Float) {
+    particleStepCoordinator.step(
+        dt = dt,
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+}
+""",
+            scene_sync_rel: """
+fun sync() {
+    gizmoController.updateFrame(
+        nearPlane = CAMERA_NEAR,
+        farPlane = effectiveDrawDistanceMeters(),
+    )
+    predictivePreloadCoordinator.scheduleAsync(
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+    predictivePreloadCoordinator.run(
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+}
+""",
+            env_rel: """
+fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
+    val effectiveDrawDistance = effectiveDrawDistanceMeters()
+    FilamentRenderPolicy.resolveViewFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = effectiveDrawDistance,
+    )
+    FilamentRenderPolicy.resolveAerialFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = effectiveDrawDistance,
+    )
+}
+""",
+        }
+        self.assertEqual(find_filament_effective_draw_distance_violations(valid_sources), [])
+
+        # Regressing any of the four paths back to raw drawDistanceMeters must be flagged.
+        broken_sources = {
+            particle_rel: """
+fun stepParticles(dt: Float) {
+    particleStepCoordinator.step(
+        dt = dt,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+            scene_sync_rel: """
+fun sync() {
+    gizmoController.updateFrame(
+        nearPlane = CAMERA_NEAR,
+        farPlane = drawDistanceMeters,
+    )
+    predictivePreloadCoordinator.scheduleAsync(
+        drawDistanceMeters = drawDistanceMeters,
+    )
+    predictivePreloadCoordinator.run(
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+            env_rel: """
+fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
+    FilamentRenderPolicy.resolveViewFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+    FilamentRenderPolicy.resolveAerialFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+        }
+        violations = find_filament_effective_draw_distance_violations(broken_sources)
+        self.assertEqual(len(violations), 6)
+        self.assertTrue(any("particleStepCoordinator.step" in v for v in violations))
+        self.assertTrue(any("gizmoController.updateFrame" in v for v in violations))
+        self.assertTrue(any("predictivePreloadCoordinator.scheduleAsync" in v for v in violations))
+        self.assertTrue(any("predictivePreloadCoordinator.run" in v for v in violations))
+        self.assertTrue(any("FilamentRenderPolicy.resolveViewFog" in v for v in violations))
+        self.assertTrue(any("FilamentRenderPolicy.resolveAerialFog" in v for v in violations))
 
 
 if __name__ == "__main__":

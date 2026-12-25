@@ -22,6 +22,8 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
@@ -33,6 +35,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
@@ -705,13 +708,15 @@ class OfflineDressingRoomRendererTest {
             val uploadedTextures = linkedMapOf(UUID.randomUUID() to "tex")
             var teardownAbandoned = false
             var coreHandlesCleared = false
+            var backendDrained = true
             val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
-                flushAndWait = { false },
+                flushAndWait = { backendDrained },
                 destroySwapChain = { events += "destroySwapChain:${it.id}" },
             )
-            val _ = coordinator.onSurfaceCreated { FakeSwapChain("dressing-pending") }
-            val _ = coordinator.onSurfaceDestroyed()
             val _ = coordinator.onSurfaceCreated { FakeSwapChain("dressing-window") }
+            val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("dressing-pending") }
+            backendDrained = false
+            val _ = coordinator.onExternalSurfaceDestroyed()
 
             val completed = destroyFilamentRendererBounded(
                 timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
@@ -727,6 +732,7 @@ class OfflineDressingRoomRendererTest {
                     drawnEntities.clear()
                     uploadedTextures.clear()
                     events += "destroySceneResources"
+                    true
                 },
                 abandonResourcesCpuOnly = {
                     drawnEntities.clear()
@@ -3213,5 +3219,265 @@ class OfflineDressingRoomRendererTest {
         )
         assertFalse(unriggedAnimeshPlacement.isRiggedAnimesh)
         assertEquals(Vec3(0.5f, 0.5f, 0.75f), unriggedAnimeshPlacement.scale)
+    }
+
+    @Test
+    fun resolveOfflineAttachmentFaceAppliesLegacyAlphaModesMapsAndRespectsStrictGltfPrecedence() {
+        val diffuseTexId = UUID.randomUUID()
+        val transparentDiffuseTexId = UUID.randomUUID()
+        val legacyNormId = UUID.randomUUID()
+        val legacySpecId = UUID.randomUUID()
+        val gltfNormId = UUID.randomUUID()
+        val gltfMrId = UUID.randomUUID()
+        val legacyMatId = UUID.randomUUID()
+
+        val alphaBearingTex = TextureData(
+            width = 4,
+            height = 4,
+            hasAlpha = true,
+            levels = listOf(ByteArray(4 * 4 * 4) { 0x80.toByte() }),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        val fullyTransparentTex = TextureData(
+            width = 4,
+            height = 4,
+            hasAlpha = true,
+            levels = listOf(ByteArray(4 * 4 * 4) { 0 }),
+            isFullyTransparent = true,
+            isTopDown = true,
+        )
+        val decodedTextures = mapOf(
+            diffuseTexId to alphaBearingTex,
+            transparentDiffuseTexId to fullyTransparentTex,
+        )
+
+        val normTransform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+        val specTransform = TextureTransform(offsetU = -0.2f, offsetV = 0.3f, scaleU = 4f, scaleV = 4f, rotation = 0.25f)
+        val maskLegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = legacyNormId,
+            normTransform = normTransform,
+            specMap = legacySpecId,
+            specTransform = specTransform,
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specExp = 100,
+            envIntensity = 30,
+        )
+        val noneLegacyMat = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.NONE)
+        val emissiveLegacyMat = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.EMISSIVE)
+
+        val faceApp = FaceAppearance(
+            textureId = diffuseTexId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            materialId = legacyMatId,
+        )
+        val transparentFaceApp = faceApp.copy(textureId = transparentDiffuseTexId)
+
+        // Lookup helper resolves embedded legacy materials by FaceAppearance.materialId.
+        assertEquals(maskLegacyMat, resolveOfflineAttachmentLegacyMaterial(faceApp, mapOf(legacyMatId to maskLegacyMat)))
+        assertNull(resolveOfflineAttachmentLegacyMaterial(faceApp.copy(materialId = FaceAppearance.NULL_ID), mapOf(legacyMatId to maskLegacyMat)))
+
+        // 1. Legacy MASK routes with normalizedAlphaCutoff, binds normMap/specMap, and converts to dielectric PBR.
+        val maskDecision = resolveOfflineAttachmentFace(
+            faceApp = faceApp,
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = decodedTextures,
+            legacyMaterial = maskLegacyMat,
+        )
+        assertEquals(ResolvedAlphaKind.MASK, maskDecision.resolvedAlpha.kind)
+        assertEquals(128f / 255f, maskDecision.resolvedAlpha.alphaCutoff, 1e-5f)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.MASKED_LIT, maskDecision.shader)
+        assertEquals(legacyNormId, maskDecision.normalTextureId)
+        assertEquals(legacySpecId, maskDecision.mrTextureId)
+        assertTrue(maskDecision.legacyNormalUv)
+        assertFalse(maskDecision.emissiveMask)
+        assertNotNull(maskDecision.effectivePbr)
+        assertEquals(0f, maskDecision.effectivePbr!!.metallic, 1e-5f)
+        assertEquals(normTransform, maskDecision.effectivePbr!!.transforms[TextureSlot.NORMAL])
+        assertEquals(specTransform, maskDecision.effectivePbr!!.legacySpecular?.specTransform)
+
+        // 2. Legacy NONE keeps face visible on fully transparent diffuse texture without emissive mask.
+        val noneDecision = resolveOfflineAttachmentFace(
+            faceApp = transparentFaceApp,
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = decodedTextures,
+            legacyMaterial = noneLegacyMat,
+        )
+        assertFalse(noneDecision.isHidden)
+        assertEquals(ResolvedAlphaKind.OPAQUE, noneDecision.resolvedAlpha.kind)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, noneDecision.shader)
+        assertFalse(noneDecision.emissiveMask)
+
+        // 3. Legacy EMISSIVE keeps face visible on fully transparent diffuse texture and enables emissiveMask.
+        val emissiveDecision = resolveOfflineAttachmentFace(
+            faceApp = transparentFaceApp,
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = decodedTextures,
+            legacyMaterial = emissiveLegacyMat,
+        )
+        assertFalse(emissiveDecision.isHidden)
+        assertEquals(ResolvedAlphaKind.OPAQUE, emissiveDecision.resolvedAlpha.kind)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, emissiveDecision.shader)
+        assertTrue(emissiveDecision.emissiveMask)
+
+        // 4. Strict glTF PBR precedence: pbr overrides legacy alpha mode, cutoff, normal/spec maps, and flags.
+        val gltfPbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.9f,
+            roughness = 0.2f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.BLEND,
+            alphaCutoff = 0.75f,
+            doubleSided = true,
+            textures = mapOf(
+                TextureSlot.NORMAL to gltfNormId,
+                TextureSlot.METALLIC_ROUGHNESS to gltfMrId,
+            ),
+            transforms = emptyMap(),
+        )
+        val gltfOverrideDecision = resolveOfflineAttachmentFace(
+            faceApp = faceApp,
+            pbr = gltfPbr,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = decodedTextures,
+            legacyMaterial = maskLegacyMat,
+        )
+        assertEquals(ResolvedAlphaKind.BLEND, gltfOverrideDecision.resolvedAlpha.kind)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT, gltfOverrideDecision.shader)
+        assertEquals(gltfNormId, gltfOverrideDecision.normalTextureId)
+        assertEquals(gltfMrId, gltfOverrideDecision.mrTextureId)
+        assertEquals(gltfPbr, gltfOverrideDecision.effectivePbr)
+        assertFalse(gltfOverrideDecision.legacyNormalUv)
+        assertFalse(gltfOverrideDecision.emissiveMask)
+
+        // 5. Even when glTF PBR has no secondary maps, legacy normMap/specMap must not leak through.
+        val gltfNoMaps = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.5f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = emptyMap(),
+            transforms = emptyMap(),
+        )
+        val gltfNoMapsDecision = resolveOfflineAttachmentFace(
+            faceApp = faceApp,
+            pbr = gltfNoMaps,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = decodedTextures,
+            legacyMaterial = maskLegacyMat,
+        )
+        assertNull(gltfNoMapsDecision.normalTextureId)
+        assertNull(gltfNoMapsDecision.mrTextureId)
+        assertFalse(gltfNoMapsDecision.legacyNormalUv)
+        assertFalse(gltfNoMapsDecision.emissiveMask)
+    }
+
+    @Test
+    fun assetLoaderPrioritizesBaseTexturesOverLegacyMapsWhenDecodedByteBudgetIsTight() {
+        val cache = AssetCacheManager(tempFolder.newFolder("legacy_map_budget_cache"), initialGridKey = "agni")
+        val bomHeadId = UUID.randomUUID()
+        val diffuseTexId = UUID.randomUUID()
+        val legacyNormId = UUID.randomUUID()
+        val legacySpecId = UUID.randomUUID()
+        val legacyMatId = UUID.randomUUID()
+
+        val rgba = ByteArray(4 * 4 * 4) { 0x66.toByte() }
+        val j2kBytes = J2kEncoder.encode(width = 4, height = 4, components = 4, pixels = rgba).bytes
+        cache.textures.put("tex_$bomHeadId", j2kBytes)
+        cache.textures.put("tex_$diffuseTexId", j2kBytes)
+        cache.textures.put("tex_$legacyNormId", j2kBytes)
+        cache.textures.put("tex_$legacySpecId", j2kBytes)
+
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            bakedSlotTextures = mapOf(AvatarTextureSlots.HEAD_BAKED to bomHeadId),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 100L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 2,
+                    position = SnapshotVec3.ZERO,
+                    rotation = SnapshotQuat.IDENTITY,
+                    scale = SnapshotVec3(1f, 1f, 1f),
+                    textureEntryBytes = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = diffuseTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                        faces = emptyMap(),
+                    ).serialize(),
+                ),
+            ),
+            legacyMaterials = mapOf(
+                legacyMatId to LegacyMaterial(
+                    diffuseAlphaMode = LegacyAlphaMode.MASK,
+                    alphaMaskCutoff = 100,
+                    normMap = legacyNormId,
+                    specMap = legacySpecId,
+                ),
+            ),
+        )
+
+        // Each 4x4 RGBA8 texture is 64 bytes. Budget of 128 bytes fits only the 2 base textures.
+        val tightLoaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = snapshot,
+            gridKey = "agni",
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+            maxDecodedBytes = 128L,
+        )
+        assertTrue("BoM texture must decode first under tight budget", bomHeadId in tightLoaded.textures)
+        assertTrue("Diffuse texture must decode before legacy maps", diffuseTexId in tightLoaded.textures)
+        assertFalse("Legacy normMap must defer when budget is exhausted", legacyNormId in tightLoaded.textures)
+        assertFalse("Legacy specMap must defer when budget is exhausted", legacySpecId in tightLoaded.textures)
+        assertEquals(setOf(legacyNormId, legacySpecId), tightLoaded.nonEssentialPbrTextureIds)
+
+        // With ample budget, all 4 textures decode and legacy maps stay marked non-essential.
+        val fullLoaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = snapshot,
+            gridKey = "agni",
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+            maxDecodedBytes = 4096L,
+        )
+        assertEquals(setOf(bomHeadId, diffuseTexId, legacyNormId, legacySpecId), fullLoaded.textures.keys)
+        assertEquals(setOf(legacyNormId, legacySpecId), fullLoaded.nonEssentialPbrTextureIds)
+
+        // GPU upload keys place primary SRGB textures ahead of legacy LINEAR norm/spec maps.
+        val keys = collectDressingRoomTextureKeys(snapshot, emptyMap()).toList()
+        val bomIdx = keys.indexOf(DressingRoomTextureKey(bomHeadId, TextureColorSpace.SRGB))
+        val diffuseIdx = keys.indexOf(DressingRoomTextureKey(diffuseTexId, TextureColorSpace.SRGB))
+        val normIdx = keys.indexOf(DressingRoomTextureKey(legacyNormId, TextureColorSpace.LINEAR))
+        val specIdx = keys.indexOf(DressingRoomTextureKey(legacySpecId, TextureColorSpace.LINEAR))
+        assertTrue(bomIdx >= 0)
+        assertTrue(diffuseIdx >= 0)
+        assertTrue(normIdx > diffuseIdx)
+        assertTrue(specIdx > diffuseIdx)
     }
 }

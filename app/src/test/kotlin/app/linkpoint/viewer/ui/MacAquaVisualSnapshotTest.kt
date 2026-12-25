@@ -13,21 +13,28 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -44,18 +51,33 @@ import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+
+object MacAquaVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "MacAquaVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpMacAquaGelControlsLight",
+        "compactPhone360dpMacAquaLoginLight",
+        "compactPhone360dpMacAquaReducedEffectsLight",
+        "compactPhone360dpMacAquaShellDark",
+        "compactPhone360dpMacAquaShellFontScale150Light",
+        "compactPhone360dpMacAquaShellLight",
+        "desktop1440dpMacAquaMenuBarViewDropdownLight",
+        "desktop1440dpMacAquaWorkspaceWithCanonicalFloatersLight",
+        "tablet1024dpMacAquaHudAndChatLight",
+        "tablet1024dpMacAquaShellWideLight",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for Mac OS X Aqua ([LayoutPacks.MAC_AQUA])
@@ -65,7 +87,10 @@ import java.util.TimeZone
  * ([SkinSwitchIndicator], [SkinCheckboxIndicator], [SkinRadioIndicator], [SkinSlider]) and
  * [ThemedHudChip], HUD and chat surfaces ([DesktopCameraHud], [ThemedHudSurface],
  * [ThemedToolPanel], [WorldChatBar]), reduced-effects fallback
- * (`LocalGlassEffectsEnabled provides false`), and `1.5x` accessibility font scaling.
+ * (`LocalGlassEffectsEnabled provides false`), `1.5x` accessibility font scaling, and `1440x900`
+ * (`w1440dp-h900dp-land`) desktop workspace floaters ([DesktopWorkspaceShell],
+ * [DesktopFloatersHost], active/inactive [FloaterWindowFrame] chrome, focused Aqua gel / unfocused
+ * / minimized taskbar pills, and an open [DesktopMenuBar] `View` dropdown popup).
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned `1.0f` font
@@ -86,6 +111,9 @@ class MacAquaVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private val aquaPinstripePalette: PaletteDef by lazy { Palettes.byKey("aqua_pinstripe") }
     private val darkPalette: PaletteDef by lazy { Palettes.ALL.first { !it.light } }
@@ -121,7 +149,12 @@ class MacAquaVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = MacAquaVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     private fun seedDeterministicHost(
@@ -134,6 +167,90 @@ class MacAquaVisualSnapshotTest {
         host.setPalette(palette.key)
         host.prefs.gridKey = Grid.AGNI.key
         host.prefs.rememberedName = "Alice Resident"
+    }
+
+    private fun seedCanonicalDesktopFloaters(
+        desktopHost: ViewerHost,
+        palette: PaletteDef = aquaPinstripePalette,
+    ) {
+        seedDeterministicHost(desktopHost, palette = palette)
+        desktopHost.updateLayoutViewport(1440, 828)
+        for (def in LpLayoutModel.REGISTRY) {
+            if (!def.bridgeExtra && def.id != "world_3d") {
+                desktopHost.closeLayoutPanel(def.id)
+            }
+        }
+        desktopHost.floatLayoutPanel("friends", LpRect(xDp = 16, yDp = 16, widthDp = 340, heightDp = 380))
+        desktopHost.floatLayoutPanel("chat", LpRect(xDp = 16, yDp = 420, widthDp = 460, heightDp = 320))
+        desktopHost.floatLayoutPanel("radar", LpRect(xDp = 520, yDp = 16, widthDp = 340, heightDp = 340))
+        desktopHost.floatLayoutPanel("inventory", LpRect(xDp = 1056, yDp = 16, widthDp = 346, heightDp = 400))
+        desktopHost.floatLayoutPanel("diagnostics", LpRect(xDp = 1056, yDp = 432, widthDp = 346, heightDp = 360))
+        desktopHost.minimiseLayoutPanel("diagnostics")
+        desktopHost.focusLayoutPanel("inventory")
+    }
+
+    @Composable
+    private fun MacAquaDesktopWorkspaceFixture(
+        desktopHost: ViewerHost,
+        palette: PaletteDef = aquaPinstripePalette,
+    ) {
+        MacAquaDeterministicFixture(palette = palette) {
+            val layoutState by desktopHost.layoutState.collectAsStateWithLifecycle()
+            val floaters = remember(layoutState) {
+                buildDesktopFloatersFromLayout(layoutState = layoutState)
+            }
+            val chromeState = ShellChromeState(
+                title = "Ahern",
+                subtitle = "Resident",
+                balance = "L$ 2,500",
+                isWide = true,
+                isCompactHeight = false,
+                snack = remember { SnackbarHostState() },
+                host = desktopHost,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = NavDestination.WORLD,
+                onSelectDestination = {},
+                layout = LocalLinkpointLayout.current,
+                look = LocalLinkpointLook.current,
+                telemetry = ShellTelemetrySummary(
+                    fps = 60,
+                    simStatus = "SIM OK",
+                    regionName = "Ahern",
+                    regionMaturity = "G",
+                    connectionState = ConnectionState.CONNECTED,
+                ),
+                desktopChrome = DesktopChromeState(
+                    enabled = true,
+                    floaters = floaters,
+                    clockText = "14:25",
+                ),
+                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+            )
+            DesktopWorkspaceShell(state = chromeState) {
+                DesktopFloatersHost(
+                    host = desktopHost,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background),
+                        )
+                    },
+                    showMinimisedTray = false,
+                    panelContentOverride = { panelId ->
+                        Text(
+                            text = "Desktop Floater: $panelId",
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    },
+                )
+            }
+        }
     }
 
     @Composable
@@ -656,11 +773,52 @@ class MacAquaVisualSnapshotTest {
         captureRootSnapshot()
     }
 
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpMacAquaWorkspaceWithCanonicalFloatersLight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            seedCanonicalDesktopFloaters(desktopHost, palette = aquaPinstripePalette)
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                MacAquaDesktopWorkspaceFixture(
+                    desktopHost = desktopHost,
+                    palette = aquaPinstripePalette,
+                )
+            }
+            captureRootSnapshot()
+        } finally {
+            desktopHost.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpMacAquaMenuBarViewDropdownLight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            seedCanonicalDesktopFloaters(desktopHost, palette = aquaPinstripePalette)
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                MacAquaDesktopWorkspaceFixture(
+                    desktopHost = desktopHost,
+                    palette = aquaPinstripePalette,
+                )
+            }
+            advanceDeterministicFrames(frameCount = 4)
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+            advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
+            val configName = MacAquaVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+            VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                composeRule = composeRule,
+                surfaceId = configName,
+                configName = configName,
+                targetNode = composeRule.onNode(isPopup()),
+            )
+        } finally {
+            desktopHost.close()
+        }
     }
 }

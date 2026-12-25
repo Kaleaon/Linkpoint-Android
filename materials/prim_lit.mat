@@ -4,19 +4,22 @@
 // Shared PBR channel sampling, KHR_texture_transform, spot-light projector,
 // analytic amblit, and underwater fog live in materials/include/ and are shared
 // identically with prim_lit_mask.mat and prim_lit_blend.mat.
+//!define PBR_LIT_INSTANCED_TINT
 material {
     name : prim_lit,
     shadingModel : lit,
     reflections : screenspace,
     blending : opaque,
+    instanced : true,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,
     specularAmbientOcclusion : bentNormals,
     multiBounceAmbientOcclusion : true,
-    variantFilter : [ stereo ],
+    variantFilter : [ stereo, fog ],
     parameters : [
 //!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
 //!include pbr_lit_params.glsl
     ],
     requires : [ uv0, tangents ]
@@ -47,7 +50,8 @@ fragment {
         vec3 fragPos = getWorldPosition();
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
-            material.postLightingColor = vec4(postAdd * exposure, 0.0);
+//!include pbr_aerial_fog.glsl
+            material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
         } else {
 //!include pbr_water_fog.glsl
             material.postLightingColor = vec4(

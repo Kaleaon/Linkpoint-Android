@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -25,7 +28,13 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceBakeStage
 import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
@@ -34,6 +43,16 @@ import app.linkpoint.core.model.AppearanceUploadStage
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.BasicNetworkMonitor
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
@@ -50,6 +69,8 @@ import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -68,7 +89,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketAddress
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -244,7 +272,7 @@ class BodyShapeStudioTest {
             "AppearanceEditorTab must never synthesize LLWearable.createDefault on load failure",
             outfitsSrc.contains("LLWearable.createDefault"),
         )
-        assertTrue("BomWearablesStatusCard must observe structuralRevision", bomDialogsSrc.contains("structuralRevision"))
+        assertTrue("BomWearablesStatusCard must observe selfAttachmentRevision", bomDialogsSrc.contains("selfAttachmentRevision"))
         assertTrue("BomWearablesStatusCard must pass baseColorResolver to hiddenClassicSlots", bomDialogsSrc.contains("baseColorResolver"))
         assertTrue("OutfitsAppearanceScreen must call takeOffWearableItemResult", outfitsSrc.contains("takeOffWearableItemResult"))
     }
@@ -716,9 +744,9 @@ class BodyShapeStudioTest {
         assertTrue("WorldScreen must use -2.0f..2.0f hover slider range", worldSrc.contains("valueRange = -2.0f..2.0f"))
         assertFalse("WorldScreen must not clamp hover slider to -0.5f..0.5f", worldSrc.contains("localHoverHeight.coerceIn(-0.5f, 0.5f)"))
 
-        // Prefs & ViewerHost: -2.0f..2.0f clamp, skip near-zero connect override, sync authoritative self hover height.
+        // Prefs & ViewerHost: -2.0f..2.0f clamp, never push saved hover height on connect, sync authoritative self hover height to UI and Prefs.
         assertTrue("Prefs must clamp avatarHoverHeight to -2.0f..2.0f", prefsSrc.contains("coerceIn(-2.0f, 2.0f)"))
-        assertTrue("ViewerHost must skip setLocalHoverHeight on connect when savedHover is near zero", hostSrc.contains("if (kotlin.math.abs(savedHover) > 0.005f)"))
+        assertFalse("ViewerHost must not read saved hover height to override server on connect", hostSrc.contains("prefs.avatarHoverHeight("))
         assertTrue("ViewerHost must collect session.authoritativeSelfHoverHeight", hostSrc.contains("session.authoritativeSelfHoverHeight.collect"))
     }
 
@@ -2711,7 +2739,7 @@ class BodyShapeStudioTest {
             val expectedSavedSkinByte = host.appearanceDraft.state.value.params[skinSpec.paramIndex]
             assertTrue("SHAPE must have undo history before save", host.appearanceDraft.state.value.canUndo)
 
-            var focusShapeSlotNonce by mutableStateOf(0)
+            var focusShapeSlotNonce by mutableIntStateOf(0)
             val saveGate = CompletableDeferred<UUID>()
             var recordedSlot: WearableType? = null
             var recordedWearable: LLWearable? = null
@@ -2843,7 +2871,7 @@ class BodyShapeStudioTest {
             )
             assertTrue("SHAPE must have undo history before copy", host.appearanceDraft.state.value.canUndo)
 
-            var focusShapeSlotNonce by mutableStateOf(0)
+            var focusShapeSlotNonce by mutableIntStateOf(0)
             val copyGate = CompletableDeferred<WornWearable>()
             var recordedSlot: WearableType? = null
             var recordedItemId: UUID? = null
@@ -4461,11 +4489,11 @@ class BodyShapeStudioTest {
             // Default Body category contains only active sliders -> no classic-morph note.
             val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
 
-            // Searching for an unmapped classic-morph-only slider displays the note.
+            // Searching for a classic facial vertex morph slider no longer displays the no-preview note.
             composeRule.onNodeWithTag("shape_slider_search").performTextReplacement("Eyelash Length")
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText("Eyelash Length (Eyes)").assertIsDisplayed()
-            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(1)
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
 
             // Searching for an active slider keeps the note absent.
             composeRule.onNodeWithTag("shape_slider_search").performTextReplacement("Height")
@@ -4513,7 +4541,7 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithText(hoverSummary).assertIsDisplayed()
             val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
 
-            // Switch to Eyes category: exactly 2 classic-morph-only sliders (Eyelash Length, Eye Pop) show the note.
+            // Switch to Eyes category: classic vertex morph sliders (Eyelash Length, Eye Pop) no longer show the note.
             val _ = listNode.performScrollToNode(hasTestTag("appearance_shape_category_row"))
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_shape_category_row")
@@ -4522,7 +4550,7 @@ class BodyShapeStudioTest {
             composeRule.waitForIdle()
             val _ = listNode.performScrollToNode(hasTestTag("appearance_slider_518"))
             composeRule.waitForIdle()
-            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(2)
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
 
             // Switch back to Body category: note disappears on active sliders.
             val _ = listNode.performScrollToNode(hasTestTag("appearance_shape_category_row"))
@@ -5876,6 +5904,234 @@ class BodyShapeStudioTest {
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
             host.appearanceDraft.reset(selfId = previousSelfId, appearance = null)
             ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun reconnectDoesNotPushSavedNonZeroHoverHeightAndSyncsAuthoritativeServerUpdatesToPrefs() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("hover_height_reconnect_sync_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp)
+        val agentId = UUID.fromString("11111111-2222-3333-4444-555555555566")
+        val seedUrl = "https://198.51.100.42/caps/seed"
+        val agentPrefsUrl = "https://198.51.100.42/caps/agent-prefs"
+        val activitySignal = TestSignal()
+        val agentPreferencesHoverPosts = CopyOnWriteArrayList<Double>()
+        val agentSetAppearanceCount = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == seedUrl) {
+                    val caps = mapOf("AgentPreferences" to agentPrefsUrl)
+                    activitySignal.signal()
+                    return HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                }
+                if (url == agentPrefsUrl) {
+                    val parsed = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    (parsed["hover_height"] as? Number)?.toDouble()?.let {
+                        agentPreferencesHoverPosts += it
+                    }
+                    activitySignal.signal()
+                    return HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val sim = object : AutoCloseable {
+            val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 100 }
+
+            @Volatile var running = true
+
+            @Volatile var client: SocketAddress? = null
+            var seq = 0
+
+            val thread = Thread {
+                val buf = ByteArray(4096)
+                while (running) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                    } catch (_: java.net.SocketTimeoutException) {
+                        continue
+                    } catch (_: Exception) {
+                        return@Thread
+                    }
+                    client = dp.socketAddress
+                    val pkt = PacketCodec.decode(buf, dp.length)
+                    if (pkt.reliable) send(Messages.packetAck(listOf(pkt.sequence)))
+                    when (pkt.messageId) {
+                        Msg.CompleteAgentMovement -> {
+                            send(
+                                Outgoing(
+                                    Msg.AgentMovementComplete,
+                                    WireWriter()
+                                        .uuid(agentId)
+                                        .uuid(UUID.randomUUID())
+                                        .vec3(128f, 128f, 30f)
+                                        .vec3(1f, 0f, 0f)
+                                        .u64((1000L * 256 shl 32) or (1001L * 256))
+                                        .u32(0)
+                                        .u16(0)
+                                        .toByteArray(),
+                                    true,
+                                ),
+                            )
+                        }
+
+                        Msg.AgentSetAppearance -> {
+                            agentSetAppearanceCount.incrementAndGet()
+                            activitySignal.signal()
+                        }
+
+                        Msg.LogoutRequest -> {
+                            send(
+                                Outgoing(
+                                    Msg.LogoutReply,
+                                    WireWriter().uuid(agentId).uuid(UUID.randomUUID()).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                    true,
+                                ),
+                            )
+                        }
+                    }
+                    activitySignal.signal()
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+
+            fun send(out: Outgoing) {
+                val dest = client ?: return
+                val encoded = PacketCodec.encode(++seq, if (out.reliable) PacketFlags.RELIABLE else 0, out.id, out.body)
+                val _ = runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
+            }
+
+            fun injectAvatarAppearance(cofVersion: Int, hoverZ: Float) {
+                val w = WireWriter()
+                    .uuid(agentId)
+                    .u8(0) // IsTrial
+                    .bin2(ByteArray(0)) // TextureEntry
+                    .u8(0) // VisualParam count
+                    .u8(1) // AppearanceData count
+                    .u8(1) // AppearanceVersion
+                    .u32(cofVersion.toLong()) // CofVersion
+                    .u32(0L) // Flags
+                    .u8(1) // AppearanceHover count
+                    .vec3(0f, 0f, hoverZ)
+                send(Outgoing(Msg.AvatarAppearance, w.toByteArray(), reliable = false))
+            }
+
+            override fun close() {
+                running = false
+                socket.close()
+                thread.join(1_000)
+            }
+        }
+
+        // Pre-populate stale non-zero hover height in Prefs before connecting.
+        prefs.setAvatarHoverHeight(agentId, 0.75f)
+        assertEquals(0.75f, prefs.avatarHoverHeight(agentId), 1e-4f)
+
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            httpOverride = http,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = true),
+        )
+        try {
+            val login = LoginResult(
+                agentId = agentId.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 88,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = seedUrl,
+                firstName = "Hover",
+                lastName = "Tester",
+                regionX = 1000,
+                regionY = 1001,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            host.session.connect(login, grid = Grid.AGNI)
+            val _ = host.observedConnectedForTesting.awaitState(timeoutMs = 5_000L, what = "ViewerHost observed CONNECTED") { it }
+            val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "capabilities settled") { it }
+
+            // Reconnect must NOT push the stale saved hover height to AgentPreferences or AgentSetAppearance.
+            assertFalse("Reconnect must not arm a pending hover height override", host.session.hasPendingHoverHeightOverride)
+            assertTrue(
+                "Reconnect must not POST stale saved hover_height to AgentPreferences",
+                agentPreferencesHoverPosts.isEmpty(),
+            )
+            assertEquals(
+                "Reconnect must not send fallback AgentSetAppearance for saved hover height",
+                0,
+                agentSetAppearanceCount.get(),
+            )
+            assertEquals(
+                "localHoverHeight must start at server appearance default (0f) rather than stale Prefs",
+                0f,
+                host.localHoverHeight.value,
+                1e-4f,
+            )
+
+            // Authoritative server AvatarAppearance updates both localHoverHeight and Prefs.
+            sim.injectAvatarAppearance(cofVersion = 1, hoverZ = -0.35f)
+            val _ = host.localHoverHeight.awaitState(timeoutMs = 5_000L, what = "server hover -0.35m") {
+                abs(it - (-0.35f)) < 1e-4f
+            }
+            assertEquals(-0.35f, host.localHoverHeight.value, 1e-4f)
+            assertEquals(
+                "Authoritative server hover update must refresh Prefs",
+                -0.35f,
+                prefs.avatarHoverHeight(agentId),
+                1e-4f,
+            )
+
+            // Near-zero authoritative server hover snaps to 0f in both localHoverHeight and Prefs.
+            sim.injectAvatarAppearance(cofVersion = 2, hoverZ = 0.002f)
+            val _ = host.localHoverHeight.awaitState(timeoutMs = 5_000L, what = "server hover snapped to 0f") {
+                it == 0f
+            }
+            assertEquals(0f, host.localHoverHeight.value, 1e-4f)
+            assertEquals(
+                "Near-zero authoritative server hover update must snap Prefs to 0f",
+                0f,
+                prefs.avatarHoverHeight(agentId),
+                1e-4f,
+            )
+
+            // Explicit user edits still apply locally, persist to Prefs, and sync to AgentPreferences.
+            host.setLocalHoverHeight(0.45f, syncImmediately = true)
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "explicit hover_height POST") {
+                agentPreferencesHoverPosts.any { abs(it - 0.45) < 1e-4 }
+            }
+            assertEquals(0.45f, host.localHoverHeight.value, 1e-4f)
+            assertEquals(0.45f, prefs.avatarHoverHeight(agentId), 1e-4f)
+        } finally {
+            host.session.logout()
+            sim.close()
         }
     }
 }

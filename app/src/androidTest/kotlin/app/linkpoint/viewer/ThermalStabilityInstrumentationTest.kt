@@ -40,6 +40,7 @@ import app.linkpoint.viewer.world.runBoundedCloseAction
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -58,6 +59,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * On-device thermal stability and telemetry export instrumentation suite.
@@ -246,6 +249,78 @@ class ThermalStabilityInstrumentationTest {
             backendName = "filament-vulkan",
             useGles = false,
             requestedFilamentApi = FilamentBackendApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun liveThermalSoakConfigAndGridStrideBounds() {
+        val disabled = LiveThermalSoakConfig.resolve(enableRaw = null)
+        assertFalse(disabled.enabled)
+        assertEquals(LiveThermalSoakConfig.DEFAULT_DURATION_SECONDS, disabled.durationSeconds)
+        assertEquals(LiveThermalSoakConfig.DEFAULT_TEXTURE_SIZE_PX, disabled.textureSizePx)
+
+        val enabled = LiveThermalSoakConfig.resolve(
+            enableRaw = "true",
+            durationSecondsRaw = "210",
+            teleportIntervalSecondsRaw = "40",
+            sampleIntervalMsRaw = "1000",
+        )
+        assertTrue(enabled.enabled)
+        assertEquals(210, enabled.durationSeconds)
+        assertEquals(40, enabled.teleportIntervalSeconds)
+        assertEquals(1_000L, enabled.sampleIntervalMs)
+
+        val defaultGrid = AndroidLoopbackMultiRegionGrid(regionCount = 2)
+        assertEquals(23, defaultGrid.regions.first().expectedObjectCount)
+        assertEquals(64L, defaultGrid.regionLocalIdStride)
+
+        val denseGrid = AndroidLoopbackMultiRegionGrid(
+            regionCount = 2,
+            textureSizePx = 512,
+            primTexturesPerRegion = 48,
+            meshesPerRegion = 16,
+            extraAvatarsPerRegion = 12,
+        )
+        assertEquals(48 + 16 + 3 + (12 * 2), denseGrid.regions.first().expectedObjectCount)
+        assertTrue(
+            "Expected dense grid local-ID stride >= 90, got ${denseGrid.regionLocalIdStride}",
+            denseGrid.regionLocalIdStride >= 90L,
+        )
+    }
+
+    @Test
+    fun filamentLiveSensorThermalSoakAndDiagnosticsExport() {
+        val soakSpec = resolveLiveThermalSoakSpec()
+        assumeTrue(
+            "Skipping live-sensor thermal soak (${LiveThermalSoakConfig.ARG_ENABLE_LIVE_THERMAL_SOAK} != true)",
+            soakSpec.enabled,
+        )
+        val isSoftwareEmulator = isSoftwareEmulatorBuild()
+        assumeTrue(
+            "Skipping live-sensor thermal soak on software emulator / swiftshader_indirect",
+            !isSoftwareEmulator,
+        )
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val requireHardwareVulkan = isRequireHardwareVulkanEnabled()
+        val capability = RenderBackendProbe.detectDeviceVulkanCapability(context)
+        val hardwareVulkanSupported = capability.isVulkan11OrHigher &&
+            capability.hardwareLevel >= 0 &&
+            !RenderBackendProbe.isVulkanDriverDenylisted(capability)
+        if (requireHardwareVulkan) {
+            assertTrue(
+                "Hardware Vulkan required ($ARG_REQUIRE_HARDWARE_VULKAN=true) for live-sensor thermal soak",
+                hardwareVulkanSupported,
+            )
+        }
+        val (backendName, requestedApi) = if (hardwareVulkanSupported) {
+            "filament-vulkan" to FilamentBackendApi.VULKAN
+        } else {
+            "filament" to FilamentBackendApi.OPENGL_ES
+        }
+        runLiveSensorThermalSoak(
+            backendName = backendName,
+            requestedFilamentApi = requestedApi,
+            soakSpec = soakSpec,
         )
     }
 
@@ -639,6 +714,7 @@ class ThermalStabilityInstrumentationTest {
                     )
 
                     val phaseSummaries = ArrayList<ThermalPhaseSummary>(phases.size)
+                    val phaseTierViolations = ArrayList<String>()
                     val pacingFailures = ArrayList<String>()
                     val observedTierSequence = ArrayList<String>()
                     var sawPreferPowerEfficiencyTrue = false
@@ -745,26 +821,25 @@ class ThermalStabilityInstrumentationTest {
                             parsedTg["preferPowerEfficiency"]!!.jsonPrimitive.content,
                         )
 
-                        if (phase.name == "elevated") {
-                            assertTrue(
-                                "[$backendName] Elevated phase must step down from FULL (got ${finalTg.budgetTier})",
-                                finalTg.budgetTier == BudgetTier.BALANCED.name || finalTg.budgetTier == BudgetTier.CONSERVE.name,
-                            )
+                        if (phase.name == "elevated" &&
+                            finalTg.budgetTier != BudgetTier.BALANCED.name &&
+                            finalTg.budgetTier != BudgetTier.CONSERVE.name
+                        ) {
+                            val violationMsg = "[$backendName] Elevated phase must step down from FULL (got ${finalTg.budgetTier})"
+                            Log.w(LOG_TAG, violationMsg)
+                            phaseTierViolations += violationMsg
                         }
-                        if (phase.name == "throttling") {
-                            assertEquals(
-                                "[$backendName] Throttling phase must force CONSERVE",
-                                BudgetTier.CONSERVE.name,
-                                finalTg.budgetTier,
-                            )
+                        if (phase.name == "throttling" && finalTg.budgetTier != BudgetTier.CONSERVE.name) {
+                            val violationMsg = "[$backendName] Throttling phase must force CONSERVE (got ${finalTg.budgetTier})"
+                            Log.w(LOG_TAG, violationMsg)
+                            phaseTierViolations += violationMsg
                         }
-                        if (phase.name == "recovery") {
-                            assertTrue(
-                                "[$backendName] Recovery phase must step up from CONSERVE to FULL " +
-                                    "(got ${finalTg.budgetTier}, sampledTiers=$sampleTiers, finalEma=${finalEmaFrameTimeMs}ms, " +
-                                    "target=${finalTg.targetFrameTimeMs}ms)",
-                                finalTg.budgetTier == BudgetTier.FULL.name,
-                            )
+                        if (phase.name == "recovery" && finalTg.budgetTier != BudgetTier.FULL.name) {
+                            val violationMsg = "[$backendName] Recovery phase must step up from CONSERVE to FULL " +
+                                "(got ${finalTg.budgetTier}, sampledTiers=$sampleTiers, finalEma=${finalEmaFrameTimeMs}ms, " +
+                                "target=${finalTg.targetFrameTimeMs}ms)"
+                            Log.w(LOG_TAG, violationMsg)
+                            phaseTierViolations += violationMsg
                         }
                         if (!pacingBudgetPassed) {
                             val failureMsg = "[$backendName] Phase ${phase.name} exceeded pacing budget " +
@@ -848,15 +923,38 @@ class ThermalStabilityInstrumentationTest {
                         sawPreferPowerEfficiencyFalseAfterRecovery = sawPreferPowerEfficiencyFalseAfterRecovery,
                     )
 
-                    val allPhasesPaced = phaseSummaries.all { it.pacingBudgetPassed }
-                    val passed = oscillationCount <= MAX_LIVE_OSCILLATIONS &&
-                        allPhasesPaced &&
-                        governorRamp.sawFullToBalanced &&
-                        governorRamp.sawBalancedToConserve &&
-                        governorRamp.sawConserveToBalanced &&
-                        governorRamp.sawBalancedToFull &&
-                        governorRamp.sawPreferPowerEfficiencyTrue &&
-                        governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery
+                    val rampViolations = ArrayList<String>()
+                    if (!governorRamp.sawFullToBalanced) {
+                        rampViolations += "[$backendName] governorRamp.sawFullToBalanced was false"
+                    }
+                    if (!governorRamp.sawBalancedToConserve) {
+                        rampViolations += "[$backendName] governorRamp.sawBalancedToConserve was false"
+                    }
+                    if (!governorRamp.sawConserveToBalanced) {
+                        rampViolations += "[$backendName] governorRamp.sawConserveToBalanced was false"
+                    }
+                    if (!governorRamp.sawBalancedToFull) {
+                        rampViolations += "[$backendName] governorRamp.sawBalancedToFull was false"
+                    }
+                    if (!governorRamp.sawPreferPowerEfficiencyTrue) {
+                        rampViolations += "[$backendName] governorRamp.sawPreferPowerEfficiencyTrue was false"
+                    }
+                    if (!governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery) {
+                        rampViolations += "[$backendName] governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery was false"
+                    }
+
+                    val baselineCaptureMode = isBaselineCaptureModeEnabled()
+                    val gateDecision = BaselineCaptureGate.evaluateThermalStabilityOutcome(
+                        backendName = backendName,
+                        oscillationCount = oscillationCount,
+                        maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
+                        observedTierSequence = observedTierSequence,
+                        phaseTierViolations = phaseTierViolations,
+                        pacingFailures = pacingFailures,
+                        rampViolations = rampViolations,
+                        baselineCaptureMode = baselineCaptureMode,
+                    )
+                    val passed = gateDecision.passed
 
                     val activeGraphicsApi = if (useGles) {
                         "GLES"
@@ -883,6 +981,7 @@ class ThermalStabilityInstrumentationTest {
                         maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
                         governorRamp = governorRamp,
                         passed = passed,
+                        violations = gateDecision.violations,
                     )
                     val reportJson = reportJsonEncoder.encodeToString(report)
                     markStage("report-emitted")
@@ -891,18 +990,17 @@ class ThermalStabilityInstrumentationTest {
                         LOG_TAG,
                         "THERMAL_STABILITY_REPORT[$backendName]: profile=$executionProfile " +
                             "pacingGate=${execConfig.pacingGateMode} textureSizePx=${execConfig.textureSizePx} " +
-                            "windowMs=${execConfig.phaseSamplingWindowMs} passed=$passed oscillations=$oscillationCount",
+                            "windowMs=${execConfig.phaseSamplingWindowMs} passed=$passed oscillations=$oscillationCount " +
+                            "violations=${gateDecision.violations.size}",
                     )
 
-                    assertTrue(
-                        "[$backendName] Live tier oscillation count $oscillationCount exceeded max $MAX_LIVE_OSCILLATIONS (tiers=$observedTierSequence)",
-                        oscillationCount <= MAX_LIVE_OSCILLATIONS,
-                    )
-                    assertTrue(
-                        pacingFailures.joinToString(separator = "; "),
-                        pacingFailures.isEmpty(),
-                    )
-                    assertTrue("[$backendName] Thermal stability report did not pass: $reportJson", passed)
+                    gateDecision.enforceOrReport { violationSummary ->
+                        Log.w(
+                            LOG_TAG,
+                            "baselineCaptureMode[$backendName]: recorded thermal stability threshold/pacing violation(s) " +
+                                "without failing instrumentation test: $violationSummary",
+                        )
+                    }
                 } catch (t: Throwable) {
                     Log.e(LOG_TAG, "thermal-failure[$backendName] stage=${currentStage.get()}: $t")
                     throw t
@@ -957,6 +1055,550 @@ class ThermalStabilityInstrumentationTest {
                 val _ = Handler(Looper.getMainLooper()).post {
                     try {
                         destroyActiveRenderersOnMainThread()
+                    } finally {
+                        cleanupLatch.countDown()
+                    }
+                }
+                val _ = cleanupLatch.await(3, TimeUnit.SECONDS)
+            }
+            if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                val _ = runCatching { host.logout() }
+                val _ = awaitCondition(timeoutMs = 3_000L) {
+                    host.session.state.value == ConnectionState.DISCONNECTED
+                }
+            }
+            localGrid.close()
+            watchdogStop.set(true)
+            watchdog.interrupt()
+        }
+    }
+
+    private fun runLiveSensorThermalSoak(
+        backendName: String,
+        requestedFilamentApi: FilamentBackendApi,
+        soakSpec: LiveThermalSoakConfig.Spec,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue("Expected LinkpointApp application instance", context is LinkpointApp)
+        val app = context as LinkpointApp
+        val host = app.host
+
+        val currentStage = AtomicReference("start")
+        val stageSinceMs = AtomicLong(System.currentTimeMillis())
+        fun markStage(stage: String) {
+            currentStage.set(stage)
+            stageSinceMs.set(System.currentTimeMillis())
+            Log.i(LOG_TAG, "live-soak[$backendName]: $stage")
+            val _ = runCatching {
+                val dir = resolveOutputDir(context)
+                val _ = dir.mkdirs()
+                File(dir, "thermal-live-soak-progress-$backendName.txt")
+                    .appendText("$stage\n", Charsets.UTF_8)
+            }
+        }
+        markStage("start")
+
+        val watchdogStop = AtomicBoolean(false)
+        val watchdog = Thread {
+            while (!watchdogStop.get()) {
+                try {
+                    Thread.sleep(10_000L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                if (watchdogStop.get()) break
+                val stageAgeMs = System.currentTimeMillis() - stageSinceMs.get()
+                Log.i(LOG_TAG, "live-soak-watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs")
+                val dumpThresholdMs = if (currentStage.get() == "teardown" || currentStage.get() == "scenario-close") 8_000L else 20_000L
+                if (stageAgeMs > dumpThresholdMs) {
+                    val mainThread = Looper.getMainLooper().thread
+                    Log.e(LOG_TAG, "live-soak-wedge[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs main state=${mainThread.state}")
+                    for (frame in mainThread.stackTrace.take(24)) {
+                        Log.e(LOG_TAG, "live-soak-wedge[$backendName]:   at $frame")
+                    }
+                }
+            }
+        }
+        watchdog.isDaemon = true
+        watchdog.name = "thermal-live-soak-watchdog-$backendName"
+        watchdog.start()
+
+        val profile = MemoryBudgetProfile.forAndroidContext(
+            context = app,
+            vramBudgetMb = host.prefs.vramBudgetMb,
+            deviceTier = app.deviceTier,
+        )
+        val localGrid = AndroidLoopbackMultiRegionGrid(
+            regionCount = soakSpec.regionCount,
+            textureSizePx = soakSpec.textureSizePx,
+            primTexturesPerRegion = soakSpec.primTexturesPerRegion,
+            meshesPerRegion = soakSpec.meshesPerRegion,
+            extraAvatarsPerRegion = soakSpec.extraAvatarsPerRegion,
+        ).start()
+        var filamentRenderer: WorldRenderer? = null
+        var surfaceViewRef: WorldSurfaceView? = null
+
+        fun stopRendererOnMainThread() {
+            filamentRenderer?.let { renderer ->
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+            }
+        }
+
+        fun destroyRendererOnMainThread() {
+            filamentRenderer?.let { renderer ->
+                filamentRenderer = null
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+                val _ = runCatching { renderer.destroy() }
+            }
+        }
+
+        fun runOnMainBounded(
+            label: String,
+            timeoutSeconds: Long = 30L,
+            block: () -> Unit,
+        ) {
+            val latch = CountDownLatch(1)
+            val err = AtomicReference<Throwable?>()
+            val _ = Handler(Looper.getMainLooper()).post {
+                try {
+                    block()
+                } catch (t: Throwable) {
+                    err.set(t)
+                } finally {
+                    latch.countDown()
+                }
+            }
+            if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
+                val mainThread = Looper.getMainLooper().thread
+                val stack = mainThread.stackTrace.take(24)
+                    .joinToString(separator = "\n") { frame -> "  at $frame" }
+                val message = "Main thread wedged >${timeoutSeconds}s during $label " +
+                    "at stage ${currentStage.get()} [$backendName] " +
+                    "main state=${mainThread.state}\n$stack"
+                Log.e(LOG_TAG, message)
+                throw AssertionError(message)
+            }
+            err.get()?.let { throw AssertionError("Error during $label", it) }
+        }
+
+        try {
+            if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                host.logout()
+                val _ = awaitCondition(timeoutMs = 3_000L) {
+                    host.session.state.value == ConnectionState.DISCONNECTED
+                }
+            }
+
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                assertEquals(Lifecycle.State.RESUMED, scenario.state)
+                val attachError = AtomicReference<Throwable?>()
+                val surfaceAttached = CountDownLatch(1)
+                val surfaceReady = CountDownLatch(1)
+                val surfaceReadyCallbackRef = AtomicReference<Pair<SurfaceHolder, SurfaceHolder.Callback>?>(null)
+
+                scenario.onActivity { activity ->
+                    try {
+                        val surfaceView = WorldSurfaceView(activity).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                        }
+                        surfaceViewRef = surfaceView
+                        val holder = surfaceView.holder
+                        val readyCallback = object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(h: SurfaceHolder) {
+                                surfaceReady.countDown()
+                            }
+
+                            override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                if (width > 0 && height > 0) {
+                                    surfaceReady.countDown()
+                                }
+                            }
+
+                            override fun surfaceDestroyed(h: SurfaceHolder) = Unit
+                        }
+                        holder.addCallback(readyCallback)
+                        surfaceReadyCallbackRef.set(holder to readyCallback)
+                        activity.setContentView(surfaceView)
+                        if (holder.surface?.isValid == true) {
+                            surfaceReady.countDown()
+                        }
+                        NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+                        val renderer = WorldRenderer(
+                            context = activity,
+                            session = host.session,
+                            meshes = host.meshes,
+                            textureFetcher = host.textures,
+                            sculpts = host.sculpts,
+                            materialFetcher = host.materials,
+                            sharedPool = host.sharedRenderPool,
+                            requestedFilamentApi = requestedFilamentApi,
+                            memoryBudgetProfile = profile,
+                            deviceTier = app.deviceTier,
+                        )
+                        renderer.backgroundWarmupEnabled = false
+                        renderer.setThermalOverrideForTesting(null)
+                        filamentRenderer = renderer
+                        host.registerActiveRenderEngine(renderer)
+                        renderer.attach(surfaceView)
+                        renderer.start()
+                    } catch (t: Throwable) {
+                        attachError.set(t)
+                        surfaceReady.countDown()
+                    } finally {
+                        surfaceAttached.countDown()
+                    }
+                }
+                markStage("renderer-attached")
+                assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
+                attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
+                assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
+                if (requestedFilamentApi == FilamentBackendApi.VULKAN) {
+                    assertEquals(
+                        "Expected Filament renderer to initialize with Vulkan backend",
+                        FilamentBackendApi.VULKAN,
+                        filamentRenderer?.activeFilamentApi,
+                    )
+                }
+
+                var viewportWidthPx = 0
+                var viewportHeightPx = 0
+                runOnMainBounded("measureViewport") {
+                    viewportWidthPx = surfaceViewRef?.width ?: 0
+                    viewportHeightPx = surfaceViewRef?.height ?: 0
+                }
+                assertTrue(
+                    "Expected full-viewport WorldSurfaceView dimensions > 0, got ${viewportWidthPx}x$viewportHeightPx",
+                    viewportWidthPx > 0 && viewportHeightPx > 0,
+                )
+
+                try {
+                    host.login(
+                        grid = Grid("thermal-soak", "Thermal Live Soak Grid", localGrid.loginUrl),
+                        name = "Thermal Soak Resident",
+                        password = "pw",
+                        remember = false,
+                        start = "last",
+                        mfaToken = "",
+                        tosAccepted = true,
+                    )
+                    markStage("login-dispatched")
+                    assertTrue(
+                        "Timed out connecting to loopback grid (state=${host.session.state.value})",
+                        awaitCondition(timeoutMs = 20_000L) {
+                            host.session.state.value == ConnectionState.CONNECTED &&
+                                host.session.region.value != null
+                        },
+                    )
+                    markStage("connected")
+
+                    // Explicitly keep live PowerManager thermal reads active for the entire soak.
+                    runOnMainBounded("clearThermalOverride") {
+                        filamentRenderer?.setThermalOverrideForTesting(null)
+                    }
+
+                    fun captureSnapshot(): SceneDiagnosticsSnapshot {
+                        val ref = AtomicReference<SceneDiagnosticsSnapshot>()
+                        runOnMainBounded("captureSceneDiagnostics") {
+                            ref.set(
+                                filamentRenderer!!.captureSceneDiagnostics(
+                                    includeMeshIntegrityCheck = false,
+                                    includeAllRegionObjects = false,
+                                ),
+                            )
+                        }
+                        return ref.get()
+                    }
+
+                    markStage("live-soak-warmup")
+                    Thread.sleep(LIVE_SOAK_WARMUP_MS)
+
+                    val powerManager = context.getSystemService(PowerManager::class.java)
+                    val soakStartMs = System.currentTimeMillis()
+                    val soakDeadlineMs = soakStartMs + soakSpec.durationMs
+                    var nextTeleportAtMs = soakStartMs + soakSpec.teleportIntervalMs
+                    var nextRegionIndex = 1
+                    var teleportsCompleted = 0
+                    var cameraOrbitSteps = 0
+                    var orbitYaw = 0f
+
+                    val observedTierSequence = ArrayList<String>()
+                    val observedBudgetTiers = LinkedHashSet<String>()
+                    val observedThermalPressures = LinkedHashSet<String>()
+                    val observedHeadroomTiers = LinkedHashSet<String>()
+
+                    var initialHeadroom: Float? = null
+                    var finalHeadroom: Float? = null
+                    var minHeadroom: Float? = null
+                    var maxHeadroom: Float? = null
+                    var validHeadroomSampleCount = 0
+                    var invalidHeadroomCount = 0
+                    var maxOsThermalStatus = PowerManager.THERMAL_STATUS_NONE
+                    var sawPreferPowerEfficiencyTrue = false
+
+                    var emaSum = 0.0
+                    var emaSampleCount = 0
+                    var maxEmaFrameTimeMs = 0f
+                    var lastSnapshot: SceneDiagnosticsSnapshot? = null
+
+                    markStage("live-soak-running")
+                    while (true) {
+                        stageSinceMs.set(System.currentTimeMillis())
+                        orbitYaw = ((orbitYaw + LIVE_SOAK_YAW_STEP_RAD) % (2.0 * PI).toFloat())
+                        val orbitPitch = -0.08f + (0.06f * sin(orbitYaw.toDouble()).toFloat())
+                        runOnMainBounded("driveCameraOrbit") {
+                            filamentRenderer?.let { renderer ->
+                                renderer.yaw = orbitYaw
+                                renderer.pitch = orbitPitch
+                            }
+                        }
+                        cameraOrbitSteps++
+
+                        val nowMs = System.currentTimeMillis()
+                        if (nowMs >= nextTeleportAtMs && nowMs < soakDeadlineMs - 5_000L) {
+                            val targetRegion = localGrid.regions[nextRegionIndex % localGrid.regions.size]
+                            nextRegionIndex++
+                            markStage("live-soak-teleport-${teleportsCompleted + 1}")
+                            runBlocking {
+                                host.session.teleport(targetRegion.name)
+                            }
+                            val arrived = awaitCondition(timeoutMs = LIVE_SOAK_TELEPORT_TIMEOUT_MS) {
+                                host.session.region.value?.name == targetRegion.name
+                            }
+                            if (arrived) {
+                                teleportsCompleted++
+                            } else {
+                                Log.w(LOG_TAG, "live-soak[$backendName]: teleport to ${targetRegion.name} timed out")
+                            }
+                            nextTeleportAtMs = System.currentTimeMillis() + soakSpec.teleportIntervalMs
+                            markStage("live-soak-running")
+                        }
+
+                        val snap = captureSnapshot()
+                        lastSnapshot = snap
+                        val tg = requireNotNull(snap.thermalGovernor) {
+                            "[$backendName] Expected thermalGovernor in live-soak SceneDiagnosticsSnapshot"
+                        }
+                        observedTierSequence += tg.budgetTier
+                        val _ = observedBudgetTiers.add(tg.budgetTier)
+                        val _ = observedThermalPressures.add(tg.thermalPressure)
+                        val _ = observedHeadroomTiers.add(tg.thermalHeadroomTier)
+                        if (tg.preferPowerEfficiency) {
+                            sawPreferPowerEfficiencyTrue = true
+                        }
+                        val osThermalStatus = runCatching {
+                            powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
+                        }.getOrDefault(PowerManager.THERMAL_STATUS_NONE)
+                        if (osThermalStatus > maxOsThermalStatus) {
+                            maxOsThermalStatus = osThermalStatus
+                        }
+
+                        val headroom = tg.thermalHeadroom
+                        if (headroom != null) {
+                            if (headroom.isFinite() && headroom >= 0f) {
+                                validHeadroomSampleCount++
+                                if (initialHeadroom == null) initialHeadroom = headroom
+                                finalHeadroom = headroom
+                                minHeadroom = if (minHeadroom == null) headroom else minOf(minHeadroom, headroom)
+                                maxHeadroom = if (maxHeadroom == null) headroom else maxOf(maxHeadroom, headroom)
+                            } else {
+                                invalidHeadroomCount++
+                            }
+                        }
+
+                        if (tg.emaFrameTimeMs.isFinite() && tg.emaFrameTimeMs > 0f) {
+                            emaSum += tg.emaFrameTimeMs.toDouble()
+                            emaSampleCount++
+                            if (tg.emaFrameTimeMs > maxEmaFrameTimeMs) {
+                                maxEmaFrameTimeMs = tg.emaFrameTimeMs
+                            }
+                        }
+
+                        val afterSampleMs = System.currentTimeMillis()
+                        if (afterSampleMs >= soakDeadlineMs) {
+                            break
+                        }
+                        val sleepMs = minOf(soakSpec.sampleIntervalMs, soakDeadlineMs - afterSampleMs).coerceAtLeast(50L)
+                        Thread.sleep(sleepMs)
+                    }
+
+                    val actualDurationMs = (System.currentTimeMillis() - soakStartMs).coerceAtLeast(1L)
+                    val finalSnap = requireNotNull(lastSnapshot) {
+                        "[$backendName] Live soak completed without capturing any SceneDiagnosticsSnapshot"
+                    }
+                    val finalTg = requireNotNull(finalSnap.thermalGovernor)
+                    val finalEmaFrameTimeMs = finalTg.emaFrameTimeMs
+                    val meanEmaFrameTimeMs = if (emaSampleCount > 0) (emaSum / emaSampleCount).toFloat() else finalEmaFrameTimeMs
+                    val targetFrameTimeMs = finalTg.targetFrameTimeMs
+                    val finalPacingRatio = if (targetFrameTimeMs > 0f) {
+                        finalEmaFrameTimeMs / targetFrameTimeMs
+                    } else {
+                        Float.POSITIVE_INFINITY
+                    }
+                    val tierTransitions = buildTransitionSequence(observedTierSequence)
+                    val oscillationCount = countTierTransitions(observedTierSequence)
+
+                    val diagnosticsFileName = "thermal-live-soak-diagnostics-$backendName.json"
+                    val diagnosticsJson = SceneDiagnosticsFormatter.toJson(finalSnap, prettyPrint = false)
+                    writeArtifactFile(context, diagnosticsFileName, diagnosticsJson)
+
+                    val gateDecision = LiveThermalSoakConfig.evaluateLiveSoakOutcome(
+                        backendName = backendName,
+                        thermalOverrideActive = false,
+                        sampleCount = observedTierSequence.size,
+                        observedBudgetTiers = observedBudgetTiers,
+                        observedThermalPressures = observedThermalPressures,
+                        observedHeadroomTiers = observedHeadroomTiers,
+                        invalidHeadroomCount = invalidHeadroomCount,
+                        maxOsThermalStatus = maxOsThermalStatus,
+                        finalEmaFrameTimeMs = finalEmaFrameTimeMs,
+                        maxEmaFrameTimeMs = maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs),
+                        targetFrameTimeMs = targetFrameTimeMs,
+                        maxAllowedPacingRatio = soakSpec.maxAllowedPacingRatio,
+                        oscillationCount = oscillationCount,
+                        maxAllowedOscillations = soakSpec.maxAllowedOscillations,
+                        baselineCaptureMode = isBaselineCaptureModeEnabled(),
+                    )
+
+                    val activeGraphicsApi = filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
+                    val frameTelemetry = finalSnap.frameTelemetry
+                    val headroomDelta = if (initialHeadroom != null && finalHeadroom != null) {
+                        finalHeadroom - initialHeadroom
+                    } else {
+                        null
+                    }
+                    val report = LiveThermalSoakReport(
+                        schemaVersion = 1,
+                        suiteName = "ThermalStabilityInstrumentationTest",
+                        mode = LIVE_SOAK_MODE,
+                        thermalOverrideActive = false,
+                        backend = backendName,
+                        activeGraphicsApi = activeGraphicsApi,
+                        deviceSdkInt = Build.VERSION.SDK_INT,
+                        deviceTier = app.deviceTier.name,
+                        executionProfile = EXECUTION_PROFILE_PHYSICAL_DEVICE,
+                        viewportWidthPx = viewportWidthPx,
+                        viewportHeightPx = viewportHeightPx,
+                        workload = LiveThermalSoakWorkload(
+                            textureSizePx = soakSpec.textureSizePx,
+                            primTexturesPerRegion = soakSpec.primTexturesPerRegion,
+                            meshesPerRegion = soakSpec.meshesPerRegion,
+                            extraAvatarsPerRegion = soakSpec.extraAvatarsPerRegion,
+                            regionCount = soakSpec.regionCount,
+                        ),
+                        durationMs = actualDurationMs,
+                        sampleCount = observedTierSequence.size,
+                        teleportsCompleted = teleportsCompleted,
+                        cameraOrbitSteps = cameraOrbitSteps,
+                        thermalTelemetry = LiveThermalSoakThermalTelemetry(
+                            initialThermalHeadroom = initialHeadroom,
+                            finalThermalHeadroom = finalHeadroom,
+                            minThermalHeadroom = minHeadroom,
+                            maxThermalHeadroom = maxHeadroom,
+                            headroomDelta = headroomDelta,
+                            validHeadroomSampleCount = validHeadroomSampleCount,
+                            maxOsThermalStatus = maxOsThermalStatus,
+                            observedThermalPressures = observedThermalPressures.toList(),
+                            observedHeadroomTiers = observedHeadroomTiers.toList(),
+                            sawPreferPowerEfficiencyTrue = sawPreferPowerEfficiencyTrue,
+                        ),
+                        framePacing = LiveThermalSoakFramePacing(
+                            finalEmaFrameTimeMs = finalEmaFrameTimeMs,
+                            maxEmaFrameTimeMs = maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs),
+                            meanEmaFrameTimeMs = meanEmaFrameTimeMs,
+                            targetFrameTimeMs = targetFrameTimeMs,
+                            finalPacingRatio = finalPacingRatio,
+                            maxAllowedPacingRatio = soakSpec.maxAllowedPacingRatio,
+                            jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f,
+                            p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f,
+                            p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f,
+                            gpuSampleCount = frameTelemetry?.gpuDurationSampleCount ?: 0,
+                        ),
+                        oscillationCount = oscillationCount,
+                        maxAllowedOscillations = soakSpec.maxAllowedOscillations,
+                        tierTransitions = tierTransitions,
+                        diagnosticsArtifact = diagnosticsFileName,
+                        passed = gateDecision.passed,
+                        violations = gateDecision.violations,
+                    )
+                    val reportJson = reportJsonEncoder.encodeToString(report)
+                    markStage("report-emitted")
+                    writeArtifactFile(context, "thermal-live-soak-report-$backendName.json", reportJson)
+                    Log.i(
+                        LOG_TAG,
+                        "THERMAL_LIVE_SOAK_REPORT[$backendName]: api=$activeGraphicsApi " +
+                            "viewport=${viewportWidthPx}x$viewportHeightPx durationMs=$actualDurationMs " +
+                            "samples=${observedTierSequence.size} teleports=$teleportsCompleted " +
+                            "headroom=$initialHeadroom->$finalHeadroom (max=$maxHeadroom) " +
+                            "maxOsThermal=$maxOsThermalStatus pacingRatio=$finalPacingRatio " +
+                            "oscillations=$oscillationCount passed=${gateDecision.passed}",
+                    )
+                    gateDecision.enforceOrReport { violationSummary ->
+                        Log.w(
+                            LOG_TAG,
+                            "baselineCaptureMode[$backendName]: recorded live thermal soak violation(s) " +
+                                "without failing instrumentation test: $violationSummary",
+                        )
+                    }
+                } catch (t: Throwable) {
+                    Log.e(LOG_TAG, "live-soak-failure[$backendName] stage=${currentStage.get()}: $t")
+                    throw t
+                } finally {
+                    markStage("teardown")
+                    val teardownHandler = Handler(Looper.getMainLooper())
+                    val stopLatch = CountDownLatch(1)
+                    val _ = teardownHandler.post {
+                        try {
+                            surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
+                                holder.removeCallback(callback)
+                            }
+                            stopRendererOnMainThread()
+                        } finally {
+                            stopLatch.countDown()
+                        }
+                    }
+                    val _ = stopLatch.await(5, TimeUnit.SECONDS)
+                    if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                        val _ = runCatching { host.logout() }
+                        val _ = awaitCondition(timeoutMs = 3_000L) {
+                            host.session.state.value == ConnectionState.DISCONNECTED
+                        }
+                    }
+                    val teardownLatch = CountDownLatch(1)
+                    val _ = teardownHandler.post {
+                        try {
+                            destroyRendererOnMainThread()
+                        } finally {
+                            teardownLatch.countDown()
+                        }
+                    }
+                    val _ = teardownLatch.await(20, TimeUnit.SECONDS)
+                    markStage("scenario-close")
+                }
+            } finally {
+                val _ = runBoundedCloseAction(
+                    timeoutMs = SCENARIO_CLOSE_TIMEOUT_MS,
+                    threadName = "thermal-live-soak-scenario-close-$backendName",
+                    action = { scenario.close() },
+                    onError = { err ->
+                        Log.w(LOG_TAG, "live-soak-scenario-close[$backendName]: error closing ActivityScenario", err)
+                    },
+                    onTimeout = {
+                        Log.e(LOG_TAG, "live-soak-scenario-close[$backendName]: ActivityScenario.close() timed out")
+                    },
+                )
+            }
+        } finally {
+            if (filamentRenderer != null) {
+                val cleanupLatch = CountDownLatch(1)
+                val _ = Handler(Looper.getMainLooper()).post {
+                    try {
+                        destroyRendererOnMainThread()
                     } finally {
                         cleanupLatch.countDown()
                     }
@@ -1236,10 +1878,80 @@ class ThermalStabilityInstrumentationTest {
         val maxAllowedOscillations: Int,
         val governorRamp: GovernorRampSummary,
         val passed: Boolean,
+        val violations: List<String> = emptyList(),
+    )
+
+    @Serializable
+    private data class LiveThermalSoakWorkload(
+        val textureSizePx: Int,
+        val primTexturesPerRegion: Int,
+        val meshesPerRegion: Int,
+        val extraAvatarsPerRegion: Int,
+        val regionCount: Int,
+    )
+
+    @Serializable
+    private data class LiveThermalSoakThermalTelemetry(
+        val initialThermalHeadroom: Float?,
+        val finalThermalHeadroom: Float?,
+        val minThermalHeadroom: Float?,
+        val maxThermalHeadroom: Float?,
+        val headroomDelta: Float?,
+        val validHeadroomSampleCount: Int,
+        val maxOsThermalStatus: Int,
+        val observedThermalPressures: List<String>,
+        val observedHeadroomTiers: List<String>,
+        val sawPreferPowerEfficiencyTrue: Boolean,
+    )
+
+    @Serializable
+    private data class LiveThermalSoakFramePacing(
+        val finalEmaFrameTimeMs: Float,
+        val maxEmaFrameTimeMs: Float,
+        val meanEmaFrameTimeMs: Float,
+        val targetFrameTimeMs: Float,
+        val finalPacingRatio: Float,
+        val maxAllowedPacingRatio: Float,
+        val jankPercent: Float,
+        val p95Ms: Float,
+        val p99Ms: Float,
+        val gpuSampleCount: Int,
+    )
+
+    @Serializable
+    private data class LiveThermalSoakReport(
+        val schemaVersion: Int,
+        val suiteName: String,
+        val mode: String,
+        val thermalOverrideActive: Boolean,
+        val backend: String,
+        val activeGraphicsApi: String,
+        val deviceSdkInt: Int,
+        val deviceTier: String,
+        val executionProfile: String,
+        val viewportWidthPx: Int,
+        val viewportHeightPx: Int,
+        val workload: LiveThermalSoakWorkload,
+        val durationMs: Long,
+        val sampleCount: Int,
+        val teleportsCompleted: Int,
+        val cameraOrbitSteps: Int,
+        val thermalTelemetry: LiveThermalSoakThermalTelemetry,
+        val framePacing: LiveThermalSoakFramePacing,
+        val oscillationCount: Int,
+        val maxAllowedOscillations: Int,
+        val tierTransitions: List<String>,
+        val diagnosticsArtifact: String,
+        val passed: Boolean,
+        val violations: List<String> = emptyList(),
     )
 
     companion object {
         private const val LOG_TAG = "ThermalStabilitySuite"
+        private const val LIVE_SOAK_MODE = "live_sensor_soak"
+        private const val LIVE_SOAK_WARMUP_MS = 3_000L
+        private const val LIVE_SOAK_TELEPORT_TIMEOUT_MS = 10_000L
+        private const val LIVE_SOAK_YAW_STEP_RAD = 0.18f
         private const val MOCK_GRID_REGION_COUNT = 6
         private const val EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX = 128
         private const val HARDWARE_GRID_TEXTURE_SIZE_PX = 256
@@ -1353,11 +2065,28 @@ class ThermalStabilityInstrumentationTest {
         )
 
         internal const val ARG_REQUIRE_HARDWARE_VULKAN = "linkpoint.requireHardwareVulkan"
+        internal const val ARG_BASELINE_CAPTURE_MODE = BaselineCaptureGate.ARG_BASELINE_CAPTURE_MODE
 
         internal fun isRequireHardwareVulkanEnabled(): Boolean = InstrumentationRegistry.getArguments()
             .getString(ARG_REQUIRE_HARDWARE_VULKAN)
             ?.trim()
             .equals("true", ignoreCase = true)
+
+        internal fun isBaselineCaptureModeEnabled(): Boolean = BaselineCaptureGate.parseBaselineCaptureMode(
+            InstrumentationRegistry.getArguments().getString(ARG_BASELINE_CAPTURE_MODE),
+        )
+
+        internal fun resolveLiveThermalSoakSpec(): LiveThermalSoakConfig.Spec {
+            val args = InstrumentationRegistry.getArguments()
+            return LiveThermalSoakConfig.resolve(
+                enableRaw = args.getString(LiveThermalSoakConfig.ARG_ENABLE_LIVE_THERMAL_SOAK),
+                durationSecondsRaw = args.getString(LiveThermalSoakConfig.ARG_LIVE_THERMAL_SOAK_DURATION_SECONDS),
+                teleportIntervalSecondsRaw = args.getString(
+                    LiveThermalSoakConfig.ARG_LIVE_THERMAL_SOAK_TELEPORT_INTERVAL_SECONDS,
+                ),
+                sampleIntervalMsRaw = args.getString(LiveThermalSoakConfig.ARG_LIVE_THERMAL_SOAK_SAMPLE_INTERVAL_MS),
+            )
+        }
 
         internal fun isSoftwareEmulatorBuild(
             fingerprint: String = Build.FINGERPRINT.orEmpty(),

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +45,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -76,14 +79,25 @@ internal fun ProtectedFoldersSheet(
     val activeLocaleTags = config.locales.toLanguageTags()
     val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     var query by rememberSaveable { mutableStateOf("") }
-    val allProtected = remember(inv, activeLocaleTags, activeLocale) {
-        InventoryActionLogic.filterProtectedFolders(inv, query = "", locale = activeLocale)
+    val folderFallback = stringResource(R.string.inventory_share_picker_folder_fallback)
+    val allProtected = remember(inv, activeLocaleTags, activeLocale, folderFallback) {
+        InventoryActionLogic.filterProtectedFolders(
+            inv,
+            query = "",
+            locale = activeLocale,
+            folderFallback = folderFallback,
+        )
     }
-    val filteredEntries = remember(inv, query, activeLocaleTags, activeLocale) {
+    val filteredEntries = remember(inv, query, activeLocaleTags, activeLocale, folderFallback) {
         if (query.isBlank()) {
             allProtected
         } else {
-            InventoryActionLogic.filterProtectedFolders(inv, query = query, locale = activeLocale)
+            InventoryActionLogic.filterProtectedFolders(
+                inv,
+                query = query,
+                locale = activeLocale,
+                folderFallback = folderFallback,
+            )
         }
     }
 
@@ -122,21 +136,22 @@ internal fun ProtectedFoldersSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 24.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+            .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
     ) {
         // Sheet header: title, dynamic count subtitle, close button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .padding(bottom = LocalLinkpointDensity.current.cardPadding),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 8.dp),
+                    .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
             ) {
                 Text(
                     text = stringResource(R.string.inventory_protected_folders_title),
@@ -218,7 +233,7 @@ internal fun ProtectedFoldersSheetContent(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp)
+                .padding(bottom = LocalLinkpointDensity.current.cardPadding)
                 .testTag("protected_folders_search_input"),
         )
 
@@ -227,7 +242,7 @@ internal fun ProtectedFoldersSheetContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 28.dp, horizontal = 8.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding + LocalLinkpointDensity.current.listSpacing, horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                     .testTag("protected_folders_empty_state"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -247,7 +262,6 @@ internal fun ProtectedFoldersSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
                     .heightIn(max = 360.dp)
                     .testTag("protected_folders_list"),
             ) {
@@ -267,7 +281,7 @@ internal fun ProtectedFoldersSheetContent(
             }
         }
 
-        Spacer(Modifier.size(16.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.sectionSpacing))
 
         // Bottom helper caption
         Text(
@@ -294,7 +308,7 @@ private fun ProtectedFolderRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
             .audioClickable(role = Role.Button, onClick = onOpen)
-            .padding(vertical = 10.dp)
+            .padding(vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("protected_folder_row_${entry.folder.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),

@@ -327,6 +327,11 @@ data class ResolvedAvatarTexture(
 )
 
 object AvatarAppearanceResolver {
+    private fun isUnresolvedBakeReference(id: UUID): Boolean =
+        AvatarTextureSlots.isUnsetTexture(id) || AvatarTextureSlots.isBomSentinel(id)
+
+    private fun isUsableBake(id: UUID): Boolean = !isUnresolvedBakeReference(id) && id != FaceAppearance.BLANK_ID
+
     /**
      * Look up the concrete texture UUID for one avatar baked slot, checking client-only
      * [localBomOverride] first (for self-avatar local BoM preview), then [state] and [avatarObjectTextures].
@@ -338,7 +343,7 @@ object AvatarAppearanceResolver {
         localBomOverride: ((Int) -> UUID?)? = null,
     ): UUID? {
         localBomOverride?.invoke(slot)?.let { overrideId ->
-            if (!AvatarTextureSlots.isUnsetTexture(overrideId) && overrideId != FaceAppearance.BLANK_ID) {
+            if (isUsableBake(overrideId)) {
                 return overrideId
             }
         }
@@ -346,7 +351,8 @@ object AvatarAppearanceResolver {
         fun lookup(te: TextureEntry?, faceIndex: Int): UUID? {
             if (te == null) return null
             val id = te.face(faceIndex).textureId
-            return if (AvatarTextureSlots.isUnsetTexture(id) || id == FaceAppearance.BLANK_ID) null else id
+            // A BoM reference selects a baked slot; it never names the baked asset itself.
+            return id.takeIf(::isUsableBake)
         }
 
         val fallbackObjectTextures = if (state?.authoritativeTexturesReceived == true) null else avatarObjectTextures
@@ -387,7 +393,7 @@ object AvatarAppearanceResolver {
         if (AvatarTextureSlots.isInvisibleTexture(baked)) {
             return ResolvedAvatarTexture(null, isBom = true, isInvisible = true, bomSlot = slot)
         }
-        val usable = baked?.takeUnless { it == FaceAppearance.BLANK_ID || AvatarTextureSlots.isUnsetTexture(it) }
+        val usable = baked?.takeIf(::isUsableBake)
         return ResolvedAvatarTexture(usable, isBom = true, isInvisible = false, bomSlot = slot)
     }
 
@@ -543,7 +549,8 @@ object AvatarAppearanceResolver {
      *
      * When [authoritative] is false (`ObjectUpdate` / `ImprovedTerseObjectUpdate`), defensive
      * merging preserves existing concrete slots from [previous] so terse motion updates or
-     * mid-rebake packets carrying unset placeholders never wipe known baked textures.
+     * mid-rebake packets carrying unset placeholders or BoM references never wipe known baked
+     * textures. A previously unresolved BoM reference may be replaced by a concrete update.
      */
     fun mergeTextureEntries(
         previous: TextureEntry?,
@@ -553,8 +560,8 @@ object AvatarAppearanceResolver {
         if (incoming == null) return previous
         if (authoritative || previous == null) return incoming
         val mergedDefault = when {
-            !AvatarTextureSlots.isUnsetTexture(incoming.default.textureId) &&
-                AvatarTextureSlots.isUnsetTexture(previous.default.textureId) -> incoming.default
+            !isUnresolvedBakeReference(incoming.default.textureId) &&
+                isUnresolvedBakeReference(previous.default.textureId) -> incoming.default
 
             else -> previous.default
         }
@@ -565,7 +572,7 @@ object AvatarAppearanceResolver {
         for (slot in incoming.explicitFaces) {
             val nextFace = incoming.face(slot)
             val prevFace = mergedFaces[slot]
-            val prevConcrete = prevFace != null && !AvatarTextureSlots.isUnsetTexture(prevFace.textureId)
+            val prevConcrete = prevFace != null && !isUnresolvedBakeReference(prevFace.textureId)
             if (!prevConcrete) {
                 mergedFaces[slot] = nextFace
             }
@@ -747,10 +754,13 @@ object AvatarAnimations {
      * Returns `null` when [activeAnimations] is empty or contains only custom non-locomotion UUIDs
      * (such as gestures or AO overrides) so existing reconciled posture state is preserved.
      */
-    fun inferPostureState(activeAnimations: List<UUID>): InferredPostureState? {
+    fun inferPostureState(
+        activeAnimations: List<UUID>,
+        customTypingAnimationId: UUID? = null,
+    ): InferredPostureState? {
         if (activeAnimations.isEmpty()) return null
         val active = activeAnimations.toHashSet()
-        val typing = active.any { it in TYPE_IDS }
+        val typing = active.any { it in TYPE_IDS || (customTypingAnimationId != null && it == customTypingAnimationId) }
         if (active.any { it in FLY_SLOW_IDS }) {
             return InferredPostureState(isFlyingSlow = true, isTyping = typing)
         }

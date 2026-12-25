@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -101,7 +102,7 @@ internal fun GroupThreadSwitcherStrip(
         )
         ThemedFlowActionRow(
             modifier = Modifier
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
                 .testTag("group_thread_switcher_strip"),
         ) {
             for (groupIndex in partitionedGroups.inline) {
@@ -454,6 +455,7 @@ internal fun GroupRosterStateCollector(
         if (isSpatialVoice) emptyMap() else rawVoiceParticipants
     }
     val defaultLocale = Locale.getDefault()
+    val residentFallback = stringResource(R.string.social_people_resident_fallback)
     val rosterParticipants = remember(
         lines,
         friends,
@@ -466,6 +468,7 @@ internal fun GroupRosterStateCollector(
         groupMembers,
         voiceParticipants,
         defaultLocale,
+        residentFallback,
     ) {
         buildGroupRosterParticipants(
             lines = lines,
@@ -479,6 +482,7 @@ internal fun GroupRosterStateCollector(
             locale = defaultLocale,
             groupMembers = groupMembers,
             voiceParticipants = voiceParticipants,
+            residentFallback = residentFallback,
         )
     }
     content(rosterParticipants)

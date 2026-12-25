@@ -64,6 +64,17 @@ class ViewerHostAutomationSnapshotTest {
         assertEquals(setOf("Aria Vance", "Kai Sol"), snapshot.onlineFriendNames)
         assertEquals(setOf("close_friends"), snapshot.nearbyContactSetIds)
         assertEquals(setOf("close_friends", "builders"), snapshot.onlineContactSetIds)
+        assertEquals(
+            mapOf("close_friends" to setOf(vipId.toString())),
+            snapshot.nearbyContactSetMemberIds,
+        )
+        assertEquals(
+            mapOf(
+                "close_friends" to setOf(vipId.toString()),
+                "builders" to setOf(onlineFriendId.toString()),
+            ),
+            snapshot.onlineContactSetMemberIds,
+        )
         assertEquals(21 * 60 + 30, snapshot.localMinuteOfDay)
         assertEquals(5, snapshot.localDayOfWeek)
     }
@@ -77,5 +88,7 @@ class ViewerHostAutomationSnapshotTest {
         assertTrue(snapshot.onlineFriendIds.isEmpty())
         assertTrue(snapshot.nearbyContactSetIds.isEmpty())
         assertTrue(snapshot.onlineContactSetIds.isEmpty())
+        assertTrue(snapshot.nearbyContactSetMemberIds.isEmpty())
+        assertTrue(snapshot.onlineContactSetMemberIds.isEmpty())
     }
 }

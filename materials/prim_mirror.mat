@@ -18,9 +18,10 @@ material {
     specularAntiAliasing : true,
     specularAmbientOcclusion : bentNormals,
     multiBounceAmbientOcclusion : true,
-    variantFilter : [ skinning, stereo, motionVectors ],
+    variantFilter : [ skinning, stereo, motionVectors, fog ],
     parameters : [
 //!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
         { type : float4, name : uColor },
         { type : float,  name : uRoughness },
         { type : float,  name : uMetallic },
@@ -162,7 +163,8 @@ fragment {
 
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
-            material.postLightingColor = vec4(postAdd * exposure, 0.0);
+//!include pbr_aerial_fog.glsl
+            material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
         } else {
 //!include pbr_water_fog.glsl
             material.postLightingColor = vec4(

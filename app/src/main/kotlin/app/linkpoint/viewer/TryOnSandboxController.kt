@@ -2,13 +2,21 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.TryOnAttachmentDiffEntry
 import app.linkpoint.core.TryOnAttachmentDiffKind
+import app.linkpoint.core.TryOnBlockedSlot
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
+import app.linkpoint.core.TryOnRevertFailureReason
 import app.linkpoint.core.TryOnRevertResult
+import app.linkpoint.core.TryOnUnresolvedItem
 import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.OutfitActionFeedback
+import app.linkpoint.viewer.ui.UiText
+import app.linkpoint.viewer.ui.attachmentPointLabelUiText
+import app.linkpoint.viewer.ui.labelRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,9 +31,39 @@ data class TryOnSessionState(
     val baseline: TryOnOutfitSnapshot,
     val diff: TryOnOutfitDiff,
     val isReverting: Boolean = false,
-    val lastNotice: String? = null,
+    val lastNotice: UiText? = null,
     val lastNoticeIsError: Boolean = false,
 )
+
+/**
+ * Post-session filing or cleanup handoff emitted after [TryOnSandboxController.keepAndFile] or
+ * a full [TryOnSandboxController.revert] so residents can organize kept folders or trash rejected
+ * demo folders with one-tap undo.
+ */
+sealed class TryOnPostSessionHandoff {
+    abstract val demoName: String
+    abstract val folderIds: List<UUID>
+
+    /** Prompts the resident to choose a wardrobe destination folder for kept [folderIds]. */
+    data class KeepAndFile(
+        override val demoName: String,
+        override val folderIds: List<UUID>,
+    ) : TryOnPostSessionHandoff()
+
+    /** Non-blocking prompt after a full revert offering to move rejected [folderIds] to Trash. */
+    data class RevertTrashPrompt(
+        override val demoName: String,
+        override val folderIds: List<UUID>,
+    ) : TryOnPostSessionHandoff()
+
+    /** Brief reversible confirmation after filing or trashing try-on folders with one-tap undo. */
+    data class ActionCompleted(
+        override val demoName: String,
+        override val folderIds: List<UUID>,
+        val summary: UiText,
+        val canUndo: Boolean = true,
+    ) : TryOnPostSessionHandoff()
+}
 
 /** Narrow session boundary used by [TryOnSandboxController] for JVM unit testing. */
 internal interface TryOnSandboxGateway {
@@ -34,9 +72,10 @@ internal interface TryOnSandboxGateway {
     suspend fun revertToSnapshot(snapshot: TryOnOutfitSnapshot): TryOnRevertResult
     suspend fun restoreWearableSlotOrder(snapshot: TryOnOutfitSnapshot, slot: WearableType): OutfitActionResult
     fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult
-    fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult
+    suspend fun validateRestoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = OutfitActionResult.Success()
+    suspend fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult
     fun takeOffWearable(itemId: UUID): OutfitActionResult
-    fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult
+    suspend fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult
 }
 
 /**
@@ -52,6 +91,8 @@ internal class TryOnSandboxController(
     private val mutex = Mutex()
     private val _session = MutableStateFlow<TryOnSessionState?>(null)
     val session: StateFlow<TryOnSessionState?> = _session.asStateFlow()
+    private val _handoff = MutableStateFlow<TryOnPostSessionHandoff?>(null)
+    val handoff: StateFlow<TryOnPostSessionHandoff?> = _handoff.asStateFlow()
 
     /**
      * Start a new try-on session (capturing the pre-mutation baseline) or chain onto an existing
@@ -63,6 +104,7 @@ internal class TryOnSandboxController(
         wearAction: suspend () -> OutfitActionResult,
     ): OutfitActionResult = mutex.withLock {
         val cleanName = demoName.ifBlank { "Demo" }
+        _handoff.value = null
         val existing = _session.value
         val baseline = existing?.baseline ?: gateway.captureSnapshot()
         val updatedFolderIds = if (existing != null) {
@@ -114,13 +156,13 @@ internal class TryOnSandboxController(
             if (existing != null) {
                 _session.value = existing.copy(
                     diff = diff,
-                    lastNotice = result.toUserMessage(),
+                    lastNotice = result.toTryOnNoticeUiText(),
                     lastNoticeIsError = true,
                 )
             } else if (diff.hasChanges) {
                 _session.value = initialSession.copy(
                     diff = diff,
-                    lastNotice = result.toUserMessage(),
+                    lastNotice = result.toTryOnNoticeUiText(),
                     lastNoticeIsError = true,
                 )
             } else if (_session.value?.baseline == baseline) {
@@ -142,11 +184,50 @@ internal class TryOnSandboxController(
     /** Dismiss the Try-On Bar and clear the in-memory snapshot without altering worn items. */
     fun keep() {
         _session.value = null
+        _handoff.value = null
+    }
+
+    /**
+     * Keep the currently worn demo items, clear the active try-on snapshot, and expose a
+     * [TryOnPostSessionHandoff.KeepAndFile] handoff for the tracked [TryOnSessionState.triedFolderIds].
+     */
+    fun keepAndFile() {
+        val current = _session.value ?: return
+        _session.value = null
+        _handoff.value = if (current.triedFolderIds.isNotEmpty()) {
+            TryOnPostSessionHandoff.KeepAndFile(
+                demoName = current.activeDemoName,
+                folderIds = current.triedFolderIds,
+            )
+        } else {
+            null
+        }
+    }
+
+    /** Surface a reversible completion notice (e.g. after filing or trashing try-on folders). */
+    fun showHandoffResult(
+        demoName: String,
+        folderIds: List<UUID>,
+        summary: UiText,
+        canUndo: Boolean = true,
+    ) {
+        _handoff.value = TryOnPostSessionHandoff.ActionCompleted(
+            demoName = demoName,
+            folderIds = folderIds,
+            summary = summary,
+            canUndo = canUndo,
+        )
+    }
+
+    /** Dismiss any post-session filing or trash-demo handoff prompt. */
+    fun dismissHandoff() {
+        _handoff.value = null
     }
 
     /** Clear in-memory try-on state on disconnect/logout. */
     fun clear() {
         _session.value = null
+        _handoff.value = null
     }
 
     /** Dismiss any transient RLVa or action notice on the active try-on session. */
@@ -172,27 +253,34 @@ internal class TryOnSandboxController(
             val result = gateway.revertToSnapshot(current.baseline)
             completed = true
             when {
-                result.failureMessage != null -> {
+                result.failureReason != null || !result.failureMessage.isNullOrBlank() -> {
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
-                        lastNotice = result.failureMessage,
+                        lastNotice = result.toRevertFailureNoticeUiText(),
                         lastNoticeIsError = true,
                     )
                 }
 
-                result.blockedSlots.isNotEmpty() -> {
-                    val blockedNames = result.blockedSlots.map { it.slotLabel }.distinct().joinToString(", ")
+                result.blockedSlots.isNotEmpty() || result.unresolvedItems.isNotEmpty() -> {
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
-                        lastNotice = "RLVa blocked revert for: $blockedNames",
+                        lastNotice = formatPartialRevertNotice(result.blockedSlots, result.unresolvedItems),
                         lastNoticeIsError = true,
                     )
                 }
 
                 else -> {
                     _session.value = null
+                    _handoff.value = if (current.triedFolderIds.isNotEmpty()) {
+                        TryOnPostSessionHandoff.RevertTrashPrompt(
+                            demoName = current.activeDemoName,
+                            folderIds = current.triedFolderIds,
+                        )
+                    } else {
+                        null
+                    }
                 }
             }
             result
@@ -221,17 +309,26 @@ internal class TryOnSandboxController(
             TryOnAttachmentDiffKind.DISPLACED -> {
                 val addedId = entry.addedItemId
                 val displacedId = entry.displacedItemId
-                val detachRes = if (addedId != null) {
-                    gateway.detachAttachment(addedId, entry.pointLabel.lowercase())
+                val validateRes = if (displacedId != null) {
+                    gateway.validateRestoreAttachment(displacedId, entry.pointId)
                 } else {
                     OutfitActionResult.Success()
                 }
-                if (!detachRes.isSuccess) {
-                    detachRes
-                } else if (displacedId != null) {
-                    gateway.restoreAttachment(displacedId, entry.pointId)
+                if (!validateRes.isSuccess) {
+                    validateRes
                 } else {
-                    detachRes
+                    val detachRes = if (addedId != null) {
+                        gateway.detachAttachment(addedId, entry.pointLabel.lowercase())
+                    } else {
+                        OutfitActionResult.Success()
+                    }
+                    if (!detachRes.isSuccess) {
+                        detachRes
+                    } else if (displacedId != null) {
+                        gateway.restoreAttachment(displacedId, entry.pointId)
+                    } else {
+                        detachRes
+                    }
                 }
             }
 
@@ -243,7 +340,7 @@ internal class TryOnSandboxController(
         val updatedDiff = gateway.computeDiff(current.baseline)
         _session.value = current.copy(
             diff = updatedDiff,
-            lastNotice = if (!result.isSuccess) result.toUserMessage() else null,
+            lastNotice = if (!result.isSuccess) result.toTryOnNoticeUiText() else null,
             lastNoticeIsError = !result.isSuccess,
         )
         result
@@ -267,9 +364,83 @@ internal class TryOnSandboxController(
         val updatedDiff = gateway.computeDiff(current.baseline)
         _session.value = current.copy(
             diff = updatedDiff,
-            lastNotice = if (!result.isSuccess) result.toUserMessage() else null,
+            lastNotice = if (!result.isSuccess) result.toTryOnNoticeUiText() else null,
             lastNoticeIsError = !result.isSuccess,
         )
         result
+    }
+
+    private fun OutfitActionResult.toTryOnNoticeUiText(): UiText = when (this) {
+        is OutfitActionResult.MandatoryBodyPart -> wearableType?.let { wt ->
+            UiText.StringResource(
+                R.string.outfits_action_mandatory_body_part,
+                UiText.StringResource(wt.labelRes()),
+            )
+        } ?: UiText.StringResource(R.string.outfits_action_mandatory_body_part_generic)
+
+        else -> when (
+            val feedback = InventoryActionLogic.resolveOutfitActionResult(this) { ok ->
+                OutfitActionFeedback.Text(ok.detail?.takeIf { it.isNotBlank() }.orEmpty())
+            }
+        ) {
+            is OutfitActionFeedback.Resource -> UiText.StringResource(feedback.resId, feedback.formatArgs)
+            is OutfitActionFeedback.Text -> UiText.DynamicString(feedback.message)
+        }
+    }
+
+    private fun TryOnRevertResult.toRevertFailureNoticeUiText(): UiText = when (failureReason) {
+        TryOnRevertFailureReason.NOT_CONNECTED -> UiText.StringResource(R.string.try_on_notice_revert_not_connected)
+
+        TryOnRevertFailureReason.COF_SYNC_FAILED -> UiText.StringResource(R.string.try_on_notice_revert_cof_sync_failed)
+
+        null -> failureMessage?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+            ?: UiText.StringResource(R.string.outfits_action_failed)
+    }
+
+    private fun formatPartialRevertNotice(
+        blockedSlots: List<TryOnBlockedSlot>,
+        unresolvedItems: List<TryOnUnresolvedItem>,
+    ): UiText {
+        val blockedNotice = blockedSlots.takeIf { it.isNotEmpty() }?.let(::formatBlockedRevertNotice)
+        val unresolvedNotice = unresolvedItems.takeIf { it.isNotEmpty() }?.let(::formatUnresolvedRevertNotice)
+        return when {
+            blockedNotice != null && unresolvedNotice != null -> UiText.StringResource(
+                R.string.try_on_notice_partial_revert_pair,
+                blockedNotice,
+                unresolvedNotice,
+            )
+
+            blockedNotice != null -> blockedNotice
+
+            unresolvedNotice != null -> unresolvedNotice
+
+            else -> UiText.StringResource(R.string.outfits_action_failed)
+        }
+    }
+
+    private fun formatBlockedRevertNotice(blockedSlots: List<TryOnBlockedSlot>): UiText {
+        val slotLabels: List<UiText> = blockedSlots.map { slot ->
+            val wearableType = slot.wearableType
+            val pointId = slot.pointId
+            when {
+                wearableType != null -> UiText.StringResource(wearableType.labelRes())
+                pointId != null -> attachmentPointLabelUiText(pointId)
+                else -> UiText.DynamicString(slot.slotLabel)
+            }
+        }.distinct()
+        val joinedSlots = slotLabels.reduce { acc, item ->
+            UiText.StringResource(R.string.try_on_notice_slot_list_pair, acc, item)
+        }
+        return UiText.StringResource(R.string.try_on_notice_rlva_blocked_revert, joinedSlots)
+    }
+
+    private fun formatUnresolvedRevertNotice(unresolvedItems: List<TryOnUnresolvedItem>): UiText {
+        val itemLabels: List<UiText> = unresolvedItems
+            .map { UiText.DynamicString(it.label) }
+            .distinct()
+        val joinedItems = itemLabels.reduce { acc, item ->
+            UiText.StringResource(R.string.try_on_notice_slot_list_pair, acc, item)
+        }
+        return UiText.StringResource(R.string.try_on_notice_unresolved_revert, joinedItems)
     }
 }

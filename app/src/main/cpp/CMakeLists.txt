@@ -8,7 +8,16 @@ add_library(
 )
 
 target_compile_features(linkpoint_voice_apm PRIVATE cxx_std_17)
-target_compile_options(linkpoint_voice_apm PRIVATE -Wall -Wextra -fvisibility=hidden)
+target_compile_options(
+    linkpoint_voice_apm
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -Wall
+    -Wextra
+    -fvisibility=hidden
+)
 target_link_options(linkpoint_voice_apm PRIVATE -Wl,-z,max-page-size=16384)
 
 find_library(log-lib log)

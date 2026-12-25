@@ -83,6 +83,7 @@ class MetroAdaptiveGridsAndChromeLogicTest {
         assertEquals(0.26f, radarHeadingConeAlpha(NavChrome.STARGATE_COMMAND), 0.0001f)
         assertEquals(0.18f, radarHeadingConeAlpha(NavChrome.LIQUID_GLASS), 0.0001f)
         assertEquals(0.26f, radarHeadingConeAlpha(NavChrome.M3_EXPRESSIVE), 0.0001f)
+        assertEquals(0.25f, radarHeadingConeAlpha(NavChrome.LEFT_RAIL), 0.0001f)
         assertEquals(0.22f, radarHeadingConeAlpha(NavChrome.BOTTOM_DOCK), 0.0001f)
     }
 }
