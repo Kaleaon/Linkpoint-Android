@@ -656,7 +656,8 @@ private fun WorldStats.isGpuOverloadedOrConserve(): Boolean {
 private fun resolveLiveSplitPostProcessingSupported(
     context: Context,
     renderBackendStatus: RenderBackendStatus,
-): Boolean = renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+): Boolean = renderBackendStatus.activeBackend != RenderEngineBackend.FILAMENT ||
+    renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
     RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
 
 internal fun RenderBackendStatus.supportsGles3LiveSplitWipe(): Boolean = activeBackend == RenderEngineBackend.OPENGL_ES && detectedGlesMajor >= 3

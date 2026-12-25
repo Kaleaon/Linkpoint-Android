@@ -1693,9 +1693,12 @@ internal fun resolveRadialPieSliceColors(
             resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled),
             effectiveHighContrast,
         )
-        val disabledFill = resolveFrutigerAeroGlossBase(
-            stateTokens.hudDisabledContainerColor,
-            glassEnabled,
+        val disabledFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(
+                stateTokens.hudDisabledContainerColor,
+                glassEnabled,
+            ),
+            effectiveHighContrast,
         )
         return RadialPieSliceColors(
             activeFill = activeFill,
@@ -1718,7 +1721,17 @@ internal fun resolveRadialPieSliceColors(
             ),
             disabledFill = disabledFill,
             disabledStroke = stateTokens.hudDisabledBorderColor,
-            disabledText = stateTokens.hudDisabledContentColor,
+            disabledText = if (effectiveHighContrast) {
+                ColorContrast.bestOnGlossedColor(
+                    base = disabledFill,
+                    highlight = aeroColors.highlight,
+                    preferred = stateTokens.hudDisabledContentColor,
+                    alternate = colorScheme.onSurface,
+                    minRatio = textFloor,
+                )
+            } else {
+                stateTokens.hudDisabledContentColor
+            },
         )
     }
     if (isPipBoyRadialPieLook(look)) {

@@ -104,10 +104,7 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     override val invariantConfigNames: Set<String>
         get() = buildSet {
-            for (bucket in REQUIRED_BUCKETS) {
-                add(invariantConfigNameForBucket(bucket))
-            }
-            for (bucket in EXPANDED_REPRESENTATIVE_BUCKETS) {
+            for (bucket in REQUIRED_BUCKETS + EXPANDED_REPRESENTATIVE_BUCKETS) {
                 add(invariantConfigNameForBucket(bucket))
             }
             for (pack in LayoutPacks.ALL) {

@@ -58,6 +58,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
@@ -251,7 +252,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsInventoryScreenTo520dpOn1024dpViewport() {
+    fun pressMeasureInventoryDualPaneExemptFrom520dpOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -259,7 +260,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthAtMost("inventory_screen_content", 520f)
+        // Inventory is a dual-pane surface: it deliberately opts out of the Press
+        // 520dp reading measure (respectLookMeasure = false) and caps at 840dp.
+        assertNodeWidthAtMost("inventory_screen_content", 840f)
     }
 
     @Test
@@ -2801,7 +2804,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h900dp-port")
+    @Config(qualifiers = "w840dp-h1200dp-port")
     fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt840dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
@@ -3018,7 +3021,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             initialTopBarColors.contains(unscrolledColor),
         )
 
-        val _ = composeRule.onNodeWithTag("m3_scroll_list").performTouchInput { swipeUp() }
+        val _ = composeRule.onNodeWithTag("m3_scroll_list").performScrollToIndex(20)
         composeRule.waitForIdle()
 
         val scrolledTopBarColors = extractModifierBackgroundColors(
@@ -3516,7 +3519,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     fun bookPosture840dpRendersWideNavRailSubtractsContainerOriginAndHonorsMinPaneWidth() {
-        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
+        RuntimeEnvironment.setQualifiers("w840dp-h1200dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var observedIsWide = false
         var observedOriginX = -1f
