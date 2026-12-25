@@ -1618,8 +1618,10 @@
     <string name="world_build_section_target_face">目标面</string>
     <string name="world_build_studio_add_item">添加项目</string>
     <string name="world_build_studio_add_item_empty">无法匹配已装入的库存项目。 在库存中打开文件夹来装入项目 。</string>
+    <string name="world_build_studio_add_item_empty_transferable">没有匹配的已加载可转让库存项目。请在库存中打开文件夹以加载项目。</string>
     <string name="world_build_studio_add_item_search">过滤已装入的库存项目</string>
     <string name="world_build_studio_add_item_title">向对象添加目录项目</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">只能向非本人拥有的对象添加可转让项目。</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">已对齐 %1$d 个对象的平面贴图</item>
     </plurals>

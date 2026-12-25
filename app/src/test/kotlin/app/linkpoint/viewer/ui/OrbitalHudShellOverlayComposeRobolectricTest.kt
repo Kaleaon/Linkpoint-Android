@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -64,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1967,18 +1969,18 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
 
     @Test
     fun bookFoldableWideOrbitalCanopyStaysLeftOfSplitCockpitPaneAndFallsBackWhenClosed() {
-        RuntimeEnvironment.setQualifiers("w640dp-h600dp-land")
+        RuntimeEnvironment.setQualifiers("w840dp-h600dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         lateinit var hostView: View
         var isSplitCockpitOpen by mutableStateOf(true)
-        var viewportWidthDp by mutableStateOf<Dp?>(640.dp)
+        var viewportWidthDp by mutableStateOf<Dp?>(840.dp)
 
         composeRule.setContent {
             hostView = LocalView.current
             val density = LocalDensity.current
-            val hingeLeftPx = with(density) { 312.dp.roundToPx() }
-            val hingeRightPx = with(density) { 328.dp.roundToPx() }
-            val widthPx = with(density) { 640.dp.toPx() }
+            val hingeLeftPx = with(density) { 412.dp.roundToPx() }
+            val hingeRightPx = with(density) { 428.dp.roundToPx() }
+            val widthPx = with(density) { 840.dp.toPx() }
             val heightPx = with(density) { 600.dp.toPx() }
             val bookPosture = WindowPostureState(
                 kind = DevicePostureKind.BOOK,
@@ -1987,6 +1989,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 foldState = FoldingFeature.State.HALF_OPENED,
                 hingeBoundsPx = HingeBoundsPx(left = hingeLeftPx, top = 0, right = hingeRightPx, bottom = heightPx.toInt()),
             )
+            val isWide = shouldUseWideNavChrome(availWidthDp = 840f, posture = bookPosture)
+            assertTrue("840dp book foldable must classify as wide nav chrome", isWide)
             CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
                     LinkpointNavChromeShell(
@@ -1995,7 +1999,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                             title = "Very Long Second Life Region Title For Canopy Width Clamping",
                             subtitle = "Ahern (128, 128, 24)",
                             balance = "L$ 4,250",
-                            isWide = true,
+                            isWide = isWide,
                             snack = remember { SnackbarHostState() },
                             host = app.host,
                             onOpenBalance = {},
@@ -2053,11 +2057,11 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val headerToolsBounds = composeRule.onNodeWithTag("split_cockpit_tools_menu_trigger").getUnclippedBoundsInRoot()
 
         assertTrue(
-            "Wide floating orbitalCanopy ($canopyBounds) must stay strictly left of hinge ($hingeBounds) on 640dp book foldable",
+            "Wide floating orbitalCanopy ($canopyBounds) must stay strictly left of hinge ($hingeBounds) on 840dp book foldable",
             !intersects(canopyBounds, hingeBounds) && canopyBounds.right.value <= hingeBounds.left.value + 1f,
         )
         assertTrue(
-            "Wide floating orbitalCanopy ($canopyBounds) must stay strictly left of AdaptiveSplitCockpitPane ($secondaryPaneBounds) on 640dp book foldable",
+            "Wide floating orbitalCanopy ($canopyBounds) must stay strictly left of AdaptiveSplitCockpitPane ($secondaryPaneBounds) on 840dp book foldable",
             !intersects(canopyBounds, secondaryPaneBounds) && canopyBounds.right.value <= secondaryPaneBounds.left.value + 1f,
         )
         assertTrue(
@@ -2065,8 +2069,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             !intersects(canopyBounds, headerToolsBounds),
         )
         assertTrue(
-            "Wide floating orbitalCanopy right (${canopyBounds.right}) must not cross 50% book midline (320dp)",
-            canopyBounds.right.value <= 320f + 1f,
+            "Wide floating orbitalCanopy right (${canopyBounds.right}) must not cross 50% book midline (420dp)",
+            canopyBounds.right.value <= 420f + 1f,
         )
 
         // Closing split cockpit allows orbitalCanopy to expand back toward ORBITAL_WIDE_CANOPY_MAX_WIDTH.
@@ -2218,6 +2222,268 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "PORTRAIT_STACKED canopy (${portraitStackedCanopy.width}) must exceed 56%-capped WIDE_HORIZONTAL canopy (${wideHorizontalCanopy.width})",
             portraitStackedCanopy.width.value > wideHorizontalCanopy.width.value + 16f,
         )
+    }
+
+    @Test
+    fun bookFoldable640CompactOrbitalCanopyAndDockClearHingeAndTrailingSplitPane() {
+        verifyCompactBookOrbitalChrome(
+            viewportWidthInt = 640,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    fun bookFoldable720CompactOrbitalCanopyAndDockClearHingeAndTrailingSplitPane() {
+        verifyCompactBookOrbitalChrome(
+            viewportWidthInt = 720,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    fun bookFoldable640CompactOrbitalCanopyAndDockAnchorToLogicalStartInRtl() {
+        verifyCompactBookOrbitalChrome(
+            viewportWidthInt = 640,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    fun bookFoldableCompactOrbitalChromeFallsBackToFullWidthWhenHingeGeometryUnavailable() {
+        RuntimeEnvironment.setQualifiers("w640dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            val isWide = shouldUseWideNavChrome(availWidthDp = 640f, posture = posture)
+            assertFalse("640dp viewport must stay in compact bottom-dock branch", isWide)
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "Ahern",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = isWide,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.NONE,
+                            isSplitCockpitOpen = false,
+                            viewportWidthDp = 640.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val flatCanopy = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val flatDock = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "FLAT 640dp canopy ($flatCanopy) must keep full-width centered layout",
+            flatCanopy.width.value > 580f,
+        )
+        assertTrue(
+            "FLAT 640dp dock ($flatDock) must keep full-width centered layout",
+            flatDock.width.value > 580f,
+        )
+
+        // BOOK posture with null hingeBoundsPx also falls back cleanly to full-width centered chrome.
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                hingeBoundsPx = null,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val fallbackCanopy = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val fallbackDock = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Null-hinge BOOK canopy ($fallbackCanopy) must fall back to full-width layout",
+            fallbackCanopy.width.value > 580f,
+        )
+        assertTrue(
+            "Null-hinge BOOK dock ($fallbackDock) must fall back to full-width layout",
+            fallbackDock.width.value > 580f,
+        )
+    }
+
+    private fun verifyCompactBookOrbitalChrome(
+        viewportWidthInt: Int,
+        layoutDirection: LayoutDirection,
+    ) {
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { hingeLeftDp.dp.roundToPx() }
+            val hingeRightPx = with(density) { hingeRightDp.dp.roundToPx() }
+            val widthPx = with(density) { viewportWidthInt.dp.toPx() }
+            val heightPx = with(density) { 600.dp.toPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = heightPx.toInt(),
+                ),
+            )
+            val isWide = shouldUseWideNavChrome(
+                availWidthDp = viewportWidthInt.toFloat(),
+                posture = bookPosture,
+            )
+            assertFalse(
+                "shouldUseWideNavChrome must return false for ${viewportWidthInt}dp BOOK posture",
+                isWide,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "Very Long Second Life Region Title For Compact Book Canopy",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = isWide,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = viewportWidthInt.dp,
+                        ),
+                    ) {
+                        RootSplitCockpitContent(
+                            host = app.host,
+                            splitMode = SplitCockpitMode.BOOK,
+                            currentPosture = bookPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerMaxWidthPx = widthPx,
+                            containerMaxHeightPx = heightPx,
+                            worldWeight = 0.5f,
+                            dockedWeight = 0.5f,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ -> Box(Modifier.fillMaxSize()) },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = 24f,
+                navBottomDp = 16f,
+                cutoutLeftDp = 12f,
+                cutoutRightDp = 12f,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val secondaryPaneBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+        val headerToolsBounds = composeRule.onNodeWithTag("split_cockpit_tools_menu_trigger").getUnclippedBoundsInRoot()
+
+        assertFalse(
+            "Compact ${viewportWidthInt}dp BOOK ($layoutDirection) canopy ($canopyBounds) must not intersect hinge ($hingeBounds)",
+            intersects(canopyBounds, hingeBounds),
+        )
+        assertFalse(
+            "Compact ${viewportWidthInt}dp BOOK ($layoutDirection) dock ($dockBounds) must not intersect hinge ($hingeBounds)",
+            intersects(dockBounds, hingeBounds),
+        )
+        assertFalse(
+            "Compact ${viewportWidthInt}dp BOOK ($layoutDirection) canopy ($canopyBounds) must not overlap trailing split pane ($secondaryPaneBounds)",
+            intersects(canopyBounds, secondaryPaneBounds),
+        )
+        assertFalse(
+            "Compact ${viewportWidthInt}dp BOOK ($layoutDirection) canopy ($canopyBounds) must not overlap trailing header tools ($headerToolsBounds)",
+            intersects(canopyBounds, headerToolsBounds),
+        )
+        assertFalse(
+            "Compact ${viewportWidthInt}dp BOOK ($layoutDirection) dock ($dockBounds) must not overlap trailing split pane ($secondaryPaneBounds)",
+            intersects(dockBounds, secondaryPaneBounds),
+        )
+        assertEquals(
+            "Trailing split pane must reach full bottom (600dp) without unnecessary bottom padding for leading-pane dock",
+            600f,
+            secondaryPaneBounds.bottom.value,
+            2f,
+        )
+
+        if (layoutDirection == LayoutDirection.Ltr) {
+            assertTrue(
+                "LTR ${viewportWidthInt}dp BOOK canopy ($canopyBounds) must stay strictly left of hinge ($hingeBounds)",
+                canopyBounds.left.value >= 0f && canopyBounds.right.value <= hingeBounds.left.value + 1f,
+            )
+            assertTrue(
+                "LTR ${viewportWidthInt}dp BOOK dock ($dockBounds) must stay strictly left of hinge ($hingeBounds)",
+                dockBounds.left.value >= 0f && dockBounds.right.value <= hingeBounds.left.value + 1f,
+            )
+        } else {
+            assertTrue(
+                "RTL ${viewportWidthInt}dp BOOK canopy ($canopyBounds) must stay strictly right of hinge ($hingeBounds)",
+                canopyBounds.left.value >= hingeBounds.right.value - 1f &&
+                    canopyBounds.right.value <= viewportWidthInt.toFloat() + 1f,
+            )
+            assertTrue(
+                "RTL ${viewportWidthInt}dp BOOK dock ($dockBounds) must stay strictly right of hinge ($hingeBounds)",
+                dockBounds.left.value >= hingeBounds.right.value - 1f &&
+                    dockBounds.right.value <= viewportWidthInt.toFloat() + 1f,
+            )
+        }
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+                tabBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+                tabBounds.height.value >= 48f - 0.5f,
+            )
+        }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

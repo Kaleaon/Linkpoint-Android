@@ -1696,8 +1696,10 @@
     <string name="world_build_section_target_face">Zielfläche</string>
     <string name="world_build_studio_add_item">Artikel hinzufügen</string>
     <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein, öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
+    <string name="world_build_studio_add_item_empty_transferable">Keine geladenen übertragbaren Inventarelemente stimmen überein. Öffne Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_search">Gefilterte beladene Lagerbestände</string>
     <string name="world_build_studio_add_item_title">Hinzufügen von Inventarelement zu Objekt</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Nur übertragbare Elemente können Objekten hinzugefügt werden, die dir nicht gehören.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Planare Flächen auf %1$d Objekt ausgerichtet</item>
         <item quantity="other">Planare Flächen auf %1$d Objekten ausgerichtet</item>

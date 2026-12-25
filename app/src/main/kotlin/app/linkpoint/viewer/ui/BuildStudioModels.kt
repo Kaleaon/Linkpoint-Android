@@ -547,6 +547,7 @@ internal fun filterAddToTaskInventoryCandidates(
     query: String,
     limit: Int = 80,
     locale: Locale = Locale.getDefault(),
+    requireTransferable: Boolean = false,
 ): List<InventoryItem> {
     if (limit <= 0 || inventoryState.items.isEmpty()) return emptyList()
     val q = query.trim()
@@ -569,6 +570,7 @@ internal fun filterAddToTaskInventoryCandidates(
         for (i in 0 until folderSize) {
             val item = folderItems[i]
             if (item.isLink || !InventoryItem.isTaskDroppableAssetType(item.assetType)) continue
+            if (requireTransferable && !item.canOwnerTransfer) continue
             if (!isKnownPersonalFolder || item.parentId != folderId) {
                 if (inventoryState.isItemInTrash(item) || inventoryState.isLibraryItem(item)) continue
             }
@@ -610,12 +612,14 @@ internal suspend fun filterAddToTaskInventoryCandidatesOffMainThread(
     limit: Int = 80,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     locale: Locale = Locale.getDefault(),
+    requireTransferable: Boolean = false,
 ): List<InventoryItem> = withContext(dispatcher) {
     filterAddToTaskInventoryCandidates(
         inventoryState = inventoryState,
         query = query,
         limit = limit,
         locale = locale,
+        requireTransferable = requireTransferable,
     )
 }
 

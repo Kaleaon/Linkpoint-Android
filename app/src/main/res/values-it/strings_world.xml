@@ -1774,8 +1774,10 @@
     <string name="world_build_section_target_face">Faccia di destinazione</string>
     <string name="world_build_studio_add_item">Aggiungi elemento</string>
     <string name="world_build_studio_add_item_empty">Nessun elemento caricato corrisponde. Apri le cartelle nell\'Inventario per caricare gli elementi.</string>
+    <string name="world_build_studio_add_item_empty_transferable">Nessun elemento trasferibile caricato dell\'inventario corrisponde. Apri le cartelle nell\'Inventario per caricare gli elementi.</string>
     <string name="world_build_studio_add_item_search">Filtra elementi dell\'inventario caricati</string>
     <string name="world_build_studio_add_item_title">Aggiungi elemento dell\'inventario all\'oggetto</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Solo gli elementi trasferibili possono essere aggiunti agli oggetti che non possiedi.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Facce planari allineate su %1$d oggetto</item>
         <item quantity="many">Facce planari allineate su %1$d oggetti</item>
