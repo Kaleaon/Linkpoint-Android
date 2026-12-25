@@ -149,12 +149,14 @@ internal class RoleplaySessionController(
      */
     fun resetSessionState() {
         switchCoordinator.cancelPending()
-        _roleplayPersonas.value = emptyList()
         _activeRoleplayPersonaId.value = null
         _roleplayOocMode.value = false
         _roleplayOocStyle.value = OocBracketStyle.DOUBLE_PAREN
         _localChatRange.value = LocalChatRange.SAY
         _roleplaySwitchStatus.value = null
         syncChatOutboundOptions()
+        // Publish the cleared list after its associated defaults and outbound chat
+        // options are reset, so observers never see an empty list with the old active persona.
+        _roleplayPersonas.value = emptyList()
     }
 }
