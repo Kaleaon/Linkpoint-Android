@@ -3312,7 +3312,9 @@ allowed_persisted_checkout_steps = [
   [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],
 ]
 matched_persisted_checkout_steps = Hash.new(0)
-(workflow_paths + action_paths).each do |file_path|
+checkout_workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
+checkout_action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "**", "action.{yml,yaml}")).sort
+(checkout_workflow_paths + checkout_action_paths).each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
   doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
   next unless doc.is_a?(Hash)
@@ -3333,7 +3335,7 @@ matched_persisted_checkout_steps = Hash.new(0)
     steps.each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
-      uses = step["uses"].to_s.strip
+      uses = step["uses"].to_s.strip.downcase
       next unless uses == "actions/checkout" || uses.start_with?("actions/checkout@")
 
       step_name = step["name"].to_s.strip
@@ -3359,6 +3361,8 @@ end
 allowed_persisted_checkout_steps.each do |entry|
   if matched_persisted_checkout_steps[entry] == 0
     errors << "actions/checkout persist-credentials allowlist: stale allowlist entry #{entry.inspect} does not match any actions/checkout step"
+  elsif matched_persisted_checkout_steps[entry] != 1
+    errors << "actions/checkout persist-credentials allowlist: duplicate checkout matches #{entry.inspect}"
   end
 end
 
