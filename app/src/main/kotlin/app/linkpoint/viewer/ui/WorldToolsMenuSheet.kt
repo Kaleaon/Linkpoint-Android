@@ -300,6 +300,7 @@ internal fun WorldToolsMenuSheetContent(
     onCaptureSnapshot: () -> Unit = {},
     onOpenCameraPresets: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
+    onDropSpatialPin: () -> Unit = {},
     onToggleMiniMap: () -> Unit,
     onToggleQuickTouch: () -> Unit,
     onTogglePictureInPicture: () -> Unit,
@@ -476,6 +477,16 @@ internal fun WorldToolsMenuSheetContent(
                     selected = miniMapVisible,
                     onClick = onToggleMiniMap,
                     modifier = Modifier.testTag("world_minimap_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.spatial_pin_drop_chip),
+                    icon = LinkpointIcons.World.LandmarkPin,
+                    selected = false,
+                    onClick = {
+                        onHapticChipTap()
+                        onDropSpatialPin()
+                    },
+                    modifier = Modifier.testTag("world_tools_drop_pin_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_quick_touch),

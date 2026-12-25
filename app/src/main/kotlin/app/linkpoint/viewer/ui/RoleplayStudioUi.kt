@@ -2,10 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,7 +25,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +59,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.toLocalChatRange
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -78,9 +75,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -142,10 +139,9 @@ internal fun RoleplayChatStrip(
             border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = density.listSpacing, vertical = look.densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -168,6 +164,7 @@ internal fun RoleplayChatStrip(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(look.chipShape)
                                 .background(if (!oocMode) cs.primaryContainer else cs.surfaceContainerLowest)
+                                .linkpointBringIntoViewOnFocus()
                                 .audioClickable(role = Role.RadioButton) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.setRoleplayOocMode(false)
@@ -190,6 +187,7 @@ internal fun RoleplayChatStrip(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(look.chipShape)
                                 .background(if (oocMode) cs.secondaryContainer else cs.surfaceContainerLowest)
+                                .linkpointBringIntoViewOnFocus()
                                 .audioClickable(role = Role.RadioButton) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.setRoleplayOocMode(true)
@@ -221,6 +219,7 @@ internal fun RoleplayChatStrip(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.chipShape)
+                        .linkpointBringIntoViewOnFocus()
                         .audioClickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onOpenPersonaStudio()
@@ -263,6 +262,7 @@ internal fun RoleplayChatStrip(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.chipShape)
+                            .linkpointBringIntoViewOnFocus()
                             .audioClickable(role = Role.Button) {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 onRollDice(spec, privateRoll)
@@ -421,79 +421,71 @@ internal fun PersonaStudioSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.roleplay_persona_studio_title),
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("persona_studio_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val containerModifier = if (unifiedScroll) {
-                Modifier.fillMaxWidth()
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .viewportBoundedHeightIn(
-                        availableMaxHeight = maxHeight,
-                        minHeight = 300.dp,
-                        maxHeight = 600.dp,
-                    )
-            }
-            Column(
-                modifier = containerModifier
-                    .padding(horizontal = density.sectionSpacing)
-                    .padding(bottom = density.sectionSpacing),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
+        ViewportBoundedSheetBody(
+            modifier = Modifier.padding(bottom = density.sectionSpacing),
+            maxHeight = 600.dp,
+            horizontalPadding = density.sectionSpacing,
+            verticalSpacing = look.densityTokens.listSpacing,
+            header = {
                 // Sheet Header matching approved mockup: icon + Persona Studio, Export IC Log, + New
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.System.EffectsSparkle,
-                        contentDescription = null,
-                        tint = cs.primary,
-                    )
-                    Text(
-                        text = stringResource(R.string.roleplay_persona_studio_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    ThemedIconButton(
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onOpenIcLogExport()
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("persona_studio_export_ic_log"),
-                    ) {
+                AdaptiveCompactEntityHeader(
+                    horizontalSpacing = look.densityTokens.compactSpacing,
+                    verticalSpacing = look.densityTokens.compactSpacing,
+                    trailingSpacing = look.densityTokens.compactSpacing,
+                    leading = {
                         Icon(
-                            imageVector = LinkpointIcons.Action.Download,
-                            contentDescription = stringResource(R.string.roleplay_export_ic_log_cd),
+                            imageVector = LinkpointIcons.System.EffectsSparkle,
+                            contentDescription = null,
+                            tint = cs.primary,
                         )
-                    }
-                    if (!isCreatingNew && editingPersona == null) {
-                        ThemedButton(
+                    },
+                    title = {
+                        Text(
+                            text = stringResource(R.string.roleplay_persona_studio_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailing = {
+                        ThemedIconButton(
                             onClick = {
                                 performHaptic(HapticEffect.CHIP_TAP)
-                                isCreatingNew = true
+                                onOpenIcLogExport()
                             },
-                            modifier = Modifier.testTag("persona_studio_new_button"),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("persona_studio_export_ic_log"),
                         ) {
                             Icon(
-                                imageVector = LinkpointIcons.Action.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                imageVector = LinkpointIcons.Action.Download,
+                                contentDescription = stringResource(R.string.roleplay_export_ic_log_cd),
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.roleplay_persona_new_action))
                         }
-                    }
-                }
+                        if (!isCreatingNew && editingPersona == null) {
+                            ThemedButton(
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    isCreatingNew = true
+                                },
+                                modifier = Modifier.testTag("persona_studio_new_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.roleplay_persona_new_action))
+                            }
+                        }
+                    },
+                )
 
                 switchStatus?.let { status ->
                     Text(
@@ -507,7 +499,8 @@ internal fun PersonaStudioSheet(
                 }
 
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
+            },
+            body = { listModifier ->
                 val editorTarget = editingPersona
                 if (isCreatingNew || editorTarget != null) {
                     PersonaEditorForm(
@@ -525,19 +518,11 @@ internal fun PersonaStudioSheet(
                             editingPersona = null
                             performHaptic(HapticEffect.CONFIRM)
                         },
-                        modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
+                        modifier = listModifier,
                     )
                 } else if (personas.isEmpty()) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (unifiedScroll) {
-                                    Modifier.padding(vertical = density.sectionSpacing)
-                                } else {
-                                    Modifier.weight(1f)
-                                },
-                            ),
+                        modifier = listModifier.padding(vertical = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
@@ -556,39 +541,9 @@ internal fun PersonaStudioSheet(
                             )
                         }
                     }
-                } else if (unifiedScroll) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                    ) {
-                        for (persona in personas) {
-                            key(persona.id) {
-                                val isActive = persona.id == activePersonaId
-                                PersonaCard(
-                                    persona = persona,
-                                    isActive = isActive,
-                                    onActivate = {
-                                        performHaptic(HapticEffect.CONFIRM)
-                                        host.activateRoleplayPersona(persona)
-                                    },
-                                    onEdit = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        editingPersona = persona
-                                    },
-                                    onDelete = {
-                                        performHaptic(HapticEffect.TOGGLE_OFF)
-                                        host.deleteRoleplayPersona(persona.id)
-                                    },
-                                    borderWidth = layout.borderWidth,
-                                )
-                            }
-                        }
-                    }
                 } else {
                     ResponsiveLazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        modifier = listModifier.testTag("persona_studio_list"),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
                         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     ) {
@@ -614,8 +569,8 @@ internal fun PersonaStudioSheet(
                         }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -635,7 +590,7 @@ private fun PersonaCard(
 
     ThemedCard(
         border = if (isActive) {
-            look.borderStroke(cs.primary, width = borderWidth.coerceAtLeast(1.5.dp))
+            look.borderStroke(cs.primary, width = look.emphasisBorderWidth(borderWidth.coerceAtLeast(1.5.dp)))
         } else {
             look.borderStroke(cs.outlineVariant, width = borderWidth)
         },
@@ -799,17 +754,10 @@ private fun PersonaEditorForm(
     val nameRequiredMsg = stringResource(R.string.roleplay_persona_error_name_required)
     val channelNonZeroMsg = stringResource(R.string.roleplay_persona_error_titler_channel)
 
-    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (unifiedScroll) {
-                    Modifier
-                } else {
-                    Modifier.verticalScroll(rememberScrollState())
-                },
-            ),
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         ThemedTextField(

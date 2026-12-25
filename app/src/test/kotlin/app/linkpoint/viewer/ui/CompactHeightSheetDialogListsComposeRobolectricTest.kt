@@ -484,7 +484,8 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("chat_log_history_sheet").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("chat_logs_search_input").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_logs_body_list").performScrollToNode(hasTestTag("chat_logs_search_input"))
+        val _ = composeRule.onNodeWithTag("chat_logs_search_input").assertIsDisplayed()
     }
 
     @Test
@@ -544,15 +545,16 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("alt_monitor_composer_input").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("alt_monitor_composer_send").performScrollTo().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("alt_monitor_composer_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("alt_monitor_composer_send").assertHeightIsAtLeast(48.dp)
 
         // Simulate IME-reduced portrait height (360dp x 320dp)
         composeRule.runOnIdle { viewportSize = 360.dp to 320.dp }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText("Compact inbox message 6", substring = true).performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("alt_monitor_composer_send").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("alt_monitor_inbox_feed").performScrollToNode(hasText("Compact inbox message 6", substring = true))
+        val _ = composeRule.onNodeWithText("Compact inbox message 6", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("alt_monitor_composer_send").assertIsDisplayed()
     }
 
     @Test
@@ -583,8 +585,9 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("persona_studio_sheet").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("persona_studio_new_button").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("Captain Lyra").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persona_studio_new_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persona_studio_list").performScrollToNode(hasText("Captain Lyra"))
+        val _ = composeRule.onNodeWithText("Captain Lyra").assertIsDisplayed()
     }
 
     @Test

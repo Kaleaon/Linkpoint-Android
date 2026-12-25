@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -146,6 +148,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -208,10 +211,13 @@ import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -2153,6 +2159,7 @@ private fun RootModalDialogs(
     UriExperienceInspectorSheetHost(host)
     UriClassifiedInspectorSheetHost(host)
     UriEventInspectorSheetHost(host)
+    UriSpatialPinImportSheetHost(host)
 }
 
 @Composable
@@ -3037,32 +3044,53 @@ internal fun HeaderActionIcons(
                     voiceIsFailed -> cs.onErrorContainer
                     else -> cs.onSurfaceVariant
                 }
-                val voiceShape = MaterialTheme.shapes.medium
-                Box(
-                    modifier =
-                    Modifier
-                        .padding(end = 2.dp)
-                        .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
-                        .minimumInteractiveComponentSize()
-                        .clip(voiceShape)
-                        .background(voiceContainerColor, voiceShape)
-                        .themedBorder(border = LocalLinkpointLook.current.borderStroke(voiceBorderColor), shape = voiceShape)
-                        .audioClickable(
-                            role = Role.Button,
-                            sound = null,
-                            onClick = { showVoiceControls = true },
-                        ).semantics(mergeDescendants = true) {
-                            contentDescription = voiceCd
-                            stateDescription = resolvedLabel
-                        }.testTag("topbar_voice_status_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = voiceIcon,
-                        contentDescription = null,
-                        tint = voiceIconTint,
-                        modifier = Modifier.size(22.dp),
-                    )
+                val look = LocalLinkpointLook.current
+                val voiceShape = look.buttonShape
+                val voiceInteractionSource = remember { MutableInteractionSource() }
+                val isRetroBevel = look.usesRetroBevelChrome()
+                val voiceBevelPolarity = rememberRetroBevelPolarity(
+                    look = look,
+                    interactionSource = voiceInteractionSource,
+                    selectedOrChecked = voiceIsLive,
+                )
+                CompositionLocalProvider(LocalFocusRingShape provides voiceShape) {
+                    Box(
+                        modifier =
+                        Modifier
+                            .padding(end = 2.dp)
+                            .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
+                            .minimumInteractiveComponentSize()
+                            .clip(voiceShape)
+                            .background(voiceContainerColor, voiceShape)
+                            .then(
+                                if (isRetroBevel) {
+                                    Modifier.retroBevelChrome(
+                                        look = look,
+                                        polarity = voiceBevelPolarity,
+                                    )
+                                } else {
+                                    Modifier.themedBorder(border = look.borderStroke(voiceBorderColor), shape = voiceShape)
+                                },
+                            )
+                            .audioClickable(
+                                interactionSource = voiceInteractionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Button,
+                                sound = null,
+                                onClick = { showVoiceControls = true },
+                            ).semantics(mergeDescendants = true) {
+                                contentDescription = voiceCd
+                                stateDescription = resolvedLabel
+                            }.testTag("topbar_voice_status_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = voiceIcon,
+                            contentDescription = null,
+                            tint = voiceIconTint,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }
@@ -3302,7 +3330,11 @@ internal fun HeaderActionIcons(
                             .size(9.dp)
                             .clip(presenceDotShape)
                             .background(presenceDotColor)
-                            .themedBorder(color = cs.surface, width = 1.5.dp, shape = presenceDotShape),
+                            .themedBorder(
+                                color = cs.surface,
+                                width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                                shape = presenceDotShape,
+                            ),
                     )
                 }
             }
@@ -3356,7 +3388,11 @@ internal fun HeaderActionIcons(
                                 .size(11.dp)
                                 .clip(sheetDotShape)
                                 .background(presenceDotColor)
-                                .themedBorder(color = cs.surfaceContainerLow, width = 1.5.dp, shape = sheetDotShape),
+                                .themedBorder(
+                                    color = cs.surfaceContainerLow,
+                                    width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                                    shape = sheetDotShape,
+                                ),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -7370,20 +7406,36 @@ private fun OrbitalHudShell(
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
                 topBar = {
-                    orbitalCanopy(
+                    val canopyBookModifier = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
+                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    } else {
                         Modifier
-                            .then(
-                                if (compactPolicy.useStartRail) {
-                                    Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                                } else {
-                                    Modifier.safeTopBarPadding()
-                                },
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(modifier = canopyBookModifier) {
+                            orbitalCanopy(
+                                Modifier
+                                    .then(
+                                        if (compactPolicy.useStartRail) {
+                                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                                        } else {
+                                            Modifier.safeTopBarPadding()
+                                        },
+                                    )
+                                    .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                             )
-                            .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
-                    )
+                        }
+                    }
                 },
                 bottomBar = {
-                    orbitalDock(Modifier)
+                    val dockBookModifier = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
+                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    } else {
+                        Modifier
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        orbitalDock(dockBookModifier)
+                    }
                 },
                 content = content,
             )
