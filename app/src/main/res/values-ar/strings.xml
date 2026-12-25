@@ -929,23 +929,23 @@
     <string name="group_preferences_title">الأفضليات</string>
     <string name="group_role_abilities_clear">مسح</string>
     <plurals name="group_role_abilities_count">
-        <item quantity="zero">تم تفعيل %1$d من %2$d</item>
-        <item quantity="one">تم تفعيل %1$d من %2$d</item>
-        <item quantity="two">تم تفعيل %1$d من %2$d</item>
-        <item quantity="few">تم تفعيل %1$d من %2$d</item>
-        <item quantity="many">تم تفعيل %1$d من %2$d</item>
-        <item quantity="other">تم تفعيل %1$d من %2$d</item>
+        <item quantity="zero">تم تفعيل %1$d من %2$d صلاحية</item>
+        <item quantity="one">تم تفعيل صلاحية واحدة (%1$d) من %2$d</item>
+        <item quantity="two">تم تفعيل صلاحيتين (%1$d) من %2$d</item>
+        <item quantity="few">تم تفعيل %1$d صلاحيات من %2$d</item>
+        <item quantity="many">تم تفعيل %1$d صلاحية من %2$d</item>
+        <item quantity="other">تم تفعيل %1$d من %2$d صلاحية</item>
     </plurals>
     <string name="group_role_abilities_enabled_only">المفعّلة فقط</string>
     <string name="group_role_abilities_heading">الصلاحيات</string>
     <string name="group_role_abilities_no_matches">لا توجد صلاحيات تطابق الفلتر.</string>
     <plurals name="group_role_abilities_overflow_chip">
         <item quantity="zero">&#x2066;+%1$d&#x2069; إضافية</item>
-        <item quantity="one">&#x2066;+%1$d&#x2069; إضافية</item>
-        <item quantity="two">&#x2066;+%1$d&#x2069; إضافية</item>
-        <item quantity="few">&#x2066;+%1$d&#x2069; إضافية</item>
-        <item quantity="many">&#x2066;+%1$d&#x2069; إضافية</item>
-        <item quantity="other">&#x2066;+%1$d&#x2069; إضافية</item>
+        <item quantity="one">&#x2066;+%1$d&#x2069; صلاحية إضافية</item>
+        <item quantity="two">&#x2066;+%1$d&#x2069; صلاحيتان إضافيتان</item>
+        <item quantity="few">&#x2066;+%1$d&#x2069; صلاحيات إضافية</item>
+        <item quantity="many">&#x2066;+%1$d&#x2069; صلاحية إضافية</item>
+        <item quantity="other">&#x2066;+%1$d&#x2069; صلاحية إضافية</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">مسح بحث الصلاحيات</string>
     <plurals name="group_role_abilities_search_placeholder">
