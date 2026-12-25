@@ -371,6 +371,15 @@ class BenchmarkReportDirArgProvider(
     )
 }
 
+class LiveLatencyReportDirArgProvider(
+    @get:Internal
+    val reportDir: Provider<Directory>,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf(
+        "-Dlinkpoint.liveLatency.reportDir=${reportDir.get().asFile.absolutePath}",
+    )
+}
+
 class GeneratedMaterialsDirArgProvider(
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)

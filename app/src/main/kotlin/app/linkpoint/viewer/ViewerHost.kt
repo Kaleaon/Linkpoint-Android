@@ -12163,12 +12163,29 @@ class ViewerHost(
         layoutPackController.setPanelVisible(panelId, visible)
     }
 
-    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
-        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    fun updateLayoutViewport(
+        widthDp: Int,
+        heightDp: Int,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.updateViewport(
+            viewport = LpViewport(widthDp = widthDp, heightDp = heightDp),
+            headerHeightDp = headerHeightDp,
+        )
     }
 
-    fun floatLayoutPanel(panelId: String, rect: LpRect? = null, persist: Boolean = true) {
-        layoutPackController.floatPanel(panelId, rect, persist = persist)
+    fun floatLayoutPanel(
+        panelId: String,
+        rect: LpRect? = null,
+        persist: Boolean = true,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.floatPanel(
+            panelId = panelId,
+            rect = rect,
+            persist = persist,
+            headerHeightDp = headerHeightDp,
+        )
     }
 
     /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */

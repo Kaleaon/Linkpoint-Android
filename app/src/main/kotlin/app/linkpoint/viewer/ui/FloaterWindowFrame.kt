@@ -193,6 +193,8 @@ internal fun handleFloaterKeyEvent(
     canClose: Boolean,
     resizeOnly: Boolean = false,
     isCaptured: Boolean = true,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
     onRectChange: (LpRect) -> Unit,
     onClose: () -> Unit,
 ): Boolean {
@@ -211,7 +213,12 @@ internal fun handleFloaterKeyEvent(
         Key.DirectionDown -> if (isResize) rect.copy(heightDp = rect.heightDp + step) else rect.copy(yDp = rect.yDp + step)
         else -> return false
     }
-    val clamped = LayoutPackStateController.enforceFloaterRect(next, viewport)
+    val clamped = LayoutPackStateController.enforceFloaterRect(
+        rect = next,
+        viewport = viewport,
+        shaded = shaded && !isResize,
+        headerHeightDp = headerHeightDp,
+    )
     if (clamped != rect) {
         onRectChange(clamped)
     }
@@ -352,6 +359,7 @@ internal fun FloaterWindowFrame(
 
     val currentRect by rememberUpdatedState(rect)
     val currentViewport by rememberUpdatedState(viewport)
+    val currentShaded by rememberUpdatedState(shaded)
     val currentOnFocus by rememberUpdatedState(onFocus)
     val currentOnRectChange by rememberUpdatedState(onRectChange)
     val currentOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
@@ -395,7 +403,14 @@ internal fun FloaterWindowFrame(
     val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
-    val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
+    val shadedHeaderHeightDp = headerHeightDp.value.roundToInt().coerceAtLeast(1)
+    val currentShadedHeaderHeightDp by rememberUpdatedState(shadedHeaderHeightDp)
+    val clampedRect = LayoutPackStateController.enforceFloaterRect(
+        rect = rect,
+        viewport = viewport,
+        shaded = shaded,
+        headerHeightDp = shadedHeaderHeightDp,
+    )
     val hasExtraAction = titleBarExtraAction != null
     var measuredExtraActionWidthDp by remember(panelId, hasExtraAction) { mutableStateOf<Dp?>(null) }
     val extraActionReservedWidth = if (hasExtraAction) {
@@ -480,6 +495,8 @@ internal fun FloaterWindowFrame(
         moveDownLabel = moveDownLabel,
         currentRect = { currentRect },
         currentViewport = { currentViewport },
+        currentShaded = { currentShaded },
+        currentHeaderHeightDp = { currentShadedHeaderHeightDp },
         onFocus = { currentOnFocus() },
         onRectChange = { updated -> currentOnRectChange(updated) },
     )
@@ -544,6 +561,8 @@ internal fun FloaterWindowFrame(
                     viewport = currentViewport,
                     canClose = canClose,
                     isCaptured = false,
+                    shaded = currentShaded,
+                    headerHeightDp = currentShadedHeaderHeightDp,
                     onRectChange = currentOnRectChange,
                     onClose = {
                         currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
@@ -809,6 +828,8 @@ internal fun FloaterWindowFrame(
                                     viewport = currentViewport,
                                     canClose = canClose,
                                     isCaptured = true,
+                                    shaded = currentShaded,
+                                    headerHeightDp = currentShadedHeaderHeightDp,
                                     onRectChange = currentOnRectChange,
                                     onClose = currentOnClose,
                                 )
@@ -869,7 +890,12 @@ internal fun FloaterWindowFrame(
                                                     yDp = currentRect.yDp + dy,
                                                 )
                                                 (currentOnTransientRectChange ?: currentOnRectChange).invoke(
-                                                    LayoutPackStateController.enforceFloaterRect(next, currentViewport),
+                                                    LayoutPackStateController.enforceFloaterRect(
+                                                        rect = next,
+                                                        viewport = currentViewport,
+                                                        shaded = currentShaded,
+                                                        headerHeightDp = currentShadedHeaderHeightDp,
+                                                    ),
                                                 )
                                                 emittedDragUpdate = true
                                             }
@@ -1072,6 +1098,8 @@ internal fun FloaterWindowFrame(
                                             geometryPopoverOpen = false
                                             shouldRestoreGeometryTriggerFocus = true
                                         },
+                                        shaded = shaded,
+                                        headerHeightDp = shadedHeaderHeightDp,
                                     )
                                 }
                             }
@@ -1132,6 +1160,8 @@ internal fun FloaterWindowFrame(
                                             geometryPopoverOpen = false
                                             shouldRestoreGeometryTriggerFocus = true
                                         },
+                                        shaded = shaded,
+                                        headerHeightDp = shadedHeaderHeightDp,
                                     )
                                 }
                             }
