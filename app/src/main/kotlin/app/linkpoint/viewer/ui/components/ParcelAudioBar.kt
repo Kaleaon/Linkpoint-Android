@@ -322,12 +322,16 @@ fun ParcelAudioBarContent(
         surfaceTreatment = look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
-    val barTonalElevation = resolveShellChromeElevation(
-        shadowPolicy = look.shadowPolicy,
-        cardElevation = look.cardTonalElevation,
-        surfaceTreatment = look.surfaceTreatment,
-        glassEnabled = glassEnabled,
-    )
+    val barTonalElevation = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled) {
+        0.dp
+    } else {
+        resolveShellChromeElevation(
+            shadowPolicy = look.shadowPolicy,
+            cardElevation = look.cardTonalElevation,
+            surfaceTreatment = look.surfaceTreatment,
+            glassEnabled = glassEnabled,
+        )
+    }
     val minTouchTarget = densityTokens.minTouchTarget
     val minRowHeight = packGeometry.toolbarHeightDp.dp.coerceAtLeast(minTouchTarget)
     val horizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp)
