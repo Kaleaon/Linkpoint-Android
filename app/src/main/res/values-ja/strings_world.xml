@@ -756,7 +756,7 @@
     <string name="roleplay_persona_switch_done">ペルソナ「%1$s」に切り替えました</string>
     <string name="roleplay_persona_switch_partial">「%1$s」に切り替えました（警告: %2$s）</string>
     <string name="roleplay_persona_titler_channel_label">タイトラーチャンネル</string>
-    <string name="roleplay_persona_titler_command_hint">例: title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">例: title キャプテン・リラ</string>
     <string name="roleplay_persona_titler_command_label">タイトラーコマンド</string>
     <string name="roleplay_strip_toggle_cd">ロールプレイツールを切り替え</string>
     <string name="sketchpad_brush_size_label">ブラシサイズ</string>
