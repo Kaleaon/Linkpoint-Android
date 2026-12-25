@@ -1277,6 +1277,9 @@ class ViewerSession(
 
     internal val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
 
+    /** Non-null animation UUIDs currently reported in `AvatarAnimation` for self. */
+    val selfActiveAnimations: StateFlow<Set<UUID>> = _selfActiveAnimations
+
     internal val _simulatorAnimationEpoch = MutableStateFlow(0L)
 
     /**
