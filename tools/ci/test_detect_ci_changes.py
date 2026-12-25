@@ -2864,12 +2864,20 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             gate_outputs.get("run_opensim"),
             "${{ steps.decision.outputs.run_opensim }}",
         )
+        self.assertEqual(
+            gate_outputs.get("live_tests_passed"),
+            "${{ steps.run-opensim-live.outcome == 'success' }}",
+        )
 
         workload_job = workflow["jobs"]["opensim-workload-benchmarks"]
         self.assertEqual(workload_job.get("needs"), ["opensim-live-gate"])
         workload_if = str(workload_job.get("if") or "")
+        self.assertIn("always()", workload_if)
+        self.assertIn("!cancelled()", workload_if)
         self.assertIn("github.event_name == 'schedule'", workload_if)
+        self.assertIn("needs.opensim-live-gate.outputs.live_tests_passed == 'true'", workload_if)
         self.assertIn("github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none'", workload_if)
+        self.assertIn("needs.opensim-live-gate.result == 'success'", workload_if)
         self.assertIn("github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
         self.assertIn("!github.event.pull_request.draft && github.event.action != 'closed'", workload_if)
         self.assertIn("needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
@@ -3385,6 +3393,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn(":app:testDebugUnitTest", app_unit_runs)
         self.assertIn("-Plinkpoint.testShardIndex=${{ matrix.shard_index }}", app_unit_runs)
         self.assertIn("-Plinkpoint.testShardCount=3", app_unit_runs)
+        self.assertIn("-Plinkpoint.excludeRoborazzi=true", app_unit_runs)
         self.assertNotIn(":app:verifyRoborazziDebug", app_unit_runs)
         self.assertNotIn(":app:lintDebug", app_unit_runs)
         self.assertNotIn(":app:lintRelease", app_unit_runs)

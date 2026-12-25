@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -32,8 +33,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -120,6 +123,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -131,6 +135,7 @@ import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedBorder
+import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -189,6 +194,8 @@ internal fun handleFloaterKeyEvent(
     canClose: Boolean,
     resizeOnly: Boolean = false,
     isCaptured: Boolean = true,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
     onRectChange: (LpRect) -> Unit,
     onClose: () -> Unit,
 ): Boolean {
@@ -207,7 +214,12 @@ internal fun handleFloaterKeyEvent(
         Key.DirectionDown -> if (isResize) rect.copy(heightDp = rect.heightDp + step) else rect.copy(yDp = rect.yDp + step)
         else -> return false
     }
-    val clamped = LayoutPackStateController.enforceFloaterRect(next, viewport)
+    val clamped = LayoutPackStateController.enforceFloaterRect(
+        rect = next,
+        viewport = viewport,
+        shaded = shaded && !isResize,
+        headerHeightDp = headerHeightDp,
+    )
     if (clamped != rect) {
         onRectChange(clamped)
     }
@@ -335,6 +347,8 @@ internal fun FloaterWindowFrame(
     onResetRect: (() -> Unit)? = null,
     onTransientRectChange: ((LpRect) -> Unit)? = null,
     onRectCommit: (() -> Unit)? = null,
+    focusRequester: FocusRequester = remember(panelId) { FocusRequester() },
+    onComposeFocusChanged: ((Boolean) -> Unit)? = null,
     titleBarExtraAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -346,12 +360,38 @@ internal fun FloaterWindowFrame(
 
     val currentRect by rememberUpdatedState(rect)
     val currentViewport by rememberUpdatedState(viewport)
+    val currentShaded by rememberUpdatedState(shaded)
     val currentOnFocus by rememberUpdatedState(onFocus)
     val currentOnRectChange by rememberUpdatedState(onRectChange)
     val currentOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
     val currentOnRectCommit by rememberUpdatedState(onRectCommit)
     val currentOnToggleShade by rememberUpdatedState(onToggleShade)
     val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnComposeFocusChanged by rememberUpdatedState(onComposeFocusChanged)
+    var hasComposeFocus by remember(panelId) { mutableStateOf(false) }
+    var wasFocusedBeforeShade by remember(panelId) { mutableStateOf(false) }
+
+    SideEffect {
+        if (!shaded) {
+            wasFocusedBeforeShade = hasComposeFocus
+        }
+    }
+
+    LaunchedEffect(shaded) {
+        if (shaded && wasFocusedBeforeShade && !hasComposeFocus) {
+            val _ = runCatching { focusRequester.requestFocus() }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    DisposableEffect(panelId) {
+        onDispose {
+            if (hasComposeFocus) {
+                hasComposeFocus = false
+                currentOnComposeFocusChanged?.invoke(false)
+            }
+        }
+    }
 
     var dragAccumX by remember(panelId) { mutableFloatStateOf(0f) }
     var dragAccumY by remember(panelId) { mutableFloatStateOf(0f) }
@@ -364,7 +404,14 @@ internal fun FloaterWindowFrame(
     val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
-    val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
+    val shadedHeaderHeightDp = headerHeightDp.value.roundToInt().coerceAtLeast(1)
+    val currentShadedHeaderHeightDp by rememberUpdatedState(shadedHeaderHeightDp)
+    val clampedRect = LayoutPackStateController.enforceFloaterRect(
+        rect = rect,
+        viewport = viewport,
+        shaded = shaded,
+        headerHeightDp = shadedHeaderHeightDp,
+    )
     val hasExtraAction = titleBarExtraAction != null
     var measuredExtraActionWidthDp by remember(panelId, hasExtraAction) { mutableStateOf<Dp?>(null) }
     val extraActionReservedWidth = if (hasExtraAction) {
@@ -449,6 +496,8 @@ internal fun FloaterWindowFrame(
         moveDownLabel = moveDownLabel,
         currentRect = { currentRect },
         currentViewport = { currentViewport },
+        currentShaded = { currentShaded },
+        currentHeaderHeightDp = { currentShadedHeaderHeightDp },
         onFocus = { currentOnFocus() },
         onRectChange = { updated -> currentOnRectChange(updated) },
     )
@@ -467,6 +516,8 @@ internal fun FloaterWindowFrame(
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
+    var focusedByPointer by remember(panelId) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -481,10 +532,29 @@ internal fun FloaterWindowFrame(
                 },
             )
             .accessibleOverlayPane(title)
+            .focusRequester(focusRequester)
             .onFocusChanged { focusState ->
-                if (focusState.hasFocus) currentOnFocus()
+                val focused = focusState.hasFocus
+                if (!focusState.isFocused) {
+                    focusedByPointer = false
+                }
+                if (hasComposeFocus != focused) {
+                    hasComposeFocus = focused
+                    currentOnComposeFocusChanged?.invoke(focused)
+                }
+                if (focused) currentOnFocus()
             }
-            .linkpointFocusable(shape = chrome.shape)
+            .then(
+                if (focusedByPointer) {
+                    Modifier
+                } else {
+                    Modifier.linkpointFocusRing(
+                        interactionSource = focusInteractionSource,
+                        shape = chrome.shape,
+                    )
+                },
+            )
+            .focusable(interactionSource = focusInteractionSource)
             .onKeyEvent { event ->
                 handleFloaterKeyEvent(
                     event = event,
@@ -492,6 +562,8 @@ internal fun FloaterWindowFrame(
                     viewport = currentViewport,
                     canClose = canClose,
                     isCaptured = false,
+                    shaded = currentShaded,
+                    headerHeightDp = currentShadedHeaderHeightDp,
                     onRectChange = currentOnRectChange,
                     onClose = {
                         currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
@@ -504,6 +576,11 @@ internal fun FloaterWindowFrame(
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     if (event.type == PointerEventType.Press) {
                         currentOnFocus()
+                        if (!hasComposeFocus) {
+                            focusedByPointer = true
+                            val _ = runCatching { focusRequester.requestFocus() }
+                                .onFailure { if (it is CancellationException) throw it }
+                        }
                     }
                     // Consume any unconsumed events in Main pass (after children) so drags/scrolls never leak to the 3D world.
                     while (true) {
@@ -546,7 +623,7 @@ internal fun FloaterWindowFrame(
             ),
             borderColor = null,
             useDefaultBorder = false,
-            shadowElevation = chrome.elevation,
+            shadowElevation = 0.dp,
             applySurfaceTreatment = !isMacAquaChrome,
             modifier = containerSizeModifier
                 .desktopShadow(spec = chrome.shadow, shape = chrome.shape)
@@ -752,6 +829,8 @@ internal fun FloaterWindowFrame(
                                     viewport = currentViewport,
                                     canClose = canClose,
                                     isCaptured = true,
+                                    shaded = currentShaded,
+                                    headerHeightDp = currentShadedHeaderHeightDp,
                                     onRectChange = currentOnRectChange,
                                     onClose = currentOnClose,
                                 )
@@ -812,7 +891,12 @@ internal fun FloaterWindowFrame(
                                                     yDp = currentRect.yDp + dy,
                                                 )
                                                 (currentOnTransientRectChange ?: currentOnRectChange).invoke(
-                                                    LayoutPackStateController.enforceFloaterRect(next, currentViewport),
+                                                    LayoutPackStateController.enforceFloaterRect(
+                                                        rect = next,
+                                                        viewport = currentViewport,
+                                                        shaded = currentShaded,
+                                                        headerHeightDp = currentShadedHeaderHeightDp,
+                                                    ),
                                                 )
                                                 emittedDragUpdate = true
                                             }
@@ -1015,6 +1099,8 @@ internal fun FloaterWindowFrame(
                                             geometryPopoverOpen = false
                                             shouldRestoreGeometryTriggerFocus = true
                                         },
+                                        shaded = shaded,
+                                        headerHeightDp = shadedHeaderHeightDp,
                                     )
                                 }
                             }
@@ -1075,6 +1161,8 @@ internal fun FloaterWindowFrame(
                                             geometryPopoverOpen = false
                                             shouldRestoreGeometryTriggerFocus = true
                                         },
+                                        shaded = shaded,
+                                        headerHeightDp = shadedHeaderHeightDp,
                                     )
                                 }
                             }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -78,7 +80,50 @@ import java.util.Locale
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
-private const val STARTER_PREFETCH_BATCH_SIZE = 12
+internal const val STARTER_PREFETCH_BATCH_SIZE = 12
+private const val STARTER_GRID_ITEM_KEY_PREFIX = "starter_"
+
+/**
+ * Selects the next batch of unloaded starter avatar folders to prefetch, prioritizing
+ * [starterOutfitsRootId], then currently visible starter folder IDs, then remaining
+ * filtered starter folder IDs up to [batchSize], while deduplicating and skipping
+ * already-loaded or previously failed folders.
+ */
+internal fun selectStarterFoldersToPrefetch(
+    starterOutfitsRootId: UUID?,
+    visibleStarterFolderIds: Collection<UUID>,
+    filteredStarterFolderIds: Collection<UUID>,
+    loadedFolderIds: Set<UUID>,
+    failedFolderIds: Set<UUID> = emptySet(),
+    batchSize: Int = STARTER_PREFETCH_BATCH_SIZE,
+): List<UUID> {
+    if (batchSize <= 0) return emptyList()
+    val result = ArrayList<UUID>(batchSize)
+    val seen = HashSet<UUID>(batchSize)
+    fun tryAdd(folderId: UUID?): Boolean {
+        if (folderId == null) return false
+        if (folderId in loadedFolderIds || folderId in failedFolderIds) return false
+        if (!seen.add(folderId)) return false
+        val _ = result.add(folderId)
+        return result.size >= batchSize
+    }
+    if (tryAdd(starterOutfitsRootId)) return result
+    for (folderId in visibleStarterFolderIds) {
+        if (tryAdd(folderId)) return result
+    }
+    for (folderId in filteredStarterFolderIds) {
+        if (tryAdd(folderId)) return result
+    }
+    return result
+}
+
+private fun parseStarterGridItemKey(key: Any): UUID? {
+    val raw = key as? String ?: return null
+    if (!raw.startsWith(STARTER_GRID_ITEM_KEY_PREFIX)) return null
+    return runCatching {
+        UUID.fromString(raw.removePrefix(STARTER_GRID_ITEM_KEY_PREFIX))
+    }.getOrNull()
+}
 
 /**
  * Pure filter helper for starter avatar entries projected from `Library/Clothing/Initial Outfits`.
@@ -189,6 +234,7 @@ internal fun OutfitsStartersSubView(
     status: OutfitStatusMessage?,
     onStatus: (OutfitStatusMessage) -> Unit,
     onWearStarter: (InventoryFolder) -> Unit,
+    fetchInventoryFolders: suspend (List<UUID>) -> Unit = host.session::fetchInventoryFolders,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -204,6 +250,15 @@ internal fun OutfitsStartersSubView(
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
     var loadingLibrary by remember { mutableStateOf(false) }
+    var failedStarterFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    val gridState = rememberLazyGridState()
+    val visibleStarterFolderIds by remember(gridState) {
+        derivedStateOf {
+            gridState.layoutInfo.visibleItemsInfo.mapNotNull { itemInfo ->
+                parseStarterGridItemKey(itemInfo.key)
+            }
+        }
+    }
 
     val selectedCategory = remember(selectedCategoryName) {
         selectedCategoryName?.let { name ->
@@ -226,39 +281,58 @@ internal fun OutfitsStartersSubView(
             selectedCategory = effectiveCategory,
         )
     }
+    val filteredEntryIds = remember(filteredEntries) {
+        filteredEntries.map { it.folder.id }
+    }
     val isFilterActive = searchQuery.isNotBlank() || effectiveCategory != null
     val loadFailedMsg = stringResource(R.string.outfits_starters_load_failed)
 
-    // On-demand Library fetch when the user enters the Starters sub-view (never at login).
-    // Uses ViewerSession.fetchInventoryFolders which enforces bounded concurrency via Semaphore.
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            failedStarterFolderIds = emptySet()
+        }
+    }
+
+    // On-demand Library fetch when the user enters, scrolls, or filters the Starters sub-view
+    // (never at login). Uses ViewerSession.fetchInventoryFolders which enforces bounded concurrency.
     LaunchedEffect(
         isConnected,
         outfitsSnapshot.starterOutfitsRootId,
-        starterEntries.map { it.folder.id },
+        outfitsSnapshot.loadedStarterFolderIds,
+        filteredEntryIds,
+        visibleStarterFolderIds,
     ) {
-        if (!isConnected) return@LaunchedEffect
         val invNow = host.session.inventory.value
-        val toFetch = buildList {
-            val rootId = outfitsSnapshot.starterOutfitsRootId
-            if (rootId != null && rootId !in invNow.loaded) {
-                val _ = add(rootId)
-            }
-            for (entry in starterEntries) {
-                val fid = entry.folder.id
-                if (fid !in outfitsSnapshot.loadedStarterFolderIds && fid !in invNow.loaded) {
-                    val _ = add(fid)
-                    if (size >= STARTER_PREFETCH_BATCH_SIZE) break
-                }
-            }
+        val loadedNow = outfitsSnapshot.loadedStarterFolderIds + invNow.loaded
+        val clearedFailed = failedStarterFolderIds.filter { it in loadedNow }
+        if (clearedFailed.isNotEmpty()) {
+            failedStarterFolderIds = failedStarterFolderIds - clearedFailed.toSet()
         }
+        if (!isConnected) return@LaunchedEffect
+        val toFetch = selectStarterFoldersToPrefetch(
+            starterOutfitsRootId = outfitsSnapshot.starterOutfitsRootId,
+            visibleStarterFolderIds = visibleStarterFolderIds,
+            filteredStarterFolderIds = filteredEntryIds,
+            loadedFolderIds = loadedNow,
+            failedFolderIds = failedStarterFolderIds,
+        )
         if (toFetch.isEmpty()) return@LaunchedEffect
         loadingLibrary = true
         try {
             val err = executeInventoryFolderFetch(loadFailedMsg, context = ctx) {
-                host.session.fetchInventoryFolders(toFetch)
+                fetchInventoryFolders(toFetch)
             }
             if (err != null) {
+                failedStarterFolderIds = failedStarterFolderIds + toFetch
                 onStatus(OutfitStatusMessage(err, isError = true))
+            } else {
+                val loadedAfter = host.session.inventory.value.loaded
+                val missingAfterFetch = toFetch.filterNot {
+                    it in loadedAfter || it in outfitsSnapshot.loadedStarterFolderIds
+                }
+                if (missingAfterFetch.isNotEmpty()) {
+                    failedStarterFolderIds = failedStarterFolderIds + missingAfterFetch
+                }
             }
         } finally {
             loadingLibrary = false
@@ -270,6 +344,7 @@ internal fun OutfitsStartersSubView(
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Adaptive(minSize = 156.dp),
             modifier = Modifier
                 .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
@@ -479,7 +554,7 @@ internal fun OutfitsStartersSubView(
             }
 
             if (gridViewMode) {
-                gridItems(filteredEntries, key = { "starter_${it.folder.id}" }) { entry ->
+                gridItems(filteredEntries, key = { "$STARTER_GRID_ITEM_KEY_PREFIX${it.folder.id}" }) { entry ->
                     val folderId = entry.folder.id
                     val folderItems = outfitsSnapshot.starterOutfitFolderItems[folderId]
                     val itemCount = if (folderId in outfitsSnapshot.loadedStarterFolderIds) {
@@ -503,7 +578,7 @@ internal fun OutfitsStartersSubView(
             } else {
                 gridItems(
                     filteredEntries,
-                    key = { "starter_${it.folder.id}" },
+                    key = { "$STARTER_GRID_ITEM_KEY_PREFIX${it.folder.id}" },
                     span = { GridItemSpan(maxLineSpan) },
                 ) { entry ->
                     val folderId = entry.folder.id
