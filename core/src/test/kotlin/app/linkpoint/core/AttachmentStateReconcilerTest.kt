@@ -2814,7 +2814,7 @@ class AttachmentStateReconcilerTest {
                     session.scene.awaitSceneValue(what = "packet after transition finalization") {
                         if (it.get(sentinelLocalId + 1) != null) Unit else null
                     }
-                    val _ = session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
+                    session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
                     assertTrue("Transition must not delete either COF link: $deletedCofItemIds", deletedCofItemIds.isEmpty())
                     assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == detachedCofLinkId })
                     assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == keptCofLinkId })
@@ -2838,7 +2838,7 @@ class AttachmentStateReconcilerTest {
                     val _ = session.wornAttachmentIds.awaitState(what = "detached item genuinely reattached") {
                         detachedItemId in it && keptItemId in it
                     }
-                    val _ = session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
+                    session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
                     assertTrue(deletedCofItemIds.isEmpty())
                     assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == detachedCofLinkId })
                 } finally {
