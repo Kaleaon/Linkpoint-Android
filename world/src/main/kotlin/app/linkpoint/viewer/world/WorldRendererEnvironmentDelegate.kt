@@ -1526,9 +1526,10 @@ internal class WorldRendererEnvironmentDelegate(
 
     fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         with(host) {
+            val effectiveDrawDistance = effectiveDrawDistanceMeters()
             val plan = FilamentRenderPolicy.resolveViewFog(
                 auroraFrame = aurora,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistance,
                 cameraFar = CAMERA_FAR,
                 filter = renderDebugFilter,
             )
@@ -1552,7 +1553,7 @@ internal class WorldRendererEnvironmentDelegate(
             }
             val aerialPlan = FilamentRenderPolicy.resolveAerialFog(
                 auroraFrame = aurora,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistance,
                 filter = renderDebugFilter,
             )
             materials.reaerialFog(aerialPlan, lighting.lightDir)
