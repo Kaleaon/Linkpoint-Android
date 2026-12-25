@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import android.graphics.BlurMaskFilter
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -392,11 +393,15 @@ internal fun DesktopMenuBarTrigger(
     val hasCustomFrameModifier = frameModifier != Modifier
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL)
-    val triggerBorder = when {
-        hasCustomFrameModifier || isSharpBevel || isIdleTransparent -> null
-        expanded -> look.borderStroke(cs.primary, width = look.controlBorderWidth)
-        else -> look.borderStroke(cs.outlineVariant, width = look.controlBorderWidth)
-    }
+    val triggerBorder = resolveDesktopMenuBarTriggerBorder(
+        look = look,
+        expanded = expanded,
+        expandedColor = cs.primary,
+        idleColor = cs.outlineVariant,
+        hasCustomFrameModifier = hasCustomFrameModifier,
+        isSharpBevel = isSharpBevel,
+        isIdleTransparent = isIdleTransparent,
+    )
     val resolvedContentColor = if (isIdleTransparent) {
         contentColor
     } else {
@@ -702,7 +707,7 @@ internal fun DesktopInlineChatInput(
     val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
     val resolvedTextColor = resolveDesktopSurfaceForegroundColor(
         surfaceTreatment = look.surfaceTreatment,
-        containerColor = cs.surface,
+        containerColor = look.inputContainer,
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         isLight = lp.isLight,
@@ -717,7 +722,7 @@ internal fun DesktopInlineChatInput(
     )
     val resolvedPlaceholderColor = resolveDesktopSurfaceForegroundColor(
         surfaceTreatment = look.surfaceTreatment,
-        containerColor = cs.surface,
+        containerColor = look.inputContainer,
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         isLight = lp.isLight,
@@ -743,9 +748,14 @@ internal fun DesktopInlineChatInput(
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
-        containerColor = if (useFrostedGlass) cs.surface.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else cs.surface,
+        containerColor = if (useFrostedGlass) look.inputContainer.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else look.inputContainer,
         contentColor = resolvedTextColor,
-        border = if (hasCustomFrameModifier || isSharpBevel) null else look.borderStroke(cs.outlineVariant),
+        border = resolveDesktopInlineChatInputBorder(
+            look = look,
+            outlineColor = cs.outlineVariant,
+            hasCustomFrameModifier = hasCustomFrameModifier,
+            isSharpBevel = isSharpBevel,
+        ),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -852,6 +862,55 @@ internal fun DesktopInlineChatInput(
             }
         }
     }
+}
+
+/**
+ * Resolves the border for [DesktopMenuBarTrigger] from [look].
+ * Omits the flat border when a custom [hasCustomFrameModifier] (such as Win95 3D bevels) is
+ * supplied, under sharp retro [SurfaceTreatment.BEVEL] packs, when the trigger is idle-transparent,
+ * or under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where [ResolvedLook.panelBorder]
+ * is `null`). Otherwise returns a [ResolvedLook.borderStroke] using [expandedColor] when
+ * [expanded] or [idleColor] when collapsed.
+ */
+internal fun resolveDesktopMenuBarTriggerBorder(
+    look: ResolvedLook,
+    expanded: Boolean,
+    expandedColor: Color,
+    idleColor: Color,
+    hasCustomFrameModifier: Boolean = false,
+    isSharpBevel: Boolean = LookResolver.isSharpBevel(look),
+    isIdleTransparent: Boolean = false,
+): BorderStroke? = when {
+    hasCustomFrameModifier ||
+        isSharpBevel ||
+        isIdleTransparent ||
+        (look.look.card == CardStyle.TONAL && look.panelBorder == null) -> null
+
+    expanded -> look.borderStroke(expandedColor, width = look.controlBorderWidth)
+
+    else -> look.borderStroke(idleColor, width = look.controlBorderWidth)
+}
+
+/**
+ * Resolves the border for [DesktopInlineChatInput] from [look].
+ * Omits the flat border when a custom [hasCustomFrameModifier] is supplied, under sharp retro
+ * [SurfaceTreatment.BEVEL] packs, or under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`,
+ * where [ResolvedLook.panelBorder] is `null`, relying on the filled [ResolvedLook.inputContainer]
+ * and keyboard focus ring). Otherwise preserves [ResolvedLook.borderStroke] with [outlineColor].
+ */
+internal fun resolveDesktopInlineChatInputBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+    hasCustomFrameModifier: Boolean = false,
+    isSharpBevel: Boolean = LookResolver.isSharpBevel(look),
+): BorderStroke? = if (
+    hasCustomFrameModifier ||
+    isSharpBevel ||
+    (look.look.card == CardStyle.TONAL && look.panelBorder == null)
+) {
+    null
+} else {
+    look.borderStroke(outlineColor)
 }
 
 /**

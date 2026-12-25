@@ -203,7 +203,11 @@ class RadarAlertRoutingTest {
         val posted = mutableListOf<UnreadConversationSnapshot>()
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() {}
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 posted += snapshot
             }
             override fun postSummary(snapshot: UnreadSummarySnapshot) {}
