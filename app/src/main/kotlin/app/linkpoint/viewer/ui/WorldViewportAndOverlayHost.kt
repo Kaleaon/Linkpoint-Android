@@ -43,6 +43,7 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -951,6 +952,15 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         allowVoiceSpeakerNames = allowAvatarNames && !privacyShield.isActive,
                         allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
                         obstacleRects = soundRadarObstacles,
+                        sourceOverridesFlow = host.soundController.sourceOverrides,
+                        onSetSourceGain = host.soundController::setSourceGain,
+                        onToggleSessionMute = { sourceKey ->
+                            val _ = host.soundController.toggleSessionMute(sourceKey)
+                        },
+                        onOpenMixer = {
+                            host.openSoundTargetKey.value = SOUND_LOCAL_3D_PANEL_KEY
+                            onOpenMoreDestination(MoreScreen.SOUND.name)
+                        },
                     )
                     WorldHudTopOverlay(
                         boxScope = this,
@@ -1006,6 +1016,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                     end = desktopCameraHudPlacement.panelEndPaddingDp,
                                     bottom = desktopCameraHudPlacement.panelBottomPaddingDp,
                                 ),
+                            maxWidthDp = desktopCameraHudPlacement.maxPanelWidthDp,
+                            hudScale = hudOverlayLayout.actionClusterScale,
                             onSizeMeasured = { widthPx, heightPx ->
                                 desktopCameraHudWidthPx = widthPx
                                 desktopCameraHudHeightPx = heightPx
@@ -1022,6 +1034,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                     end = desktopCameraHudPlacement.taskbarEndPaddingDp,
                                     bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
                                 ),
+                            hudScale = hudOverlayLayout.actionClusterScale,
                             onSizeMeasured = { widthPx, heightPx ->
                                 desktopCameraHudTaskbarWidthPx = widthPx
                                 desktopCameraHudTaskbarHeightPx = heightPx
@@ -1074,23 +1087,40 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     if (!isDesktopViewport || zenMode || imeVisible) {
         return null to emptyList()
     }
+    val clampedActionScale = HudOverlayLayoutSettings.clampClusterScale(hudOverlayLayout.actionClusterScale)
+    val fallbackPanelSpacing = computeScaledHudSpacingDp(baseSpacing = 10.dp, scale = clampedActionScale, maxSpacing = 14.dp)
+    val fallbackDesktopCameraHudWidthDp = resolveDesktopCameraHudMinWidth(
+        gridSpacing = fallbackPanelSpacing,
+        hudScale = clampedActionScale,
+    )
+    val fallbackDesktopCameraHudHeightDp = (DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value * clampedActionScale).dp
+        .coerceAtLeast(DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
+    val fallbackTaskbarWidthDp = if (clampedActionScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * clampedActionScale).dp
+    } else {
+        DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+    }
+    val fallbackTaskbarHeightDp = computeScaledTouchTargetDp(
+        scale = clampedActionScale,
+        baseDp = DESKTOP_TASKBAR_HEIGHT,
+    )
     val measuredDesktopCameraHudWidthDp = with(density) { desktopCameraHudWidthPx.toDp() }
     val measuredDesktopCameraHudHeightDp = with(density) { desktopCameraHudHeightPx.toDp() }
     val effectiveDesktopCameraHudWidthDp = if (measuredDesktopCameraHudWidthDp > 0.dp) {
         measuredDesktopCameraHudWidthDp
     } else {
-        DESKTOP_CAMERA_HUD_WIDTH
+        fallbackDesktopCameraHudWidthDp
     }
     val effectiveDesktopCameraHudHeightDp = if (measuredDesktopCameraHudHeightDp > 0.dp) {
         measuredDesktopCameraHudHeightDp
     } else {
-        DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT
+        fallbackDesktopCameraHudHeightDp
     }
     val effectiveTaskbarWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
-        if (measured > 0.dp) measured else DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+        if (measured > 0.dp) measured else fallbackTaskbarWidthDp
     }
     val effectiveTaskbarHeightDp = with(density) { desktopCameraHudTaskbarHeightPx.toDp() }.let { measured ->
-        if (measured > 0.dp) measured else DESKTOP_TASKBAR_HEIGHT
+        if (measured > 0.dp) measured else fallbackTaskbarHeightDp
     }
     val camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End
     val bottomEndClusterId = if (camFlyOnTrailingEdge) {

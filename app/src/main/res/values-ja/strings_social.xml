@@ -292,11 +292,15 @@
     <string name="group_notice_no_subject">(件名なし)</string>
     <string name="group_notices_digest_banner_action">通知を開く</string>
     <string name="group_notices_digest_banner_empty">参加しているすべてのグループのアーカイブ通知やグループギフトを閲覧します。</string>
-    <string name="group_notices_digest_banner_summary">通知 %1$d 件 · 未読 %2$d 件 · 添付あり %3$d 件</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="other">通知 %1$d 件 · 未読 %2$d 件 · 添付あり %3$d 件</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">グループ通知ダイジェスト</string>
     <string name="group_notices_digest_cached_status">キャッシュされた通知を表示中</string>
     <string name="group_notices_digest_empty">グループ通知はまだありません。更新をタップしてグループの最新通知を読み込みます。</string>
-    <string name="group_notices_digest_refresh_progress">%2$d 件中 %1$d 件のグループを更新中…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="other">%2$d 件中 %1$d 件のグループを更新中…</item>
+    </plurals>
     <string name="group_notices_digest_title">すべてのグループ通知 (%1$d)</string>
     <string name="group_notices_digest_unread_badge">未読</string>
     <string name="group_notices_digest_updated_at">更新日時 %1$s</string>
