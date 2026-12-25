@@ -134,6 +134,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
@@ -1239,6 +1240,7 @@ internal fun NotificationHubSummaryBanner(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                    val clearReadStateTokens = rememberThemedControlStateTokens()
                     ThemedButton(
                         onClick = onClearRead,
                         enabled = hasClearableNotifications,
@@ -1252,7 +1254,7 @@ internal fun NotificationHubSummaryBanner(
                             color = if (hasClearableNotifications) {
                                 cs.onSurfaceVariant
                             } else {
-                                cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                clearReadStateTokens.listRowDisabledTitleColor
                             },
                             fontWeight = FontWeight.Medium,
                         )
