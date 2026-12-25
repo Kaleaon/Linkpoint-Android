@@ -29,7 +29,7 @@ internal class WorldRendererParticleDelegate(
                 camX = eyeX,
                 camY = eyeY,
                 camZ = eyeZ,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
                 filter = renderDebugFilter,
                 isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
                 maxParticles = effectiveMaxParticles,
