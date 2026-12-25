@@ -289,6 +289,12 @@ internal enum class MoreScreen(
         icon = LinkpointIcons.Media.VolumeOn,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
+    PERFORMANCE_DECK(
+        labelRes = R.string.more_performance_deck_label,
+        subtitleRes = R.string.more_performance_deck_subtitle,
+        icon = LinkpointIcons.Media.AudioStream,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
     ASSET_BLACKLIST(
         labelRes = R.string.more_asset_blacklist_label,
         subtitleRes = R.string.more_asset_blacklist_subtitle,
@@ -1219,6 +1225,8 @@ private fun MoreSubscreenContent(
         }
 
         MoreScreen.SOUND -> SoundScreen(host)
+
+        MoreScreen.PERFORMANCE_DECK -> PerformanceDeckScreen(host)
 
         MoreScreen.BLOCKED -> BlockedListScreen(host)
 

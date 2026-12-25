@@ -6,7 +6,9 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -33,6 +36,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -43,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.LinkpointNavChromeShell
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.ShellChromeState
@@ -68,10 +75,11 @@ import kotlin.math.sin
 
 /**
  * Behavioral Robolectric Compose tests verifying that when [LocalGlassEffectsEnabled] is `false`,
- * [themedLiquidGlass], [liquidGlassSurface], chrome panels, [ThemedHudChip], [WorldChatBar], and
- * [LinkpointNavChromeShell] (`NavChrome.LIQUID_GLASS`) render clean opaque `alpha = 1f` fills
- * without specular sheen gradients or translucent bleed-through, and redraw cleanly across runtime
- * toggles (e.g. Battery Saver or thermal throttling).
+ * [themedLiquidGlass], [liquidGlassSurface], chrome panels, [ThemedSurface], [ThemedCard],
+ * [ParcelAudioBar], [ThemedHudChip], [WorldChatBar], and [LinkpointNavChromeShell]
+ * (`NavChrome.LIQUID_GLASS`) render clean opaque `alpha = 1f` fills without specular sheen
+ * gradients or translucent bleed-through, and redraw cleanly across runtime toggles (e.g. Battery
+ * Saver or thermal throttling).
  */
 @RunWith(RobolectricTestRunner::class)
 class LiquidGlassDisabledFallbackRobolectricTest {
@@ -721,5 +729,249 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         composeRule.waitForIdle()
         assertFalse("Non-frosted ThemedHudSurface must not provide frosted host", hudSurfaceHostFlag)
         assertFalse("Non-frosted ThemedToolPanel must not provide frosted host", toolPanelHostFlag)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun frostedThemedSurfaceAndCard_renderOpaqueWithoutTopSheenWhenGlassDisabledAndToggleCleanly() {
+        var glassEnabled by mutableStateOf(false)
+        var expectedSurfaceColor by mutableStateOf(Color.Unspecified)
+        var expectedCardColor by mutableStateOf(Color.Unspecified)
+        var capturedView: View? = null
+        val contrastingBackdrop = Color(0xFFFF00FF)
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                val cs = MaterialTheme.colorScheme
+                expectedSurfaceColor = cs.surfaceContainerLow.copy(alpha = 1f)
+                expectedCardColor = cs.surfaceContainer.copy(alpha = 1f)
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .size(180.dp)
+                            .background(contrastingBackdrop),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ThemedSurface(
+                                shape = RectangleShape,
+                                containerColor = expectedSurfaceColor,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                useDefaultBorder = false,
+                                modifier = Modifier
+                                    .size(width = 120.dp, height = 56.dp)
+                                    .testTag("frosted_disabled_themed_surface"),
+                            ) {
+                                Box(Modifier.fillMaxSize())
+                            }
+                            ThemedCard(
+                                shape = RectangleShape,
+                                containerColor = expectedCardColor,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                useDefaultBorder = false,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier
+                                    .size(width = 120.dp, height = 56.dp)
+                                    .testTag("frosted_disabled_themed_card"),
+                            ) {
+                                Box(Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+        val expectedSurfaceArgb = expectedSurfaceColor.toArgb()
+        val expectedCardArgb = expectedCardColor.toArgb()
+
+        fun assertOpaqueWithoutTopSheen(tag: String, expectedArgb: Int, phase: String) {
+            val bitmap = renderNodeToBitmap(rootView, tag)
+            try {
+                val topRowPixel = bitmap.getPixel(bitmap.width / 2, 0)
+                val centerPixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+                assertEquals("$phase: $tag top row must match opaque container color without sheen", expectedArgb, topRowPixel)
+                assertEquals("$phase: $tag center pixel must match opaque container color without bleed", expectedArgb, centerPixel)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        // Disabled glass: uniform opaque container fill on top row and center (no 1dp top sheen strip).
+        assertOpaqueWithoutTopSheen("frosted_disabled_themed_surface", expectedSurfaceArgb, "Initial disabled")
+        assertOpaqueWithoutTopSheen("frosted_disabled_themed_card", expectedCardArgb, "Initial disabled")
+
+        // Runtime toggle to enabled glass: frosted shader backdrop blends with contrasting magenta backdrop.
+        composeRule.runOnUiThread { glassEnabled = true }
+        composeRule.waitForIdle()
+        val enabledSurface = renderNodeToBitmap(rootView, "frosted_disabled_themed_surface")
+        try {
+            val centerEnabled = enabledSurface.getPixel(enabledSurface.width / 2, enabledSurface.height / 2)
+            assertNotEquals("Enabled frosted ThemedSurface must blend with backdrop", expectedSurfaceArgb, centerEnabled)
+        } finally {
+            enabledSurface.recycle()
+        }
+        val enabledCard = renderNodeToBitmap(rootView, "frosted_disabled_themed_card")
+        try {
+            val centerEnabled = enabledCard.getPixel(enabledCard.width / 2, enabledCard.height / 2)
+            assertNotEquals("Enabled frosted ThemedCard must blend with backdrop", expectedCardArgb, centerEnabled)
+        } finally {
+            enabledCard.recycle()
+        }
+
+        // Runtime toggle back to disabled glass: clean snap-back with no stale sheen strip.
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        assertOpaqueWithoutTopSheen("frosted_disabled_themed_surface", expectedSurfaceArgb, "Re-disabled")
+        assertOpaqueWithoutTopSheen("frosted_disabled_themed_card", expectedCardArgb, "Re-disabled")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun frostedParcelAudioBar_rendersOpaqueWithoutTopSheenWhenGlassDisabledAndTogglesCleanly() {
+        var glassEnabled by mutableStateOf(false)
+        var expectedContainerColor by mutableStateOf(Color.Unspecified)
+        var capturedView: View? = null
+        val contrastingBackdrop = Color(0xFFFF00FF)
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.LIQUID_GLASS.copy(borderWidth = 0.dp),
+            ) {
+                expectedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 360.dp, height = 120.dp)
+                            .background(contrastingBackdrop),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ParcelAudioBarContent(
+                            audioState = ParcelAudioState(
+                                activeMusicUrl = "https://radio.example.com/live",
+                                music = StreamStatus.STOPPED,
+                            ),
+                            audioSettings = AudioSettings(musicOn = true, musicVolume = 0.5f),
+                            compact = true,
+                            initialExpanded = false,
+                            onPrimaryAction = {},
+                            onToggleMusicMute = {},
+                            onVolumeChange = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+        val expectedArgb = expectedContainerColor.toArgb()
+
+        fun assertParcelAudioBarOpaque(phase: String) {
+            val bitmap = renderNodeToBitmap(rootView, "parcel_audio_bar")
+            try {
+                // Sample near the left padding strip (x = 2px) where no text or icon is painted,
+                // verifying both the top pixel row (y = 0) and vertical center (y = height / 2).
+                val topRowPixel = bitmap.getPixel(2, 0)
+                val centerPixel = bitmap.getPixel(2, bitmap.height / 2)
+                assertEquals("$phase: ParcelAudioBar top row must match opaque container color without sheen", expectedArgb, topRowPixel)
+                assertEquals("$phase: ParcelAudioBar center pixel must match opaque container color without bleed", expectedArgb, centerPixel)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        // Disabled glass: uniform opaque container fill on top row and center (no duplicated 1dp sheen).
+        assertParcelAudioBarOpaque("Initial disabled")
+
+        // Runtime toggle to enabled glass: frosted shader backdrop renders over the contrasting backdrop.
+        composeRule.runOnUiThread { glassEnabled = true }
+        composeRule.waitForIdle()
+        val enabledBitmap = renderNodeToBitmap(rootView, "parcel_audio_bar")
+        try {
+            val centerEnabled = enabledBitmap.getPixel(2, enabledBitmap.height / 2)
+            assertNotEquals("Enabled frosted ParcelAudioBar must blend with backdrop", expectedArgb, centerEnabled)
+        } finally {
+            enabledBitmap.recycle()
+        }
+
+        // Runtime toggle back to disabled glass: clean snap-back with no stale top sheen strip.
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        assertParcelAudioBarOpaque("Re-disabled")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun themedSurfaceTreatment_nonShaderFrostedRetainsTopSheenOnlyWhenGlassEnabled() {
+        var glassEnabled by mutableStateOf(false)
+        val baseColor = Color(0xFF223344)
+        var capturedView: View? = null
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                Box(
+                    modifier = Modifier
+                        .size(width = 120.dp, height = 48.dp)
+                        .background(baseColor)
+                        .themedSurfaceTreatment(
+                            surfaceTreatment = SurfaceTreatment.FROSTED,
+                            resolvedContainer = baseColor,
+                            isLight = lp.isLight,
+                            colorScheme = cs,
+                            cornerRadius = 0.dp,
+                            bevelThickness = 0.dp,
+                            glassEnabled = glassEnabled,
+                            useShaderBackdrop = false,
+                        )
+                        .testTag("non_shader_frosted_surface"),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+        val baseArgb = baseColor.toArgb()
+
+        // Disabled glass: no 1dp top sheen fallback.
+        val disabledBitmap = renderNodeToBitmap(rootView, "non_shader_frosted_surface")
+        try {
+            assertEquals("Disabled non-shader frosted top row must omit sheen", baseArgb, disabledBitmap.getPixel(disabledBitmap.width / 2, 0))
+            assertEquals("Disabled non-shader frosted center must match base color", baseArgb, disabledBitmap.getPixel(disabledBitmap.width / 2, disabledBitmap.height / 2))
+        } finally {
+            disabledBitmap.recycle()
+        }
+
+        // Enabled glass (non-shader fallback): retains 1dp top highlight sheen while keeping center untouched.
+        composeRule.runOnUiThread { glassEnabled = true }
+        composeRule.waitForIdle()
+        val enabledBitmap = renderNodeToBitmap(rootView, "non_shader_frosted_surface")
+        try {
+            assertNotEquals("Enabled non-shader frosted top row must draw 1dp fallback sheen", baseArgb, enabledBitmap.getPixel(enabledBitmap.width / 2, 0))
+            assertEquals("Enabled non-shader frosted center must remain base color", baseArgb, enabledBitmap.getPixel(enabledBitmap.width / 2, enabledBitmap.height / 2))
+        } finally {
+            enabledBitmap.recycle()
+        }
+
+        // Re-disabled glass: top sheen disappears cleanly.
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        val reDisabledBitmap = renderNodeToBitmap(rootView, "non_shader_frosted_surface")
+        try {
+            assertEquals("Re-disabled non-shader frosted top row must omit sheen", baseArgb, reDisabledBitmap.getPixel(reDisabledBitmap.width / 2, 0))
+        } finally {
+            reDisabledBitmap.recycle()
+        }
     }
 }

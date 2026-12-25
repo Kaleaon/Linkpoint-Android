@@ -838,6 +838,7 @@ jobs:
           :wear:checkReleaseAarMetadata
           :wear:lintRelease
           :wear:assembleRelease
+          -x lintVitalRelease
           -Plinkpoint.enableSpotless=false
           --dependency-verification=strict
           --continue
