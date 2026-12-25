@@ -2676,6 +2676,183 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun orbitalCanopyRendersErrorRecoveryBannerUnclippedAboveCanopyAt1xAnd2xFontScale() {
+        verifyOrbitalCanopyErrorRecoveryBannerLayout(fontScale = 1.0f)
+    }
+
+    @Test
+    fun orbitalCanopyRendersErrorRecoveryBannerUnclippedAboveCanopyAt2xFontScale() {
+        verifyOrbitalCanopyErrorRecoveryBannerLayout(fontScale = 2.0f)
+    }
+
+    private fun verifyOrbitalCanopyErrorRecoveryBannerLayout(fontScale: Float) {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-banner.mp3")
+        val snackbarHostState = SnackbarHostState()
+        lateinit var hostView: View
+        var reportedTopInsetDp by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    Box(Modifier.fillMaxSize()) {
+                        CompositionLocalProvider(
+                            LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
+                        ) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.ORBITAL_HUD,
+                                state = ShellChromeState(
+                                    title = "World",
+                                    subtitle = "Ahern (128, 128, 24)",
+                                    balance = "L$ 4,250",
+                                    isWide = false,
+                                    snack = snackbarHostState,
+                                    host = app.host,
+                                    onOpenBalance = {},
+                                    onOpenMyProfile = {},
+                                    onOpenAppearance = {},
+                                    onLogout = {},
+                                    selectedDestination = NavDestination.WORLD,
+                                    onSelectDestination = {},
+                                    layout = orbitalLayout(),
+                                ),
+                            ) {
+                                ShellBodyWithOverlayInsets(
+                                    host = app.host,
+                                    destination = NavDestination.WORLD,
+                                    shellHeight = 844.dp,
+                                ) {
+                                    Box(Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                        TopOverlayStack(
+                            host = app.host,
+                            privacyShield = PrivacyShieldState(screenshotNoticeVisible = true),
+                            topChromeInsetDp = reportedTopInsetDp,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = 24f,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner").getUnclippedBoundsInRoot()
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val topOverlayBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
+        val parcelAudioBounds = composeRule.onNodeWithTag("parcel_audio_bar").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "ErrorRecoveryBanner ($bannerBounds) must clear status bar ($statusTopDp dp) at fontScale=$fontScale",
+            bannerBounds.top.value >= statusTopDp - 1f,
+        )
+        assertFalse(
+            "ErrorRecoveryBanner ($bannerBounds) must not intersect shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
+            intersects(bannerBounds, canopyBounds),
+        )
+        assertTrue(
+            "ErrorRecoveryBanner ($bannerBounds) must sit strictly above shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
+            bannerBounds.bottom.value <= canopyBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Reported top overlay inset ($reportedTopInsetDp) must cover both banner and canopy bottom (${canopyBounds.bottom}) at fontScale=$fontScale",
+            reportedTopInsetDp.value >= canopyBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "TopOverlayStack ($topOverlayBounds) must clear shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
+            !intersects(topOverlayBounds, canopyBounds) && topOverlayBounds.top.value >= canopyBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "ParcelAudioBar ($parcelAudioBounds) must clear shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
+            !intersects(parcelAudioBounds, canopyBounds) && parcelAudioBounds.top.value >= canopyBounds.bottom.value - 1f,
+        )
+    }
+
+    @Test
+    fun orbitalNonWorldCanopyClearsStatusBarForBannerAndRespectsUppercaseHeaders() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        val snackbarHostState = SnackbarHostState()
+        lateinit var hostView: View
+        var uppercaseHeaders by mutableStateOf(true)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val layout = orbitalLayout().copy(uppercaseHeaders = uppercaseHeaders)
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.ORBITAL_HUD,
+                    state = ShellChromeState(
+                        title = "Nearby Chat",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = snackbarHostState,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = layout,
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = 24f,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("NEARBY CHAT").assertIsDisplayed()
+        val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner").getUnclippedBoundsInRoot()
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Non-World ErrorRecoveryBanner ($bannerBounds) must clear status bar ($statusTopDp dp)",
+            bannerBounds.top.value >= statusTopDp - 1f,
+        )
+        assertFalse(
+            "Non-World ErrorRecoveryBanner ($bannerBounds) must not intersect shell_orbital_canopy ($canopyBounds)",
+            intersects(bannerBounds, canopyBounds),
+        )
+        assertTrue(
+            "Non-World ErrorRecoveryBanner ($bannerBounds) must sit strictly above shell_orbital_canopy ($canopyBounds)",
+            bannerBounds.bottom.value <= canopyBounds.top.value + 1f,
+        )
+
+        uppercaseHeaders = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nearby Chat").assertIsDisplayed()
+    }
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
