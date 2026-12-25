@@ -1318,15 +1318,29 @@ class DesktopChromeComposeRobolectricTest {
         val colorScheme = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
         val decoAdaptation = requireNotNull(decoPalette.desktopAdaptation)
 
-        for (isActive in listOf(true, false)) {
-            for (isShaded in listOf(true, false)) {
-                val chrome = LookResolver.resolveFloaterChrome(
-                    layout = LayoutPacks.RULE_RAIL,
-                    colorScheme = colorScheme,
-                    isActive = isActive,
-                    isShaded = isShaded,
-                    desktopAdaptation = decoAdaptation,
-                )
+        val expectedActiveShadow = decoAdaptation.windowChrome.shadow
+        val expectedInactiveShadow = expectedActiveShadow.copy(
+            offsetX = expectedActiveShadow.offsetX * 0.5f,
+            offsetY = expectedActiveShadow.offsetY * 0.5f,
+            blurRadius = expectedActiveShadow.blurRadius * 0.5f,
+            color = expectedActiveShadow.color.copy(alpha = (expectedActiveShadow.color.alpha * 0.65f).coerceIn(0f, 1f)),
+        )
+        for (isShaded in listOf(true, false)) {
+            val activeChrome = LookResolver.resolveFloaterChrome(
+                layout = LayoutPacks.RULE_RAIL,
+                colorScheme = colorScheme,
+                isActive = true,
+                isShaded = isShaded,
+                desktopAdaptation = decoAdaptation,
+            )
+            val inactiveChrome = LookResolver.resolveFloaterChrome(
+                layout = LayoutPacks.RULE_RAIL,
+                colorScheme = colorScheme,
+                isActive = false,
+                isShaded = isShaded,
+                desktopAdaptation = decoAdaptation,
+            )
+            for ((isActive, chrome) in listOf(true to activeChrome, false to inactiveChrome)) {
                 assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
                 assertTrue("deco + RULE_RAIL must enable isGeometricStepped", chrome.isGeometricStepped)
                 assertEquals(RectangleShape, chrome.shape)
@@ -1334,7 +1348,19 @@ class DesktopChromeComposeRobolectricTest {
                 assertEquals(1.dp, chrome.borderWidth)
                 assertNotNull(chrome.border)
                 assertEquals(RectangleShape, chrome.actionButtonShape)
+                assertEquals(
+                    if (isActive) expectedActiveShadow else expectedInactiveShadow,
+                    chrome.shadow,
+                )
+                assertTrue(
+                    "deco + RULE_RAIL floater (active=$isActive, shaded=$isShaded) must preserve non-zero elevation",
+                    chrome.elevation > 0.dp,
+                )
             }
+            assertTrue(
+                "deco + RULE_RAIL active floater elevation (${activeChrome.elevation}) must exceed inactive (${inactiveChrome.elevation})",
+                activeChrome.elevation > inactiveChrome.elevation,
+            )
         }
 
         var focused by mutableStateOf(true)
