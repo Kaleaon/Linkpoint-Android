@@ -110,7 +110,13 @@ class BoxUnpackCoordinatorTest {
         var onResolveInventoryItem: (InventoryItem) -> InventoryItem = { it }
         var onIsWritableUnpackParent: (InventoryItem) -> Boolean = { true }
         var onRez: (InventoryItem) -> Vec3 = { Vec3(128f, 128f, 30f) }
-        var onRequestTaskInventory: (Long) -> Unit = {}
+        var onRequestTaskInventory: (Long) -> Unit = { localId ->
+            sceneObjects.firstOrNull { it.localId == localId }?.fullId?.let { id ->
+                (taskStates[id] as? TaskInventoryLoadState.Loaded)?.let { loaded ->
+                    taskStates[id] = TaskInventoryLoadState.Loaded(loaded.items.toList())
+                }
+            }
+        }
         var circuitMarker = Any()
         var onCopy: () -> Unit = {}
         var onCreateFolder: suspend (UUID, String) -> UUID = { _, _ ->
@@ -2437,8 +2443,8 @@ class BoxUnpackCoordinatorTest {
         advanceUntilIdle()
 
         assertEquals(
-            "Must load task inventory initially and refresh after moving no-copy item",
-            listOf(803L, 803L),
+            "Must load, revalidate after consent, and refresh after moving no-copy item",
+            listOf(803L, 803L, 803L),
             gateway.requestTaskInventoryCalls,
         )
         assertEquals(1, gateway.createFolderCalls.size)
@@ -2453,6 +2459,75 @@ class BoxUnpackCoordinatorTest {
             UiText.PluralResource(R.plurals.unpack_moved_into_folder, 1, 1, "No-Copy Box"),
             done.summary,
         )
+    }
+
+    @Test
+    fun confirmedBulkMoveRejectsMissingOrChangedPermissionSnapshotBeforeCreatingFolder() = runTest {
+        for (change in listOf("missing", "cached", "owner", "permission", "item", "object owner")) {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            val objectId = UUID.randomUUID()
+            val obj = SimObject(localId = 8032L, fullId = objectId, ownerId = selfId)
+            val contents = sampleTaskItems(count = 2, noCopyIndex = 0)
+            gateway.sceneObjects += obj
+            gateway.props[objectId] = ObjectPropertiesInfo(objectId = objectId, name = "Fenced Box", ownerId = selfId)
+            gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(contents)
+            val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+            coordinator.unpackRezzedObject(obj, displayName = "Fenced Box")
+            advanceTimeBy(1_000)
+            runCurrent()
+            val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+            assertNotNull(pending)
+            gateway.onRequestTaskInventory = {
+                when (change) {
+                    "missing" -> gateway.taskStates[objectId] = TaskInventoryLoadState.Loading
+                    "cached" -> Unit
+                    "owner" -> gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(
+                        listOf(contents[0].copy(ownerId = UUID.randomUUID()), contents[1]),
+                    )
+                    "permission" -> gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(
+                        listOf(contents[0], contents[1].copy(ownerMask = 0L)),
+                    )
+                    "item" -> gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(
+                        listOf(contents[0], contents[1].copy(itemId = UUID.randomUUID())),
+                    )
+                    "object owner" -> {
+                        gateway.sceneObjects[0] = obj.copy(ownerId = UUID.randomUUID())
+                        gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(contents)
+                    }
+                }
+            }
+            pending!!.respond(true)
+            advanceUntilIdle()
+            assertTrue("Changed snapshot $change must fail", coordinator.unpackProgress.value is UnpackProgressState.Error)
+            assertTrue(gateway.createFolderCalls.isEmpty())
+            assertTrue(gateway.copyCalls.isEmpty())
+            assertTrue(gateway.takeCalls.isEmpty())
+        }
+    }
+
+    @Test
+    fun confirmedBulkMoveStopsWhenRemainingItemPermissionsChangeAfterFirstPacket() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val objectId = UUID.randomUUID()
+        val obj = SimObject(localId = 8034L, fullId = objectId, ownerId = selfId)
+        val contents = sampleTaskItems(count = 2, noCopyIndex = 0)
+        gateway.sceneObjects += obj
+        gateway.props[objectId] = ObjectPropertiesInfo(objectId = objectId, name = "Fenced Box", ownerId = selfId)
+        gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(contents)
+        gateway.onCopy = {
+            gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(listOf(contents[1].copy(ownerMask = 0L)))
+        }
+        val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+        coordinator.unpackRezzedObject(obj, displayName = "Fenced Box")
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull(pending)
+        pending!!.respond(true)
+        advanceUntilIdle()
+        assertEquals(listOf(contents[0].itemId), gateway.copyCalls.map { it.third })
+        assertTrue(gateway.removeFolderCalls.isEmpty())
+        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
     }
 
     @Test
@@ -2598,8 +2673,8 @@ class BoxUnpackCoordinatorTest {
             gateway.copyCalls.map { it.third },
         )
         assertEquals(
-            "Must refresh task inventory after moving owned no-copy item",
-            listOf(804L, 804L),
+            "Must revalidate after consent and refresh after moving owned no-copy item",
+            listOf(804L, 804L, 804L),
             gateway.requestTaskInventoryCalls,
         )
         assertTrue(gateway.removeFolderCalls.isEmpty())
