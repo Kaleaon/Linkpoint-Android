@@ -571,7 +571,7 @@ class SharedViewportPickCoordinator(
         viewHeight: Int,
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
-        if (viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) return false
+        if (hudControls.isHudEditActive() || viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) return false
         val hudHit = hudControls.pickVisibleHudAt(tapX, tapY, viewWidth, viewHeight)
         if (hudHit != null) {
             val hudObj = scene.get(hudHit.pick.localId) ?: scene.get(hudHit.hudRootId)
@@ -674,7 +674,7 @@ class SharedViewportPickCoordinator(
         viewHeight: Int,
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
-        if (cameraRig.isMouselookForced()) return false
+        if (hudControls.isHudEditActive() || cameraRig.isMouselookForced()) return false
         val ignoreId = effectiveIgnoreLocalId()
         val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         cameraRig.enterCameraOnlyOrbit()
