@@ -60,7 +60,6 @@ import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
-import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -519,8 +518,12 @@ fun ParcelAudioBarContent(
         shadowElevation = barElevation,
         applySurfaceTreatment = false,
     ) {
-        CompositionLocalProvider(
-            LocalFrostedBackdropHost provides (frostedBarSpec != null || LocalFrostedBackdropHost.current),
+        FrostedBackdropScope(
+            active = frostedBarSpec != null,
+            containerTint = baseContainerColor,
+            rawContentColor = frostedBarSpec?.titleColor ?: cs.onSurface,
+            glassAlpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
+            refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
