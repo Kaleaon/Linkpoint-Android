@@ -422,6 +422,8 @@
     <string name="more_outfits_subtitle">Looks, attaches &amp; forme</string>
     <string name="more_parcel_label">Gestion des terres et des parcelles</string>
     <string name="more_parcel_subtitle">Informations, médias et outils d\'accès Parcelle</string>
+    <string name="more_performance_deck_label">Pupitre de performance</string>
+    <string name="more_performance_deck_subtitle">Annonceur DJ, tirelire, répliques d\'hôte et flux du lieu</string>
     <string name="more_report_abuse_label">Signaler des abus</string>
     <string name="more_report_abuse_subtitle">Signaler des cas de harcèlement, de deuil et de violations des droits de l\'homme</string>
     <string name="more_section_social_and_grid">Social et grille</string>

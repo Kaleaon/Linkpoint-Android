@@ -1382,6 +1382,44 @@ class ThemeAndLayoutTest {
     }
 
     @Test
+    fun compactDensityOverrideAppliesCompactTokensAcrossAllLayoutPacksWhilePreserving48DpFloor() {
+        val palette = Palettes.ALL.first()
+        val compactDefault = LookResolver.densityTokensFor(DensityProfile.COMPACT)
+
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val normal = LookResolver.resolve(pack, scheme, extra, compactDensityEnabled = false).densityTokens
+            val overridden = LookResolver.resolve(pack, scheme, extra, compactDensityEnabled = true).densityTokens
+
+            assertEquals("${pack.key} overridden densityProfile", DensityProfile.COMPACT, overridden.densityProfile)
+            assertEquals(
+                "${pack.key} overridden tokens match densityTokensFor",
+                LookResolver.densityTokensFor(pack, compactDensityEnabled = true),
+                overridden,
+            )
+            assertEquals("${pack.key} keeps 48dp touch target floor", 48.dp, overridden.minTouchTarget)
+            assertEquals("${pack.key} compact screenPadding", compactDefault.screenPadding, overridden.screenPadding)
+            assertEquals("${pack.key} compact cardPadding", compactDefault.cardPadding, overridden.cardPadding)
+            assertEquals("${pack.key} compact sectionSpacing", compactDefault.sectionSpacing, overridden.sectionSpacing)
+
+            if (pack.densityProfile != DensityProfile.COMPACT) {
+                assertTrue(
+                    "${pack.key} compact override must tighten screenPadding (${overridden.screenPadding} < ${normal.screenPadding})",
+                    overridden.screenPadding < normal.screenPadding,
+                )
+                assertTrue(
+                    "${pack.key} compact override must tighten listSpacing (${overridden.listSpacing} < ${normal.listSpacing})",
+                    overridden.listSpacing < normal.listSpacing,
+                )
+            }
+        }
+
+        // Brutalist keeps its 4dp compact listSpacing under compact override
+        assertEquals(4.dp, LookResolver.densityTokensFor(LayoutPacks.BRUTALIST, compactDensityEnabled = true).listSpacing)
+    }
+
+    @Test
     fun all21LayoutPacksDifferentiateStandardAndExpressiveMotionProfiles() {
         assertEquals(21, LayoutPacks.ALL.size)
 

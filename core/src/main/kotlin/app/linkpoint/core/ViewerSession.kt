@@ -339,6 +339,10 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
+    internal val _maxBandwidthKbps = MutableStateFlow(Messages.DEFAULT_MAX_BANDWIDTH_KBPS)
+
+    /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
+    val maxBandwidthKbps: StateFlow<Int> = _maxBandwidthKbps
 
     internal val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     internal val watchdogWake = Channel<Unit>(Channel.CONFLATED)
@@ -1076,6 +1080,26 @@ class ViewerSession(
     internal fun clearParcelOverlayState() = mediaVoiceHandler.clearParcelOverlayState()
     internal val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
     val offers: StateFlow<List<PendingOffer>> = _offers
+    internal val _resolvedLures = MutableStateFlow<List<ResolvedLure>>(emptyList())
+
+    /** Bounded session-scoped history of accepted and declined teleport lures for IM transcripts. */
+    val resolvedLures: StateFlow<List<ResolvedLure>> = _resolvedLures
+
+    internal fun recordResolvedLure(lure: PendingOffer.Lure, status: LureResponseStatus) {
+        val entry = ResolvedLure(
+            lure = lure,
+            status = status,
+            resolvedAtMs = clock(),
+        )
+        _resolvedLures.update { existing ->
+            val updated = existing.filterNot { it.id == lure.id } + entry
+            if (updated.size > MAX_RESOLVED_LURES) {
+                updated.takeLast(MAX_RESOLVED_LURES)
+            } else {
+                updated
+            }
+        }
+    }
     internal val _dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
 
     /** Script dialogs (llDialog / llTextBox) waiting for an answer, oldest first; the UI shows the first. Unanswered ones past the cap drop off the front, as in React-Linkpoint's queue. */
@@ -5814,6 +5838,7 @@ class ViewerSession(
         ): Int = if (seedConsumed && hasEventQueueCap) minOf(maxRecoveries, 1) else maxRecoveries
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
+        const val MAX_RESOLVED_LURES = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
         internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
         internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8
@@ -5864,7 +5889,31 @@ class ViewerSession(
     suspend fun onBackgroundHeartbeatAndFlush(
         timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
     ) = messageSyncHandler.onBackgroundHeartbeatAndFlush(timeoutMs)
-    internal fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
+
+    /**
+     * Updates the foreground simulator UDP bandwidth cap in kbps (clamped to
+     * [Messages.MIN_MAX_BANDWIDTH_KBPS]..[Messages.MAX_MAX_BANDWIDTH_KBPS]). When connected in
+     * [BackgroundPowerProfile.FOREGROUND], immediately transmits the scaled `AgentThrottle` to
+     * the root and child circuits; background-paused and Pocket Mode profiles remain pinned to
+     * [Messages.BACKGROUND_THROTTLE].
+     */
+    fun setMaxBandwidthKbps(kbps: Int) {
+        val clamped = kbps.coerceIn(Messages.MIN_MAX_BANDWIDTH_KBPS, Messages.MAX_MAX_BANDWIDTH_KBPS)
+        if (_maxBandwidthKbps.value == clamped) return
+        _maxBandwidthKbps.value = clamped
+        if (!tearingDown && _state.value == ConnectionState.CONNECTED && _powerProfile.value == BackgroundPowerProfile.FOREGROUND) {
+            messageSyncHandler.sendActiveThrottleToAllCircuits()
+        }
+    }
+
+    internal fun activeThrottleBps(): List<Float> {
+        val profile = _powerProfile.value
+        return if (profile == BackgroundPowerProfile.FOREGROUND) {
+            Messages.throttleForMaxBandwidthKbps(_maxBandwidthKbps.value)
+        } else {
+            profile.throttleBps
+        }
+    }
 
     fun setForeground(inForeground: Boolean) = messageSyncHandler.setForeground(inForeground)
 

@@ -1963,6 +1963,8 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn(":wear:checkReleaseAarMetadata", wear_cmd)
         self.assertIn(":wear:lintRelease", wear_cmd)
         self.assertIn(":wear:assembleRelease", wear_cmd)
+        self.assertRegex(wear_cmd, r"(?:^|\s)-x\s+lintVitalRelease(?:\s|$)")
+        self.assertNotIn("-x :wear:lintVitalRelease", wear_cmd)
         self.assertIn("-PrequireReleaseSigning=true", wear_cmd)
         self.assertIn("--dependency-verification=strict", wear_cmd)
 

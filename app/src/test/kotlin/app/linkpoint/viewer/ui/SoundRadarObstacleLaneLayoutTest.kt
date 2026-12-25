@@ -473,4 +473,169 @@ class SoundRadarObstacleLaneLayoutTest {
             assertTrue("Placed pill must stay inside safe interval bottom", p.boundsLocal.bottom <= 114f)
         }
     }
+
+    @Test
+    fun preMeasurementSoundRadarAndDesktopCameraObstaclesMatchComponentScaledActionWidthAcrossScales() {
+        data class ScaleViewport(
+            val label: String,
+            val widthDp: Float,
+            val heightDp: Float,
+            val compactRows: Boolean,
+            val desktopCameraHudVisible: Boolean,
+        )
+
+        val viewports = listOf(
+            ScaleViewport("360x800dp compact phone", 360f, 800f, compactRows = true, desktopCameraHudVisible = false),
+            ScaleViewport("800x360dp landscape phone", 800f, 360f, compactRows = false, desktopCameraHudVisible = false),
+            ScaleViewport("844x390dp landscape phone", 844f, 390f, compactRows = false, desktopCameraHudVisible = false),
+            ScaleViewport("1280x800dp tablet", 1280f, 800f, compactRows = false, desktopCameraHudVisible = true),
+        )
+        val scales = listOf(0.75f, 1.0f, 1.40f)
+
+        for (viewport in viewports) {
+            for (scale in scales) {
+                val label = "${viewport.label} scale=$scale"
+                val hudTopClearance = HUD_MIN_TOP_BAR_HEIGHT.value + 8f
+                val stackedBottomClearance = HUD_MIN_BOTTOM_BAR_HEIGHT.value + 12f
+                val isTablet = isTabletHudViewport(viewport.widthDp.dp, viewport.heightDp.dp)
+                val joystick = computeJoystickDiameter(viewport.widthDp.dp, viewport.heightDp.dp)
+                val (padW, padH) = computeMovementPadFallbackSizeDp(
+                    isNarrowToolbar = viewport.compactRows,
+                    useDpad = false,
+                    autoHideWhenIdle = false,
+                    movementPadRevealed = true,
+                    joystickDiameterDp = joystick,
+                    isTabletViewport = isTablet,
+                )
+                val expectedActionW = computeActionClusterFallbackWidthDp(
+                    compactActionRows = viewport.compactRows,
+                    isSeated = false,
+                    isGroundSitting = false,
+                    isFlying = false,
+                    hasWornHud = false,
+                    hudAdjustActive = false,
+                    actionClusterScale = scale,
+                )
+                val expectedActionH = computeActionClusterFallbackHeightDp(
+                    compactActionRows = viewport.compactRows,
+                    isSeated = false,
+                    isGroundSitting = false,
+                    isFlying = false,
+                    hasWornHud = false,
+                    hudAdjustActive = false,
+                    actionClusterScale = scale,
+                )
+                val chatBarWidth = computeChatBarMaxWidthDp(
+                    viewportWidthDp = viewport.widthDp.dp,
+                    viewportHeightDp = viewport.heightDp.dp,
+                )
+                val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
+                    viewportWidthDp = viewport.widthDp.dp,
+                    viewportHeightDp = viewport.heightDp.dp,
+                    chatBarVisible = true,
+                    chatBarWidthDp = chatBarWidth,
+                    leftClusterWidthDp = padW,
+                    rightClusterWidthDp = expectedActionW,
+                    startEdgePaddingDp = 12.dp,
+                    endEdgePaddingDp = 12.dp,
+                )
+                val hudBottomClearance = if (inlineBottomRow) {
+                    HUD_HIDDEN_BOTTOM_CLEARANCE.value
+                } else {
+                    stackedBottomClearance
+                }
+                val expectedActionRect = WorldHudSlotLayout.computeDefaultClusterBounds(
+                    clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                    viewportWidthDp = viewport.widthDp,
+                    viewportHeightDp = viewport.heightDp,
+                    clusterWidthDp = expectedActionW.value,
+                    clusterHeightDp = expectedActionH.value,
+                    thumbstickPlacement = ThumbstickPlacement.LEFT,
+                    hudBottomClearanceDp = hudBottomClearance,
+                )
+                assertEquals(
+                    "ACTION_CLUSTER obstacle rect width must match component-scaled width ($label)",
+                    expectedActionW.value,
+                    expectedActionRect.width,
+                    0.01f,
+                )
+                val desktopObstacles = if (viewport.desktopCameraHudVisible) {
+                    val placement = computeDesktopCameraHudPlacement(
+                        viewportWidthDp = viewport.widthDp.dp,
+                        viewportHeightDp = viewport.heightDp.dp,
+                        hudTopClearance = hudTopClearance.dp,
+                        hudBottomClearance = hudBottomClearance.dp,
+                        extraHorizontalInsetDp = 0.dp,
+                        extraBottomInsetDp = 0.dp,
+                        trailingDrawerClearance = 0.dp,
+                        bottomEndClusterVisible = true,
+                        measuredBottomEndClusterHeight = 0.dp,
+                        fallbackBottomEndClusterHeight = expectedActionH,
+                        measuredBottomEndClusterWidth = 0.dp,
+                        fallbackBottomEndClusterWidth = expectedActionW,
+                    )
+                    val panelBounds = placement.panelBounds(viewport.widthDp.dp, viewport.heightDp.dp)
+                    assertFalse(
+                        "DesktopCameraHud panel must not overlap scaled ACTION_CLUSTER ($label)",
+                        panelBounds.overlaps(expectedActionRect),
+                    )
+                    computeDesktopCameraHudObstacleRects(
+                        viewportWidthDp = viewport.widthDp.dp,
+                        viewportHeightDp = viewport.heightDp.dp,
+                        placement = placement,
+                        desktopCameraHudVisible = true,
+                    )
+                } else {
+                    emptyList()
+                }
+                val obstacles = collectSoundRadarHudObstacles(
+                    viewportWidthDp = viewport.widthDp,
+                    viewportHeightDp = viewport.heightDp,
+                    thumbstickPlacement = ThumbstickPlacement.LEFT,
+                    movementPadVisible = true,
+                    movementPadSizeDp = padW.value to padH.value,
+                    actionClusterVisible = true,
+                    actionClusterSizeDp = expectedActionW.value to expectedActionH.value,
+                    desktopCameraHudObstacles = desktopObstacles,
+                    hudBottomClearanceDp = hudBottomClearance,
+                )
+                assertTrue(
+                    "SoundRadar obstacles must contain exact component-scaled ACTION_CLUSTER rect ($label)",
+                    obstacles.contains(expectedActionRect),
+                )
+                val overlayW = viewport.widthDp - 16f
+                val overlayH = viewport.heightDp - hudTopClearance - stackedBottomClearance
+                val layout = computeSoundRadarObstacleAwareLayout(
+                    overlayWidthDp = overlayW,
+                    overlayHeightDp = overlayH,
+                    overlayOriginXdp = 8f,
+                    overlayOriginYdp = hudTopClearance,
+                    showRadarRing = true,
+                    obstacleRects = obstacles,
+                )
+                val requests = listOf(
+                    SoundRadarPillLayoutRequest(index = 0, widthDp = 120f, heightDp = 44f, desiredCenterYDp = overlayH * 0.25f),
+                    SoundRadarPillLayoutRequest(index = 1, widthDp = 120f, heightDp = 44f, desiredCenterYDp = overlayH * 0.75f),
+                )
+                val rightPlaced = placeSoundRadarEdgePills(
+                    requests = requests,
+                    safeIntervals = layout.rightEdgeSafeIntervals,
+                    isLeft = false,
+                    overlayWidthDp = overlayW,
+                )
+                for (pill in rightPlaced) {
+                    val globalRect = HudRect(
+                        left = pill.boundsLocal.left + 8f,
+                        top = pill.boundsLocal.top + hudTopClearance,
+                        right = pill.boundsLocal.right + 8f,
+                        bottom = pill.boundsLocal.bottom + hudTopClearance,
+                    )
+                    assertFalse(
+                        "Placed edge pill must not overlap component-scaled ACTION_CLUSTER ($label)",
+                        globalRect.overlaps(expectedActionRect),
+                    )
+                }
+            }
+        }
+    }
 }
