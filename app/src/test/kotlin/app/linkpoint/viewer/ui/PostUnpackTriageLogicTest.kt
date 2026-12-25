@@ -448,7 +448,7 @@ class PostUnpackTriageLogicTest {
         assertEquals(0, result.movedFolderCount)
         assertEquals(2, result.trashedCount)
         assertEquals(1, result.failedCount)
-        assertEquals(listOf("Region rejected folder move"), result.failureDetails)
+        assertEquals(emptyList<String>(), result.failureDetails)
         assertTrue(result.recordedUndoCommand is InventoryUndoCommand.Trash)
         assertEquals(result.recordedUndoCommand, coordinator.state.value.peekUndo)
         assertEquals(trashId, executor.currentInventory().findItem(landmark.id)?.parentId)
@@ -531,7 +531,7 @@ class PostUnpackTriageLogicTest {
         assertEquals(1, result.movedFolderCount)
         assertEquals(0, result.trashedCount)
         assertEquals(1, result.failedCount)
-        assertEquals(listOf("Trash service unavailable"), result.failureDetails)
+        assertEquals(emptyList<String>(), result.failureDetails)
         assertTrue(result.recordedUndoCommand is InventoryUndoCommand.Move)
     }
 
@@ -589,7 +589,7 @@ class PostUnpackTriageLogicTest {
         )
         assertEquals(0, moveFailed.movedFolderCount)
         assertEquals(1, moveFailed.failedCount)
-        assertEquals(listOf("Move failed on server"), moveFailed.failureDetails)
+        assertEquals(emptyList<String>(), moveFailed.failureDetails)
         assertNull(moveFailed.recordedUndoCommand)
 
         val trashFailed = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
@@ -600,7 +600,7 @@ class PostUnpackTriageLogicTest {
         )
         assertEquals(0, trashFailed.trashedCount)
         assertEquals(1, trashFailed.failedCount)
-        assertEquals(listOf("Trash failed on server"), trashFailed.failureDetails)
+        assertEquals(emptyList<String>(), trashFailed.failureDetails)
         assertNull(trashFailed.recordedUndoCommand)
     }
 

@@ -84,10 +84,10 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -116,12 +116,18 @@ import java.util.Locale
 internal enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, INVENTORY, JOURNAL, OUTBOX, BUILD_STUDIO }
 
 internal enum class OfflineHubWidthMode(
-    val maxWidth: Dp,
-    val respectLookMeasure: Boolean,
+    val widthPolicy: PanelContentWidthPolicy,
 ) {
-    READING(maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, respectLookMeasure = true),
-    WIDE_GRID(maxWidth = Dp.Unspecified, respectLookMeasure = false),
-    FULL_WORKSPACE(maxWidth = Dp.Unspecified, respectLookMeasure = false),
+    READING(PanelContentWidthPolicy.READING),
+    WIDE_GRID(PanelContentWidthPolicy.WIDE_GRID),
+    FULL_WORKSPACE(PanelContentWidthPolicy.FULL_WORKSPACE),
+    ;
+
+    val maxWidth: Dp
+        get() = widthPolicy.defaultMaxWidth
+
+    val respectLookMeasure: Boolean
+        get() = widthPolicy.respectLookMeasure
 }
 
 internal fun OfflineHubTab.widthMode(): OfflineHubWidthMode = when (this) {
@@ -218,6 +224,7 @@ internal fun OfflineCompanionHubScreen(
         modifier = modifier.fillMaxSize(),
         maxWidth = widthMode.maxWidth,
         respectLookMeasure = widthMode.respectLookMeasure,
+        widthPolicy = widthMode.widthPolicy,
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

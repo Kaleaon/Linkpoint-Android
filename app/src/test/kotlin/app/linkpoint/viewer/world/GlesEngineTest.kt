@@ -611,8 +611,8 @@ class GlesEngineTest {
         val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
         assertTrue(
-            "GlesWorldRenderer must require all faces rigged for GPU skinning",
-            glesRenderer.contains("decoded.faces.all { it.isRigged }"),
+            "GlesWorldRenderer must require all faces rigged for direct GPU skinning",
+            "val allFacesRigged = faces.all { it.isRigged }" in glesRenderer,
         )
         assertTrue(
             "GlesWorldRenderer must map classic avatar body faces via FACE_TO_BAKED_SLOT",
