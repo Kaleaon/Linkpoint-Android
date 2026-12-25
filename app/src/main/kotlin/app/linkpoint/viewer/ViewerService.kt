@@ -636,6 +636,8 @@ open class ViewerService : Service() {
 
     internal open fun hasLiveHost(): Boolean = resolveHost() != null
 
+    internal open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.hasActiveCompanionSessions() ?: (lastCompanionCount > 0)
+
     internal open fun invokeHostLogout() {
         resolveHost()?.logout()
     }
@@ -1105,6 +1107,12 @@ open class ViewerService : Service() {
                 }
             }
             scheduleDisconnectFallback(DISCONNECT_FALLBACK_TIMEOUT_MS) {
+                if (hasActiveCompanionSessions()) {
+                    logWarning(
+                        "Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms while companion sessions remain active; keeping service running",
+                    )
+                    return@scheduleDisconnectFallback
+                }
                 logWarning("Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms; stopping service")
                 publishOfflinePresence()
                 releaseLocks()
@@ -2119,6 +2127,11 @@ open class ViewerService : Service() {
                 instance.lastNowPlaying = effectiveNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
                 instance.lastCompanionCount = resolvedCompanionCount
+                if (resolvedCompanionCount > 0 ||
+                    (resolvedState != ConnectionState.DISCONNECTED && resolvedState != ConnectionState.LOGGING_OUT)
+                ) {
+                    instance.cancelDisconnectFallback()
+                }
                 instance.lastPerformanceDeckStatus = resolvedPerformanceDeckStatus
                 instance.syncWifiLock()
                 if (instance.incomingCallRinging) {
