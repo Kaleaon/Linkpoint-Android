@@ -1120,7 +1120,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         }
                     }
                 }
-                if (showDesktopCameraHudCluster && desktopCameraHudPlacement != null) {
+                if (showDesktopCameraHudCluster) {
                     WorldHud2dClusterSlot(
                         boxScope = this,
                         metrics = metrics,

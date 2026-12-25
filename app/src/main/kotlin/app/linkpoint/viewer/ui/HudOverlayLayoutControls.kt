@@ -827,7 +827,7 @@ internal data class HudOverlayPreviewBlock(
 
 /**
  * Returns whether [clusterId] should be rendered in [HudOverlayLayoutPreview].
- * When [visibility] is `null`, all six 2D cockpit clusters are rendered.
+ * When [visibility] is `null`, all bounded 2D cockpit clusters are rendered.
  */
 internal fun isPreviewClusterVisible(
     clusterId: Hud2dClusterId,
@@ -841,6 +841,10 @@ internal fun isPreviewClusterVisible(
         Hud2dClusterId.CHAT_BAR -> visibility.showBottomChatBar
         Hud2dClusterId.MINIMAP -> visibility.showMiniMap
         Hud2dClusterId.PERF_LAG -> visibility.showPerformanceOverlays
+        Hud2dClusterId.DESKTOP_CAMERA_HUD -> visibility.showDesktopCameraHud
+        Hud2dClusterId.MACRO_STRIP -> visibility.showMacroStrip
+        Hud2dClusterId.VOICE_CAPTIONS -> visibility.showVoiceCaptions
+        Hud2dClusterId.HOP_ITINERARY -> visibility.showHopItinerary
     }
 }
 
@@ -938,6 +942,42 @@ internal fun computeHudOverlayPreviewBlocks(
                 .coerceIn(minOf(9f.dpToPx(), hMax), hMax)
             w to h
         }
+
+        Hud2dClusterId.DESKTOP_CAMERA_HUD -> {
+            val w = (24f.dpToPx() * normalized.desktopCameraHudScale)
+                .coerceIn(minOf(12f.dpToPx(), maxHalfW), maxHalfW)
+            val hMax = (safeHeight * 0.24f).coerceAtMost(innerHeight)
+            val h = (12f.dpToPx() * normalized.desktopCameraHudScale)
+                .coerceIn(minOf(6f.dpToPx(), hMax), hMax)
+            w to h
+        }
+
+        Hud2dClusterId.MACRO_STRIP -> {
+            val w = (36f.dpToPx() * normalized.macroStripScale)
+                .coerceIn(minOf(16f.dpToPx(), maxHalfW), maxHalfW)
+            val hMax = (safeHeight * 0.20f).coerceAtMost(innerHeight)
+            val h = (7f.dpToPx() * normalized.macroStripScale)
+                .coerceIn(minOf(4f.dpToPx(), hMax), hMax)
+            w to h
+        }
+
+        Hud2dClusterId.VOICE_CAPTIONS -> {
+            val w = (46f.dpToPx() * normalized.voiceCaptionsScale)
+                .coerceIn(minOf(20f.dpToPx(), innerWidth), innerWidth)
+            val hMax = (safeHeight * 0.22f).coerceAtMost(innerHeight)
+            val h = (8f.dpToPx() * normalized.voiceCaptionsScale)
+                .coerceIn(minOf(5f.dpToPx(), hMax), hMax)
+            w to h
+        }
+
+        Hud2dClusterId.HOP_ITINERARY -> {
+            val w = (30f.dpToPx() * normalized.hopItineraryScale)
+                .coerceIn(minOf(14f.dpToPx(), maxHalfW), maxHalfW)
+            val hMax = (safeHeight * 0.20f).coerceAtMost(innerHeight)
+            val h = (7f.dpToPx() * normalized.hopItineraryScale)
+                .coerceIn(minOf(4f.dpToPx(), hMax), hMax)
+            w to h
+        }
     }
 
     val customPositions = normalized.clusterPositionsFor(orientation)
@@ -963,6 +1003,10 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.TOP_ESSENTIALS,
         Hud2dClusterId.PERF_LAG,
         Hud2dClusterId.MINIMAP,
+        Hud2dClusterId.DESKTOP_CAMERA_HUD,
+        Hud2dClusterId.MACRO_STRIP,
+        Hud2dClusterId.VOICE_CAPTIONS,
+        Hud2dClusterId.HOP_ITINERARY,
         Hud2dClusterId.CHAT_BAR,
         Hud2dClusterId.MOVEMENT_PAD,
         Hud2dClusterId.ACTION_CLUSTER,
@@ -1127,6 +1171,10 @@ private fun HudOverlayLayoutPreview(
                     Hud2dClusterId.CHAT_BAR -> cs.secondary.copy(alpha = 0.88f)
                     Hud2dClusterId.MOVEMENT_PAD -> cs.primary.copy(alpha = 0.72f)
                     Hud2dClusterId.ACTION_CLUSTER -> cs.tertiary.copy(alpha = 0.72f)
+                    Hud2dClusterId.DESKTOP_CAMERA_HUD -> cs.secondary.copy(alpha = 0.72f)
+                    Hud2dClusterId.MACRO_STRIP -> cs.secondary.copy(alpha = 0.78f)
+                    Hud2dClusterId.VOICE_CAPTIONS -> cs.primary.copy(alpha = 0.78f)
+                    Hud2dClusterId.HOP_ITINERARY -> cs.tertiary.copy(alpha = 0.78f)
                 }
                 if (block.isCircular) {
                     drawRoundRect(
