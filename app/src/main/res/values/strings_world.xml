@@ -1822,6 +1822,16 @@
     <string name="world_build_studio_features_physics_density">Density (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Friction</string>
     <string name="world_build_studio_features_physics_gravity">Gravity Multiplier</string>
+    <string name="world_build_studio_features_physics_material">Physical Material</string>
+    <string name="world_build_studio_features_physics_material_current">Current material: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Flesh</string>
+    <string name="world_build_studio_features_physics_material_glass">Glass</string>
+    <string name="world_build_studio_features_physics_material_metal">Metal</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plastic</string>
+    <string name="world_build_studio_features_physics_material_rubber">Rubber</string>
+    <string name="world_build_studio_features_physics_material_stone">Stone</string>
+    <string name="world_build_studio_features_physics_material_updated">Physical material updated</string>
+    <string name="world_build_studio_features_physics_material_wood">Wood</string>
     <string name="world_build_studio_features_physics_restitution">Restitution</string>
     <string name="world_build_studio_features_physics_shape">Physics Shape Type</string>
     <string name="world_build_studio_features_physics_shape_convex">Convex Hull</string>
