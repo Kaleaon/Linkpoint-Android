@@ -1990,6 +1990,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "import unittest\n", encoding="utf-8"
         )
         (work / "tools/ci/benchmark_baseline.json").write_text("{}\n", encoding="utf-8")
+        (work / "tools/ci/device_baseline_ratchet.json").write_text("{}\n", encoding="utf-8")
         (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
             "# allowlist\n", encoding="utf-8"
         )
@@ -1998,6 +1999,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "add",
             "tools/ci/test_sample_guardrail.py",
             "tools/ci/benchmark_baseline.json",
+            "tools/ci/device_baseline_ratchet.json",
             "tools/ci/source_scraping_test_allowlist.txt",
         )
         self._git(work, "commit", "-m", "add ci test suite and baselines")
@@ -2007,6 +2009,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.tests_only_files)
         self.assertIn("tools/ci/benchmark_baseline.json", result.tests_only_files)
+        self.assertIn("tools/ci/device_baseline_ratchet.json", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
         self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
@@ -2016,6 +2019,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(result.import_build_count, 28)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
+        self.assertNotIn("tools/ci/device_baseline_ratchet.json", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
