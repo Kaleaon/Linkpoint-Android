@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 
 class PostUnpackTriageLogicTest {
@@ -29,8 +30,9 @@ class PostUnpackTriageLogicTest {
         assetType: Int,
         parentId: UUID = unpackedFolderId,
         canCopy: Boolean = true,
+        id: UUID = UUID.randomUUID(),
     ): InventoryItem = InventoryItem(
-        id = UUID.randomUUID(),
+        id = id,
         parentId = parentId,
         name = name,
         assetType = assetType,
@@ -309,5 +311,100 @@ class PostUnpackTriageLogicTest {
         assertTrue(undoTrash is InventoryUndoOutcome.Applied)
         assertEquals(receivedId, executor.currentInventory().folders[unpackedFolderId]?.parentId)
         assertEquals(receivedId, executor.currentInventory().folders[secondDemoFolderId]?.parentId)
+    }
+
+    @Test
+    fun buildTriagePlanSortsGroupedItemsWithLocaleCollationAndUuidTieBreaker() {
+        val lowerUuid = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val higherUuid = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        val eAccent = item("Écharpe", assetType = 5)
+        val foulard = item("Foulard", assetType = 5)
+        val cape = item("Cape", assetType = 5)
+        val jacketUpper = item("Jacket", assetType = 5, id = higherUuid)
+        val jacketLower = item("jacket", assetType = 5, id = lowerUuid)
+
+        val invForward = sampleInventory(
+            unpackedItems = listOf(foulard, jacketUpper, eAccent, jacketLower, cape),
+        )
+        val invReversed = sampleInventory(
+            unpackedItems = listOf(jacketLower, eAccent, jacketUpper, foulard, cape),
+        )
+
+        val planForward = PostUnpackTriageLogic.buildTriagePlan(
+            inv = invForward,
+            folderId = unpackedFolderId,
+            locale = Locale.FRENCH,
+        )
+        val planReversed = PostUnpackTriageLogic.buildTriagePlan(
+            inv = invReversed,
+            folderId = unpackedFolderId,
+            locale = Locale.FRENCH,
+        )
+        assertNotNull(planForward)
+        assertNotNull(planReversed)
+
+        val expectedIds = listOf(cape.id, eAccent.id, foulard.id, lowerUuid, higherUuid)
+        val forwardIds = planForward!!.groups
+            .first { it.category == UnpackTriageCategory.WEARABLE }
+            .items
+            .map { it.item.id }
+        val reversedIds = planReversed!!.groups
+            .first { it.category == UnpackTriageCategory.WEARABLE }
+            .items
+            .map { it.item.id }
+
+        assertEquals(expectedIds, forwardIds)
+        assertEquals(expectedIds, reversedIds)
+    }
+
+    @Test
+    fun eligibleWardrobeMoveTargetsSortsBreadcrumbsWithLocaleCollationAndUuidTieBreaker() {
+        val eFolderId = UUID.fromString("00000000-0000-4000-8000-000000000301")
+        val fFolderId = UUID.fromString("00000000-0000-4000-8000-000000000302")
+        val tieLowId = UUID.fromString("00000000-0000-4000-8000-000000000303")
+        val tieHighId = UUID.fromString("00000000-0000-4000-8000-000000000304")
+
+        val base = sampleInventory()
+        val extraFolders = linkedMapOf(
+            fFolderId to InventoryFolder(fFolderId, clothingId, "Foulards", -1, 1),
+            tieHighId to InventoryFolder(tieHighId, clothingId, "Hats", -1, 1),
+            eFolderId to InventoryFolder(eFolderId, clothingId, "Écharpes", -1, 1),
+            tieLowId to InventoryFolder(tieLowId, clothingId, "hats", -1, 1),
+        )
+        val invForward = base.copy(
+            folders = base.folders + extraFolders,
+            loaded = base.loaded + extraFolders.keys,
+        )
+        val invReversed = base.copy(
+            folders = base.folders + linkedMapOf(
+                tieLowId to extraFolders.getValue(tieLowId),
+                eFolderId to extraFolders.getValue(eFolderId),
+                tieHighId to extraFolders.getValue(tieHighId),
+                fFolderId to extraFolders.getValue(fFolderId),
+            ),
+            loaded = base.loaded + extraFolders.keys,
+        )
+
+        val targetsForward = PostUnpackTriageLogic.eligibleWardrobeMoveTargets(
+            inv = invForward,
+            movingFolderIds = listOf(unpackedFolderId),
+            locale = Locale.FRENCH,
+        )
+        val targetsReversed = PostUnpackTriageLogic.eligibleWardrobeMoveTargets(
+            inv = invReversed,
+            movingFolderIds = listOf(unpackedFolderId),
+            locale = Locale.FRENCH,
+        )
+
+        val idsForward = targetsForward.map { it.id }
+        val idsReversed = targetsReversed.map { it.id }
+        assertEquals(idsForward, idsReversed)
+
+        // Suggested top-level wardrobe folders and root folder retain top priority
+        assertEquals(listOf(clothingId, bodyPartsId, objectsId, rootId), idsForward.take(4))
+
+        // Clothing subfolders sort by French collation ('Écharpes' before 'Foulards') and tie-break by UUID
+        val customOrder = idsForward.filter { it in extraFolders.keys }
+        assertEquals(listOf(eFolderId, fFolderId, tieLowId, tieHighId), customOrder)
     }
 }
