@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
@@ -1438,13 +1439,15 @@ private fun liquidGlassCanvasCompositeEnvelope(
     isLight: Boolean,
     refractionStrength: Float,
 ): List<Color> {
-    val plainOverBlack = ColorContrast.compositeOver(tint, Color.Black)
-    val plainOverWhite = ColorContrast.compositeOver(tint, Color.White)
+    val plainOverBlack = tint.compositeOver(Color.Black)
+    val plainOverWhite = tint.compositeOver(Color.White)
     val specular = highlight.copy(alpha = liquidGlassCanvasTopSpecularAlpha(isLight))
     return ColorContrast.liquidGlassCompositeEnvelope(tint, highlight, isLight, refractionStrength) +
         listOf(
-            ColorContrast.compositeOver(specular, plainOverBlack),
-            ColorContrast.compositeOver(specular, plainOverWhite),
+            plainOverBlack,
+            plainOverWhite,
+            specular.compositeOver(plainOverBlack),
+            specular.compositeOver(plainOverWhite),
         )
 }
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -58,10 +59,8 @@ class ViewportCanvasLiquidGlassContrastTest {
             isLight = false,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
         )
-        fun actualTop(tint: Color, scene: Color): Color = ColorContrast.compositeOver(
-            Color.White.copy(alpha = 0.06f),
-            ColorContrast.compositeOver(tint, scene),
-        )
+        fun actualTop(tint: Color, scene: Color): Color =
+            Color.White.copy(alpha = 0.06f).compositeOver(tint.compositeOver(scene))
         assertTrue(ColorContrast.contrastRatio(Color.White, actualTop(initial, Color.White)) < ColorContrast.WCAG_AA_TEXT)
         val corrected = resolveLiquidGlassCanvasTint(
             baseTint = Color.Black,
