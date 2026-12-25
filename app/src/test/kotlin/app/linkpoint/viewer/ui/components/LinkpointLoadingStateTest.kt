@@ -155,11 +155,28 @@ class LinkpointLoadingStateTest {
         val kotlinFiles = mainKotlinRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(kotlinFiles.isNotEmpty())
 
+        // The shared skin-aware wrapper owns the only Material fallback import and
+        // both fallback overloads. Reject raw calls or imports outside that wrapper.
+        val wrapperFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt").canonicalFile
+        val permittedImport = "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
+        assertTrue(wrapperFile.exists())
+        val rawCall = Regex("""\bCircularProgressIndicator\s*\(""")
+        val materialImport = Regex("""(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*""")
+        val aliasCall = Regex("""\bMaterialCircularProgressIndicator\s*\(""")
         for (file in kotlinFiles) {
             val text = file.readText()
-            assertFalse(
-                "Unbranded CircularProgressIndicator found in ${file.path}",
-                Regex("""(?<![A-Za-z])CircularProgressIndicator\s*\(""").containsMatchIn(text),
+            val isWrapper = file.canonicalFile == wrapperFile
+            assertEquals("Unbranded CircularProgressIndicator found in ${file.path}", 0, rawCall.findAll(text).count())
+            val imports = materialImport.findAll(text).map { it.value.trim() }.toList()
+            assertEquals(
+                "Only ThemedControls may import the Material fallback in ${file.path}",
+                if (isWrapper) listOf(permittedImport) else emptyList<String>(),
+                imports,
+            )
+            assertEquals(
+                "Only the two shared Material fallback calls are permitted in ${file.path}",
+                if (isWrapper) 2 else 0,
+                aliasCall.findAll(text).count(),
             )
         }
 
@@ -172,7 +189,12 @@ class LinkpointLoadingStateTest {
         assertTrue(infoScreens.contains("LinkpointLoadingState("))
         assertTrue(infoScreens.contains("R.string.loading_folder_contents"))
         assertTrue(infoScreens.contains("R.plurals.inventory_folder_item_count"))
-        assertTrue(infoScreens.contains("R.string.loading_profile"))
+        val profileScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt").readText()
+        val profileExtras = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
+        assertTrue(profileScreen.contains("R.string.loading_profile"))
+        assertTrue(profileScreen.contains("AsyncLoadState.Loading(loadingProfileLabel)"))
+        assertTrue(profileExtras.contains("R.string.loading_profile"))
+        assertTrue(profileExtras.contains("LinkpointLoadingState("))
         assertTrue(infoScreens.contains("LiveRegionMode.Polite"))
 
         val errorRecovery = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
