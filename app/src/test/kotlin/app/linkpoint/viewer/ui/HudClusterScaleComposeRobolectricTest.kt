@@ -682,7 +682,7 @@ class HudClusterScaleComposeRobolectricTest {
             packetLossRatio = 0f,
             updatedAtMs = 49_000L,
         )
-        var perfScale by mutableStateOf(1.0f)
+        var perfScale by mutableFloatStateOf(1.0f)
         var viewportWidth by mutableStateOf(1024.dp)
         var showLagOverlay by mutableStateOf(false)
 

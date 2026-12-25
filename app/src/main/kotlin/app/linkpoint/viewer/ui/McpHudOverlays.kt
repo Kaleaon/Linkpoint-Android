@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -75,6 +76,7 @@ data class McpHudAnnouncementLabels(
     val formatExpiryWarning: ((remainingSec: Long, toolTitle: String) -> String)? = null,
     val formatApprovalExtended: ((toolTitle: String, remainingSec: Long) -> String)? = null,
     val formatPendingCount: ((pendingCount: Int) -> String)? = null,
+    val resolveCategoryLabel: (McpToolCategory) -> String = { it.label },
 )
 
 private fun String.mcpHudFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
@@ -88,15 +90,16 @@ object McpHudAnnouncementDefaults {
         labels: McpHudAnnouncementLabels = McpHudAnnouncementLabels(),
     ): String {
         val sec = initialRemainingSec.coerceAtLeast(0L)
+        val categoryLabel = labels.resolveCategoryLabel(pending.category)
         return labels.formatApprovalRequest?.invoke(
             pending.clientName,
             pending.toolTitle,
-            pending.category.label,
+            categoryLabel,
             sec,
         ) ?: labels.approvalRequest.mcpHudFormat(
             pending.clientName,
             pending.toolTitle,
-            pending.category.label,
+            categoryLabel,
             sec,
         )
     }
@@ -177,6 +180,9 @@ private fun rememberMcpHudAnnouncementLabels(): McpHudAnnouncementLabels {
                     count,
                     count,
                 )
+            },
+            resolveCategoryLabel = { category ->
+                resources.getString(category.labelRes())
             },
         )
     }
@@ -429,7 +435,12 @@ fun McpApprovalOverlayCard(
             }
 
             Text(
-                text = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, pending.category.label),
+                text = stringResource(
+                    R.string.settings_mcp_hud_wants_to_run,
+                    pending.clientName,
+                    pending.toolTitle,
+                    stringResource(pending.category.labelRes()),
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
             )

@@ -306,11 +306,17 @@
     <string name="group_notice_no_subject">(Kein Betreff)</string>
     <string name="group_notices_digest_banner_action">Mitteilungen öffnen</string>
     <string name="group_notices_digest_banner_empty">Durchsuche archivierte Mitteilungen und Gruppengeschenke aller beigetretenen Gruppen.</string>
-    <string name="group_notices_digest_banner_summary">%1$d Mitteilungen · %2$d ungelesen · %3$d mit Anhängen</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d Mitteilung · %2$d ungelesen · %3$d mit Anhängen</item>
+        <item quantity="other">%1$d Mitteilungen · %2$d ungelesen · %3$d mit Anhängen</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Gruppenmitteilungs-Übersicht</string>
     <string name="group_notices_digest_cached_status">Zwischengespeicherte Mitteilungen werden angezeigt</string>
     <string name="group_notices_digest_empty">Noch keine Gruppenmitteilungen. Tippe auf Aktualisieren, um aktuelle Mitteilungen deiner Gruppen zu laden.</string>
-    <string name="group_notices_digest_refresh_progress">Aktualisiere %1$d von %2$d Gruppen…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Aktualisiere %1$d von %2$d Gruppe…</item>
+        <item quantity="other">Aktualisiere %1$d von %2$d Gruppen…</item>
+    </plurals>
     <string name="group_notices_digest_title">Alle Gruppenmitteilungen (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Ungelesen</string>
     <string name="group_notices_digest_updated_at">Aktualisiert %1$s</string>

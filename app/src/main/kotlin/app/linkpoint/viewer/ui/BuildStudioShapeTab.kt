@@ -234,7 +234,10 @@ internal fun BuildStudioShapeTab(
                             onRecordShapeEdit?.invoke(nextParams, if (clearingSculpt) null else sculptInfo)
                             onShapeParamsChange(nextParams)
                             onStatus(
-                                resources.getString(R.string.world_build_studio_status_changed_shape, preset.label),
+                                resources.getString(
+                                    R.string.world_build_studio_status_changed_shape,
+                                    resources.getString(preset.labelRes()),
+                                ),
                                 false,
                             )
                         }

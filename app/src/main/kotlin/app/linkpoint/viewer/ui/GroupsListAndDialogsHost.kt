@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -192,8 +193,9 @@ internal fun GroupsListAndNoticesView(
                         )
                         Text(
                             text = if (digestTotalCount > 0) {
-                                stringResource(
-                                    R.string.group_notices_digest_banner_summary,
+                                pluralStringResource(
+                                    R.plurals.group_notices_digest_banner_summary,
+                                    digestTotalCount,
                                     digestTotalCount,
                                     digestUnreadCount,
                                     digestAttachmentCount,
