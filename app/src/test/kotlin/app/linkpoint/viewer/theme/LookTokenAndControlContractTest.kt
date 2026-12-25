@@ -82,6 +82,7 @@ import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.shouldRouteExplicitCardBorderToRule
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
@@ -2018,16 +2019,17 @@ class LookTokenAndControlContractTest {
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
                 val expectHiddenIndicator = resolved.usesRetroBevelChrome() ||
+                    resolved.usesSkeuomorphTactileBevel() ||
                     resolved.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
                     resolved.surfaceTreatment == SurfaceTreatment.GLOSS
                 if (expectHiddenIndicator) {
                     assertFalse(
-                        "$tag tab showIndicator must be false for retro bevel, Aqua porcelain, and gloss packs",
+                        "$tag tab showIndicator must be false for retro bevel, Skeuomorph tactile bevel, Aqua porcelain, and gloss packs",
                         tabRowStyle.showIndicator,
                     )
                 } else {
                     assertTrue(
-                        "$tag tab showIndicator must be true for non-retro/non-aqua/non-gloss packs",
+                        "$tag tab showIndicator must be true for non-retro/non-skeuomorph/non-aqua/non-gloss packs",
                         tabRowStyle.showIndicator,
                     )
                 }
