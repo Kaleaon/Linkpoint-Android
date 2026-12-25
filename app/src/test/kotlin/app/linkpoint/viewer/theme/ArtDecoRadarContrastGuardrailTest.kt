@@ -35,6 +35,7 @@ class ArtDecoRadarContrastGuardrailTest {
 
             for ((modeLabel, reducedMotion, highContrast) in modes) {
                 val tag = "${palette.key}[$modeLabel]"
+                val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
 
                 // 1. People radar Art Deco strokes against opaque tileSurface
                 val peopleColors = resolveArtDecoRadarColors(
@@ -47,14 +48,62 @@ class ArtDecoRadarContrastGuardrailTest {
                     reducedMotion = reducedMotion,
                     highContrast = highContrast,
                 )
-                checkOpaqueContrast(failures, "$tag people radar crosshair", peopleColors.crosshair, resolved.tileSurface)
-                checkOpaqueContrast(failures, "$tag people radar outerPerimeter", peopleColors.outerPerimeter, resolved.tileSurface)
-                checkOpaqueContrast(failures, "$tag people radar innerPerimeter", peopleColors.innerPerimeter, resolved.tileSurface)
-                checkOpaqueContrast(failures, "$tag people radar cardinalTick", peopleColors.cardinalTick, resolved.tileSurface)
-                checkOpaqueContrast(failures, "$tag people radar diagonalTick", peopleColors.diagonalTick, resolved.tileSurface)
-                checkOpaqueContrast(failures, "$tag people radar whisperRing", peopleColors.whisperRing, resolved.tileSurface)
-                checkOpaqueContrast(failures, "$tag people radar chatRing", peopleColors.chatRing, resolved.tileSurface)
-                checkOpaqueContrast(failures, "$tag people radar shoutRing", peopleColors.shoutRing, resolved.tileSurface)
+                checkOpaqueContrast(
+                    failures,
+                    "$tag people radar crosshair",
+                    peopleColors.crosshair,
+                    resolved.tileSurface,
+                    minRatio = chromeFloor,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag people radar outerPerimeter",
+                    peopleColors.outerPerimeter,
+                    resolved.tileSurface,
+                    minRatio = chromeFloor,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag people radar innerPerimeter",
+                    peopleColors.innerPerimeter,
+                    resolved.tileSurface,
+                    minRatio = chromeFloor,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag people radar cardinalTick",
+                    peopleColors.cardinalTick,
+                    resolved.tileSurface,
+                    minRatio = chromeFloor,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag people radar diagonalTick",
+                    peopleColors.diagonalTick,
+                    resolved.tileSurface,
+                    minRatio = chromeFloor,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag people radar whisperRing",
+                    peopleColors.whisperRing,
+                    resolved.tileSurface,
+                    minRatio = chromeFloor,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag people radar chatRing",
+                    peopleColors.chatRing,
+                    resolved.tileSurface,
+                    minRatio = chromeFloor,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag people radar shoutRing",
+                    peopleColors.shoutRing,
+                    resolved.tileSurface,
+                    minRatio = chromeFloor,
+                )
 
                 // 2. Sound radar Art Deco dual-layer strokes against guideHalo over black and white 3D backdrops
                 val soundColors = resolveSoundRadarContrastColors(
@@ -68,24 +117,28 @@ class ArtDecoRadarContrastGuardrailTest {
                     label = "$tag sound radar artDecoOuterPerimeter",
                     fg = soundColors.artDecoOuterPerimeter,
                     halo = soundColors.artDecoPerimeterHalo,
+                    minRatio = chromeFloor,
                 )
                 checkDualLayerBackdropContrast(
                     failures = failures,
                     label = "$tag sound radar artDecoInnerPerimeter",
                     fg = soundColors.artDecoInnerPerimeter,
                     halo = soundColors.artDecoPerimeterHalo,
+                    minRatio = chromeFloor,
                 )
                 checkDualLayerBackdropContrast(
                     failures = failures,
                     label = "$tag sound radar artDecoCardinalTick",
                     fg = soundColors.artDecoCardinalTick,
                     halo = soundColors.artDecoTickHalo,
+                    minRatio = chromeFloor,
                 )
                 checkDualLayerBackdropContrast(
                     failures = failures,
                     label = "$tag sound radar artDecoDiagonalTick",
                     fg = soundColors.artDecoDiagonalTick,
                     halo = soundColors.artDecoTickHalo,
+                    minRatio = chromeFloor,
                 )
             }
         }

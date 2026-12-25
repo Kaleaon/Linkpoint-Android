@@ -739,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Lanzar</string>
     <string name="roleplay_dice_tray_toggle_cd">Mostrar u ocultar bandeja de dados personalizada</string>
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Mensaje OOC...</string>
+    <string name="roleplay_ooc_placeholder">Mensaje OOC…</string>
     <string name="roleplay_persona_active_badge">Activo</string>
     <string name="roleplay_persona_ao_section">Set AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>
@@ -913,6 +913,9 @@
     <string name="unpack_banner_working_label">Desempaquetando caja…</string>
     <string name="unpack_banner_working_title">Desempaquetando %1$s</string>
     <string name="unpack_box_did_not_rez">La caja no se materializó aquí. Comprueba que esta parcela permita construir/materializar o ve a una zona de pruebas.</string>
+    <string name="unpack_copied_and_moved_into_folder">Se copió %1$s y se movió %2$s a \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">Se copió %1$s y se movió %2$s a \"%3$s\", y se devolvió la caja al inventario.</string>
+    <string name="unpack_copied_and_moved_wearing">Se copió %1$s y se movió %2$s a \"%3$s\" y se vistió %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">Se copió %1$d objeto en \"%2$s\" y se devolvió la caja al inventario.</item>
         <item quantity="many">Se copiaron %1$d objetos en \"%2$s\" y se devolvió la caja al inventario.</item>
@@ -951,6 +954,17 @@
         <item quantity="many">%1$d objetos</item>
         <item quantity="other">%1$d objetos</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">Se movió %1$d objeto a \"%2$s\" y se devolvió la caja al inventario.</item>
+        <item quantity="many">Se movieron %1$d objetos a \"%2$s\" y se devolvió la caja al inventario.</item>
+        <item quantity="other">Se movieron %1$d objetos a \"%2$s\" y se devolvió la caja al inventario.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">Se movió %1$s a \"%2$s\" y se vistió %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">Se movió %1$d objeto a \"%2$s\".</item>
+        <item quantity="many">Se movieron %1$d objetos a \"%2$s\".</item>
+        <item quantity="other">Se movieron %1$d objetos a \"%2$s\".</item>
+    </plurals>
     <string name="unpack_no_copyable">No se encontraron objetos copiables en \"%1$s\" (puede usar un script de desempaquetado al tocar — prueba a tocarlo en el mundo).</string>
     <string name="unpack_no_copyable_returned">No se encontraron objetos copiables en \"%1$s\" (puede usar un script de desempaquetado al tocar — prueba a vestirlo o tocarlo en el mundo). Caja devuelta al inventario.</string>
     <plurals name="unpack_no_items_arrived">
@@ -969,6 +983,12 @@
     <string name="unpack_reading_named_box_contents">Leyendo el contenido de \"%1$s\"…</string>
     <string name="unpack_returning_box">Devolviendo la caja al inventario…</string>
     <string name="unpack_rezzing_box">Materializando caja frente al avatar…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d objeto omitido</item>
+        <item quantity="many">%1$d objetos omitidos</item>
+        <item quantity="other">%1$d objetos omitidos</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Tiempo de espera agotado al leer el contenido de \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Tiempo de espera agotado al leer el contenido de \"%1$s\". Caja devuelta al inventario.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1573,6 +1593,24 @@
     <string name="world_build_axis_increase_cd">Aumentar %1$s en %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamaño del paso</string>
     <string name="world_build_copy_to_inventory_cd">Copiar elemento al inventario</string>
+    <string name="world_build_default_perms_category_gestures">Gestos</string>
+    <string name="world_build_default_perms_category_notecards">Tarjetas de notas</string>
+    <string name="world_build_default_perms_category_objects">Objetos</string>
+    <string name="world_build_default_perms_category_scripts">Guiones</string>
+    <string name="world_build_default_perms_category_uploads">Subidas</string>
+    <string name="world_build_default_perms_category_wearables">Prendas</string>
+    <string name="world_build_default_perms_chip">Permisos predeterminados</string>
+    <string name="world_build_default_perms_copy">Copiar</string>
+    <string name="world_build_default_perms_everyone_copy">Permitir que todos copien</string>
+    <string name="world_build_default_perms_modify">Modificar</string>
+    <string name="world_build_default_perms_next_owner_rule">El siguiente propietario debe mantener al menos Copiar o Transferir.</string>
+    <string name="world_build_default_perms_reset">Restablecer</string>
+    <string name="world_build_default_perms_saved_status">Permisos de creación predeterminados guardados</string>
+    <string name="world_build_default_perms_section_next_owner">Siguiente propietario</string>
+    <string name="world_build_default_perms_section_sharing">Compartir</string>
+    <string name="world_build_default_perms_share_group">Compartir con el grupo</string>
+    <string name="world_build_default_perms_title">Permisos de creación predeterminados</string>
+    <string name="world_build_default_perms_transfer">Transferir</string>
     <string name="world_build_edit_kind_features">Funciones</string>
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Indicadores de objeto</string>
@@ -1774,8 +1812,10 @@
     <string name="world_build_section_target_face">Cara objetivo</string>
     <string name="world_build_studio_add_item">Añadir elemento</string>
     <string name="world_build_studio_add_item_empty">No hay elementos de inventario cargados coinciden. Carpetas abiertas en Inventario para cargar elementos.</string>
+    <string name="world_build_studio_add_item_empty_transferable">No coinciden elementos transferibles cargados del inventario. Abre carpetas en Inventario para cargar elementos.</string>
     <string name="world_build_studio_add_item_search">Artículos de inventario cargados de filtro</string>
     <string name="world_build_studio_add_item_title">Agregar artículo de inventario a objetos</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Solo se pueden añadir elementos transferibles a objetos que no son tuyos.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Caras planares alineadas en %1$d objeto</item>
         <item quantity="many">Caras planares alineadas en %1$d objetos</item>
@@ -1858,11 +1898,13 @@
     <string name="world_build_studio_copy_rotation_cd">Copiar rotación</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamaño</string>
     <string name="world_build_studio_copy_to_inventory_failed">No se pudo copiar %1$s al inventario.</string>
+    <string name="world_build_studio_copying_and_moving_items">Copiando %1$s y moviendo %2$s al inventario…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Copiando %1$d objeto al inventario…</item>
         <item quantity="many">Copiando %1$d objetos al inventario…</item>
         <item quantity="other">Copiando %1$d objetos al inventario…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Copiando %1$s, moviendo %2$s y vistiendo…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Copiando y vistiendo %1$d objeto…</item>
         <item quantity="many">Copiando y vistiendo %1$d objetos…</item>
@@ -2113,6 +2155,16 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" no se puede copiar. Moverlo a este objeto lo quitará de tu inventario.</string>
     <string name="world_build_studio_move_no_copy_confirm">Mover al objeto</string>
     <string name="world_build_studio_move_no_copy_title">¿Mover objeto sin copia?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Moviendo %1$d objeto al inventario…</item>
+        <item quantity="many">Moviendo %1$d objetos al inventario…</item>
+        <item quantity="other">Moviendo %1$d objetos al inventario…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Moviendo y vistiendo %1$d objeto…</item>
+        <item quantity="many">Moviendo y vistiendo %1$d objetos…</item>
+        <item quantity="other">Moviendo y vistiendo %1$d objetos…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Selección múltiple</string>
     <string name="world_build_studio_name">Nombre</string>
     <string name="world_build_studio_new_script">Nuevo script</string>
@@ -3027,7 +3079,11 @@
     <string name="world_inspector_linkset_owner_value">Propietario: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Raíz</string>
-    <string name="world_inspector_linkset_show_more">Mostrar más (%1$d restantes)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mostrar más (%1$d restante)</item>
+        <item quantity="many">Mostrar más (%1$d restantes)</item>
+        <item quantity="other">Mostrar más (%1$d restantes)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Contraer piezas del conjunto enlazado</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Expandir piezas del conjunto enlazado</string>
     <string name="world_inspector_perm_copy_short">COPIA</string>
@@ -3417,7 +3473,6 @@
     <string name="world_map_legend_reset">Restablecer</string>
     <string name="world_map_legend_title">Leyenda y capas del mapa</string>
     <string name="world_map_mini_bookmark">Marcador</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teletransportar a casa</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Recentrar</string>

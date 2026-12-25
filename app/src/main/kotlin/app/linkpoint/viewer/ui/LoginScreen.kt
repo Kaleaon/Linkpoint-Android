@@ -450,28 +450,16 @@ fun LoginScreen(host: ViewerHost) {
     )
     val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
     val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
     RegisterSoftKeys(
-        left = if (startupOverlay == StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginOptionsSoftKeyLabel,
-                onInvoke = { showAppearance = true },
-            )
-        } else {
-            null
-        },
+        left = SoftKeyAction(
+            label = loginOptionsSoftKeyLabel,
+            onInvoke = { showAppearance = true },
+        ),
         center = SoftKeyAction(
             label = loginSelectSoftKeyLabel,
             legendOnly = true,
         ),
-        right = if (startupOverlay != StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginBackSoftKeyLabel,
-                onInvoke = navigateStartupOverlayBack,
-            )
-        } else {
-            null
-        },
+        right = null,
     )
     if (startupOverlay != StartupOverlay.NONE) {
         LoginStartupOverlay(
@@ -4359,6 +4347,7 @@ private fun rememberHasOfflineCompanionData(
     }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
+    val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
     val inventorySnapshotRevision by host.offlineInventorySnapshotStore.revision.collectAsStateWithLifecycle()
     val hasOfflineData by produceState(
         initialValue = false,
@@ -4369,6 +4358,7 @@ private fun rememberHasOfflineCompanionData(
             outfitThumbnailRevision,
             outboxRevision,
             journalRevision,
+            spatialPinRevision,
             inventorySnapshotRevision,
         ),
     ) {
@@ -4381,6 +4371,7 @@ private fun rememberHasOfflineCompanionData(
                 offlineOutboxStore = host.offlineOutboxStore,
                 snapshotJournalStore = host.snapshotJournalStore,
                 offlineInventorySnapshotStore = host.offlineInventorySnapshotStore,
+                spatialPinStore = host.spatialPinStore,
             )
         }
     }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
@@ -100,6 +100,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -421,7 +422,7 @@ internal fun WorldMapTileStatusPill(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val isUnavailable = status == WorldMapTileStatus.CDN_UNREACHABLE
-    val borderColor = if (isUnavailable) cs.secondary.copy(alpha = 0.55f) else cs.outlineVariant
+    val borderColor = if (isUnavailable) cs.secondary else cs.outlineVariant
     val textColor = if (isUnavailable) cs.secondary else cs.onSurface
     val statusText = if (isUnavailable) {
         stringResource(R.string.world_map_tile_status_cdn_unreachable)
@@ -430,7 +431,6 @@ internal fun WorldMapTileStatusPill(
     }
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = CircleShape,
         containerColor = cs.hudOverlaySurface(look),
         borderColor = borderColor,
         modifier = modifier
@@ -457,7 +457,7 @@ internal fun WorldMapTileStatusPill(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(look.hudStatusIndicatorShape)
                         .background(cs.primary),
                 )
             }
@@ -3512,6 +3512,7 @@ internal fun WorldMapTile(
                 }
             }
             if (tileSizePx >= 64f && isOnline && !tileRegionName.isNullOrBlank()) {
+                val look = LocalLinkpointLook.current
                 Text(
                     text = tileRegionName,
                     style = MaterialTheme.typography.labelSmall,
@@ -3522,8 +3523,8 @@ internal fun WorldMapTile(
                         .align(Alignment.TopStart)
                         .padding(LocalLinkpointDensity.current.microSpacing)
                         .background(
-                            mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
-                            LocalLinkpointLook.current.chipShape,
+                            resolveMapBadgeScrimColor(mapPalette.overlayScrim, look),
+                            look.chipShape,
                         )
                         .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
                 )
@@ -4036,7 +4037,7 @@ internal fun MiniMapView(
                             .align(Alignment.TopCenter)
                             .padding(LocalLinkpointDensity.current.compactSpacing),
                         shape = look.chipShape,
-                        containerColor = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
+                        containerColor = resolveMapBadgeScrimColor(mapPalette.overlayScrim, look),
                     ) {
                         Text(
                             text = stringResource(R.string.world_map_mini_north),
@@ -4191,6 +4192,18 @@ internal fun MiniMapRadarCanvas(
         drawCircle(reticleInk, radius = 3f, center = selfPt)
     }
 }
+
+/**
+ * Resolves the map badge scrim fill for World Map tile region labels and the Mini-Map North badge:
+ * solid `1.0f` alpha when [ResolvedLook.hudOverlaySurfaceAlpha] requests opaque overlays (Brutalist),
+ * and [MAP_LABEL_SCRIM_ALPHA] (`0.78f`) for non-Brutalist layout packs.
+ */
+internal fun resolveMapBadgeScrimColor(
+    overlayScrim: Color,
+    look: ResolvedLook,
+): Color = overlayScrim.copy(
+    alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else MAP_LABEL_SCRIM_ALPHA,
+)
 
 @Composable
 internal fun MiniMapNearbyCountBadge(

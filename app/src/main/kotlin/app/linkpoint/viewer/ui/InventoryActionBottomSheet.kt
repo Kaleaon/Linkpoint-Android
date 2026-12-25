@@ -144,6 +144,9 @@ internal fun InventoryActionBottomSheet(
     val isOutfitSwapBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy)
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
@@ -159,8 +162,38 @@ internal fun InventoryActionBottomSheet(
             wornAttachmentIds = wornAttachmentIds,
         )
     }
-    val caps = remember(inv, target, rlvaAllowsRez, rlvaAllowsShare, activeWornItemIds, isOpenSimGrid, host.session.allowNoCopyRezRestoreToWorld) {
-        InventoryActionLogic.capabilitiesFor(
+    val itemActionController = rememberInventoryItemActionController(host)
+    val itemEligibility = remember(
+        inv,
+        target,
+        isConnected,
+        mutationBusy,
+        isOutfitSwapBusy,
+        inventoryLocked,
+        rlvaAllowsRez,
+        rlvaAllowsShare,
+        activeWornItemIds,
+        isOpenSimGrid,
+        host.session.allowNoCopyRezRestoreToWorld,
+    ) {
+        (target as? InventoryTarget.Item)?.let { itemTarget ->
+            InventoryItemActionController.evaluate(
+                state = inv,
+                item = itemTarget.item,
+                isConnected = isConnected,
+                isBusy = mutationBusy,
+                isOutfitMutationBusy = isOutfitSwapBusy,
+                isInventoryLockedByRlva = inventoryLocked,
+                rlvaAllowsRez = rlvaAllowsRez,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+                isSecondLifeGrid = !isOpenSimGrid,
+                allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
+            )
+        }
+    }
+    val caps = remember(inv, target, itemEligibility, rlvaAllowsRez, rlvaAllowsShare, activeWornItemIds, isOpenSimGrid, host.session.allowNoCopyRezRestoreToWorld) {
+        itemEligibility?.capabilities ?: InventoryActionLogic.capabilitiesFor(
             state = inv,
             target = target,
             rlvaAllowsRez = rlvaAllowsRez,
@@ -230,6 +263,7 @@ internal fun InventoryActionBottomSheet(
         paneTitleText = target.name,
         sheetState = sheetState,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -407,7 +441,7 @@ internal fun InventoryActionBottomSheet(
                         -> {
                             if (caps.canUseItemActions) {
                                 val attachFailedMsg = stringResource(R.string.inventory_attach_failed, LocaleFormatters.isolateBidi(item.name))
-                                val rezEnabled = caps.canRez
+                                val rezEnabled = itemEligibility?.isRezEligible == true
                                 SafeListItem(
                                     headlineContent = {
                                         Text(
@@ -798,7 +832,7 @@ internal fun InventoryActionBottomSheet(
                         -> {
                             val wornEntry = InventoryActionLogic.findWornWearable(inv, item, wornWearables)
                             val wt = wornEntry?.wearableType ?: inv.resolveWearableType(item)
-                            if (caps.canUseItemActions) {
+                            if (itemEligibility?.isWearEligible == true) {
                                 SafeListItem(
                                     headlineContent = {
                                         Text(
@@ -829,7 +863,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
-                                            routeOutfitOutcome(host.session.wearItemResult(item, replace = true)) { ok ->
+                                            routeOutfitOutcome(itemActionController.wearItem(item, replace = true, isBusy = mutationBusy)) { ok ->
                                                 formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.world_drop_wearing_item, item.name)
                                             }
                                         }
@@ -848,7 +882,7 @@ internal fun InventoryActionBottomSheet(
                                             .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                                 onDismiss()
                                                 val isLibraryItem = inv.isLibraryItem(resolved)
-                                                routeOutfitOutcome(host.session.wearItemResult(item, replace = false)) { ok ->
+                                                routeOutfitOutcome(itemActionController.wearItem(item, replace = false, isBusy = mutationBusy)) { ok ->
                                                     formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
                                                 }
                                             }
@@ -1241,7 +1275,7 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                if (caps.canRename) {
+                if (itemEligibility?.isRenameEligible ?: caps.canRename) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.social_info_rename)) },
                         leadingContent = { Icon(LinkpointIcons.Action.Edit, contentDescription = null) },
@@ -1310,8 +1344,13 @@ internal fun InventoryActionBottomSheet(
                     }
                 }
 
+                val destructiveCaps = if (itemEligibility != null && caps.canMoveToTrash && !itemEligibility.isTrashEligible) {
+                    caps.copy(canMoveToTrash = false)
+                } else {
+                    caps
+                }
                 InventoryActionSheetDestructiveActions(
-                    caps = caps,
+                    caps = destructiveCaps,
                     target = target,
                     onMoveToTrash = onMoveToTrash,
                     onDeletePermanentlyRequest = onDeletePermanentlyRequest,

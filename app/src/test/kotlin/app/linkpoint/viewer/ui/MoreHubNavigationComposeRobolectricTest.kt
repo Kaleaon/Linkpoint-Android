@@ -92,7 +92,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // Canonical taxonomy section headers rendered in order, with count badges and legacy headers removed.
         val canonicalHeaders = listOf(
-            Triple("World and Assets", "more_section_count_world_and_assets", "12"),
+            Triple("World and Assets", "more_section_count_world_and_assets", "13"),
             Triple("Social and Grid", "more_section_count_social_and_grid", "9"),
             Triple("System and Account", "more_section_count_system_and_account", "8"),
         )
@@ -114,7 +114,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // All three sections start expanded by default with every canonical destination reachable.
         val expectedSectionTags = listOf(
-            // World and Assets (12)
+            // World and Assets (13)
             "more_item_outfits",
             "more_item_avatar_render_settings",
             "more_item_teleport",
@@ -126,6 +126,7 @@ class MoreHubNavigationComposeRobolectricTest {
             "more_item_controls",
             "more_item_destinations",
             "more_item_sound",
+            "more_item_performance_deck",
             "more_item_asset_blacklist",
             // Social and Grid (9)
             "more_item_profile",

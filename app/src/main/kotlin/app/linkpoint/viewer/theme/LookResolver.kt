@@ -255,6 +255,25 @@ enum class SurfaceCornerFrame {
     STARGATE_TACTICAL_FRAME,
     CYBERPUNK_CORNER_TICKS,
     ART_DECO_STEPPED_FRAME,
+    ;
+
+    /**
+     * Whether this corner frame owns the outer perimeter stroke for shared chrome surfaces
+     * (`ThemedHudSurface`, `ThemedToolPanel`, `ThemedDialog`, `ThemedBottomSheet`, and
+     * `DecoratedChromeSurface`), so default flat `Surface` borders are suppressed to avoid
+     * double-border collisions.
+     */
+    val ownsOuterBorder: Boolean
+        get() = when (this) {
+            STARGATE_TACTICAL_FRAME,
+            ART_DECO_STEPPED_FRAME,
+            -> true
+
+            NONE,
+            PIP_BOY_BRACKETS,
+            CYBERPUNK_CORNER_TICKS,
+            -> false
+        }
 }
 
 /**
@@ -416,7 +435,14 @@ data class ToolPanelChromeTokens(
     val leadingBadge: ToolPanelLeadingBadge,
     val topStripHeight: Dp,
     val surfaceCornerFrame: SurfaceCornerFrame,
-)
+) {
+    /**
+     * Whether [surfaceCornerFrame] owns the outer perimeter stroke for shared chrome surfaces,
+     * suppressing default flat `Surface` borders so the decorative frame renders without collision.
+     */
+    val frameOwnsOuterBorder: Boolean
+        get() = surfaceCornerFrame.ownsOuterBorder
+}
 
 /**
  * Exhaustive semantic inactive foreground/background color pairing for `ThemedHudChip`,
@@ -1451,6 +1477,7 @@ object LookResolver {
         }
         val toastBorderPolicy = when (navChrome) {
             NavChrome.STARGATE_COMMAND,
+            NavChrome.LEFT_RAIL,
             -> NearbyChatToastBorderPolicy.NONE
 
             NavChrome.BRUTALIST -> NearbyChatToastBorderPolicy.BRUTALIST_HUD
@@ -1464,7 +1491,6 @@ object LookResolver {
             NavChrome.SKEUOMORPH -> NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL
 
             NavChrome.M3_EXPRESSIVE,
-            NavChrome.LEFT_RAIL,
             NavChrome.BOTTOM_DOCK,
             NavChrome.BOTTOM_TERMINAL,
             NavChrome.LCARS_SPLIT_FRAME,
@@ -5082,7 +5108,7 @@ object LookResolver {
                 )
         ) {
             ring = ColorContrast.ensureMinContrast(preferred, cardSurface, HIGH_CONTRAST_TEXT_FLOOR)
-            halo = if (ColorContrast.relativeLuminance(ring) > 0.5) Color.Black else Color.White
+            halo = if (ColorContrast.relativeLuminance(ring) > 0.5) ColorContrast.BLACK else ColorContrast.WHITE
         }
         return ring to halo
     }
