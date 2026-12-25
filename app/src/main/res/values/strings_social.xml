@@ -1689,9 +1689,13 @@
     <string name="social_voice_call_decline">Decline</string>
     <string name="social_voice_call_silence">Silence</string>
     <string name="social_voice_captions_clear_action">Clear</string>
+    <string name="social_voice_captions_clear_confirm_message">Clear the current voice caption transcript? You can undo this right away if needed.</string>
+    <string name="social_voice_captions_clear_confirm_title">Clear transcript?</string>
+    <string name="social_voice_captions_cleared">Transcript cleared</string>
     <string name="social_voice_captions_copied">Transcript copied</string>
     <string name="social_voice_captions_copy_action">Copy Transcript</string>
     <string name="social_voice_captions_copy_cd">Copy voice transcript</string>
+    <string name="social_voice_captions_copy_failed">Could not copy transcript</string>
     <string name="social_voice_captions_display_bilingual">Bilingual</string>
     <string name="social_voice_captions_display_translated_only">Translated Only</string>
     <string name="social_voice_captions_error_audio_interrupted">Voice caption audio stream interrupted.</string>
