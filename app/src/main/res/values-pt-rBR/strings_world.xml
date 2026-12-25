@@ -2413,6 +2413,8 @@
         <item quantity="other">%1$d correspondências. Melhor resultado: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Nenhum comando correspondente</string>
+    <string name="world_command_palette_routine_busy">Outra rotina já está em execução. Pare-a ou aguarde ela terminar.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s já está em execução. Pare-a ou aguarde ela terminar.</string>
     <string name="world_command_palette_routine_started">Rotina iniciada: %1$s</string>
     <string name="world_command_palette_run">Executar</string>
     <string name="world_command_palette_run_cd">Executar %1$s</string>
@@ -2423,6 +2425,8 @@
     <string name="world_command_palette_section_recent">Recentes</string>
     <string name="world_command_palette_shortcut_triggered">Aberto: %1$s</string>
     <string name="world_command_palette_title">Paleta de comandos</string>
+    <string name="world_command_palette_tool_failed">Falha ao executar %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Falha ao executar %1$s: %2$s</string>
     <string name="world_command_palette_undo">Desfazer</string>
     <string name="world_command_palette_undone">Ambiente e configurações anteriores restaurados.</string>
     <string name="world_command_palette_voice_cd">Comando de voz</string>

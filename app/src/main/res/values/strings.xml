@@ -1309,7 +1309,6 @@
     <string name="inventory_nav_back_cd">Back</string>
     <string name="inventory_nav_forward_cd">Forward</string>
     <string name="inventory_nav_target_missing">Previous folder is no longer available.</string>
-    <string name="inventory_new_window_short">New Window</string>
     <string name="inventory_open_folder_action">Open folder</string>
     <string name="inventory_open_item_action">Open item</string>
     <string name="inventory_picker_root_my_inventory">My Inventory</string>
@@ -2135,6 +2134,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Pause parcel audio</string>
     <string name="pocket_mode_parcel_audio_play_cd">Play parcel audio</string>
     <string name="pocket_mode_parcel_audio_playing">Stream active</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Muted</string>
+    <string name="pocket_mode_parcel_audio_state_paused">Paused</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Playing</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Unmuted</string>
     <string name="pocket_mode_parcel_audio_title">Parcel Audio</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Unmute parcel audio</string>
     <string name="pocket_mode_ptt_transmitting">Transmitting…</string>
@@ -2148,6 +2151,8 @@
     <string name="pocket_mode_topbar_pill_label">3D Off</string>
     <string name="pocket_mode_topbar_state_active">3D rendering paused</string>
     <string name="pocket_mode_view_radar">View Radar</string>
+    <string name="pocket_mode_voice_mic_state_muted">Microphone muted</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Microphone live</string>
     <string name="pocket_mode_voice_ready">Voice Ready</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Earpiece</string>
