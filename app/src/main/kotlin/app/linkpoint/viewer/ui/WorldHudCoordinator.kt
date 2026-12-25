@@ -707,6 +707,18 @@ internal fun computeMinimapBudget(
     )
 }
 
+/** Match the rendered FlowRow versus horizontally scrolling essentials strip. */
+internal fun shouldUseSingleRowTopEssentials(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    isTabletViewport: Boolean,
+    densityProfile: DensityProfile,
+    fontScale: Float,
+): Boolean = viewportWidthDp <= 360f ||
+    viewportHeightDp < 520f ||
+    fontScale >= 1.2f ||
+    (!isTabletViewport && densityProfile == DensityProfile.COMFORTABLE)
+
 /**
  * Models the exact width and height (in dp) of the top-start essentials bar
  * (`Voice`, `Quick`, `Tools` by default on phones) given the available horizontal width.
@@ -719,6 +731,7 @@ internal fun computeTopStartBarSizeDp(
     isTabletViewport: Boolean = false,
     densityProfile: DensityProfile = DensityProfile.STANDARD,
     fontScale: Float = 1f,
+    singleRow: Boolean = false,
 ): Pair<Float, Float> {
     val resolvedChipWidths = chipWidthsDp ?: estimateDefaultTopStartChipWidthsDp(
         isTabletViewport = isTabletViewport,
@@ -726,6 +739,10 @@ internal fun computeTopStartBarSizeDp(
         fontScale = fontScale,
     )
     if (resolvedChipWidths.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
+    if (singleRow) {
+        val contentWidth = resolvedChipWidths.sum() + (resolvedChipWidths.size - 1) * spacingDp
+        return contentWidth.coerceAtMost(availableWidthDp) to chipHeightDp
+    }
     var rowCount = 1
     var currentRowWidth = 0f
     var maxRowWidth = 0f
@@ -2330,6 +2347,13 @@ object WorldHudSlotLayout {
             isTabletViewport = isTabletViewport,
             densityProfile = densityProfile,
             fontScale = fontScale,
+            singleRow = shouldUseSingleRowTopEssentials(
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                isTabletViewport = isTabletViewport,
+                densityProfile = densityProfile,
+                fontScale = fontScale,
+            ),
         )
         val resolvedTopStartHeight = topStartContentHeightDp ?: computedTopStartHeight
         val scaledTopContentHeight = (resolvedTopStartHeight * normalizedLayout.topEssentialsScale)
