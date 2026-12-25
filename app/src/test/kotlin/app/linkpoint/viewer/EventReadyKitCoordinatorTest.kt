@@ -602,4 +602,129 @@ class EventReadyKitCoordinatorTest {
         coordinator.cancelQueuedForGridScopes(setOf("custom_hash_1", ""))
         assertTrue(coordinator.hasQueuedLaunch)
     }
+
+    @Test
+    fun connectedLaunchRejectsStaleCrossGridConfirmationBeforeAnyEffect() = runTest {
+        val effects = mutableListOf<String>()
+        val friendId = UUID.randomUUID()
+        val coordinator = EventReadyKitCoordinator(
+            scope = this,
+            isConnected = { true },
+            currentGridScope = { "aditi" },
+            normalizeGridScope = ::defaultNormalizeScope,
+            currentRegionFlow = MutableStateFlow(region("Blue Note Isle")),
+            equipOutfit = { _, _ ->
+                effects += "equip"
+                launch {}
+            },
+            findLookPreset = { SavedLookPreset(it, "Stage", CinematicLookSettings.DEFAULT) },
+            applyLookPreset = { effects += "look" },
+            requestTeleport = { effects += "teleport-request" },
+            executeTeleport = { _, _, _, _ -> effects += "teleport" },
+            resolveInviteTargets = { listOf(friendId to "Alice") to emptyList() },
+            startTeleportRally = { _, _, _, _, _ -> effects += "invite" },
+            postNotice = {},
+            formatMissingOutfitNotice = { it },
+            formatMissingLookPresetNotice = { it },
+            formatInviteMessage = { it },
+            navigateToWorld = { effects += "navigate" },
+        )
+        val reminder = sampleReminder(
+            gridScope = "agni",
+            readyKit = EventReadyKit(
+                outfitFolderId = UUID.randomUUID().toString(),
+                lookPresetId = "stage",
+                inviteFriendIds = listOf(friendId.toString()),
+                sendOfflineSlurl = true,
+            ),
+        )
+
+        assertNull(coordinator.launch(reminder))
+        assertNull(coordinator.launch(reminder, expectedGridScope = "osgrid"))
+        advanceUntilIdle()
+        assertTrue(effects.isEmpty())
+        assertFalse(coordinator.hasQueuedLaunch)
+    }
+
+    @Test
+    fun retainedSafeArrivalCallbackCannotTeleportAfterGridChanges() = runTest {
+        var currentGrid = "osgrid"
+        var pendingRequest: PreTeleportRequest? = null
+        val teleports = mutableListOf<String>()
+        val coordinator = EventReadyKitCoordinator(
+            scope = this,
+            isConnected = { true },
+            currentGridScope = { currentGrid },
+            normalizeGridScope = ::defaultNormalizeScope,
+            currentRegionFlow = MutableStateFlow(region("Blue Note Isle")),
+            equipOutfit = { _, _ -> launch {} },
+            findLookPreset = { null },
+            applyLookPreset = {},
+            requestTeleport = { pendingRequest = it },
+            executeTeleport = { regionName, _, _, _ -> teleports += regionName },
+            resolveInviteTargets = { emptyList<Pair<UUID, String>>() to emptyList() },
+            startTeleportRally = { _, _, _, _, _ -> },
+            postNotice = {},
+            formatMissingOutfitNotice = { it },
+            formatMissingLookPresetNotice = { it },
+            formatInviteMessage = { it },
+            navigateToWorld = {},
+        )
+        val reminder = sampleReminder(gridScope = "", readyKit = EventReadyKit(lookPresetId = "stage"))
+
+        val job = coordinator.launch(reminder)
+        advanceUntilIdle()
+        assertTrue(job?.isCompleted == true)
+        val retained = checkNotNull(pendingRequest)
+        currentGrid = "aditi"
+        retained.executeTeleport()
+        assertTrue(teleports.isEmpty())
+
+        // Explicitly launching on the current grid still preserves normal Safe Arrival execution.
+        val current = coordinator.launch(reminder, expectedGridScope = "aditi")
+        advanceUntilIdle()
+        assertTrue(current?.isCompleted == true)
+        checkNotNull(pendingRequest).executeTeleport()
+        assertEquals(listOf("Blue Note Isle"), teleports)
+    }
+
+    @Test
+    fun gridChangeDuringOutfitSyncStopsRemainingKitEffects() = runTest {
+        var currentGrid = "agni"
+        val effects = mutableListOf<String>()
+        val wearables = CompletableDeferred<Unit>()
+        val coordinator = EventReadyKitCoordinator(
+            scope = this,
+            isConnected = { true },
+            currentGridScope = { currentGrid },
+            normalizeGridScope = ::defaultNormalizeScope,
+            currentRegionFlow = MutableStateFlow(region("Blue Note Isle")),
+            equipOutfit = { _, _ ->
+                effects += "equip"
+                launch { wearables.await() }
+            },
+            findLookPreset = { SavedLookPreset(it, "Stage", CinematicLookSettings.DEFAULT) },
+            applyLookPreset = { effects += "look" },
+            requestTeleport = { effects += "teleport-request" },
+            executeTeleport = { _, _, _, _ -> effects += "teleport" },
+            resolveInviteTargets = { emptyList<Pair<UUID, String>>() to emptyList() },
+            startTeleportRally = { _, _, _, _, _ -> effects += "invite" },
+            postNotice = {},
+            formatMissingOutfitNotice = { it },
+            formatMissingLookPresetNotice = { it },
+            formatInviteMessage = { it },
+            navigateToWorld = { effects += "navigate" },
+        )
+        val reminder = sampleReminder(
+            readyKit = EventReadyKit(outfitFolderId = UUID.randomUUID().toString(), lookPresetId = "stage"),
+        )
+        val job = coordinator.launch(reminder)
+        advanceUntilIdle()
+        assertEquals(listOf("equip"), effects)
+        currentGrid = "osgrid"
+        val _ = wearables.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(job?.isCompleted == true)
+        assertEquals(listOf("equip"), effects)
+    }
 }
