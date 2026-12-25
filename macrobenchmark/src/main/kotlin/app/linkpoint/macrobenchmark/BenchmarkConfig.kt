@@ -16,7 +16,6 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import app.linkpoint.core.DeviceTierThresholds
-import java.io.ByteArrayOutputStream
 
 internal enum class BenchmarkBackend(
     val argValue: String,
@@ -487,62 +486,24 @@ internal object BenchmarkConfig {
         val found = device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
             device.wait(Until.hasObject(By.res(TAG_LOGIN_NAME_INPUT)), 2_000L)
         if (!found) {
-            logWindowHierarchy(device, "login screen not found")
+            logSafeUiState(device, "login screen not found")
         }
         return found
     }
 
     /**
-     * Builds a concise, JUnit-XML-safe diagnostic summary of the active window
-     * hierarchy so CI failures are immediately diagnosable from `TEST-*.xml`
-     * without needing logcat.
+     * Report only known resource presence and fixed UI categories. Never dump
+     * a hierarchy or include arbitrary node text in test logs or JUnit XML.
      */
     fun captureDiagnosticSummary(device: UiDevice, extraContext: String? = null): String {
-        val hierarchy = runCatching {
-            val out = ByteArrayOutputStream()
-            device.dumpWindowHierarchy(out)
-            out.toString(Charsets.UTF_8.name())
-        }.getOrDefault("")
-        val resIds = Regex("""resource-id="([^"]+)"""")
-            .findAll(hierarchy)
-            .map { it.groupValues[1].substringAfterLast('/') }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(20)
-            .toList()
-        val texts = Regex("""text="([^"]+)"""")
-            .findAll(hierarchy)
-            .map { it.groupValues[1].trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .take(15)
-            .toList()
-        return buildString {
-            append("pkg=${device.currentPackageName}")
-            if (!extraContext.isNullOrBlank()) {
-                append("; ")
-                append(extraContext)
-            }
-            append("; resIds=")
-            append(resIds.joinToString(prefix = "[", postfix = "]"))
-            append("; texts=")
-            append(texts.joinToString(prefix = "[", postfix = "]"))
+        val present = BENCHMARK_SAFE_UI_RESOURCE_IDS.filter { resourceId ->
+            runCatching { device.hasObject(By.res(resourceId)) }.getOrDefault(false)
         }
+        return safeBenchmarkUiDiagnosticSummary(device.currentPackageName, present, extraContext)
     }
 
-    private fun logWindowHierarchy(device: UiDevice, reason: String) {
-        // Name what was actually on screen so the next failure is
-        // diagnosable from CI logs instead of a bare assertion.
-        val hierarchy = runCatching {
-            val out = ByteArrayOutputStream()
-            device.dumpWindowHierarchy(out)
-            out.toString(Charsets.UTF_8.name())
-        }.getOrDefault("<hierarchy dump failed>")
-        Log.e(
-            "BenchmarkConfig",
-            "$reason; currentPackage=${device.currentPackageName} " +
-                "hierarchy[0..4000]=${hierarchy.take(4000)}",
-        )
+    private fun logSafeUiState(device: UiDevice, reason: String) {
+        Log.e("BenchmarkConfig", "$reason; ${captureDiagnosticSummary(device)}")
     }
 
     /**
@@ -679,7 +640,6 @@ internal object BenchmarkConfig {
      */
     fun setTextSafely(device: UiDevice, resourceTag: String, value: String) {
         val secureField = resourceTag == TAG_LOGIN_PASSWORD_INPUT
-        var lastStale: StaleObjectException? = null
         repeat(3) {
             try {
                 dismissImeIfOpen(device)
@@ -710,13 +670,13 @@ internal object BenchmarkConfig {
                         }
                     }
                 }
-            } catch (e: StaleObjectException) {
-                lastStale = e
+            } catch (_: StaleObjectException) {
+                // Retry without attaching an exception that may contain accessibility data.
             }
             device.waitForIdle()
         }
         // No field content, credential length, or hierarchy is attached to failures.
-        throw AssertionError("Could not set and verify benchmark input $resourceTag after 3 attempts", lastStale)
+        throw AssertionError("Could not set and verify benchmark input $resourceTag after 3 attempts")
     }
 
     /**
@@ -752,7 +712,7 @@ internal object BenchmarkConfig {
         }
         val found = device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))
         if (!found) {
-            logWindowHierarchy(device, "world_surface_view not found")
+            logSafeUiState(device, "world_surface_view not found")
         }
         return found
     }
@@ -896,7 +856,7 @@ internal object BenchmarkConfig {
             val diagnostics = captureDiagnosticSummary(device, extraContext = context)
             throw AssertionError(
                 "Expected $TARGET_PACKAGE in foreground during $context, " +
-                    "but currentPackage=$currentPkg ($diagnostics)",
+                    "but target was not foreground ($diagnostics)",
             )
         }
     }
@@ -937,8 +897,45 @@ internal object BenchmarkConfig {
 
 /** Compose's password semantics expose the transformed bullet mask, never a plaintext echo. */
 internal fun benchmarkLoginInputEchoMatches(expected: String, observed: CharSequence?, secureField: Boolean): Boolean = if (secureField) {
-    val echo = observed.orEmpty()
-    echo.length == expected.length && echo.all { it == '\u2022' }
+    observed != null && observed.length == expected.length && observed.all { it == '\u2022' }
 } else {
     observed?.toString() == expected
+}
+
+private val BENCHMARK_SAFE_UI_RESOURCE_IDS = listOf(
+    "login_scroll_container",
+    "login_grid_selector",
+    "login_preset_grid_agni",
+    "login_preset_grid_local",
+    "login_add_custom_grid",
+    "login_name_input",
+    "login_password_input",
+    "login_submit_button",
+    "login_submit_blocker_reason",
+    "nav_tab_world",
+    "world_surface_view",
+    "update_available_dialog",
+    "update_later_button",
+    "crash_detected_dialog",
+    "crash_dialog_dismiss",
+    "teleport_status_banner",
+    "teleport_banner_retry_button",
+    "teleport_recovery_retry",
+)
+
+internal fun safeBenchmarkUiDiagnosticSummary(currentPackage: String?, presentResourceIds: Collection<String>, extraContext: String? = null): String {
+    val foreground = when (currentPackage) {
+        "app.linkpoint.viewer" -> "viewer"
+        null -> "unknown"
+        else -> "other"
+    }
+    val category = when {
+        extraContext.isNullOrBlank() -> "none"
+        extraContext.startsWith("teleport=") -> "teleport"
+        extraContext.startsWith("backend=") -> "viewport"
+        extraContext == "performViewportCameraPan" -> "camera-pan"
+        else -> "benchmark"
+    }
+    val safeIds = BENCHMARK_SAFE_UI_RESOURCE_IDS.filter { it in presentResourceIds }
+    return "foreground=$foreground; category=$category; resIds=${safeIds.joinToString(prefix = "[", postfix = "]")}"
 }
