@@ -89,7 +89,6 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "streamSettleDurationMs",
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
-        "meshDecodeTotalMs",
         "heapDeltaMb",
     }),
     "dense-pbr": frozenset({
@@ -108,7 +107,6 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
         "meshDecodeTotalMs",
-        "sculptDecodeTotalMs",
         "bomBakeDurationMs",
         "heapDeltaMb",
     }),
@@ -118,13 +116,13 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
         "meshDecodeTotalMs",
-        "sculptDecodeTotalMs",
         "teleportAvgDurationMs",
         "heapDeltaMb",
     }),
 }
 
 _OPENSIM_METRIC_COUNT_GUARDS: dict[str, str] = {
+    "meshDecodeTotalMs": "meshesRequested",
     "sculptDecodeTotalMs": "sculptsRequested",
     "materialDecodeTotalMs": "materialsRequested",
     "teleportAvgDurationMs": "teleportCount",
