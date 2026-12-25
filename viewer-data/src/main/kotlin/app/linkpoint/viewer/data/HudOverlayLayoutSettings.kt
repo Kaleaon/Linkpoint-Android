@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.scene.HudLayout
+import app.linkpoint.viewer.audio.SoundRadarMode
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -42,7 +43,8 @@ enum class Hud2dLayoutOrientation(
 }
 
 /**
- * Identifiers for the six independently positionable 2D World HUD clusters.
+ * Identifiers for the ten independently positionable 2D World HUD clusters (six primary clusters
+ * plus four promoted bounded secondary overlays).
  */
 enum class Hud2dClusterId(
     val key: String,
@@ -53,6 +55,10 @@ enum class Hud2dClusterId(
     CHAT_BAR("chat_bar"),
     MINIMAP("minimap"),
     PERF_LAG("perf_lag"),
+    DESKTOP_CAMERA_HUD("desktop_camera_hud"),
+    MACRO_STRIP("macro_strip"),
+    VOICE_CAPTIONS("voice_captions"),
+    HOP_ITINERARY("hop_itinerary"),
     ;
 
     companion object {
@@ -220,6 +226,11 @@ data class HudOverlayLayoutSettings(
     val chatBarScale: Float = DEFAULT_CLUSTER_SCALE,
     val minimapScale: Float = DEFAULT_CLUSTER_SCALE,
     val perfOverlayScale: Float = DEFAULT_CLUSTER_SCALE,
+    val desktopCameraHudScale: Float = DEFAULT_CLUSTER_SCALE,
+    val macroStripScale: Float = DEFAULT_CLUSTER_SCALE,
+    val voiceCaptionsScale: Float = DEFAULT_CLUSTER_SCALE,
+    val hopItineraryScale: Float = DEFAULT_CLUSTER_SCALE,
+    val soundRadarScale: Float = DEFAULT_CLUSTER_SCALE,
     val oneHandedMode: OneHandedHudMode = OneHandedHudMode.DEFAULT,
 ) {
     /** Returns a copy with all fields validated and clamped within safe bounds. */
@@ -240,6 +251,11 @@ data class HudOverlayLayoutSettings(
         chatBarScale = clampClusterScale(chatBarScale),
         minimapScale = clampClusterScale(minimapScale),
         perfOverlayScale = clampClusterScale(perfOverlayScale),
+        desktopCameraHudScale = clampClusterScale(desktopCameraHudScale),
+        macroStripScale = clampClusterScale(macroStripScale),
+        voiceCaptionsScale = clampClusterScale(voiceCaptionsScale),
+        hopItineraryScale = clampClusterScale(hopItineraryScale),
+        soundRadarScale = clampClusterScale(soundRadarScale),
         oneHandedMode = oneHandedMode,
     )
 
@@ -256,6 +272,11 @@ data class HudOverlayLayoutSettings(
             abs(chatBarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(minimapScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(perfOverlayScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(desktopCameraHudScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(macroStripScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(voiceCaptionsScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(hopItineraryScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(soundRadarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             oneHandedMode == OneHandedHudMode.DEFAULT
 
     val hasCustomClusterPositions: Boolean
@@ -297,6 +318,21 @@ data class HudOverlayLayoutSettings(
 
     val perfOverlayScalePercent: Int
         get() = (normalized().perfOverlayScale * 100f).roundToInt()
+
+    val desktopCameraHudScalePercent: Int
+        get() = (normalized().desktopCameraHudScale * 100f).roundToInt()
+
+    val macroStripScalePercent: Int
+        get() = (normalized().macroStripScale * 100f).roundToInt()
+
+    val voiceCaptionsScalePercent: Int
+        get() = (normalized().voiceCaptionsScale * 100f).roundToInt()
+
+    val hopItineraryScalePercent: Int
+        get() = (normalized().hopItineraryScale * 100f).roundToInt()
+
+    val soundRadarScalePercent: Int
+        get() = (normalized().soundRadarScale * 100f).roundToInt()
 
     val horizontalPaddingPercent: Int
         get() = (normalized().horizontalPadding * 100f).roundToInt()
@@ -455,7 +491,7 @@ data class HudOverlayLayoutSettings(
 }
 
 /**
- * Unified persisted visibility model for all six 2D World HUD clusters:
+ * Unified persisted visibility model for all 2D World HUD clusters and secondary overlays:
  * 1. Top Essentials Bar (`showTopEssentialsBar`)
  * 2. Movement Pad (`showMovementPad`)
  * 3. Action Cluster (`showActionCluster`)
@@ -463,7 +499,13 @@ data class HudOverlayLayoutSettings(
  * 5. Mini-Map (`showMiniMap`, backed by legacy `minimap_visible`)
  * 6. Performance / Diagnostics overlays (`performanceMonitorEnabled`, `showRenderStats`,
  *    `showLagMeter`, backed by legacy `performance_monitor_enabled`, `show_render_stats`,
- *    and `show_lag_meter`).
+ *    and `show_lag_meter`)
+ * 7. Inline CAM/GFX Strip (`showInlineCamGfxOverlay`)
+ * 8. Desktop Camera Controls HUD (`showDesktopCameraHud`, backed by legacy `hud_show_desktop_camera_hud`)
+ * 9. HUD Tap Macro Strip (`showMacroStrip`, backed by legacy `hud_macro_strip_visible`)
+ * 10. Voice Live Captions (`showVoiceCaptions`, backed by legacy `voice_live_captions_enabled`)
+ * 11. Hop Itinerary HUD Pill (`showHopItinerary`, backed by `hud_show_hop_itinerary`)
+ * 12. Spatial Sound Radar (`soundRadarMode`, backed by legacy `sound_radar_mode`).
  */
 data class HudClusterVisibilitySettings(
     val showTopEssentialsBar: Boolean = DEFAULT_SHOW_TOP_ESSENTIALS_BAR,
@@ -475,10 +517,19 @@ data class HudClusterVisibilitySettings(
     val showRenderStats: Boolean = DEFAULT_SHOW_RENDER_STATS,
     val showLagMeter: Boolean = DEFAULT_SHOW_LAG_METER,
     val showInlineCamGfxOverlay: Boolean = DEFAULT_SHOW_INLINE_CAM_GFX_OVERLAY,
+    val showDesktopCameraHud: Boolean = DEFAULT_SHOW_DESKTOP_CAMERA_HUD,
+    val showMacroStrip: Boolean = DEFAULT_SHOW_MACRO_STRIP,
+    val showVoiceCaptions: Boolean = DEFAULT_SHOW_VOICE_CAPTIONS,
+    val showHopItinerary: Boolean = DEFAULT_SHOW_HOP_ITINERARY,
+    val soundRadarMode: SoundRadarMode = DEFAULT_SOUND_RADAR_MODE,
 ) {
     /** True when any performance or telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
     val showPerformanceOverlays: Boolean
         get() = performanceMonitorEnabled || showRenderStats || showLagMeter
+
+    /** True when the full-viewport Sound Radar overlay is enabled (`AUTO_WHEN_MUTED` or `ALWAYS_ON`). */
+    val showSoundRadar: Boolean
+        get() = soundRadarMode != SoundRadarMode.OFF
 
     /** True when all four primary 2D HUD clusters are visible. */
     val allPrimaryClustersVisible: Boolean
@@ -492,7 +543,7 @@ data class HudClusterVisibilitySettings(
     val isDefault: Boolean
         get() = this == DEFAULT
 
-    /** Restores all four primary 2D HUD clusters to visible while preserving opt-in Minimap, Performance, and Inline CAM/GFX toggles. */
+    /** Restores all four primary 2D HUD clusters to visible while preserving opt-in and secondary overlay toggles. */
     fun withAllPrimaryClustersShown(): HudClusterVisibilitySettings = copy(
         showTopEssentialsBar = true,
         showMovementPad = true,
@@ -510,6 +561,11 @@ data class HudClusterVisibilitySettings(
         const val DEFAULT_SHOW_RENDER_STATS = false
         const val DEFAULT_SHOW_LAG_METER = false
         const val DEFAULT_SHOW_INLINE_CAM_GFX_OVERLAY = false
+        const val DEFAULT_SHOW_DESKTOP_CAMERA_HUD = true
+        const val DEFAULT_SHOW_MACRO_STRIP = true
+        const val DEFAULT_SHOW_VOICE_CAPTIONS = false
+        const val DEFAULT_SHOW_HOP_ITINERARY = true
+        val DEFAULT_SOUND_RADAR_MODE = SoundRadarMode.AUTO_WHEN_MUTED
 
         val DEFAULT = HudClusterVisibilitySettings()
     }
