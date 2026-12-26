@@ -111,7 +111,7 @@ class SafUriGrantReleaserRobolectricTest {
         val reloaded = host.localMeshController.reloadLocalMesh(
             localMeshId = entry.id,
             sourceBytes = minimalColladaBytes(),
-            sourceUriString = newUri.toString(),
+            sourceUri = newUri.toString(),
         )
         assertNotNull(reloaded)
         assertEquals(newUri.toString(), reloaded?.sourceUri)

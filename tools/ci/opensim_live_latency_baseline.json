@@ -31,13 +31,13 @@
       "elapsedMs": 78.0
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 50.0
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::terrain_completion": {
       "elapsedMs": 753.0
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::capabilities": {
-      "elapsedMs": 0.0
+      "elapsedMs": 50.0
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo": {
       "elapsedMs": 4.0

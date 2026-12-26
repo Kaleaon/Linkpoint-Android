@@ -696,6 +696,61 @@ private fun OfflineNotecardReaderSheet(
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("offline_notecard_reader_sheet"),
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        if (primarySlurlText != null) {
+                            onCopyText(
+                                primarySlurlText,
+                                "SLURL",
+                                context.getString(R.string.offline_hub_notecard_slurl_copied),
+                            )
+                        } else {
+                            onCopyText(
+                                notecard.bodyText,
+                                notecard.entry.item.name,
+                                context.getString(R.string.offline_hub_notecard_text_copied),
+                            )
+                        }
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_notecard_reader_copy_primary"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (primarySlurlText != null) {
+                                R.string.offline_hub_notecard_copy_slurl
+                            } else {
+                                R.string.offline_hub_notecard_copy_text
+                            },
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onSaveAsOutboxDraft,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_notecard_reader_save_draft"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.offline_hub_notecard_save_as_draft),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -797,64 +852,6 @@ private fun OfflineNotecardReaderSheet(
                         }
                     }
                 }
-            }
-        }
-
-        ThemedHorizontalDivider()
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    if (primarySlurlText != null) {
-                        onCopyText(
-                            primarySlurlText,
-                            "SLURL",
-                            context.getString(R.string.offline_hub_notecard_slurl_copied),
-                        )
-                    } else {
-                        onCopyText(
-                            notecard.bodyText,
-                            notecard.entry.item.name,
-                            context.getString(R.string.offline_hub_notecard_text_copied),
-                        )
-                    }
-                },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_notecard_reader_copy_primary"),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (primarySlurlText != null) {
-                            R.string.offline_hub_notecard_copy_slurl
-                        } else {
-                            R.string.offline_hub_notecard_copy_text
-                        },
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onSaveAsOutboxDraft,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_notecard_reader_save_draft"),
-            ) {
-                Text(
-                    text = stringResource(R.string.offline_hub_notecard_save_as_draft),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

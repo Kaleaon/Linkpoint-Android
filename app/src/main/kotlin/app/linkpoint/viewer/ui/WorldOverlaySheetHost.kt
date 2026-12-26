@@ -660,7 +660,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
                         )
                     },
-                ) { overlayMetrics ->
+                ) {
                     if (showLiveCaptionsOverlay) {
                         DisposableEffect(Unit) {
                             onDispose {
@@ -699,25 +699,10 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 ids
                             }
                         }
-                        val captionHeightDp = with(density) {
-                            liveCaptionHeightPxState.intValue.toDp()
-                        }.takeIf { it > 0.dp } ?: VOICE_CAPTION_FALLBACK_HEIGHT_DP.dp
-                        val topBannerHeightDp = with(density) { topBannerHeightPx.toDp() }
-                        val captionVerticalBounds = resolvePostureVoiceCaptionVerticalBounds(
-                            paneMetrics = overlayMetrics,
-                            viewportHeightDp = maxHeight,
-                            topChromeClearanceDp = hudTopClearance,
-                            topBannerHeightDp = topBannerHeightDp,
-                            bottomChatBarHeightDp = chatBarMinHeight,
-                            captionHeightDp = captionHeightDp,
-                            bottomPaddingDp = 6.dp + extraHudPadBottom,
-                            interItemSpacingDp = 6.dp,
-                        )
                         VoiceLiveCaptionOverlay(
                             host = host,
                             scale = hudOverlayLayout.voiceCaptionsScale,
                             positionedSpeakerIds = positionedSpeakerIds,
-                            verticalBounds = captionVerticalBounds,
                             onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
                             recessed = hudEditLayoutMode,
                             modifier = Modifier
@@ -1019,13 +1004,21 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 }
             }
 
-            fun dismissDockedTool() {
-                performHaptic(HapticEffect.SLIDER_STEP)
+            fun dismissDockedTool(): Boolean {
                 if (camControlsExpanded) {
+                    performHaptic(HapticEffect.SLIDER_STEP)
                     camControlsExpanded = false
-                } else if (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT) {
-                    activeTool = ActiveWorldTool.NONE
+                    return true
                 }
+                if (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT) {
+                    if (!canDismissActiveDockedTool()) {
+                        return false
+                    }
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                    activeTool = ActiveWorldTool.NONE
+                    return true
+                }
+                return false
             }
 
             fun toggleDockedPeek() {
@@ -1054,7 +1047,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                     dockedDragDeltaPx = 0f
                 },
                 onApplyDetent = ::applyDockedDetent,
-                onDismissDockedTool = ::dismissDockedTool,
+                onDismissDockedTool = { dismissDockedTool() },
+                onAttemptDismissDockedTool = ::dismissDockedTool,
                 backPreviewProgress = worldBackPreviewState.progress,
                 reducedMotion = worldReducedMotion,
                 scrollableBody = !camControlsExpanded && activeTool == ActiveWorldTool.TERRAIN_SCULPT,
@@ -1064,7 +1058,10 @@ internal fun WorldScreenState.WorldDockedToolContent(
                         .fillMaxWidth()
                         .testTag("world_active_tool_sheet"),
                 ) {
-                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
+                    CompositionLocalProvider(
+                        LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester,
+                        LocalDockedToolDismissGuardRegistrar provides ::registerDockedToolDismissGuard,
+                    ) {
                         when {
                             camControlsExpanded -> {
                                 val camSheetTitle = stringResource(R.string.world_cam_sheet_title)
@@ -1399,6 +1396,7 @@ internal fun WorldDockedViewportHostFrame(
     onApplyDetent: (DockedViewportDetent) -> Unit,
     onDismissDockedTool: () -> Unit,
     modifier: Modifier = Modifier,
+    onAttemptDismissDockedTool: (() -> Boolean)? = null,
     backPreviewProgress: Float = 0f,
     reducedMotion: Boolean = false,
     scrollableBody: Boolean = false,
@@ -1412,6 +1410,7 @@ internal fun WorldDockedViewportHostFrame(
     val activeDragDeltaPx = remember { floatArrayOf(dockedDragDeltaPx) }
     val currentOnApplyDetent by rememberUpdatedState(onApplyDetent)
     val currentOnDismissDockedTool by rememberUpdatedState(onDismissDockedTool)
+    val currentOnAttemptDismissDockedTool by rememberUpdatedState(onAttemptDismissDockedTool)
     val dragHandleCd = stringResource(R.string.world_tool_dock_drag_handle_cd)
     val detentStateLabel = when (dockedDetent) {
         DockedViewportDetent.PEEK -> stringResource(R.string.world_tool_dock_detent_peek)
@@ -1432,7 +1431,14 @@ internal fun WorldDockedViewportHostFrame(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
-            onInvoke = { currentOnDismissDockedTool() },
+            onInvoke = {
+                val attempt = currentOnAttemptDismissDockedTool
+                if (attempt != null) {
+                    val _ = attempt()
+                } else {
+                    currentOnDismissDockedTool()
+                }
+            },
         ),
     )
 
@@ -1495,7 +1501,17 @@ internal fun WorldDockedViewportHostFrame(
                                         viewportHeight = viewportMaxHeight,
                                     )
                                 ) {
-                                    DockedViewportDragOutcome.Dismiss -> currentOnDismissDockedTool()
+                                    DockedViewportDragOutcome.Dismiss -> {
+                                        val attempt = currentOnAttemptDismissDockedTool
+                                        if (attempt != null) {
+                                            if (!attempt()) {
+                                                currentOnApplyDetent(currentDetent)
+                                            }
+                                        } else {
+                                            currentOnDismissDockedTool()
+                                        }
+                                    }
+
                                     is DockedViewportDragOutcome.Snap -> currentOnApplyDetent(outcome.detent)
                                 }
                             },

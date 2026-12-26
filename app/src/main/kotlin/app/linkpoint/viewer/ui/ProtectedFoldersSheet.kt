@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -241,7 +239,7 @@ internal fun ProtectedFoldersSheetContent(
                                 .testTag("protected_folders_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
+                                imageVector = LinkpointIcons.Action.ClearInput,
                                 contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

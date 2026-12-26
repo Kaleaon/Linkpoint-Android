@@ -1154,4 +1154,108 @@ class StudioLocalAssetStoreTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun `computes and persists isFullyTransparent across register, manifest reload, legacy manifests, and lazy hydration`() {
+        val projectDir = tempFolder.newFolder("fully_transparent_project")
+        val store1 = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        val (clearEntry, _) = store1.register(
+            displayName = "Clear Alpha",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 0),
+            hasAlpha = true,
+        )
+        assertTrue(clearEntry.textureData.hasAlpha)
+        assertTrue(clearEntry.textureData.isFullyTransparent)
+
+        val partialRgba = patternedRgba(16, 16, alpha = 0)
+        partialRgba[3] = 128.toByte()
+        val (partialEntry, _) = store1.register(
+            displayName = "Partial Alpha",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = partialRgba,
+            hasAlpha = true,
+        )
+        assertTrue(partialEntry.textureData.hasAlpha)
+        assertFalse(partialEntry.textureData.isFullyTransparent)
+
+        val (opaqueEntry, _) = store1.register(
+            displayName = "Opaque",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 255),
+            hasAlpha = false,
+        )
+        assertFalse(opaqueEntry.textureData.hasAlpha)
+        assertFalse(opaqueEntry.textureData.isFullyTransparent)
+
+        val (noAlphaFlagEntry, _) = store1.register(
+            displayName = "No Alpha Flag",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 0),
+            hasAlpha = false,
+        )
+        assertFalse(noAlphaFlagEntry.textureData.isFullyTransparent)
+
+        // Reload in a fresh store and verify metadata-only TextureData preserves isFullyTransparent before hydration.
+        val store2 = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(store2.isHydrated(clearEntry.id))
+        assertTrue(store2.get(clearEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(partialEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(opaqueEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(noAlphaFlagEntry.id)!!.textureData.isFullyTransparent)
+
+        // Hydrate from disk PNGs and verify isFullyTransparent matches pixel alpha.
+        assertTrue(store2.resolveTextureData(clearEntry.id)!!.isFullyTransparent)
+        assertFalse(store2.resolveTextureData(partialEntry.id)!!.isFullyTransparent)
+        assertFalse(store2.resolveTextureData(opaqueEntry.id)!!.isFullyTransparent)
+        // Note: MinimalRgbaPngCodec decodes PNGs with alpha=0 pixels as decoded.hasAlpha=true,
+        // so clearEntry remains true while opaque/partial remain false.
+
+        // Legacy manifest compatibility: strip isFullyTransparent from manifest.json and reload.
+        val rawManifest = store2.manifestFile.readText(Charsets.UTF_8)
+        assertTrue("Manifest must persist isFullyTransparent=true", rawManifest.contains("\"isFullyTransparent\":true"))
+        val legacyManifest = rawManifest.replace(",\"isFullyTransparent\":true", "")
+        store2.manifestFile.writeText(legacyManifest, Charsets.UTF_8)
+
+        val legacyStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            "Older manifest without isFullyTransparent must default to false before hydration",
+            legacyStore.get(clearEntry.id)!!.textureData.isFullyTransparent,
+        )
+        val hydratedLegacy = legacyStore.resolveTextureData(clearEntry.id)
+        assertNotNull(hydratedLegacy)
+        assertTrue(
+            "Lazy hydration must compute isFullyTransparent=true from decoded PNG bytes",
+            hydratedLegacy!!.isFullyTransparent,
+        )
+        // After evicting RAM cache, metadata retains the backfilled isFullyTransparent flag.
+        val _ = legacyStore.trimMemory(aggressive = true)
+        assertFalse(legacyStore.isHydrated(clearEntry.id))
+        assertTrue(legacyStore.get(clearEntry.id)!!.textureData.isFullyTransparent)
+
+        // importBundledPng computes isFullyTransparent from decoded PNG bytes.
+        val bundledPng = store1.readPngBytes(clearEntry.id)!!
+        val importDir = tempFolder.newFolder("import_transparent_project")
+        val importStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = importDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val imported = importStore.importBundledPng(clearEntry.id, "Imported Clear Alpha", bundledPng)
+        assertNotNull(imported)
+        assertTrue(imported!!.textureData.isFullyTransparent)
+    }
 }

@@ -22,12 +22,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
@@ -294,7 +292,7 @@ internal enum class MoreScreen(
     ASSET_UPLOAD(
         labelRes = R.string.more_asset_upload_label,
         subtitleRes = R.string.more_asset_upload_subtitle,
-        icon = Icons.Filled.CloudUpload,
+        icon = LinkpointIcons.System.CloudUpload,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     CONTROLS(
@@ -306,7 +304,7 @@ internal enum class MoreScreen(
     DESTINATIONS(
         labelRes = R.string.more_destinations_label,
         subtitleRes = R.string.more_destinations_subtitle,
-        icon = Icons.Filled.Public,
+        icon = LinkpointIcons.World.PublicGlobe,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     SOUND(

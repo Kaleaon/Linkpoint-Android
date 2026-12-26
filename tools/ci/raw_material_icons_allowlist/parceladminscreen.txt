@@ -1,1 +1,1 @@
-app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 2
+app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 1

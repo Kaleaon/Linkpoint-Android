@@ -21,10 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -118,7 +116,6 @@ import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -599,26 +596,6 @@ private data class MinimapAccessibilitySnapshot(
  *
  * Backward-compatible overload accepting raw [selfPos] and [cameraYawRad] values.
  */
-private val MINIMAP_MIN_COORDS_WIDTH_DP: Dp = 80.dp
-private val MINIMAP_HEADER_BUTTON_WIDTH_DP: Dp = 48.dp
-
-/**
- * Returns `true` when keeping the coordinate label on the same row as the minimap header
- * icon buttons would leave less than `80.dp * fontScale` of horizontal width for the
- * coordinate readout.
- */
-internal fun shouldStackMinimapHeader(
-    containerWidthDp: Dp,
-    fontScale: Float,
-    buttonCount: Int = 2,
-    horizontalPaddingDp: Dp = 16.dp,
-    largeTypeEnabled: Boolean = false,
-): Boolean {
-    val remainingWidthDp = containerWidthDp - horizontalPaddingDp - (MINIMAP_HEADER_BUTTON_WIDTH_DP * buttonCount)
-    val requiredWidthDp = MINIMAP_MIN_COORDS_WIDTH_DP * effectiveFontScale(fontScale, largeTypeEnabled).coerceAtLeast(1f)
-    return remainingWidthDp < requiredWidthDp
-}
-
 @Composable
 fun WorldMinimapOverlay(
     state: MiniMapState,
@@ -2067,7 +2044,7 @@ private fun MinimapOverflowMenuButton(
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.world_minimap_stop_tracking)) },
                     leadingIcon = {
-                        Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Media.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
                     onClick = {
                         menuExpanded = false
@@ -2759,7 +2736,7 @@ internal fun MinimapResidentCalloutPill(
                 )
                 ThemedHudChip(
                     label = imLabel,
-                    icon = Icons.AutoMirrored.Filled.Chat,
+                    icon = LinkpointIcons.Comms.ChatThread,
                     onClick = onStartIm,
                     accent = cs.primary,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -2773,7 +2750,7 @@ internal fun MinimapResidentCalloutPill(
                 )
                 ThemedHudChip(
                     label = trackLabel,
-                    icon = if (isTracked) Icons.Filled.Stop else LinkpointIcons.World.TargetCrosshair,
+                    icon = if (isTracked) LinkpointIcons.Media.Stop else LinkpointIcons.World.TargetCrosshair,
                     active = isTracked,
                     checked = isTracked,
                     onClick = onToggleTracking,
@@ -2881,7 +2858,7 @@ fun WaypointAutopilotStrip(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
-                Icon(Icons.Filled.Stop, contentDescription = stringResource(R.string.world_minimap_stop_autopilot_cd), modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Media.Stop, contentDescription = stringResource(R.string.world_minimap_stop_autopilot_cd), modifier = Modifier.size(18.dp))
             }
         }
     }

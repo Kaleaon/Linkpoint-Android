@@ -33,11 +33,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1689,7 +1686,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                                     .testTag("places_landmarks_filter_clear"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Clear,
+                                    imageVector = LinkpointIcons.Action.ClearInput,
                                     contentDescription = stringResource(R.string.world_places_clear_landmark_filter_cd),
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -2147,7 +2144,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
                                 .testTag("places_history_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
+                                imageVector = LinkpointIcons.Action.ClearInput,
                                 contentDescription = stringResource(R.string.world_tp_history_clear_search_cd),
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2784,7 +2781,7 @@ internal fun LandmarkDestinationFolderPicker(
                     )
                 }
                 Icon(
-                    imageVector = Icons.Filled.ExpandMore,
+                    imageVector = LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -2862,7 +2859,7 @@ private fun PlacesLandmarkFolderRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandMore else LinkpointIcons.Nav.ChevronRight,
+                imageVector = if (expanded) LinkpointIcons.Nav.ExpandMore else LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -2911,7 +2908,7 @@ private fun PlacesPanelHeaderActions(
             onClick = { onShareCurrentQr(regionName) },
             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("places_share_current_qr"),
         ) {
-            Icon(Icons.Filled.QrCode2, stringResource(R.string.qr_places_share_current_cd), tint = cs.primary)
+            Icon(LinkpointIcons.Action.QrCode, stringResource(R.string.qr_places_share_current_cd), tint = cs.primary)
         }
     }
     if (showCollapseToggle) {

@@ -422,8 +422,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
         baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
         data = json.loads(baseline.read_text(encoding="utf-8"))
+
+        # Injecting 0.0 elapsedMs must fail guardrails even without provenance metadata.
+        zero_without_provenance = json.loads(json.dumps(data))
+        zero_without_provenance["metrics"][
+            "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"
+        ]["elapsedMs"] = 0.0
+        baseline.write_text(json.dumps(zero_without_provenance, indent=2) + "\n", encoding="utf-8")
+        result_zero_default = self._run_guardrails(fixture)
+        self.assertNotEqual(result_zero_default.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_zero_default.stderr)
+        self.assertIn("elapsedMs", result_zero_default.stderr)
+
         # Adding commit.workflow alone activates --require-run-provenance via auto-ratchet,
-        # which rejects both missing runId and 0.0 elapsedMs entries.
+        # which rejects missing runId.
         data["commit"]["workflow"] = "OpenSim Live Latency Baseline Refresh"
         baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
@@ -432,8 +444,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("Latency baseline validation failed", result.stderr)
         self.assertIn("runId", result.stderr)
 
-        # Adding runId still fails because the committed baseline has 0.0 elapsedMs entries.
+        # Adding runId with 0.0 elapsedMs still fails even if allowZeroElapsedMs: true is set.
         data["commit"]["runId"] = "51525520576"
+        data["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"] = {
+            "elapsedMs": 0.0,
+            "allowZeroElapsedMs": True,
+        }
         baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         result_zero = self._run_guardrails(fixture)
         self.assertNotEqual(result_zero.returncode, 0)
@@ -6298,6 +6314,63 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0 in strict mode.\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}",
         )
 
+    def test_emits_non_blocking_uncalibrated_device_ratchet_status_and_summary(self) -> None:
+        fixture = self._create_repo_fixture()
+        summary_file = fixture / "step_summary.md"
+        summary_file.write_text("", encoding="utf-8")
+
+        res = self._run_guardrails(
+            fixture,
+            env_overrides={"GITHUB_STEP_SUMMARY": str(summary_file)},
+        )
+        self.assertEqual(
+            res.returncode,
+            0,
+            msg=f"Expected non-blocking status line with exit 0.\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}",
+        )
+        self.assertIn(
+            "[check_repo_guardrails] STATUS: uncalibrated device baseline ratchets remaining at 0 (5/5):",
+            res.stdout,
+        )
+        for ratchet_name in (
+            "EMULATOR_MACROBENCHMARK_STRICT",
+            "PHYSICAL_MACROBENCHMARK_STRICT",
+            "PSS_SOAK_STRICT",
+            "THERMAL_STABILITY_STRICT",
+            "STRICT_BASELINE_PROFILE",
+        ):
+            self.assertIn(ratchet_name, res.stdout)
+        self.assertIn("emulatorMacrobenchmarkFailOnNew", res.stdout)
+        self.assertIn("physicalMacrobenchmarkFailOnNew", res.stdout)
+
+        summary_text = summary_file.read_text(encoding="utf-8")
+        self.assertIn("### Device Baseline Ratchet Status", summary_text)
+        self.assertIn("Uncalibrated strict ratchets remaining at `0` (5/5):", summary_text)
+        self.assertIn("`EMULATOR_MACROBENCHMARK_STRICT`", summary_text)
+        self.assertIn("`emulatorMacrobenchmarkFailOnNew`", summary_text)
+
+        # Partially enabling STRICT_BASELINE_PROFILE reduces the uncalibrated count to 4/5.
+        (fixture / "app/src/main/baseline-prof.txt").write_text(
+            "Lapp/linkpoint/viewer/ConcreteClass;\n", encoding="utf-8"
+        )
+        (fixture / "app/src/main/startup-prof.txt").write_text(
+            "Lapp/linkpoint/viewer/MainActivity;\n", encoding="utf-8"
+        )
+        summary_file.write_text("", encoding="utf-8")
+        res_partial = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "STRICT_BASELINE_PROFILE": "1",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            },
+        )
+        self.assertEqual(res_partial.returncode, 0, msg=res_partial.stderr)
+        self.assertIn(
+            "[check_repo_guardrails] STATUS: uncalibrated device baseline ratchets remaining at 0 (4/5):",
+            res_partial.stdout,
+        )
+        self.assertNotIn("STRICT_BASELINE_PROFILE", summary_file.read_text(encoding="utf-8"))
+
     def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
         cases = (
             ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),
@@ -6316,46 +6389,75 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_distinct_jobs_share_unallowlisted_config_cache_scope(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        target = fixture / ".github/workflows/baseline-profile-refresh.yml"
+        target = fixture / ".github/workflows/reusable-verify.yml"
         original = target.read_text(encoding="utf-8")
-        needle = "scope: baseline-profile-refresh"
-        replacement = "scope: app-macrobenchmark-full"
+        needle = "scope: app-lint-debug"
+        replacement = "scope: app-lint-release"
         self.assertIn(needle, original)
-        target.write_text(original.replace(needle, replacement), encoding="utf-8")
+        target.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", result.stderr)
-        self.assertIn("baseline-profile-refresh.yml", result.stderr)
-        self.assertIn("macrobenchmark-baseline-refresh.yml", result.stderr)
+        self.assertIn("app-lint-debug", result.stderr)
+        self.assertIn("app-lint-release", result.stderr)
 
-    def test_fails_when_baseline_refresh_collides_with_app_instrumentation_scope(self) -> None:
-        for wf_name, current_scope in (
-            ("pss-soak-baseline-refresh.yml", "pss-soak"),
-            ("thermal-stability-baseline-refresh.yml", "thermal-stability"),
+    def test_fails_when_gmd_workflow_omits_no_configuration_cache(self) -> None:
+        for wf_name, anchor in (
+            ("pss-soak-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
+            ("thermal-stability-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
+            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
+            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n"),
+            ("reusable-verify.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("reusable-verify.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
         ):
-            with self.subTest(workflow=wf_name):
+            with self.subTest(workflow=wf_name, anchor=anchor.strip()):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 target = fixture / ".github/workflows" / wf_name
                 original = target.read_text(encoding="utf-8")
-                needle = f"scope: {current_scope}"
-                self.assertIn(needle, original)
-                target.write_text(
-                    original.replace(
-                        needle,
-                        "scope: app-instrumentation",
-                    ),
-                    encoding="utf-8",
-                )
+                if wf_name == "reusable-verify.yml":
+                    anchor_idx = original.index(anchor)
+                    flag_needle = "            --no-configuration-cache \\\n"
+                    flag_idx = original.index(flag_needle, anchor_idx)
+                    mutated = original[:flag_idx] + original[flag_idx + len(flag_needle):]
+                else:
+                    self.assertIn(anchor, original)
+                    mutated = original.replace(anchor, "", 1)
+                target.write_text(mutated, encoding="utf-8")
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(
-                    "gradle configuration-cache: duplicate (key-version, scope)",
+                    "Gradle Managed Device invocation must pass --no-configuration-cache",
                     result.stderr,
                 )
                 self.assertIn(wf_name, result.stderr)
-                self.assertIn("reusable-verify.yml", result.stderr)
+
+    def test_fails_when_gmd_job_uses_config_cache_steps(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        target = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
+        original = target.read_text(encoding="utf-8")
+        anchor = "      - name: Set up and restore ccache (app-instrumentation)\n"
+        self.assertIn(anchor, original)
+        injected = (
+            "      - name: Restore Gradle configuration cache (pss-soak)\n"
+            "        id: restore-config-cache\n"
+            "        uses: ./.github/actions/setup-gradle-config-cache\n"
+            "        with:\n"
+            "          scope: pss-soak\n"
+            "          key-version: v3\n"
+            "          path: .gradle/configuration-cache\n\n"
+            + anchor
+        )
+        target.write_text(original.replace(anchor, injected, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Gradle Managed Device job must not restore or save .gradle/configuration-cache",
+            result.stderr,
+        )
+        self.assertIn("pss-soak-baseline-refresh.yml", result.stderr)
 
     def test_allows_explicitly_allowlisted_shared_config_cache_scope_pair(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -6385,19 +6487,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
         # Adding an unallowlisted job to the same shared scope must still fail.
-        baseline_profile = fixture / ".github/workflows/baseline-profile-refresh.yml"
-        bp_original = baseline_profile.read_text(encoding="utf-8")
-        bp_needle = "scope: baseline-profile-refresh"
-        self.assertIn(bp_needle, bp_original)
-        baseline_profile.write_text(
-            bp_original.replace(bp_needle, shared_scope),
+        reusable_mutated = reusable.read_text(encoding="utf-8")
+        extra_needle = "scope: app-build"
+        self.assertIn(extra_needle, reusable_mutated)
+        reusable.write_text(
+            reusable_mutated.replace(extra_needle, shared_scope, 1),
             encoding="utf-8",
         )
 
         rejected_result = self._run_guardrails(fixture)
         self.assertNotEqual(rejected_result.returncode, 0)
         self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", rejected_result.stderr)
-        self.assertIn("baseline-profile-refresh.yml", rejected_result.stderr)
+        self.assertIn("app-build", rejected_result.stderr)
 
     def test_physical_device_lab_guardrails_pass_on_hardened_workflow(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -6418,7 +6519,43 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("physical-device-lab.yml (job ftl-instrumentation): FTL dispatch job must target environment: physical-device-lab", result.stderr)
+        self.assertIn("physical-device-lab.yml (job ftl-preflight): preflight job must target environment: physical-device-lab", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_id_token_write_in_preflight(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "  ftl-preflight:\n"
+            "    name: Preflight Firebase Test Lab Configuration\n"
+            "    if: >-\n"
+            "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
+            "      github.ref == 'refs/heads/main'\n"
+            "    environment: physical-device-lab\n"
+            "    runs-on: ubuntu-latest\n"
+            "    timeout-minutes: 5\n"
+            "    permissions:\n"
+            "      contents: read\n"
+        )
+        replacement = needle + "      id-token: write\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("preflight job permissions must be strictly {contents: read} without id-token: write", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_missing_preflight_gate_on_dispatch_job(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "      needs.ftl-preflight.outputs.ftl_configured == 'true' &&\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true'", result.stderr)
 
     def test_physical_device_lab_guardrails_reject_relaxed_main_gate(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -6427,7 +6564,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         needle = (
             "  ftl-instrumentation:\n"
             "    name: Physical ARM64 Instrumentation Dispatch (FTL)\n"
-            "    needs: [build-instrumentation-apks]\n"
+            "    needs: [ftl-preflight, build-instrumentation-apks]\n"
             "    if: >-\n"
             "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
             "      github.ref == 'refs/heads/main' &&\n"
@@ -6435,7 +6572,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         replacement = (
             "  ftl-instrumentation:\n"
             "    name: Physical ARM64 Instrumentation Dispatch (FTL)\n"
-            "    needs: [build-instrumentation-apks]\n"
+            "    needs: [ftl-preflight, build-instrumentation-apks]\n"
             "    if: >-\n"
             "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
             "      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&\n"

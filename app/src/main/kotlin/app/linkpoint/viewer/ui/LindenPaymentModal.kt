@@ -15,11 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -739,7 +735,7 @@ fun LindenPaymentModal(
                             Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
                             Spacer(Modifier.width(4.dp))
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -883,7 +879,7 @@ fun LindenPaymentModal(
                             Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
                             Spacer(Modifier.width(4.dp))
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -1776,7 +1772,7 @@ internal fun BalanceAndPaymentsDialogContent(
                             .testTag("balance_dialog_receive_linden_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCode2,
+                            imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -2106,7 +2102,7 @@ internal fun PaymentNoticeRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Icon(
-                        imageVector = if (notice.status == PaymentStatus.FAILED) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                        imageVector = if (notice.status == PaymentStatus.FAILED) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                         contentDescription = null,
                         tint = statusColor,
                         modifier = Modifier.size(14.dp),

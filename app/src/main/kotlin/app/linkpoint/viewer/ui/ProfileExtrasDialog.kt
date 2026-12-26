@@ -1,15 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.FlightTakeoff
@@ -51,7 +48,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -80,14 +77,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
-
-internal enum class ProfileTab(@param:StringRes val labelRes: Int) {
-    ABOUT(R.string.social_profile_tab_about),
-    GROUPS(R.string.social_profile_tab_groups),
-    PICKS(R.string.social_profile_tab_picks),
-    CLASSIFIEDS(R.string.social_profile_tab_classifieds),
-    NOTES(R.string.social_profile_tab_notes),
-}
 
 /**
  * Full resident profile dialog with desktop viewer (Firestorm / Official Viewer) parity:
@@ -937,7 +926,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(rawUrl, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -1996,7 +1985,7 @@ private fun <T> ProfileSelectableEntryList(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (isSelected(item)) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerLow
                     },
@@ -2215,7 +2204,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_im_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_action_im))
                 }

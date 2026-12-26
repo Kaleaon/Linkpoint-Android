@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -508,7 +507,6 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -820,6 +818,14 @@ fun BuildStudioSheet(
     SyncExternalBuildTransformEffect(selectedObjectId, externalTransformSyncRevision, session.scene::get, transformFields, batchPositionHistory) { canUndo ->
         batchHistoryRevision += 1
         if (canUndo) lastEditWasBatch = true
+        val synced = selectedObjectId?.let(session.scene::get)
+        if (synced != null) {
+            extendedFields.lastAppliedSnapshot = extendedFields.lastAppliedSnapshot?.copy(
+                position = synced.position,
+                scale = synced.scale,
+                rotationEulerDeg = synced.rotation.toEulerDegrees(),
+            )
+        }
     }
     var shapeParams by remember(selectedObjectId) {
         mutableStateOf(
@@ -1152,6 +1158,33 @@ fun BuildStudioSheet(
         }
     }
 
+    var hasBufferedObjectMetadataEdits by remember(selectedObjectId) { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val committedTransformSnapshot = extendedFields.lastAppliedSnapshot
+    val hasBufferedTransformEdits = selectedObject != null && hasBufferedBuildTransformEdits(
+        fields = transformFields,
+        baselinePosition = committedTransformSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO,
+        baselineScale = committedTransformSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f),
+        baselineRotationEulerDeg = committedTransformSnapshot?.rotationEulerDeg ?: initialEuler,
+        posSizeDecimals = posSizeDecimals,
+        rotDecimals = rotDecimals,
+    )
+    val hasUnsavedEdits = selectedObject != null && (hasBufferedObjectMetadataEdits || hasBufferedTransformEdits)
+    val canDismissNow: () -> Boolean = {
+        if (hasUnsavedEdits) {
+            showDiscardConfirm = true
+            false
+        } else {
+            true
+        }
+    }
+    val requestClose: () -> Unit = {
+        if (canDismissNow()) {
+            onClose()
+        }
+    }
+    RegisterDockedToolDismissGuard(canDismissNow)
+
     ThemedToolPanel(
         title =
         if (selectedObject ==
@@ -1186,9 +1219,12 @@ fun BuildStudioSheet(
             }
         },
         accentColor = cs.primary,
-        onClose = onClose,
+        onClose = requestClose,
         showBody = !collapsed,
         headerActions = {
+            if (hasUnsavedEdits) {
+                StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+            }
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
                 onToggle = toggleCollapsed,
@@ -1475,6 +1511,7 @@ fun BuildStudioSheet(
                             onRecordEditTransition = ::recordEditTransition,
                             onStatus = ::setStatus,
                             host = host,
+                            onBufferedMetadataDirtyChange = { hasBufferedObjectMetadataEdits = it },
                         )
                     }
                 }
@@ -1713,6 +1750,22 @@ fun BuildStudioSheet(
             },
             onDismiss = { showDeleteConfirm = false },
             confirmTestTag = "build_delete_confirm",
+        )
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_studio_discard_edits_title),
+            message = stringResource(R.string.world_build_studio_discard_body),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                onClose()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "build_studio_discard_confirm",
+            dismissTestTag = "build_studio_discard_cancel",
         )
     }
 

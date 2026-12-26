@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -208,7 +205,7 @@ private fun AsyncFailureCard(
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else Icons.Filled.ErrorOutline,
+                imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
                 contentDescription = null,
                 tint = cs.onErrorContainer,
                 modifier = Modifier.size(20.dp),
@@ -308,7 +305,7 @@ fun LinkpointInlineStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = if (isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                        imageVector = if (isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                         contentDescription = null,
                         tint = contentColor,
                         modifier = Modifier.size(20.dp),

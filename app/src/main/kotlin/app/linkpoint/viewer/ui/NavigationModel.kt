@@ -2,11 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -32,7 +31,7 @@ enum class NavDestination(
         labelRes = R.string.tab_chat,
         railLabelRes = R.string.tab_chat,
         compactShortLabelRes = R.string.tab_chat_compact,
-        icon = Icons.AutoMirrored.Filled.Chat,
+        icon = LinkpointIcons.Comms.ChatThread,
         isCompactPrimary = true,
         testTagKey = "chat",
     ),
@@ -65,7 +64,7 @@ enum class NavDestination(
         label = "3D World",
         labelRes = R.string.tab_world,
         railLabelRes = R.string.tab_world_rail,
-        icon = Icons.Filled.Public,
+        icon = LinkpointIcons.World.PublicGlobe,
         isCompactPrimary = true,
         testTagKey = "world",
     ),
@@ -182,6 +181,53 @@ enum class NavDestination(
             }
         }
     }
+}
+
+/**
+ * Immutable navigation destination projection consumed by all 21 Linkpoint layout-pack shells,
+ * Zen exit previews, Metro overflow menus, and shared wide-rail fit solvers.
+ */
+@Immutable
+data class NavigationLayoutProjection(
+    val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    val wideItems: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val pivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
+    val overflowItems: List<NavDestination> = wideItems.filterNot { it in pivotItems },
+) {
+    /**
+     * Resolves which destination should be highlighted in compact bottom bars for [destination]:
+     * prefers [destination] directly when visible in [compactItems], then its canonical compact
+     * parent ([NavDestination.compactSelection]), then [NavDestination.MORE] if visible, and
+     * finally the first visible compact item so active selection is never lost.
+     */
+    fun compactSelectionFor(destination: NavDestination): NavDestination {
+        if (destination in compactItems) return destination
+        val canonicalParent = destination.compactSelection()
+        if (canonicalParent in compactItems) return canonicalParent
+        if (NavDestination.MORE in compactItems) return NavDestination.MORE
+        return compactItems.firstOrNull() ?: canonicalParent
+    }
+
+    companion object {
+        val DEFAULT: NavigationLayoutProjection = NavigationLayoutProjection()
+    }
+}
+
+/**
+ * Pure helper that advances or rewinds a compact [NavDestination] within [items] (clamped to bounds),
+ * projecting wide-only destinations through [NavDestination.compactSelection] when not directly visible.
+ */
+internal fun stepCompactDestination(
+    current: NavDestination,
+    step: Int,
+    items: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+): NavDestination {
+    if (items.isEmpty() || step == 0) return current
+    val compactCurrent = if (current in items) current else current.compactSelection()
+    val currentIndex = items.indexOf(compactCurrent)
+    if (currentIndex < 0) return items.first()
+    val targetIndex = (currentIndex + step).coerceIn(0, items.lastIndex)
+    return items[targetIndex]
 }
 
 /**

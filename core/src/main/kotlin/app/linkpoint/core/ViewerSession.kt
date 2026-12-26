@@ -989,7 +989,7 @@ class ViewerSession(
         },
         onCofVersionStale = { appearanceBakeCoordinator.markCofVersionStale() },
     )
-    internal val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    internal val legacyBakeTracker = LegacyBakeTracker()
     internal val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
     internal val appearanceSaveJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     internal val uiAppearanceSaveJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
@@ -1032,7 +1032,7 @@ class ViewerSession(
             }
         },
         awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
-        onCancelLegacyBake = { appearanceBakeJob.getAndSet(null)?.cancel() },
+        onCancelLegacyBake = { legacyBakeTracker.clearAndTakeJob()?.cancel() },
     )
 
     @Volatile internal var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
@@ -3718,12 +3718,6 @@ class ViewerSession(
         objectName: String = "",
         objectId: UUID? = null,
     ): BuyObjectResult = inventoryRlvaHandler.buyObjectAsync(localId, saleType, salePrice, objectName, objectId)
-
-    @Deprecated(
-        message = "Use buyObjectAsync so Contents subfolder creation runs asynchronously without blocking.",
-        replaceWith = ReplaceWith("buyObjectAsync(localId, saleType, salePrice, objectName, objectId)"),
-    )
-    fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult = inventoryRlvaHandler.buyObject(localId, saleType, salePrice, objectName, objectId)
     fun renameObject(localId: Long, name: String, description: String) = inventoryRlvaHandler.renameObject(localId, name, description)
     // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
 
@@ -3777,7 +3771,7 @@ class ViewerSession(
     fun clearAppearanceSyncStatus() = outfitAppearanceHandler.clearAppearanceSyncStatus()
     internal fun hasActiveAppearanceSaveOrLegacyBake(): Boolean = uiAppearanceSaveJob.get() != null ||
         appearanceSaveJob.get() != null ||
-        appearanceBakeJob.get() != null
+        legacyBakeTracker.currentJob() != null
 
     fun launchAppearanceSave(
         context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
@@ -4113,10 +4107,10 @@ class ViewerSession(
     val hasPendingHoverHeightOverride: Boolean
         get() = synchronized(hoverOverrideLock) { localHoverHeightOverride != null }
 
+    internal val hoverHeightSync = ViewerSessionHoverHeightSync(this)
+    val hoverSyncRegionGeneration: StateFlow<Long> get() = hoverHeightSync.regionGeneration
     internal fun clearLocalHoverHeightOverride() = shapeAppearanceHandler.clearLocalHoverHeightOverride()
-    internal fun activeAvatarHoverZ(
-        appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId),
-    ): Float = shapeAppearanceHandler.activeAvatarHoverZ(appearance)
+    internal fun activeAvatarHoverZ(appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId)): Float = shapeAppearanceHandler.activeAvatarHoverZ(appearance)
     internal val udpAssetUploader = UdpAssetUploader(
         scope = scope,
         sendPacket = { packet -> circuit?.send(packet) },
@@ -4138,6 +4132,7 @@ class ViewerSession(
 
     internal val agentLanguageLock = Any()
     internal var agentLanguagePending: AgentLanguageRequest? = null
+
     @Volatile internal var agentLanguageJob: Job? = null
 
     @JvmName("selfAvatarBoundingSize")
@@ -6559,16 +6554,3 @@ class ViewerSession(
     internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
         messageSyncHandler.appendLiveChat(trackUnread, create)
 }
-
-internal enum class AutoPilotFlightSuppressionReason {
-    SIM_FORCED_LANDING,
-    VERTICAL_STALL,
-}
-
-internal data class AutoPilotFlightSuppression(
-    val reason: AutoPilotFlightSuppressionReason,
-    val suppressedAtMs: Long,
-    val targetX: Float,
-    val targetY: Float,
-    val targetZ: Float,
-)
