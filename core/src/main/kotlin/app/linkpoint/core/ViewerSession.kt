@@ -3852,6 +3852,61 @@ class ViewerSession(
     fun resolveAttachmentPointName(itemId: UUID): String? = resolveAttachmentPointId(itemId)?.let(WornAttachmentTracker::canonicalNameForPointId)
 
     fun resolveAttachmentPointId(itemId: UUID): Int? = outfitAppearanceHandler.resolveAttachmentPointId(itemId)
+
+    /**
+     * Read-only RLVa check for whether detaching (or moving off its current point) an attachment
+     * identified by [itemId] / [targetId] is blocked, returning the typed [SessionNoticeReason]
+     * or `null` if permitted. Performs no network round-trips.
+     */
+    fun queryRlvaDetachBlockReason(
+        itemId: UUID,
+        targetId: UUID = itemId,
+        rawPointName: String = "",
+    ): SessionNoticeReason? = (
+        attachmentRlvaGate.canDetachInventoryItem(
+            itemId = itemId,
+            targetId = targetId,
+            rawPointName = rawPointName,
+        ) as? AttachmentRlvaGate.Decision.Blocked
+        )?.typedReason
+
+    /**
+     * Read-only RLVa check for whether detaching (or moving off its current point) an inventory
+     * attachment [item] is blocked, returning the typed [SessionNoticeReason] or `null` if
+     * permitted. Performs no network round-trips.
+     */
+    fun queryRlvaDetachBlockReason(
+        item: InventoryItem,
+        rawPointName: String = "",
+    ): SessionNoticeReason? {
+        val targetId = _inventory.value.linkTargetId(item)
+        return queryRlvaDetachBlockReason(
+            itemId = item.id,
+            targetId = targetId,
+            rawPointName = rawPointName,
+        )
+    }
+
+    /**
+     * Read-only RLVa check for whether attaching (or replacing when [add] is `false`) inventory
+     * [item] at [attachmentPt] is blocked, returning the typed [SessionNoticeReason] or `null`
+     * if permitted. Performs no network round-trips.
+     */
+    fun queryRlvaAttachInventoryItemBlockReason(
+        item: InventoryItem,
+        attachmentPt: Int = 0,
+        add: Boolean = true,
+    ): SessionNoticeReason? {
+        val targetId = _inventory.value.linkTargetId(item)
+        return (
+            attachmentRlvaGate.canAttachInventoryItem(
+                itemId = item.id,
+                targetId = targetId,
+                attachmentPt = attachmentPt,
+                add = add,
+            ) as? AttachmentRlvaGate.Decision.Blocked
+            )?.typedReason
+    }
     internal fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> = outfitAppearanceHandler.parseCategoryVersionUuids(raw)
     internal fun applyCategoryVersions(versions: Map<UUID, Int>) = outfitAppearanceHandler.applyCategoryVersions(versions)
     internal fun hasItemFetchCapability(): Boolean = !_capabilities.value["FetchInventory2"].isNullOrBlank() ||

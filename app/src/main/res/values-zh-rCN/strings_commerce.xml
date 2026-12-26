@@ -9,7 +9,7 @@
     <string name="commerce_area_search_filter_sale_header">出售</string>
     <string name="commerce_area_search_sale_badge">出售中 · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">转换.dae → glTF 2.0</string>
-    <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">将 Collada XML 几何美图、常态、紫外线和材料转换为 二进制 glTF 2.0 (. glb)…</string>
+    <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">正在将 Collada XML 几何体、法线、UV 和材质转换为二进制 glTF 2.0 (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">网格准备( %1$s 三进制)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">重新转换为 glTF</string>
     <string name="commerce_asset_upload_preview_c_save_glb">保存.glb</string>

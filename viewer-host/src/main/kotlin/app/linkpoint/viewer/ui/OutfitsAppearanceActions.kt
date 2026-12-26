@@ -700,7 +700,10 @@ suspend fun executeInventoryFolderFetch(
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    context?.let { ViewerHostBridge.formatExceptionUserFacing(it, e) } ?: fallbackError
+    val normalizedFallback = fallbackError.ifBlank { "Could not load inventory folder." }
+    context?.let { ViewerHostBridge.formatExceptionUserFacing(it, e) }
+        ?.takeIf { it.isNotBlank() }
+        ?: normalizedFallback
 }
 
 const val SAVED_OUTFIT_PREFETCH_BATCH_SIZE = 8
