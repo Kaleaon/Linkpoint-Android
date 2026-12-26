@@ -1081,6 +1081,8 @@
     <string name="shell_bug_report_circuit">Circuit: %1$s</string>
     <string name="shell_bug_report_clear">Clear</string>
     <string name="shell_bug_report_clear_all">Clear All</string>
+    <string name="shell_bug_report_clear_staging_failed">Could not safely clear reports. Recoverable diagnostic files were retained.</string>
+    <string name="shell_bug_report_restore_staging_failed">Undo could not restore every file. Existing and staged diagnostic files were retained.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Clear Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Clear selected snapshot image</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

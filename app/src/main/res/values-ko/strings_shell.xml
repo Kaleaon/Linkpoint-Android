@@ -1040,6 +1040,8 @@
     <string name="shell_bug_report_circuit">회로: %1$s</string>
     <string name="shell_bug_report_clear">지우기</string>
     <string name="shell_bug_report_clear_all">모든 것</string>
+    <string name="shell_bug_report_clear_staging_failed">보고서를 안전하게 지울 수 없습니다. 복구 가능한 진단 파일을 보존했습니다.</string>
+    <string name="shell_bug_report_restore_staging_failed">모든 파일을 복원할 수 없습니다. 기존 진단 파일과 임시 보관 파일을 보존했습니다.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">명확한 이동할 수 있는 .filamat Shader 캐시</string>
     <string name="shell_bug_report_clear_snapshot_cd">선택한 스냅샷 이미지 지우기</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

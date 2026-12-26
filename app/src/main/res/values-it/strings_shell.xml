@@ -1114,6 +1114,8 @@
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Cancella</string>
     <string name="shell_bug_report_clear_all">Cancella tutto</string>
+    <string name="shell_bug_report_clear_staging_failed">Impossibile cancellare i rapporti in modo sicuro. I file di diagnostica recuperabili sono stati conservati.</string>
+    <string name="shell_bug_report_restore_staging_failed">Impossibile ripristinare tutti i file. I file di diagnostica esistenti e temporaneamente archiviati sono stati conservati.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Svuota cache shader mobile .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Rimuovi immagine istantanea selezionata</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

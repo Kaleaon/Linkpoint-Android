@@ -1354,6 +1354,10 @@ fun DiagnosticsAndBugReportsContent(
                             onClick = {
                                 scope.launch {
                                     val handle = host.bugReporter.clearAllForUndoAsync()
+                                    if (!handle.stagingSucceeded) {
+                                        statusNotice = ctx.getString(R.string.shell_bug_report_clear_staging_failed)
+                                        return@launch
+                                    }
                                     val clearedCount = handle.clearedCount
                                     val msg = ctx.resources.getQuantityString(
                                         R.plurals.shell_bug_report_cleared_undo,
@@ -1361,17 +1365,13 @@ fun DiagnosticsAndBugReportsContent(
                                         clearedCount,
                                     )
                                     val undoLabel = ctx.getString(R.string.shell_undo_action)
-                                    var restored = false
-                                    try {
-                                        val undone = showUndoSnackbar(snack, msg, undoLabel) {}
-                                        if (undone) {
-                                            host.bugReporter.restoreClearedReportsAsync(handle)
-                                            restored = true
+                                    val undone = showUndoSnackbar(snack, msg, undoLabel) {}
+                                    if (undone) {
+                                        if (!host.bugReporter.restoreClearedReportsAsync(handle)) {
+                                            statusNotice = ctx.getString(R.string.shell_bug_report_restore_staging_failed)
                                         }
-                                    } finally {
-                                        if (!restored) {
-                                            host.bugReporter.discardUndoClear(handle)
-                                        }
+                                    } else {
+                                        host.bugReporter.discardUndoClear(handle)
                                     }
                                 }
                             },

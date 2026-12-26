@@ -1114,6 +1114,8 @@
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Afastem-se.</string>
     <string name="shell_bug_report_clear_all">Tudo limpo.</string>
+    <string name="shell_bug_report_clear_staging_failed">Não foi possível limpar os relatórios com segurança. Os arquivos de diagnóstico recuperáveis foram preservados.</string>
+    <string name="shell_bug_report_restore_staging_failed">Não foi possível restaurar todos os arquivos. Os arquivos de diagnóstico existentes e armazenados temporariamente foram preservados.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Limpar cache de shaders .filamat móvel</string>
     <string name="shell_bug_report_clear_snapshot_cd">Limpar imagem de captura selecionada</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
