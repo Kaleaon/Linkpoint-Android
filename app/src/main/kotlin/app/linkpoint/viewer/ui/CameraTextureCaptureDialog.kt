@@ -143,15 +143,6 @@ internal enum class CameraCaptureMode {
 }
 
 /** Preview channel displayed inside [CameraTextureCaptureDialog] when in [CameraCaptureMode.PBR_MATERIAL]. */
-internal enum class PbrPreviewChannel(
-    val tagSuffix: String,
-    val labelRes: Int,
-) {
-    BASE_COLOR(tagSuffix = "base_color", labelRes = R.string.upload_pbr_channel_base_color),
-    NORMAL(tagSuffix = "normal", labelRes = R.string.upload_pbr_channel_normal),
-    ROUGHNESS(tagSuffix = "roughness", labelRes = R.string.upload_pbr_channel_roughness),
-    OCCLUSION(tagSuffix = "occlusion", labelRes = R.string.upload_pbr_channel_occlusion),
-}
 
 internal fun buildCameraCaptureResolutionSelector(
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
