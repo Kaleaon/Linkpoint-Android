@@ -101,6 +101,7 @@
     <string name="dest_grid_console_empty_all_severities_off">すべての重要度フィルターがオフになっています。レベルを有効にするか、フィルターを解除してバッファ済みログを表示してください。</string>
     <string name="dest_grid_console_empty_filter_no_match">現在の重要度フィルターと検索条件に一致するバッファ済みログがありません。</string>
     <string name="dest_grid_console_empty_query_no_match">\"%1$s\" に一致するバッファ済みログがありません。</string>
+    <string name="dest_grid_console_empty_title">テレメトリログがありません</string>
     <string name="dest_grid_console_errors_count">ERRORS: %1$dの</string>
     <string name="dest_grid_console_errors_empty">エラーのテレメトリーエントリが記録されていない。</string>
     <string name="dest_grid_console_export_create_failed">MediaStore がダウンロードに %1$s を作成できませんでした。</string>
@@ -108,6 +109,7 @@
     <string name="dest_grid_console_export_unknown_error">不明なエラー</string>
     <string name="dest_grid_console_filter_label">フィルタ テレメトリー ログ</string>
     <string name="dest_grid_console_info_count">情報: %1$d</string>
+    <string name="dest_grid_console_no_match_title">一致するログがありません</string>
     <string name="dest_grid_console_pause">一時停止</string>
     <string name="dest_grid_console_resume">再開</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -490,6 +492,12 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · 警告 %1$d 件</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">ロックされた%1$d個のプリムは削除できません。先に権限タブでロックを解除してください。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">%1$d個のプリムを削除 · ロック済み%2$d個を保護</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">%1$d個のプリムを削除しました</item>
     </plurals>
@@ -702,7 +710,7 @@
     <string name="offline_outbox_banner_title">送信トレイの準備完了</string>
     <string name="offline_outbox_build_dialog_edit_title">予約済みスタジオビルドを編集</string>
     <string name="offline_outbox_build_fee_cap_label">承認済みアップロード料金上限 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">競合時にリモートのインワールド編集を上書き</string>
+    <string name="offline_outbox_build_quoted_fee_hint">前回の見積もりアップロード料金: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">同梱テクスチャと PBR マテリアルをアップロード</string>
     <string name="offline_outbox_compose_notecard">新しいノートカード下書き</string>
     <string name="offline_outbox_discard_confirm_body">この予約項目はオフライン送信トレイから完全に削除されます。</string>
@@ -753,8 +761,10 @@
     <string name="offline_outbox_status_syncing">同期中…</string>
     <string name="offline_outbox_sync_error_build_conflict">インワールドのリモート編集とこのビルドが競合しました。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">アップロード料金が承認上限を超えています。項目を編集して承認してください。</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">アップロード料金（L$%1$d）が承認済みL$上限を超えています。キュー項目を編集して承認してください。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">予約済みの .pfs ビルドファイルを読み取れませんでした。</string>
     <string name="offline_outbox_sync_error_build_interrupted">ビルド同期が中断されました。再試行するとプリムを重複させずに再開します。</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">このキュー登録済みビルドの対象区画にいません。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">土地権限、ランドインパクト、または RLVa によりこのビルドはブロックされました。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">この予約ビルドの対象リージョンにいません。</string>
     <string name="offline_outbox_sync_error_generic">同期に失敗しました。接続が安定してから再試行してください。</string>
@@ -1440,7 +1450,10 @@
     <string name="shell_dest_oar_import_failed">OARインポートに失敗しました: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">選択した OAR アーカイブを開けませんでした</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">%3$sから%1$d個のプリム（アーカイブ%2$d件）をインポートしました。</item>
+        <item quantity="other">%3$sから%1$d個のプリム（アセット%2$d件を読み込み）をインポートしました。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">%4$sから%1$d個のプリム（アセット%2$d件を読み込み、%3$d件をスキップ）をインポートしました。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">アーカイブがこの端末の上限（%1$s件のエントリ）を超えています。</string>
     <string name="shell_dest_oar_limit_entry_size">アーカイブ内のエントリがこの端末のファイルサイズ上限（%1$s）を超えています。</string>
@@ -1643,7 +1656,7 @@
     <string name="shell_login_mode_offline">オフライン</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_offline_build_studio">オフラインビルドスタジオ</string>
-    <string name="shell_login_orbital_cockpit_link">オリジナル・コクピットリンク</string>
+    <string name="shell_login_orbital_cockpit_link">オービタル・コックピットリンク</string>
     <string name="shell_login_overlay_controls">操作とキー割り当て</string>
     <string name="shell_login_overlay_developer_settings">開発者向け設定</string>
     <string name="shell_login_overlay_diagnostics">診断とバグ報告</string>
@@ -1784,7 +1797,9 @@
     <string name="shell_notification_badge_new">新着</string>
     <string name="shell_notification_bell_do_not_disturb_cd">おやすみモード有効</string>
     <string name="shell_notification_bell_security_warning_cd">セキュリティ警告が保留中</string>
-    <string name="shell_notification_center_accept">承認</string>
+    <string name="shell_notification_center_accept_friend">フレンドを承認</string>
+    <string name="shell_notification_center_accept_item">アイテムを受け取る</string>
+    <string name="shell_notification_center_accept_teleport">テレポートを承認</string>
     <string name="shell_notification_center_blocked_unsafe_link">ブロックされていないリンク:%1$s</string>
     <string name="shell_notification_center_call_back">折り返す</string>
     <string name="shell_notification_center_clear_read">明確な読書</string>
@@ -1798,17 +1813,22 @@
     <string name="shell_notification_center_do_not_disturb">捨てるべきではないです</string>
     <string name="shell_notification_center_from">から: %1$s</string>
     <string name="shell_notification_center_grant">助成金</string>
+    <string name="shell_notification_center_join_chat">チャットに参加</string>
+    <string name="shell_notification_center_join_group">グループに参加</string>
     <string name="shell_notification_center_mark_all_read">マーク・オール・リード</string>
     <string name="shell_notification_center_no_notifications_in">%1$sで通知なし</string>
     <string name="shell_notification_center_notifications">インフォメーション</string>
     <string name="shell_notification_center_ok">お問い合わせ</string>
     <string name="shell_notification_center_open_external_web_link">外部リンクを開く?</string>
+    <string name="shell_notification_center_open_group_chat">グループチャットを開く</string>
     <string name="shell_notification_center_open_link">リンク集</string>
     <string name="shell_notification_center_owner">%1$s・所有者:%2$s</string>
     <string name="shell_notification_center_requested">要求される: %1$s</string>
     <string name="shell_notification_center_response">ソリューション</string>
+    <string name="shell_notification_center_send_teleport">テレポートを送信</string>
     <string name="shell_notification_center_show_all">すべて表示</string>
     <string name="shell_notification_center_submit">参加申し込み</string>
+    <string name="shell_notification_center_teleport_now">今すぐテレポート</string>
     <string name="shell_notification_center_this_link_will_open_in">このリンクは、Linkpointの外部のデバイスブラウザで開きます。 続行する前にホストを確認します。</string>
     <string name="shell_notification_drawer_open_full_screen_cd">通知画面を全画面で開く</string>
     <string name="shell_notification_hub_empty_im">ソーシャルまたは対応が必要な通知はありません</string>

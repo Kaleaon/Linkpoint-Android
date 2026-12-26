@@ -86,6 +86,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.PbrMaterialSynthesizer
 import app.linkpoint.core.image.PbrSynthesisParams
@@ -116,6 +117,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,15 +146,6 @@ internal enum class CameraCaptureMode {
 }
 
 /** Preview channel displayed inside [CameraTextureCaptureDialog] when in [CameraCaptureMode.PBR_MATERIAL]. */
-internal enum class PbrPreviewChannel(
-    val tagSuffix: String,
-    val labelRes: Int,
-) {
-    BASE_COLOR(tagSuffix = "base_color", labelRes = R.string.upload_pbr_channel_base_color),
-    NORMAL(tagSuffix = "normal", labelRes = R.string.upload_pbr_channel_normal),
-    ROUGHNESS(tagSuffix = "roughness", labelRes = R.string.upload_pbr_channel_roughness),
-    OCCLUSION(tagSuffix = "occlusion", labelRes = R.string.upload_pbr_channel_occlusion),
-}
 
 internal fun buildCameraCaptureResolutionSelector(
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
@@ -335,6 +329,14 @@ private fun defaultCameraSessionBinder(
     }
 }
 
+/** Snapshot of resident PBR preview buffers in [CameraTextureCaptureDialog] for diagnostics and tests. */
+internal data class PbrPreviewBufferSnapshot(
+    val hasCapturedBitmap: Boolean,
+    val hasPreviewSourceRgba: Boolean,
+    val hasSynthesizedMaps: Boolean,
+    val hasChannelBitmap: Boolean,
+)
+
 /**
  * CameraX square-crop texture capture dialog with optional 2x2 tile-edge preview.
  *
@@ -362,9 +364,10 @@ internal fun CameraTextureCaptureDialog(
     )? = null,
     onSnapAction: ((ImageCapture, onSuccess: (Bitmap) -> Unit, onFailure: (String) -> Unit) -> Unit)? = null,
     pbrPreviewDebounceMs: Long = PBR_SLIDER_DEBOUNCE_MS,
-    pbrSynthesizer: (size: Int, rgbaBottomUp: ByteArray, params: PbrSynthesisParams) -> SynthesizedPbrMaps =
-        PbrMaterialSynthesizer::synthesize,
+    pbrSynthesizer: ((size: Int, rgbaBottomUp: ByteArray, params: PbrSynthesisParams) -> SynthesizedPbrMaps)? = null,
     pbrParamsState: MutableState<PbrSynthesisParams>? = null,
+    memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
+    onPbrBufferStateChanged: ((PbrPreviewBufferSnapshot) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -395,51 +398,125 @@ internal fun CameraTextureCaptureDialog(
     var pbrChannelBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pbrSynthesizing by remember { mutableStateOf(false) }
     var pbrConfirming by remember { mutableStateOf(false) }
+    var pbrPreviewTrimmed by remember { mutableStateOf(false) }
+    var pbrPreviewReloadNonce by remember { mutableIntStateOf(0) }
+    var pbrPreviewJob by remember { mutableStateOf<Job?>(null) }
     var pbrConfirmJob by remember { mutableStateOf<Job?>(null) }
 
-    LaunchedEffect(mode, capturedBitmap, previewCap) {
+    fun reportPbrBufferState() {
+        onPbrBufferStateChanged?.invoke(
+            PbrPreviewBufferSnapshot(
+                hasCapturedBitmap = capturedBitmap?.let { !it.isRecycled } == true,
+                hasPreviewSourceRgba = pbrPreviewSourceRgba != null,
+                hasSynthesizedMaps = synthesizedPbrMaps != null,
+                hasChannelBitmap = pbrChannelBitmap?.let { !it.isRecycled } == true,
+            ),
+        )
+    }
+
+    fun clearAllPbrPreviewBuffers() {
+        pbrPreviewJob?.cancel()
+        pbrPreviewJob = null
+        pbrSynthesizing = false
+        pbrPreviewSourceRgba = null
+        synthesizedPbrMaps = null
+        pbrChannelBitmap = null
+        reportPbrBufferState()
+    }
+
+    LaunchedEffect(memoryTrimEvents) {
+        val trimFlow = memoryTrimEvents ?: return@LaunchedEffect
+        trimFlow.drop(1).collect { event ->
+            when (event.tier) {
+                MemoryTrimTier.MODERATE -> Unit
+
+                MemoryTrimTier.NORMAL -> {
+                    pbrPreviewJob?.cancel()
+                    pbrPreviewJob = null
+                    pbrSynthesizing = false
+                    if (!pbrConfirming && !captureBusy) {
+                        pbrChannelBitmap = null
+                    }
+                    reportPbrBufferState()
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> {
+                    if (capturedBitmap != null) {
+                        pbrPreviewTrimmed = true
+                    }
+                    clearAllPbrPreviewBuffers()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(mode, capturedBitmap, previewCap, pbrPreviewReloadNonce) {
         val bmp = capturedBitmap?.takeUnless { it.isRecycled }
         if (mode != CameraCaptureMode.PBR_MATERIAL || bmp == null) {
-            pbrPreviewSourceRgba = null
-            synthesizedPbrMaps = null
-            pbrSynthesizing = false
+            pbrPreviewTrimmed = false
+            clearAllPbrPreviewBuffers()
             return@LaunchedEffect
         }
+        pbrPreviewTrimmed = false
         pbrSynthesizing = true
         synthesizedPbrMaps = null
         pbrPreviewSourceRgba = withContext(Dispatchers.Default) {
             LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = previewCap)
         }
+        reportPbrBufferState()
     }
 
     LaunchedEffect(mode, pbrPreviewSourceRgba, pbrParams, pbrPreviewDebounceMs) {
         val source = pbrPreviewSourceRgba
         if (mode != CameraCaptureMode.PBR_MATERIAL || source == null) {
+            pbrPreviewJob?.cancel()
+            pbrPreviewJob = null
             synthesizedPbrMaps = null
             pbrSynthesizing = false
+            reportPbrBufferState()
             return@LaunchedEffect
         }
         val shouldDebounce = synthesizedPbrMaps != null && pbrPreviewDebounceMs > 0L
         pbrSynthesizing = true
-        if (shouldDebounce) {
-            delay(pbrPreviewDebounceMs)
+        val job = launch {
+            try {
+                if (shouldDebounce) {
+                    delay(pbrPreviewDebounceMs)
+                }
+                val maps = withContext(Dispatchers.Default) {
+                    pbrSynthesizer?.invoke(source.first, source.second, pbrParams)
+                        ?: PbrMaterialSynthesizer.synthesize(
+                            size = source.first,
+                            rgbaBottomUp = source.second,
+                            params = pbrParams,
+                            reuseInputBuffer = false,
+                        )
+                }
+                synthesizedPbrMaps = maps
+                pbrPreviewTrimmed = false
+            } finally {
+                if (pbrPreviewJob === coroutineContext[Job]) {
+                    pbrPreviewJob = null
+                    pbrSynthesizing = false
+                }
+                reportPbrBufferState()
+            }
         }
-        val maps = withContext(Dispatchers.Default) {
-            pbrSynthesizer(source.first, source.second, pbrParams)
-        }
-        synthesizedPbrMaps = maps
-        pbrSynthesizing = false
+        pbrPreviewJob = job
+        job.join()
     }
 
     LaunchedEffect(mode, synthesizedPbrMaps, pbrChannel) {
         val maps = synthesizedPbrMaps
         if (mode != CameraCaptureMode.PBR_MATERIAL || maps == null) {
             pbrChannelBitmap = null
+            reportPbrBufferState()
             return@LaunchedEffect
         }
         pbrChannelBitmap = withContext(Dispatchers.Default) {
             LocalTextureBitmapHelper.pbrChannelToPreviewBitmap(maps, pbrChannel)
         }
+        reportPbrBufferState()
     }
 
     DisposableEffect(pbrChannelBitmap) {
@@ -454,6 +531,7 @@ internal fun CameraTextureCaptureDialog(
     DisposableEffect(Unit) {
         onDispose {
             dialogDisposed.set(true)
+            pbrPreviewJob?.cancel()
             pbrConfirmJob?.cancel()
             captureExecutor.shutdown()
         }
@@ -610,7 +688,7 @@ internal fun CameraTextureCaptureDialog(
                 val activeMaps = synthesizedPbrMaps
                 val isPbrBusy = mode == CameraCaptureMode.PBR_MATERIAL && (pbrSynthesizing || pbrConfirming)
                 val canConfirmPbr = mode != CameraCaptureMode.PBR_MATERIAL ||
-                    (activeMaps != null && !pbrSynthesizing && !pbrConfirming)
+                    ((activeMaps != null || pbrPreviewTrimmed) && !pbrSynthesizing && !pbrConfirming)
                 ThemedButton(
                     enabled = !isConfirmBusy && canConfirmPbr,
                     onClick = {
@@ -627,8 +705,11 @@ internal fun CameraTextureCaptureDialog(
                                 val targetBitmap = previewBmp
                                 val targetParams = pbrParams
                                 pbrConfirmJob?.cancel()
+                                // Release preview buffers (~5.25 MiB at 1024 px) before full-res synthesis starts.
+                                clearAllPbrPreviewBuffers()
                                 pbrConfirming = true
                                 pbrConfirmJob = coroutineScope.launch {
+                                    var delivered = false
                                     try {
                                         val fullMaps = withContext(Dispatchers.Default) {
                                             if (dialogDisposed.get() || targetBitmap.isRecycled) {
@@ -643,7 +724,13 @@ internal fun CameraTextureCaptureDialog(
                                                 if (dialogDisposed.get() || !isActive) {
                                                     return@withContext null
                                                 }
-                                                pbrSynthesizer(fullSize, fullRgba, targetParams)
+                                                pbrSynthesizer?.invoke(fullSize, fullRgba, targetParams)
+                                                    ?: PbrMaterialSynthesizer.synthesize(
+                                                        size = fullSize,
+                                                        rgbaBottomUp = fullRgba,
+                                                        params = targetParams,
+                                                        reuseInputBuffer = true,
+                                                    )
                                             } catch (ce: CancellationException) {
                                                 throw ce
                                             } catch (_: IllegalStateException) {
@@ -657,10 +744,19 @@ internal fun CameraTextureCaptureDialog(
                                             !targetBitmap.isRecycled &&
                                             pbrParams == targetParams
                                         ) {
+                                            delivered = true
                                             onPbrCaptured(fullMaps, "pbr_scan_$stamp")
                                         }
                                     } finally {
                                         pbrConfirming = false
+                                        if (
+                                            !delivered &&
+                                            !dialogDisposed.get() &&
+                                            capturedBitmap === targetBitmap &&
+                                            !targetBitmap.isRecycled
+                                        ) {
+                                            pbrPreviewReloadNonce += 1
+                                        }
                                     }
                                 }
                             }
@@ -806,7 +902,12 @@ internal fun CameraTextureCaptureDialog(
                         for (channel in PbrPreviewChannel.entries) {
                             ThemedChip(
                                 selected = pbrChannel == channel,
-                                onClick = { pbrChannel = channel },
+                                onClick = {
+                                    pbrChannel = channel
+                                    if (pbrPreviewSourceRgba == null && !pbrConfirming) {
+                                        pbrPreviewReloadNonce += 1
+                                    }
+                                },
                                 label = { Text(stringResource(channel.labelRes)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -821,6 +922,9 @@ internal fun CameraTextureCaptureDialog(
                         onParamsChange = { next ->
                             if (pbrControlsEnabled) {
                                 pbrParams = next
+                                if (pbrPreviewSourceRgba == null) {
+                                    pbrPreviewReloadNonce += 1
+                                }
                             }
                         },
                     )
@@ -2253,6 +2357,7 @@ internal fun BuildStudioPbrScannerCard(
         CameraTextureCaptureDialog(
             mode = CameraCaptureMode.PBR_MATERIAL,
             maxDimension = session.localTextures.maxDimension,
+            memoryTrimEvents = host.creativeToolTrimEvent,
             onDismiss = { showPbrScannerDialog = false },
             onCaptured = { bmp, _ ->
                 if (!bmp.isRecycled) bmp.recycle()
@@ -2318,6 +2423,7 @@ internal fun AssetUploadCaptureDialogs(
         CameraTextureCaptureDialog(
             isConfirmBusy = isEncodingCameraPng,
             maxDimension = cameraMaxDimension,
+            memoryTrimEvents = host?.creativeToolTrimEvent,
             cameraSessionBinder = cameraSessionBinderFactory?.invoke(cameraMaxDimension),
             initialCapturedBitmap = initialCameraBitmap,
             onCaptured = { capturedBitmap, capturedName ->

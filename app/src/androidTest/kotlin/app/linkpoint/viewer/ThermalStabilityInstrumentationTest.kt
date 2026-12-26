@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.login.Grid
@@ -270,11 +271,22 @@ class ThermalStabilityInstrumentationTest {
         assertEquals(40, enabled.teleportIntervalSeconds)
         assertEquals(1_000L, enabled.sampleIntervalMs)
 
+        val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
         val defaultGrid = AndroidLoopbackMultiRegionGrid(regionCount = 2)
-        assertEquals(23, defaultGrid.regions.first().expectedObjectCount)
+        assertEquals(teleportChurnTier.id, defaultGrid.workloadTier.id)
+        assertEquals(
+            teleportChurnTier.textureBudgetPerRegion + teleportChurnTier.meshCount.coerceAtLeast(1) + 3 + (teleportChurnTier.remoteAvatarCount * 2),
+            defaultGrid.regions.first().expectedObjectCount,
+        )
+        assertEquals(teleportChurnTier.particleEmitterCount, defaultGrid.regions.first().particleEmitterCount)
+        assertTrue(
+            "Default canonical soak grid should emit non-zero particle emitters",
+            defaultGrid.regions.first().particleEmitterCount > 0,
+        )
         assertEquals(64L, defaultGrid.regionLocalIdStride)
 
         val denseGrid = AndroidLoopbackMultiRegionGrid(
+            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID),
             regionCount = 2,
             textureSizePx = 512,
             primTexturesPerRegion = 48,
@@ -282,6 +294,10 @@ class ThermalStabilityInstrumentationTest {
             extraAvatarsPerRegion = 12,
         )
         assertEquals(48 + 16 + 3 + (12 * 2), denseGrid.regions.first().expectedObjectCount)
+        assertEquals(
+            CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID).particleEmitterCount,
+            denseGrid.regions.first().particleEmitterCount,
+        )
         assertTrue(
             "Expected dense grid local-ID stride >= 90, got ${denseGrid.regionLocalIdStride}",
             denseGrid.regionLocalIdStride >= 90L,
@@ -396,6 +412,7 @@ class ThermalStabilityInstrumentationTest {
             deviceTier = execConfig.deviceTier,
         )
         val localGrid = AndroidLoopbackMultiRegionGrid(
+            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
             regionCount = MOCK_GRID_REGION_COUNT,
             textureSizePx = execConfig.textureSizePx,
         ).start()
@@ -484,12 +501,15 @@ class ThermalStabilityInstrumentationTest {
                 scenario.onActivity { activity ->
                     try {
                         val surfaceView = WorldSurfaceView(activity).apply {
-                            layoutParams = ViewGroup.LayoutParams(512, 512)
+                            layoutParams = ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX)
                         }
                         val holder = surfaceView.holder
                         val readyCallback = object : SurfaceHolder.Callback {
                             override fun surfaceCreated(h: SurfaceHolder) {
-                                surfaceReady.countDown()
+                                val frame = h.surfaceFrame
+                                if (frame.width() > 0 && frame.height() > 0) {
+                                    surfaceReady.countDown()
+                                }
                             }
 
                             override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -502,8 +522,14 @@ class ThermalStabilityInstrumentationTest {
                         }
                         holder.addCallback(readyCallback)
                         surfaceReadyCallbackRef.set(holder to readyCallback)
-                        activity.setContentView(surfaceView)
-                        if (holder.surface?.isValid == true) {
+                        activity.setContentView(
+                            surfaceView,
+                            ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX),
+                        )
+                        if (holder.surface?.isValid == true &&
+                            holder.surfaceFrame.width() > 0 &&
+                            holder.surfaceFrame.height() > 0
+                        ) {
                             surfaceReady.countDown()
                         }
                         if (useGles) {
@@ -554,6 +580,21 @@ class ThermalStabilityInstrumentationTest {
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
                 assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
+                val realizedFrame = requireNotNull(surfaceReadyCallbackRef.get()?.first?.surfaceFrame) {
+                    "Missing SurfaceHolder for $backendName surface size verification"
+                }
+                assertEquals(
+                    "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder width " +
+                        "(actual=${realizedFrame.width()}x${realizedFrame.height()}); surface must not expand to MATCH_PARENT",
+                    TEST_SURFACE_SIZE_PX,
+                    realizedFrame.width(),
+                )
+                assertEquals(
+                    "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder height " +
+                        "(actual=${realizedFrame.width()}x${realizedFrame.height()}); surface must not expand to MATCH_PARENT",
+                    TEST_SURFACE_SIZE_PX,
+                    realizedFrame.height(),
+                )
                 if (!useGles && requestedFilamentApi == FilamentBackendApi.VULKAN) {
                     assertEquals(
                         "Expected Filament renderer to initialize with Vulkan backend",
@@ -1129,6 +1170,7 @@ class ThermalStabilityInstrumentationTest {
             deviceTier = app.deviceTier,
         )
         val localGrid = AndroidLoopbackMultiRegionGrid(
+            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID),
             regionCount = soakSpec.regionCount,
             textureSizePx = soakSpec.textureSizePx,
             primTexturesPerRegion = soakSpec.primTexturesPerRegion,
@@ -2064,6 +2106,7 @@ class ThermalStabilityInstrumentationTest {
             "emulator",
         )
 
+        private const val TEST_SURFACE_SIZE_PX = 512
         internal const val ARG_REQUIRE_HARDWARE_VULKAN = "linkpoint.requireHardwareVulkan"
         internal const val ARG_BASELINE_CAPTURE_MODE = BaselineCaptureGate.ARG_BASELINE_CAPTURE_MODE
 

@@ -42,6 +42,9 @@ import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
@@ -657,5 +660,177 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_radial_scrim").performClick()
         composeRule.waitForIdle()
         assertEquals("Tapping full-viewport scrim must dismiss radial menu", 1, dismissCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun worldChatBarBookMode2dEditStaysHingeSafeAndPreservesLandscapeCustomPosition() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bookHinge = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 768)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val savedLandscapePos = Hud2dClusterPosition(0f, 0.5f)
+        var posture by mutableStateOf(bookPosture)
+        lateinit var density: Density
+
+        try {
+            host.closePlacesDrawer()
+            host.setHud2dClusterPosition(
+                clusterId = Hud2dClusterId.CHAT_BAR,
+                position = savedLandscapePos,
+                orientation = Hud2dLayoutOrientation.LANDSCAPE,
+            )
+
+            composeRule.setContent {
+                density = LocalDensity.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides LayoutDirection.Ltr,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.requestHud2dEditLayoutMode()
+            }
+            composeRule.waitForIdle()
+
+            // Confirm 2D HUD edit mode is active.
+            val _ = composeRule.onNodeWithTag("world_hud_2d_edit_done").assertIsDisplayed()
+
+            // In BOOK posture, CHAT_BAR must stay disjoint from the vertical hinge in default alignment
+            // without exposing drag handles or overwriting saved LANDSCAPE coordinates.
+            val bookChatBounds = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.CHAT_BAR.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge(
+                label = "CHAT_BAR during BOOK 2D edit mode",
+                boundsDp = bookChatBounds,
+                density = density,
+                hingeBoundsPx = bookHinge,
+                posture = bookPosture,
+                expectedSide = LayoutDirection.Ltr,
+            )
+            composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.CHAT_BAR.key}").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.CHAT_BAR.key}").assertDoesNotExist()
+            assertEquals(
+                "Saved LANDSCAPE CHAT_BAR position must remain intact during BOOK 2D edit mode",
+                savedLandscapePos,
+                host.hudOverlayLayoutSettings.value.clusterPositionFor(
+                    Hud2dClusterId.CHAT_BAR,
+                    Hud2dLayoutOrientation.LANDSCAPE,
+                ),
+            )
+
+            // Unfolding back to FLAT immediately restores 2D grid editing and the intact LANDSCAPE position.
+            composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+            composeRule.waitForIdle()
+            val _ = composeRule
+                .onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.CHAT_BAR.key}")
+                .assertIsDisplayed()
+            val flatChatBounds = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.CHAT_BAR.key}")
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Unfolded FLAT CHAT_BAR must move up from book-mode bottom alignment to saved LANDSCAPE row " +
+                    "(flatTop=${flatChatBounds.top}, bookTop=${bookChatBounds.top})",
+                flatChatBounds.top.value < bookChatBounds.top.value - 100f,
+            )
+            assertTrue(
+                "Unfolded FLAT CHAT_BAR must restore saved left-edge LANDSCAPE position " +
+                    "(flatLeft=${flatChatBounds.left}, bookLeft=${bookChatBounds.left})",
+                flatChatBounds.left.value < bookChatBounds.left.value - 100f,
+            )
+            assertEquals(
+                "Saved LANDSCAPE CHAT_BAR position must remain intact after unfolding to FLAT",
+                savedLandscapePos,
+                host.hudOverlayLayoutSettings.value.clusterPositionFor(
+                    Hud2dClusterId.CHAT_BAR,
+                    Hud2dLayoutOrientation.LANDSCAPE,
+                ),
+            )
+        } finally {
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.LANDSCAPE)
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.PORTRAIT)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun worldDockedOverlayBandPreservesToolStateAcross600dpPlacementTransition() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var containerWidthDp by mutableStateOf(420.dp)
+
+        try {
+            host.closePlacesDrawer()
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(containerWidthDp)
+                            .fillMaxHeight(),
+                    ) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+            }
+            composeRule.waitForIdle()
+
+            // Below 600dp: docked tool mounts in BOTTOM_SHEET inside WorldDockedBottomCenterColumn.
+            val _ = composeRule.onNodeWithTag("world_docked_bottom_center_column").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertDoesNotExist()
+
+            val slurlInput = composeRule.onNodeWithTag("places_slurl_input")
+            val _ = slurlInput.assertIsDisplayed()
+            val _ = slurlInput.performClick()
+            slurlInput.performTextInput("secondlife://Ahern/128/128/24")
+            composeRule.waitForIdle()
+            val _ = slurlInput.assertTextContains("secondlife://Ahern/128/128/24")
+
+            // Cross 600dp upward -> TRAILING_SIDE_DRAWER: local tool input must survive intact.
+            composeRule.runOnUiThread { containerWidthDp = 720.dp }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("places_slurl_input")
+                .assertIsDisplayed()
+                .assertTextContains("secondlife://Ahern/128/128/24")
+
+            // Cross 600dp downward -> BOTTOM_SHEET: local tool input must still survive intact.
+            composeRule.runOnUiThread { containerWidthDp = 420.dp }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_docked_bottom_center_column").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("places_slurl_input")
+                .assertIsDisplayed()
+                .assertTextContains("secondlife://Ahern/128/128/24")
+        } finally {
+            host.closePlacesDrawer()
+        }
     }
 }

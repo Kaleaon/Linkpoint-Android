@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
@@ -301,6 +302,23 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = false,
                 useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_ime_open",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                imeBottomDp = 280f,
             ),
         )
     }
@@ -1514,6 +1532,89 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
+    fun matrixScreenHostNonWorldWithShellChromeReservesBottomDockClearanceOnce() {
+        var reportedBottomInsetDp = 0f
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_non_world_shell_insets",
+            displayName = "Synthetic Non-World Shell Insets",
+            tier = "tooling",
+            composableName = "SyntheticNonWorldShellInsets",
+            primaryRootTag = "synthetic_non_world_root",
+            splitDestination = NavDestination.MAP,
+            content = {
+                reportedBottomInsetDp = LocalShellOverlayInsets.current.calculateBottomPadding().value
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_non_world_root"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .shellOverlayBottomPadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 120.dp, height = 48.dp)
+                                .testTag("synthetic_non_world_footer"),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_non_world_shell_insets_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            useShellChrome = true,
+            layoutPack = LayoutPacks.LIQUID_GLASS,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames(
+            expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${syntheticEntry.id}",
+        )
+
+        assertTrue(
+            "Expected LiquidGlassShell to report non-zero bottom overlay inset; got ${reportedBottomInsetDp}dp",
+            reportedBottomInsetDp > 0f,
+        )
+        val hostBounds = composeRule
+            .onNodeWithTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${syntheticEntry.id}", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val rootBounds = composeRule
+            .onNodeWithTag("synthetic_non_world_root", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val footerBounds = composeRule
+            .onNodeWithTag("synthetic_non_world_footer", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Expected non-World screen root bottom to reach host bottom without pre-applying bottom overlay inset; " +
+                "hostBounds=$hostBounds rootBounds=$rootBounds",
+            hostBounds.bottom.value,
+            rootBounds.bottom.value,
+            1.5f,
+        )
+        val actualBottomClearanceDp = hostBounds.bottom.value - footerBounds.bottom.value
+        assertEquals(
+            "Expected footer bottom clearance to equal one bottom dock inset (${reportedBottomInsetDp}dp), not twice; " +
+                "hostBounds=$hostBounds footerBounds=$footerBounds",
+            reportedBottomInsetDp,
+            actualBottomClearanceDp,
+            1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun matrixScreenHostDoesNotDoubleCountBottomDockOverlayInsetsOnNonWorldScreen() {
         val chatEntry = requireNotNull(CatalogScreenRegistry.BY_ID["chat"]) {
             "Expected 'chat' entry in CatalogScreenRegistry.BY_ID"
@@ -2457,6 +2558,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_book_600dp_light",
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
+            "compact_phone_360dp_shell_chrome_ime_open",
         ) + VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES +
             OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
     }

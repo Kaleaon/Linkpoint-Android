@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Сбросить привязку к поверхности и разместить объект заново</string>
     <string name="ar_inspector_action_reset_view">Сбросить вид</string>
     <string name="ar_inspector_action_reset_view_cd">Сбросить орбитальный вид 3D-камеры</string>
+    <string name="ar_inspector_action_retry_camera">Включить камеру</string>
+    <string name="ar_inspector_action_retry_camera_cd">Запросить разрешение на использование камеры для включения режима AR</string>
     <string name="ar_inspector_close_cd">Закрыть пространственный инспектор</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s м</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s м · Влияние на землю %4$d</string>
@@ -338,6 +340,7 @@
     <string name="core_notice_inv_rename_folder_failed">Не удалось переименовать папку инвентаря.</string>
     <string name="core_notice_inv_rename_item_failed">Не удалось переименовать предмет инвентаря.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Не удалось открепить избранную закладку.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Не удалось применить разрешения общего доступа по умолчанию к новому предмету инвентаря.</string>
     <string name="core_notice_inventory_root_unavailable">Корневая папка инвентаря ещё недоступна.</string>
     <string name="core_notice_item_already_rezzing">«%1$s» уже размещается в мире.</string>
     <string name="core_notice_item_cannot_be_rezzed">«%1$s» нельзя разместить в мире.</string>
@@ -1166,6 +1169,13 @@
         <item quantity="many">Переместить %1$d предметов</item>
         <item quantity="other">Переместить %1$d предмета</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">В %1$s · выбран %2$d элемент</item>
+        <item quantity="few">В %1$s · выбрано %2$d элемента</item>
+        <item quantity="many">В %1$s · выбрано %2$d элементов</item>
+        <item quantity="other">В %1$s · выбрано %2$d элемента</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Новая папка из выбранного</string>
     <string name="inventory_bulk_past_copied">Скопировано</string>
     <string name="inventory_bulk_past_deleted">Удалено навсегда</string>
     <string name="inventory_bulk_past_detached">Снято</string>
@@ -1615,6 +1625,12 @@
     <string name="inventory_undo_renamed">Переименовано в %1$s</string>
     <string name="inventory_undo_target_missing">Невозможно отменить: объект или папка больше не существуют.</string>
     <string name="inventory_undo_trashed">Перемещено в корзину: %1$s</string>
+    <string name="inventory_ungroup_folder">Разгруппировать папку</string>
+    <string name="inventory_ungroup_folder_body">Переместить содержимое %1$s в %2$s и отправить %1$s в Корзину?</string>
+    <string name="inventory_ungroup_folder_confirm">Разгруппировать</string>
+    <string name="inventory_ungroup_folder_empty_notice">Папка %1$s пуста, разгруппировать нечего.</string>
+    <string name="inventory_ungroup_folder_past">Разгруппировано</string>
+    <string name="inventory_ungroup_folder_verb">разгруппировка</string>
     <string name="inventory_unprotect_folder">Снять защиту с папки</string>
     <string name="inventory_window_numbered_title">Инвентарь #%1$d</string>
     <string name="link_manager_action_clean_up">Очистить</string>
@@ -2384,8 +2400,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s непрочитанное ЛС</string>
     <string name="presence_widget_unread_im_cd_other">%1$s непрочитанных ЛС</string>
     <string name="profile_classifieds_load_failed">Не удалось загрузить объявления из грида.</string>
+    <string name="profile_im_disconnected_feedback">Подключитесь к сетке перед отправкой личного сообщения.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s не в сети. Ваше сообщение будет поставлено в очередь на доставку.</string>
     <string name="profile_load_failed">Грид не ответил.</string>
     <string name="profile_notes_load_failed">Не удалось загрузить заметки из грида.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Подключитесь к сетке перед отправкой предложения телепортации.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s не в сети. Невозможно отправить предложение телепортации.</string>
+    <string name="profile_offer_tp_unavailable_state">Недоступно не в сети</string>
     <string name="profile_open_editor">Открыть полный редактор профиля</string>
     <string name="profile_picks_empty">У этого жителя пока не загружено избранных мест.</string>
     <string name="profile_picks_load_failed">Не удалось загрузить избранные места из грида.</string>
@@ -3165,6 +3186,10 @@
     <string name="world_hud_loupe_toggle">Лупа 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Удалить макрос HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Удалить</string>
+    <string name="world_hud_macro_delete_confirm_body">Удалить макрос HUD «%1$s»? Чтобы восстановить его, потребуется записать его снова.</string>
+    <string name="world_hud_macro_delete_confirm_title">Удалить макрос HUD?</string>
+    <string name="world_hud_macro_deleted_status">Макрос HUD удалён: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Целевой HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Переместить макрос вниз</string>
     <string name="world_hud_macro_move_up_cd">Переместить макрос вверх</string>

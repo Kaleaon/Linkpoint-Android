@@ -252,7 +252,9 @@ internal fun resolveCyberpunkFloaterTickColors(
     titleBarBackground: Color,
     isFocused: Boolean,
     shaded: Boolean = false,
+    highContrast: Boolean = false,
 ): CyberpunkFloaterTickColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val accent = if (isFocused) colorScheme.primary else colorScheme.outlineVariant
     val opaqueWindowSurface = windowSurface.copy(alpha = 1f)
     val opaqueTitleBarBackground = ColorContrast.compositeOver(
@@ -264,12 +266,12 @@ internal fun resolveCyberpunkFloaterTickColors(
         topColor = ColorContrast.ensureMinContrast(
             fg = accent,
             bg = opaqueTitleBarBackground,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
         bottomColor = ColorContrast.ensureMinContrast(
             fg = accent,
             bg = bottomSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
     )
 }
@@ -634,7 +636,10 @@ internal fun FloaterWindowFrame(
         } else {
             chrome.titleBarBackground
         }
-        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isSharpBevel && !chrome.isStargateTacticalFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped &&
+            !isSharpBevel &&
+            !chrome.isStargateTacticalFrame &&
+            !chrome.isCyberpunkCornerTicksFrame
         val isMacAquaChrome = chrome.isMacAquaChrome
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
@@ -661,7 +666,7 @@ internal fun FloaterWindowFrame(
                     shape = chrome.shape,
                     enabled = true,
                     dragged = isDraggingWindow,
-                    borderWidth = (chrome.borderWidth + 1.dp).coerceAtLeast(2.dp),
+                    borderWidth = look.emphasisBorderWidth((chrome.borderWidth + 1.dp).coerceAtLeast(2.dp)),
                 )
                 .then(
                     when {
@@ -689,6 +694,7 @@ internal fun FloaterWindowFrame(
                                 titleBarBackground = titleBarBackground,
                                 isFocused = isFocused,
                                 shaded = shaded,
+                                highContrast = LocalLinkpointLook.current.highContrast,
                             )
                             Modifier
                                 .cyberpunkCornerTicks(
@@ -705,6 +711,7 @@ internal fun FloaterWindowFrame(
                                     fallbackAccent = artDecoAccentColor,
                                     outerStrokeWidth = chrome.borderWidth,
                                     isFocused = isFocused,
+                                    surfaceBackground = if (shaded) titleBarBackground else chrome.windowSurface,
                                 )
                                 .testTag("floater_art_deco_frame_$panelId")
                         }
@@ -793,29 +800,6 @@ internal fun FloaterWindowFrame(
                             )
                         }
 
-                        DesktopHeaderStyle.GEOMETRIC_STEPPED -> Modifier.drawBehind {
-                            val stepWidth = 6.dp.toPx()
-                            val stroke = 2.dp.toPx()
-                            drawLine(
-                                color = chrome.headerAccentRuleColor,
-                                start = Offset(0f, stroke / 2f),
-                                end = Offset(stepWidth, stroke / 2f),
-                                strokeWidth = stroke,
-                            )
-                            drawLine(
-                                color = chrome.headerAccentRuleColor,
-                                start = Offset(size.width - stepWidth, stroke / 2f),
-                                end = Offset(size.width, stroke / 2f),
-                                strokeWidth = stroke,
-                            )
-                            drawLine(
-                                color = chrome.headerAccentRuleColor,
-                                start = Offset(0f, size.height - stroke / 2f),
-                                end = Offset(size.width, size.height - stroke / 2f),
-                                strokeWidth = stroke,
-                            )
-                        }
-
                         DesktopHeaderStyle.TERMINAL_BAR -> Modifier.drawBehind {
                             val stroke = 1.dp.toPx()
                             drawLine(
@@ -826,6 +810,7 @@ internal fun FloaterWindowFrame(
                             )
                         }
 
+                        DesktopHeaderStyle.GEOMETRIC_STEPPED,
                         DesktopHeaderStyle.LCARS_ELBOW,
                         DesktopHeaderStyle.FLAT,
                         DesktopHeaderStyle.STANDARD,
@@ -1240,6 +1225,7 @@ internal fun FloaterWindowFrame(
                             modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
                             fallbackAccent = artDecoAccentColor,
                             isFocused = isFocused,
+                            surfaceBackground = chrome.windowSurface,
                         )
                     } else if (chrome.headerStyle != DesktopHeaderStyle.FLAT &&
                         chrome.headerStyle != DesktopHeaderStyle.RULE &&
@@ -1646,32 +1632,17 @@ internal fun FloaterCaptionButton(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val useSharpBevel = chrome.actionButtonUseBevel ||
-        LookResolver.isSharpBevel(layout) ||
-        chrome.isBevelFrame
+    val useSharpBevel = chrome.actionButtonUseBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL
     val useRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !useSharpBevel
-    val buttonBackground = if (useSharpBevel && !chrome.actionButtonUseBevel) {
-        chrome.windowSurface
-    } else {
-        chrome.actionButtonBackground
-    }
-    val buttonForeground = if (useSharpBevel && !chrome.actionButtonUseBevel) {
-        ColorContrast.bestOnColor(
-            container = buttonBackground,
-            preferred = cs.onSurface,
-            alternate = cs.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    } else {
-        chrome.actionButtonForeground
-    }
-    val baseButtonAlpha = if (useSharpBevel) 1f else chrome.actionButtonAlpha
-    val buttonAlpha = if (enabled) baseButtonAlpha else baseButtonAlpha * 0.38f
+    val buttonBackground = chrome.actionButtonBackground
+    val buttonForeground = chrome.actionButtonForeground
+    val buttonAlpha = if (enabled) chrome.actionButtonAlpha else stateTokens.disabledAlpha
     val visualBorder = when {
-        useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
+        useSharpBevel -> null
 
         chrome.actionButtonBorderWidth > 0.dp -> look.borderStroke(
             color = buttonForeground,
@@ -1680,7 +1651,7 @@ internal fun FloaterCaptionButton(
 
         else -> null
     }
-    val iconSize = if (useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
+    val iconSize = if (useSharpBevel) {
         16.dp
     } else {
         14.dp

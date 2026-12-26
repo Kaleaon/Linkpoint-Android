@@ -1513,11 +1513,15 @@ internal class ViewerSessionGroupNotecardHandler(
         }
     }
 
-    private fun canMutateCofFromSimulatorLifecycle(): Boolean = with(session) {
+    private fun canProcessSimulatorAttachmentLifecycle(): Boolean = with(session) {
         _state.value == ConnectionState.CONNECTED &&
             !teleportOrHandoffInFlight() &&
             !teleportInFlight &&
-            !transportRecoveryCoordinator.isActive &&
+            !transportRecoveryCoordinator.isActive
+    }
+
+    private fun canMutateCofFromSimulatorLifecycle(): Boolean = with(session) {
+        canProcessSimulatorAttachmentLifecycle() &&
             !attachmentStateReconciler.hasActiveRegionTransition()
     }
 
@@ -1552,6 +1556,31 @@ internal class ViewerSessionGroupNotecardHandler(
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                 }
             }
+            if (outcome.cofRemovalItemIds.isNotEmpty() && canMutateCofFromSimulatorLifecycle()) {
+                val cofId = currentOutfitFolderId()
+                if (cofId != null) {
+                    val inv = _inventory.value
+                    val cofLoaded = cofId in inv.loaded
+                    val visited = HashSet<UUID>()
+                    val cofIdsToRemove = LinkedHashSet<UUID>()
+                    for (itemId in outcome.cofRemovalItemIds) {
+                        if (itemId in visited) continue
+                        val expanded = expandAttachmentItemIds(setOf(itemId))
+                        visited.addAll(expanded)
+                        val alreadyRemovedOptimistically = expanded.any {
+                            attachmentStateReconciler.consumeOptimisticCofRemoval(it)
+                        }
+                        if (!alreadyRemovedOptimistically && (!cofLoaded || expanded.any { isItemLinkedInCof(cofId, it) })) {
+                            cofIdsToRemove.addAll(expanded)
+                        }
+                    }
+                    if (cofIdsToRemove.isNotEmpty()) {
+                        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                            val _ = cofCoordinator.removeLinksMatching(cofId, cofIdsToRemove)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1562,7 +1591,8 @@ internal class ViewerSessionGroupNotecardHandler(
             val events = scene.drainAttachmentLifecycleEvents(ownerLocalId)
 
             var rlvaChanged = false
-            val canMutateCof = canMutateCofFromSimulatorLifecycle()
+            val canProcessLifecycle = canProcessSimulatorAttachmentLifecycle()
+            val canMutateCof = canProcessLifecycle && !attachmentStateReconciler.hasActiveRegionTransition()
             val cofId = currentOutfitFolderId()
 
             for (event in events) {
@@ -1623,7 +1653,6 @@ internal class ViewerSessionGroupNotecardHandler(
                     }
 
                     is SceneStore.AttachmentLifecycleEvent.Detached -> {
-                        if (!canMutateCof) continue
                         if (event.isTemporary) {
                             val stillWornBySelf = event.fullId?.let { fullId ->
                                 scene.findByFullId(fullId)?.let { it.parentId == ownerLocalId && it.attachmentPoint > 0 }
@@ -1646,6 +1675,7 @@ internal class ViewerSessionGroupNotecardHandler(
                             rlvaChanged = true
                             continue
                         }
+                        if (!canProcessLifecycle) continue
                         val attachItemId = event.attachItemId ?: continue
                         val stillWornBySelf = scene.findByAttachItemId(attachItemId, ownerLocalId = ownerLocalId)?.let {
                             it.parentId == ownerLocalId && it.attachmentPoint > 0
@@ -1653,6 +1683,18 @@ internal class ViewerSessionGroupNotecardHandler(
                         if (stillWornBySelf) continue
 
                         val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
+                        if (!canMutateCof) {
+                            if (
+                                attachmentStateReconciler.recordTransitionSimulatorDetached(
+                                    idsToClear = idsToClear,
+                                    fullId = event.fullId,
+                                    descendantFullIds = event.descendantFullIds,
+                                )
+                            ) {
+                                continue
+                            }
+                            if (!canMutateCofFromSimulatorLifecycle()) continue
+                        }
                         attachmentStateReconciler.onSimulatorDetached(idsToClear)
                         for (id in idsToClear) {
                             rlva.releaseObject(id)

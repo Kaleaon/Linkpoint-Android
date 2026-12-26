@@ -72,11 +72,13 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -104,30 +106,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
-
-/** Segmented tabs inside [InventoryLinkManagerSheet]. */
-enum class LinkManagerTab {
-    FIND_LINKS,
-    REPLACE,
-    BROKEN_LINKS,
-}
-
-/** Source item or folder descriptor passed into [InventoryLinkManagerSheet]. */
-data class LinkManagerSource(
-    val targetId: UUID,
-    val displayName: String,
-    val folderBreadcrumb: String,
-    val isFolder: Boolean = false,
-    val isBrokenSource: Boolean = false,
-    val assetType: Int = InventoryActionLogic.ASSET_CLOTHING,
-)
-
-/** Launch configuration for opening [InventoryLinkManagerSheet] from menus, actions, or notices. */
-data class LinkManagerLaunchRequest(
-    val initialTab: LinkManagerTab = LinkManagerTab.FIND_LINKS,
-    val source: LinkManagerSource? = null,
-    val initialBrokenScope: BrokenLinkScope = BrokenLinkScope.MY_OUTFITS,
-)
 
 private enum class LinkManagerPickerMode {
     SOURCE,
@@ -377,6 +355,9 @@ internal fun linkManagerSourceForFolder(
     )
 }
 
+/** Link row columns for the resolved sheet spec: two at studio widths, else one. */
+internal fun linkManagerColumnCount(twoColumn: Boolean): Int = if (twoColumn) 2 else 1
+
 /**
  * Unified modal Link Manager bottom sheet built on [ThemedBottomSheet] with Find Links, Replace,
  * and Broken Links tabs, on-demand background scanning, and safe cancellable batch operations.
@@ -407,7 +388,9 @@ internal fun InventoryLinkManagerSheet(
             inv = inv,
             crawlProgress = crawlProgress,
             request = request,
-            onScanRemainingFolders = { session.startInventoryCrawl(essentialOnly = false) },
+            onScanRemainingFolders = {
+                session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
+            },
             onJumpToLink = { link ->
                 onDismiss()
                 onJumpToLink(link)
@@ -451,6 +434,7 @@ internal fun InventoryLinkManagerSheetContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val columnCount = linkManagerColumnCount(LocalAdaptiveSheetSpec.current.twoColumn)
 
     var activeTab by rememberSaveable(request) { mutableStateOf(request.initialTab) }
     var source by rememberSaveable(request, stateSaver = LinkManagerSourceSaver) { mutableStateOf(request.source) }
@@ -481,9 +465,7 @@ internal fun InventoryLinkManagerSheetContent(
     var pickerMode by rememberSaveable { mutableStateOf<LinkManagerPickerMode?>(null) }
 
     val isRunning = activeJob?.isActive == true
-    val isCrawlComplete = !crawlProgress.isCrawling &&
-        inv.unloadedFolderCount == 0 &&
-        InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+    val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
 
     // On-demand reverse-link scan on a background dispatcher (no persistent index).
     LaunchedEffect(inv, source?.targetId) {
@@ -678,10 +660,11 @@ internal fun InventoryLinkManagerSheetContent(
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
         )
 
-        // 3. Inline Warning Banner when InventoryState.unloadedFolderCount > 0
-        if (inv.unloadedFolderCount > 0) {
+        // 3. Inline Warning Banner when any personal or Library folder remains unloaded
+        val totalUnloadedCount = inv.unloadedFolderCount + inv.unloadedLibraryFolderCount
+        if (totalUnloadedCount > 0) {
             UnloadedFoldersBanner(
-                unloadedCount = inv.unloadedFolderCount,
+                unloadedCount = totalUnloadedCount,
                 crawlProgress = crawlProgress,
                 onScanRemaining = onScanRemainingFolders,
                 modifier = Modifier
@@ -782,7 +765,7 @@ internal fun InventoryLinkManagerSheetContent(
                         item(key = "find_empty") {
                             EmptyStateNote(text = stringResource(R.string.link_manager_empty_find))
                         }
-                    } else {
+                    } else if (columnCount == 1) {
                         items(items = linkMatches, key = { it.linkItem.id }) { match ->
                             val isSelected = match.linkItem.id in selectedFindLinkIds
                             FindLinkRow(
@@ -800,6 +783,38 @@ internal fun InventoryLinkManagerSheetContent(
                                 },
                                 onJump = { onJumpToLink(match.linkItem) },
                             )
+                        }
+                    } else {
+                        items(
+                            items = linkMatches.chunked(columnCount),
+                            key = { it.first().linkItem.id },
+                        ) { rowMatches ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            ) {
+                                rowMatches.forEach { match ->
+                                    val isSelected = match.linkItem.id in selectedFindLinkIds
+                                    FindLinkRow(
+                                        match = match,
+                                        selected = isSelected,
+                                        enabled = !isRunning,
+                                        onToggleSelect = {
+                                            if (match.isMutableInBulk) {
+                                                selectedFindLinkIds = if (isSelected) {
+                                                    selectedFindLinkIds - match.linkItem.id
+                                                } else {
+                                                    selectedFindLinkIds + match.linkItem.id
+                                                }
+                                            }
+                                        },
+                                        onJump = { onJumpToLink(match.linkItem) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (rowMatches.size < columnCount) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                     item(key = "find_bottom_spacer") { Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.itemSpacing)) }
@@ -831,6 +846,7 @@ internal fun InventoryLinkManagerSheetContent(
 
             LinkManagerTab.REPLACE -> {
                 LinkManagerReplaceTab(
+                    columnCount = columnCount,
                     inv = inv,
                     source = source,
                     replacementItem = replacementItem,
@@ -855,6 +871,7 @@ internal fun InventoryLinkManagerSheetContent(
 
             LinkManagerTab.BROKEN_LINKS -> {
                 LinkManagerBrokenLinksTab(
+                    columnCount = columnCount,
                     brokenLinks = brokenLinks,
                     brokenScope = brokenScope,
                     selectedBrokenLinkIds = selectedBrokenLinkIds,
@@ -930,6 +947,7 @@ internal fun InventoryLinkManagerSheetContent(
 
 @Composable
 private fun ColumnScope.LinkManagerReplaceTab(
+    columnCount: Int,
     inv: InventoryState,
     source: LinkManagerSource?,
     replacementItem: InventoryItem?,
@@ -1113,15 +1131,24 @@ private fun ColumnScope.LinkManagerReplaceTab(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        mutableMatches.forEachIndexed { index, match ->
-                            val checked = match.linkItem.id in selectedReplaceLinkIds
-                            ReplaceAffectedRow(
-                                match = match,
-                                checked = checked,
-                                enabled = !isRunning,
-                                onToggle = { onToggleLinkSelection(match.linkItem.id, checked) },
-                            )
-                            if (index < mutableMatches.lastIndex) {
+                        val rowChunks = mutableMatches.chunked(columnCount)
+                        rowChunks.forEachIndexed { rowIndex, rowMatches ->
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                rowMatches.forEach { match ->
+                                    val checked = match.linkItem.id in selectedReplaceLinkIds
+                                    ReplaceAffectedRow(
+                                        match = match,
+                                        checked = checked,
+                                        enabled = !isRunning,
+                                        onToggle = { onToggleLinkSelection(match.linkItem.id, checked) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (rowMatches.size < columnCount) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                            if (rowIndex < rowChunks.lastIndex) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                             }
                         }
@@ -1207,6 +1234,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
 
 @Composable
 private fun ColumnScope.LinkManagerBrokenLinksTab(
+    columnCount: Int,
     brokenLinks: List<BrokenLinkEntry>,
     brokenScope: BrokenLinkScope,
     selectedBrokenLinkIds: Set<UUID>,
@@ -1284,19 +1312,51 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
                                 .linkpointHeading(),
                         )
                     }
-                    items(items = entries, key = { it.linkItem.id }) { entry ->
-                        val checked = entry.linkItem.id in selectedBrokenLinkIds
-                        BrokenLinkRow(
-                            entry = entry,
-                            selected = checked,
-                            enabled = !isRunning,
-                            onToggleSelect = {
-                                if (entry.isDeletableInBulk) {
-                                    onToggleBrokenSelection(entry.linkItem.id, checked)
+                    if (columnCount == 1) {
+                        items(items = entries, key = { it.linkItem.id }) { entry ->
+                            val checked = entry.linkItem.id in selectedBrokenLinkIds
+                            BrokenLinkRow(
+                                entry = entry,
+                                selected = checked,
+                                enabled = !isRunning,
+                                onToggleSelect = {
+                                    if (entry.isDeletableInBulk) {
+                                        onToggleBrokenSelection(entry.linkItem.id, checked)
+                                    }
+                                },
+                                onReplaceSource = { onReplaceSource(entry.linkItem) },
+                            )
+                        }
+                    } else {
+                        items(
+                            items = entries.chunked(columnCount),
+                            key = { it.first().linkItem.id },
+                        ) { rowEntries ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    LocalLinkpointLook.current.densityTokens.listSpacing,
+                                ),
+                            ) {
+                                rowEntries.forEach { entry ->
+                                    val checked = entry.linkItem.id in selectedBrokenLinkIds
+                                    BrokenLinkRow(
+                                        entry = entry,
+                                        selected = checked,
+                                        enabled = !isRunning,
+                                        onToggleSelect = {
+                                            if (entry.isDeletableInBulk) {
+                                                onToggleBrokenSelection(entry.linkItem.id, checked)
+                                            }
+                                        },
+                                        onReplaceSource = { onReplaceSource(entry.linkItem) },
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
-                            },
-                            onReplaceSource = { onReplaceSource(entry.linkItem) },
-                        )
+                                if (rowEntries.size < columnCount) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1807,12 +1867,13 @@ private fun FindLinkRow(
     enabled: Boolean,
     onToggleSelect: () -> Unit,
     onJump: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("link_manager_find_row_${match.linkItem.id}"),
     ) {
@@ -1883,10 +1944,11 @@ internal fun ReplaceAffectedRow(
     checked: Boolean,
     enabled: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .audioToggleable(
@@ -1936,6 +1998,7 @@ private fun BrokenLinkRow(
     enabled: Boolean,
     onToggleSelect: () -> Unit,
     onReplaceSource: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val reasonLabel = when (entry.reason) {
@@ -1946,7 +2009,7 @@ private fun BrokenLinkRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("link_manager_broken_row_${entry.linkItem.id}"),
     ) {
@@ -2165,7 +2228,7 @@ internal fun LinkManagerItemPickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 if (scanResult.items.isEmpty()) {
                     item(key = "picker_empty") {
@@ -2174,9 +2237,7 @@ internal fun LinkManagerItemPickerSheet(
                 } else {
                     if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
                         item(key = "picker_cap_notice") {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.CARD,
-                                containerColor = cs.surfaceContainerHigh,
+                            ThemedCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics(mergeDescendants = true) {}
@@ -2184,9 +2245,7 @@ internal fun LinkManagerItemPickerSheet(
                                     .testTag("link_manager_picker_cap_notice"),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -2211,9 +2270,7 @@ internal fun LinkManagerItemPickerSheet(
                         }
                     }
                     items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.surfaceContainerLow,
+                        ThemedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
@@ -2221,9 +2278,7 @@ internal fun LinkManagerItemPickerSheet(
                                 .testTag("link_manager_picker_item_${item.id}"),
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

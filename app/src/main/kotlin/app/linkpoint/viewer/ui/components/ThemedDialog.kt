@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
@@ -131,7 +132,13 @@ internal fun modalChromeTokens(
         resolvedLook = resolved,
         glassEnabled = glassEnabled,
     )
-    val (headerFg, headerBgRef) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
+    val (headerFg, headerBgRef) = LookResolver.headerColorsFor(
+        layout = pack,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        extra = extra,
+        highContrast = resolved.highContrast,
+    )
 
     val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
@@ -728,6 +735,7 @@ fun ThemedDialog(
                 style = style,
                 accentColor = accentColor,
                 titleModifier = Modifier.linkpointFocusableHeader(focusRequester),
+                hasFocusableHeaderPadding = true,
                 subtitle = subtitle,
                 onClose = if (showCloseButton) handleDismiss else null,
                 closeTestTag = closeTestTag,

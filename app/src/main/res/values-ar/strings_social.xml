@@ -44,6 +44,8 @@
         <item quantity="other">%1$d غير مقروءة</item>
     </plurals>
     <string name="alt_monitor_you_label">أنت</string>
+    <string name="camera_permission_recovery_ar_inspector_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من وضع العناصر وفحصها بالواقع المعزز.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">الوصول إلى الكاميرا لفاحص الواقع المعزز المكاني</string>
     <string name="camera_permission_recovery_color_eyedropper_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من أخذ عينات الألوان المباشرة باستخدام قطارة الكاميرا.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">الوصول إلى الكاميرا لقطارة الألوان</string>
     <string name="camera_permission_recovery_eep_lighting_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا لأخذ عينة من الإضاءة الواقعية لسماء EEP.</string>
@@ -560,6 +562,10 @@
     <string name="notif_channel_vip_friend_im_name">رسائل أصدقاء VIP الفورية</string>
     <string name="notif_channel_world_alerts_desc">دعوات الانتقال الفوري وطلبات الصداقة ودعوات المجموعات وحوارات البرامج النصية وتنبيهات المحاكي أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_world_alerts_name">تنبيهات العالم</string>
+    <string name="notif_companion_disconnected_kicked">تم قطع اتصال الجلسة بواسطة المحاكي.</string>
+    <string name="notif_companion_reconnect_auth_refused">توقف تسجيل الدخول مؤقتًا: تحتاج بيانات الحساب أو شروط الشبكة إلى مراجعة.</string>
+    <string name="notif_companion_reconnect_exhausted">انقطع اتصال الجلسة بعد محاولات إعادة الاتصال. انقر لإعادة الاتصال.</string>
+    <string name="notif_companion_reconnect_mfa_required">توقف تسجيل الدخول مؤقتًا: المصادقة متعددة العوامل مطلوبة.</string>
     <plurals name="notif_conversations_count">
         <item quantity="zero">%1$d محادثة</item>
         <item quantity="one">محادثة واحدة (%1$d)</item>
@@ -1970,9 +1976,13 @@
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
     <string name="social_voice_call_silence">كتم الرنين</string>
     <string name="social_voice_captions_clear_action">مسح</string>
+    <string name="social_voice_captions_clear_confirm_message">هل تريد مسح نص التسميات التوضيحية الصوتية الحالي؟ يمكنك التراجع عن هذا فورًا إذا لزم الأمر.</string>
+    <string name="social_voice_captions_clear_confirm_title">مسح النص؟</string>
+    <string name="social_voice_captions_cleared">تم مسح النص</string>
     <string name="social_voice_captions_copied">تم نسخ النص</string>
     <string name="social_voice_captions_copy_action">نسخ النص</string>
     <string name="social_voice_captions_copy_cd">نسخ نص الصوت</string>
+    <string name="social_voice_captions_copy_failed">تعذر نسخ النص</string>
     <string name="social_voice_captions_display_bilingual">ثنائي اللغة</string>
     <string name="social_voice_captions_display_translated_only">المترجمة فقط</string>
     <string name="social_voice_captions_error_audio_interrupted">انقطع بث الصوت للترجمة المباشرة.</string>

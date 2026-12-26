@@ -1402,13 +1402,15 @@ internal class ViewerSessionShapeAppearanceHandler(
         name: String,
         description: String,
         nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
     ): InventoryItem {
         with(session) {
             val c = circuit ?: throw java.io.IOException("Not connected to simulator.")
             val assetType = if (isBodyPart) 13 else 5
             val cleanName = name.trim().take(63)
             val cleanDesc = description.trim().take(127)
-            return createInventoryItemViaUdp(
+            val outcome = createInventoryItemViaUdpWithDiagnostics(
                 circuit = c,
                 folderId = targetFolder,
                 assetType = assetType,
@@ -1417,10 +1419,14 @@ internal class ViewerSessionShapeAppearanceHandler(
                 name = cleanName,
                 description = cleanDesc,
                 nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
+                groupMask = groupMask?.and(0xFFFFFFFFL),
+                everyoneMask = everyoneMask?.and(0xFFFFFFFFL),
                 recordSyntheticItemId = false,
                 rejectNullItemId = true,
-            ) ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
+            )
+            return outcome.item ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create wearable \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
+                outcome.lastFolderFetchError,
             )
         }
     }
@@ -1510,6 +1516,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                 name = cleanName,
                 description = cleanDesc,
                 nextOwnerMask = resolvedNextOwnerMask,
+                groupMask = resolvedGroupMask,
+                everyoneMask = resolvedEveryoneMask,
             )
             val itemToBind = createdItem.copy(
                 parentId = createdItem.parentId.takeUnless { it == Messages.NULL_UUID } ?: targetFolder,
@@ -1519,6 +1527,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                 invType = 18,
                 flags = if (createdItem.flags != 0) createdItem.flags else wearableTypeCode,
                 nextOwnerMask = resolvedNextOwnerMask and 0xFFFFFFFFL,
+                groupMask = resolvedGroupMask and 0xFFFFFFFFL,
+                everyoneMask = resolvedEveryoneMask and 0xFFFFFFFFL,
             )
             val expectedDirGen = assetDiskCache?.dirGeneration()
             val (confirmedAssetId, _) = uploadWearableAsset(itemToBind, payload)

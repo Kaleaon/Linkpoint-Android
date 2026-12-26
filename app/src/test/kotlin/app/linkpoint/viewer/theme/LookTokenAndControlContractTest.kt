@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.shouldRouteExplicitCardBorderToRule
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
+import app.linkpoint.viewer.ui.lcarsWireframeElbowColors
 import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
@@ -467,6 +468,7 @@ class LookTokenAndControlContractTest {
             LayoutPacks.BRUTALIST.key,
             LayoutPacks.LCARS.key,
             LayoutPacks.METRO.key,
+            LayoutPacks.PIP_BOY.key,
         )
         val expectedBevelKeys = setOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)
         val palette = Palettes.ALL.first()
@@ -2684,7 +2686,7 @@ class LookTokenAndControlContractTest {
                     }
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
-                    val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
+                    val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
                     assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
                     if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} card suppresses 4-sided solid caller border", explicitBorderPolicy.surfaceBorder)
@@ -2801,7 +2803,7 @@ class LookTokenAndControlContractTest {
                         }
                         assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
                     } else {
-                        val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
+                        val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
                         val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
@@ -3436,7 +3438,7 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
-        assertEquals("Expected 16 ShadowPolicy.ELEVATED packs", 16, elevatedCount)
+        assertEquals("Expected 15 ShadowPolicy.ELEVATED packs", 15, elevatedCount)
     }
 
     @Test
@@ -4589,7 +4591,18 @@ class LookTokenAndControlContractTest {
                             assertEquals("${pack.key} BEVEL must have 0dp M3 elevation", 0.dp, chrome.elevation)
                             assertTrue("${pack.key} BEVEL must emit hard pixel shadow", chrome.shadow.enabled)
                             assertEquals(0.dp, chrome.shadow.blurRadius)
-                            assertEquals(if (isActive) 3.dp else 1.dp, chrome.shadow.offsetX)
+                            val expectedOffsetX = if (isActive) {
+                                wc.shadow.offsetX.coerceIn(3.dp, 4.dp)
+                            } else {
+                                wc.shadow.offsetX.coerceIn(1.dp, 2.dp)
+                            }
+                            val expectedOffsetY = if (isActive) {
+                                wc.shadow.offsetY.coerceIn(3.dp, 4.dp)
+                            } else {
+                                wc.shadow.offsetY.coerceIn(1.dp, 2.dp)
+                            }
+                            assertEquals(expectedOffsetX, chrome.shadow.offsetX)
+                            assertEquals(expectedOffsetY, chrome.shadow.offsetY)
                         }
 
                         ShadowPolicy.NONE, ShadowPolicy.ELEVATED -> {
@@ -4672,10 +4685,6 @@ class LookTokenAndControlContractTest {
 
                     if (isTitlebarChrome) {
                         assertEquals(0.04f, chrome.titleLetterSpacingEm, 0.0001f)
-                        assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
-                        assertEquals(28.dp, chrome.actionButtonSize)
-                        assertEquals(RectangleShape, chrome.actionButtonShape)
-                        assertTrue(chrome.actionButtonUseBevel)
                     } else {
                         val expectedLetterSpacingEm = if (
                             chrome.headerStyle == DesktopHeaderStyle.EDITORIAL || pack.headerLetterSpacing <= 0f
@@ -4690,13 +4699,21 @@ class LookTokenAndControlContractTest {
                             chrome.titleLetterSpacingEm,
                             0.0001f,
                         )
+                    }
+
+                    if (isTitlebarChrome || chrome.isBevelFrame) {
+                        assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
+                        assertEquals(28.dp, chrome.actionButtonSize)
+                        assertEquals(RectangleShape, chrome.actionButtonShape)
+                        assertTrue(chrome.actionButtonUseBevel)
+                    } else {
                         assertFalse(chrome.actionButtonUseBevel)
                         val isSharpFlatWireframe = resolvedLook.flatOverlayChrome &&
                             pack.cornerProfile == CornerProfile.SHARP &&
                             pack.cornerMedium <= 0.dp &&
                             wc.cornerStyle == DesktopCornerStyle.SHARP
                         val expectedActionShape = when {
-                            chrome.isBevelFrame || isSharpFlatWireframe -> RectangleShape
+                            isSharpFlatWireframe -> RectangleShape
                             pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall.coerceAtLeast(4.dp))
                             wc.controlRadius <= 0.dp -> RectangleShape
                             else -> RoundedCornerShape(wc.controlRadius)
@@ -6652,8 +6669,23 @@ class LookTokenAndControlContractTest {
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 border = expectedHudStroke,
             )
-            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in style", expectedHudStroke, explicitOverlayStyle.border)
-            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in policy", expectedHudStroke, explicitOverlayPolicy.surfaceBorder)
+            // Explicit SolidColor strokes are contrast-clamped against the
+            // container (alpha raised minimally); width/hue routing preserved.
+            val hudContrastBg = if (look.viewportOverlaySurface.alpha < 1f) {
+                ColorContrast.compositeOver(look.viewportOverlaySurface, cs.surface)
+            } else {
+                look.viewportOverlaySurface
+            }
+            val clampedHudStroke = BorderStroke(
+                expectedHudStroke.width,
+                look.resolveInteractiveBorderColor(
+                    color = hudBorderColor,
+                    containerColor = hudContrastBg,
+                    clampOpaque = true,
+                ),
+            )
+            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in style (contrast-clamped)", clampedHudStroke, explicitOverlayStyle.border)
+            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in policy (contrast-clamped)", clampedHudStroke, explicitOverlayPolicy.surfaceBorder)
 
             // 3. ThemedCard opt-outs and gradient border preservation
             val cardNoDefault = resolveThemedCardSurfacePolicy(
@@ -7873,5 +7905,58 @@ class LookTokenAndControlContractTest {
         val m3Shapes = resolveImComposeResidentShapeTokens(m3Look)
         assertEquals("M3_EXPRESSIVE avatarShape must be pill RoundedCornerShape(999.dp)", RoundedCornerShape(999.dp), m3Shapes.avatarShape)
         assertEquals("M3_EXPRESSIVE statusDotShape must be CircleShape", CircleShape, m3Shapes.statusDotShape)
+    }
+
+    @Test
+    fun lcarsWireframeElbowColorsMeetChromeContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertFalse(
+            "LayoutPacks.DEFAULT must be non-void so light palettes retain light accents",
+            LayoutPacks.DEFAULT.useVoidBackground,
+        )
+
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+            val frameBg = scheme.scrim
+            for (selected in listOf(true, false)) {
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = scheme,
+                    selected = selected,
+                    frameBg = frameBg,
+                )
+                val rawTop = if (selected) scheme.primary else scheme.secondary
+                val rawLower = scheme.tertiary
+
+                val topRatio = ColorContrast.contrastRatio(elbowColors.topElbow, frameBg)
+                if (topRatio < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "${palette.key} (selected=$selected) topElbow contrast=$topRatio < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+                val lowerRatio = ColorContrast.contrastRatio(elbowColors.lowerElbow, frameBg)
+                if (lowerRatio < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "${palette.key} (selected=$selected) lowerElbow contrast=$lowerRatio < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+
+                if (ColorContrast.contrastRatio(rawTop.copy(alpha = 1f), frameBg.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME) {
+                    assertEquals(
+                        "${palette.key} (selected=$selected) already-passing topElbow must stay unchanged",
+                        rawTop.copy(alpha = 1f),
+                        elbowColors.topElbow,
+                    )
+                }
+                if (ColorContrast.contrastRatio(rawLower.copy(alpha = 1f), frameBg.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME) {
+                    assertEquals(
+                        "${palette.key} (selected=$selected) already-passing lowerElbow must stay unchanged",
+                        rawLower.copy(alpha = 1f),
+                        elbowColors.lowerElbow,
+                    )
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS wireframe elbow contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 }

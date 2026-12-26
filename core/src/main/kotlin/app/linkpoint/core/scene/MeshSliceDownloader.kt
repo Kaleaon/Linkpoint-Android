@@ -126,6 +126,26 @@ internal class MeshSliceDownloader(
 
     private val gate = DynamicConcurrencyGate(maxConcurrent.coerceAtLeast(1))
     private val priorityGate = DynamicConcurrencyGate(maxPriorityConcurrent.coerceAtLeast(1))
+    private val physicsGate = DynamicConcurrencyGate(DEFAULT_MAX_PHYSICS_CONCURRENT)
+
+    @Volatile
+    private var _physicsOverlayEnabled: Boolean = false
+
+    /** True only while the Physics Shapes overlay is enabled; gates all physics_convex/physics_mesh fetches. */
+    val physicsOverlayEnabled: Boolean
+        get() = _physicsOverlayEnabled
+
+    /**
+     * Enables or disables on-demand `physics_convex` / `physics_mesh` slice downloads.
+     * Turning this off immediately cancels in-flight physics slice jobs and evicts RAM physics slices.
+     */
+    fun setPhysicsOverlayEnabled(enabled: Boolean) {
+        if (_physicsOverlayEnabled == enabled) return
+        _physicsOverlayEnabled = enabled
+        if (!enabled) {
+            cancelAndEvictPhysicsSlices()
+        }
+    }
 
     @Volatile
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
@@ -158,6 +178,15 @@ internal class MeshSliceDownloader(
 
     private val inFlightHeaders = ConcurrentHashMap<UUID, Deferred<Result<HeaderFetchResult>>>()
     private val inFlightSlices = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<SliceFetchResult>>>()
+    private val inFlightPhysicsSlices = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<PhysicsSlicePayload>>>()
+
+    /** Payload returned by [fetchPhysicsSlice] when Physics Shapes overlay is active. */
+    internal data class PhysicsSlicePayload(
+        val sliceName: String,
+        val bytes: ByteArray,
+        val fromDisk: Boolean,
+        val expectedDirGen: Long?,
+    )
 
     private val failureCeiling = maxFailureEntries.coerceAtLeast(1)
     private val failures = BoundedFailureCache<UUID>(
@@ -288,6 +317,214 @@ internal class MeshSliceDownloader(
     }
 
     internal fun currentGeneration(): Long = generation.get()
+
+    /**
+     * On-demand fetch for `physics_convex` or `physics_mesh` slices.
+     *
+     * Strictly gated by [physicsOverlayEnabled]: returns `Result.failure` immediately with zero
+     * HTTP requests or disk I/O while the Physics Shapes overlay is disabled.
+     * Uses the dedicated bounded [physicsGate] and caches validated slices under
+     * `mesh_slice_<uuid>_physics_convex` / `mesh_slice_<uuid>_physics_mesh`.
+     */
+    suspend fun fetchPhysicsSlice(
+        id: UUID,
+        sliceName: String,
+        expectedGen: Long = generation.get(),
+    ): Result<PhysicsSlicePayload> {
+        require(sliceName == PHYSICS_CONVEX_SLICE_NAME || sliceName == PHYSICS_MESH_SLICE_NAME) {
+            "Unsupported physics slice name: $sliceName"
+        }
+        if (!_physicsOverlayEnabled) {
+            return Result.failure(IllegalStateException("Physics shapes overlay is disabled"))
+        }
+        val reqGen = expectedGen
+        if (generation.get() != reqGen) {
+            throw CancellationException("MeshSliceDownloader reset for grid switch")
+        }
+
+        ramSlices[id to sliceName]?.let { cached ->
+            touchRamKey(sliceRamKey(id, sliceName))
+            return Result.success(
+                PhysicsSlicePayload(
+                    sliceName = sliceName,
+                    bytes = cached,
+                    fromDisk = false,
+                    expectedDirGen = null,
+                ),
+            )
+        }
+
+        val sliceKey = id to sliceName
+        inFlightPhysicsSlices[sliceKey]?.let { existing ->
+            if (!existing.isCancelled) {
+                existing.start()
+                return existing.await()
+            } else {
+                val _ = inFlightPhysicsSlices.remove(sliceKey, existing)
+            }
+        }
+
+        lateinit var job: Deferred<Result<PhysicsSlicePayload>>
+        job = scope.async(start = CoroutineStart.LAZY) {
+            if (generation.get() != reqGen || !_physicsOverlayEnabled) {
+                throw CancellationException("Physics slice fetch cancelled")
+            }
+            runCatching {
+                val dc = diskCache?.takeIf { it.enabled }
+                val diskKey = physicsSliceDiskKey(id, sliceName)
+                if (dc != null) {
+                    val diskBytes = withContext(ioDispatcher) { dc.get(diskKey) }
+                    if (diskBytes != null && diskBytes.isNotEmpty()) {
+                        telemetry.recordDiskHit()
+                        putRamSlice(id, sliceName, diskBytes, reqGen)
+                        return@runCatching PhysicsSlicePayload(
+                            sliceName = sliceName,
+                            bytes = diskBytes,
+                            fromDisk = true,
+                            expectedDirGen = null,
+                        )
+                    }
+                }
+
+                if (!_physicsOverlayEnabled) {
+                    throw CancellationException("Physics shapes overlay disabled before network fetch")
+                }
+
+                val headerOutcome = fetchHeader(
+                    id = id,
+                    highPriority = false,
+                    reqGen = reqGen,
+                    bypassDisk = false,
+                    allowOpaqueBody = false,
+                ).getOrElse { err ->
+                    if (err is CancellationException) throw err
+                    throw if (err is RetryAfterFailureException) err.causeError else err
+                }
+                if (generation.get() != reqGen || !_physicsOverlayEnabled) {
+                    throw CancellationException("Physics slice fetch cancelled")
+                }
+                val parsedHeader = (headerOutcome as? HeaderFetchResult.Parsed)?.header
+                    ?: throw IllegalArgumentException("Mesh $id header unavailable for physics slice $sliceName")
+                val range = when (sliceName) {
+                    PHYSICS_MESH_SLICE_NAME -> parsedHeader.physicsMeshRange
+                    PHYSICS_CONVEX_SLICE_NAME -> parsedHeader.physicsConvexRange
+                    else -> null
+                } ?: throw NoSuchElementException("Mesh $id has no $sliceName block")
+
+                val activeCap = capability() ?: throw NoCapabilityException("No capability for Mesh $id")
+                val url = capabilityAssetUrl(activeCap, QUERY_PARAM, id)
+                val expectedDirGen = diskCache?.dirGeneration()
+                val responseLimit = maxResponseBytes
+                val reqStart = range.fileStart(parsedHeader.headerEnd)
+                val reqEndInclusive = range.fileEndInclusive(parsedHeader.headerEnd)
+
+                telemetry.recordMiss()
+                val resp = executeHttpGet(
+                    id = id,
+                    url = url,
+                    headers = mapOf(
+                        "Accept" to MESH_ACCEPT_HEADER,
+                        "Range" to "bytes=$reqStart-$reqEndInclusive",
+                    ),
+                    activeGate = physicsGate,
+                    reqGen = reqGen,
+                    responseLimit = responseLimit,
+                )
+                if (!_physicsOverlayEnabled) {
+                    throw CancellationException("Physics shapes overlay disabled after fetch")
+                }
+                ensureOkOrThrow(id, resp)
+                val bytes = if (resp.status == 200) {
+                    val fullHeader = LlMesh.parseHeader(resp.body)
+                    val targetRange = if (sliceName == PHYSICS_MESH_SLICE_NAME) {
+                        fullHeader.physicsMeshRange
+                    } else {
+                        fullHeader.physicsConvexRange
+                    } ?: throw NoSuchElementException("Mesh $id missing $sliceName in 200 response")
+                    val from = targetRange.fileStart(fullHeader.headerEnd)
+                    val to = targetRange.fileEndExclusive(fullHeader.headerEnd)
+                    if (to > resp.body.size) {
+                        throw IOException("Mesh $id $sliceName out of bounds in 200 response")
+                    }
+                    resp.body.copyOfRange(from, to)
+                } else {
+                    extractRangePayload(resp, reqStart, range.size, id)
+                }
+                putRamSlice(id, sliceName, bytes, reqGen)
+                PhysicsSlicePayload(
+                    sliceName = sliceName,
+                    bytes = bytes,
+                    fromDisk = false,
+                    expectedDirGen = expectedDirGen,
+                )
+            }
+        }
+
+        val prior = inFlightPhysicsSlices.putIfAbsent(sliceKey, job)
+        if (prior != null) {
+            job.cancel()
+            prior.start()
+            return prior.await()
+        }
+        if (generation.get() != reqGen || !_physicsOverlayEnabled) {
+            val _ = inFlightPhysicsSlices.remove(sliceKey, job)
+            job.cancel()
+            throw CancellationException("Physics slice fetch cancelled")
+        }
+        job.invokeOnCompletion {
+            val _ = inFlightPhysicsSlices.remove(sliceKey, job)
+        }
+        job.start()
+        return job.await()
+    }
+
+    /** Persists a validated physics slice to [DiskByteCache] under its dedicated key. */
+    suspend fun persistValidatedPhysicsSlice(
+        id: UUID,
+        payload: PhysicsSlicePayload,
+    ) {
+        if (payload.fromDisk || payload.bytes.isEmpty()) return
+        val dc = diskCache?.takeIf { it.enabled } ?: return
+        withContext(ioDispatcher) {
+            dc.put(
+                physicsSliceDiskKey(id, payload.sliceName),
+                payload.bytes,
+                expectedDirGeneration = payload.expectedDirGen,
+            )
+        }
+    }
+
+    /** Evicts a corrupted physics slice from RAM and disk cache so future attempts retry cleanly. */
+    suspend fun evictCorruptedPhysicsSlice(
+        id: UUID,
+        sliceName: String,
+        expectedDirGeneration: Long? = null,
+    ) {
+        removeRamSlice(id, sliceName)
+        val dc = diskCache?.takeIf { it.enabled } ?: return
+        val dirGen = expectedDirGeneration ?: dc.dirGeneration()
+        withContext(ioDispatcher) {
+            val _ = runCatching { dc.removeKeys(listOf(physicsSliceDiskKey(id, sliceName)), expectedDirGeneration = dirGen) }
+        }
+    }
+
+    /** Cancels all in-flight physics slice downloads and evicts RAM-cached physics slices. */
+    fun cancelAndEvictPhysicsSlices() {
+        val jobs = ArrayList(inFlightPhysicsSlices.values)
+        inFlightPhysicsSlices.clear()
+        for (d in jobs) {
+            if (!d.isCompleted) d.cancel()
+        }
+        val toRemove = ArrayList<Pair<UUID, String>>()
+        for (key in ramSlices.keys) {
+            if (key.second == PHYSICS_CONVEX_SLICE_NAME || key.second == PHYSICS_MESH_SLICE_NAME) {
+                toRemove += key
+            }
+        }
+        for ((id, name) in toRemove) {
+            removeRamSlice(id, name)
+        }
+    }
 
     /**
      * Fetches the LLSD header, target LOD slice, and optional `skin` slice for [id] at [preferredLod].
@@ -1353,10 +1590,15 @@ internal class MeshSliceDownloader(
         inFlightHeaders.clear()
         val sliceJobs = ArrayList(inFlightSlices.values)
         inFlightSlices.clear()
+        val physicsJobs = ArrayList(inFlightPhysicsSlices.values)
+        inFlightPhysicsSlices.clear()
         for (d in headerJobs) {
             if (!d.isCompleted) d.cancel()
         }
         for (d in sliceJobs) {
+            if (!d.isCompleted) d.cancel()
+        }
+        for (d in physicsJobs) {
             if (!d.isCompleted) d.cancel()
         }
     }
@@ -1469,6 +1711,9 @@ internal class MeshSliceDownloader(
         const val MESH_ACCEPT_HEADER: String = "application/vnd.ll.mesh"
         const val QUERY_PARAM: String = "mesh_id"
         const val SKIN_SLICE_NAME: String = "skin"
+        const val PHYSICS_CONVEX_SLICE_NAME: String = "physics_convex"
+        const val PHYSICS_MESH_SLICE_NAME: String = "physics_mesh"
+        const val DEFAULT_MAX_PHYSICS_CONCURRENT: Int = 2
         const val HTTP_TIMEOUT_MS: Int = 60_000
         const val DEFAULT_RETRY_AFTER_MS: Long = BoundedFailureCache.DEFAULT_RETRY_AFTER_MS
         const val MAX_RETRY_AFTER_MS: Long = BoundedFailureCache.MAX_RETRY_AFTER_MS
@@ -1476,6 +1721,13 @@ internal class MeshSliceDownloader(
         internal fun headerDiskKey(id: UUID): String = "mesh_hdr_$id"
         internal fun lodSliceDiskKey(id: UUID, lod: String): String = "mesh_slice_${id}_$lod"
         internal fun skinSliceDiskKey(id: UUID): String = "mesh_slice_${id}_skin"
+        internal fun physicsConvexSliceDiskKey(id: UUID): String = "mesh_slice_${id}_physics_convex"
+        internal fun physicsMeshSliceDiskKey(id: UUID): String = "mesh_slice_${id}_physics_mesh"
+        internal fun physicsSliceDiskKey(id: UUID, sliceName: String): String = when (sliceName) {
+            PHYSICS_CONVEX_SLICE_NAME -> physicsConvexSliceDiskKey(id)
+            PHYSICS_MESH_SLICE_NAME -> physicsMeshSliceDiskKey(id)
+            else -> "mesh_slice_${id}_$sliceName"
+        }
         internal fun legacyDiskKey(id: UUID): String = "mesh_$id"
 
         private fun headerRamKey(id: UUID): String = "hdr:$id"

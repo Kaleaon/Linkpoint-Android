@@ -42,6 +42,8 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -54,6 +56,7 @@ import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
@@ -979,6 +982,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = pbrModeBtn.performScrollTo()
         val _ = pbrModeBtn.performClick()
         composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { lookupCalledFor == baseMatId }
 
         assertEquals(baseMatId, lookupCalledFor)
     }
@@ -1698,5 +1702,97 @@ class OfflineBuildStudioComposeRobolectricTest {
         release2.countDown()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("offline_build_toolbar_busy_indicator").assertDoesNotExist()
+    }
+
+    @Test
+    fun lockedLinksetRootDisablesChildInspectorTabsBlocksDeleteAndRecoversOnUnlock() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val child = state.createPrim(position = Vec3(102f, 100f, 25f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 100f, 25f), scale = Vec3(1f, 1f, 1f))
+        val unlockedSolo = state.createPrim(position = Vec3(106f, 100f, 25f), scale = Vec3(1f, 1f, 1f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = root.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+
+        // Select the child prim in Edit Linked mode (inherits lock from root).
+        state.toggleEditLinked(true)
+        state.selectPrim(child.localId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Object tab shows locked notice for child prim inheriting root lock.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_object").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_locked_notice").performScrollTo().assertIsDisplayed()
+
+        // Shape tab shows read-only notice.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_shape").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_shape_readonly_notice").performScrollTo().assertIsDisplayed()
+
+        // Texture tab shows read-only notice and disables Apply.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_texture_readonly_notice").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_apply_texture").performScrollTo().assertIsNotEnabled()
+
+        // Features tab shows read-only status banner and disables Light toggle.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_features").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("features_status_banner").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("features_light_toggle").performScrollTo().assertIsNotEnabled()
+
+        // Contents tab shows read-only banner and disables New Script.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_contents").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("contents_read_only_banner").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("contents_new_script").performScrollTo().assertIsNotEnabled()
+
+        // Toolbar Delete on locked child blocks deletion and shows locked status banner.
+        val _ = composeRule.onNodeWithTag("offline_build_delete_prim_button").performScrollTo().performClick()
+        assertNotNull(state.scene.get(child.localId))
+        val _ = composeRule.onNodeWithTag("offline_build_status_banner").performScrollTo().assertIsDisplayed()
+
+        // Mixed-selection delete deletes only the unlocked solo prim and keeps the locked linkset.
+        composeRule.runOnUiThread {
+            state.toggleEditLinked(false)
+            state.selectAll()
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_delete_prim_button").performScrollTo().performClick()
+        assertNotNull(state.scene.get(root.localId))
+        assertNotNull(state.scene.get(child.localId))
+        assertNull(state.scene.get(unlockedSolo.localId))
+        val _ = composeRule.onNodeWithTag("offline_build_status_banner").performScrollTo().assertIsDisplayed()
+
+        // Unlocking the root restores interactive controls immediately.
+        composeRule.runOnUiThread {
+            assertTrue(
+                backend.setObjectPermissionMask(
+                    localId = root.localId,
+                    field = ObjectPermissionsLogic.FIELD_OWNER,
+                    newMask = InventoryPermissions.PERM_ALL,
+                    previousMask = lockedOwnerMask,
+                ),
+            )
+            state.toggleEditLinked(true)
+            state.selectPrim(child.localId)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        composeRule.onNodeWithTag("build_texture_readonly_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("build_apply_texture").performScrollTo().assertIsEnabled()
     }
 }

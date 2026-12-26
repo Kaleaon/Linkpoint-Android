@@ -171,7 +171,8 @@ internal class ViewerSessionBuildStudioHandler(
         val clean = permissions.sanitized()
         val desiredNextOwner = clean.nextOwnerMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
         val clearNextOwner = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS and desiredNextOwner.inv()
-        if (desiredNextOwner != 0L && clearNextOwner != 0L) {
+        val setsBitsBeyondTransferOnly = (desiredNextOwner and ObjectPermissionsLogic.PERM_TRANSFER.inv()) != 0L
+        if (setsBitsBeyondTransferOnly) {
             // Enable desired bits first so the simulator's Copy/Transfer invariant is satisfied before clearing.
             updateObjectPermissions(
                 localId = localId,
@@ -179,6 +180,8 @@ internal class ViewerSessionBuildStudioHandler(
                 set = true,
                 mask = desiredNextOwner,
             )
+        }
+        if (clearNextOwner != 0L) {
             updateObjectPermissions(
                 localId = localId,
                 field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
@@ -1041,6 +1044,45 @@ internal class ViewerSessionBuildStudioHandler(
     }
 
     /**
+     * Fetches physics shape types and properties for a batch of objects via the optional
+     * `GetObjectPhysicsData` capability (verbatim URL, preserving `http://` and `https://`
+     * schemes). Updates matching [SimObject]s in [scene] and returns all parsed entries.
+     */
+    suspend fun requestObjectPhysicsDataBatch(objectIds: List<UUID>): Map<UUID, ObjectPhysicsData> {
+        if (objectIds.isEmpty()) return emptyMap()
+        with(session) {
+            val capUrl = _capabilities.value["GetObjectPhysicsData"]?.takeIf { it.isNotBlank() }
+                ?: return emptyMap()
+            val uniqueIds = objectIds.distinct()
+            val payload = Llsd.toXml(mapOf("object_ids" to uniqueIds)).toByteArray(Charsets.UTF_8)
+            val resp = try {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return emptyMap()
+            }
+            if (resp.status !in 200..299 || resp.body.isEmpty()) return emptyMap()
+            val parsedMap = runCatching {
+                ObjectPhysicsData.parseBatchFromLlsdResponse(Llsd.parseXml(resp.body), uniqueIds)
+            }.getOrDefault(emptyMap())
+            for ((objectId, parsed) in parsedMap) {
+                scene.findByFullId(objectId)?.let { existing ->
+                    scene.updateObjectLocal(existing.localId) { it.copy(physicsData = parsed) }
+                }
+            }
+            return parsedMap
+        }
+    }
+
+    /**
      * Fetches Land Impact and component weights (Download, Physics, Server) for a single in-world
      * object via the optional `GetObjectCost` capability and caches parsed [ObjectCostData] on the
      * matching [SimObject] in [scene]. Returns [CapabilityResourceResult.CapabilityUnavailable]
@@ -1079,6 +1121,154 @@ internal class ViewerSessionBuildStudioHandler(
                 scene.updateObjectLocal(existing.localId) { it.copy(costData = parsed) }
             }
             return CapabilityResourceResult.Available(parsed)
+        }
+    }
+
+    /**
+     * Fetches Land Impact and component weights for multiple in-world objects via chunked,
+     * concurrency-throttled `GetObjectCost` requests, parsing responses with
+     * [ObjectCostData.parseAllFromLlsdResponse] and caching every entry on [SceneStore].
+     *
+     * Capability URLs are used verbatim with their original scheme (never blocking or rewriting
+     * `http://` capability URLs used by OpenSim or custom grids).
+     */
+    suspend fun requestObjectCostsBatch(
+        objectIds: Collection<UUID>,
+        chunkSize: Int = DEFAULT_OBJECT_COST_BATCH_CHUNK_SIZE,
+        maxConcurrency: Int = DEFAULT_OBJECT_COST_BATCH_CONCURRENCY,
+        interChunkDelayMs: Long = DEFAULT_OBJECT_COST_BATCH_DELAY_MS,
+        forceRefresh: Boolean = false,
+        onProgress: (app.linkpoint.core.scene.BatchObjectCostProgress) -> Unit = {},
+    ): CapabilityResourceResult<Map<UUID, ObjectCostData>> {
+        with(session) {
+            val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
+                ?: return CapabilityResourceResult.CapabilityUnavailable
+
+            val zeroUuid = UUID(0L, 0L)
+            val deduplicatedIds = LinkedHashSet<UUID>()
+            for (id in objectIds) {
+                if (id != zeroUuid) {
+                    val _ = deduplicatedIds.add(id)
+                }
+            }
+            if (deduplicatedIds.isEmpty()) {
+                onProgress(
+                    app.linkpoint.core.scene.BatchObjectCostProgress(
+                        completedCount = 0,
+                        totalCount = 0,
+                        cachedCount = 0,
+                        fetchedCount = 0,
+                    ),
+                )
+                return CapabilityResourceResult.Available(emptyMap())
+            }
+
+            val results = java.util.concurrent.ConcurrentHashMap<UUID, ObjectCostData>()
+            val pendingFetch = ArrayList<UUID>(deduplicatedIds.size)
+            for (id in deduplicatedIds) {
+                val cached = if (!forceRefresh) scene.findByFullId(id)?.costData else null
+                if (cached != null) {
+                    results[id] = cached
+                } else {
+                    pendingFetch += id
+                }
+            }
+
+            val totalCount = deduplicatedIds.size
+            val cachedCount = results.size
+            val completedCounter = java.util.concurrent.atomic.AtomicInteger(cachedCount)
+            val fetchedCounter = java.util.concurrent.atomic.AtomicInteger(0)
+            onProgress(
+                app.linkpoint.core.scene.BatchObjectCostProgress(
+                    completedCount = cachedCount,
+                    totalCount = totalCount,
+                    cachedCount = cachedCount,
+                    fetchedCount = 0,
+                ),
+            )
+
+            if (pendingFetch.isEmpty()) {
+                return CapabilityResourceResult.Available(LinkedHashMap(results))
+            }
+
+            val safeChunkSize = chunkSize.coerceIn(1, MAX_OBJECT_COST_BATCH_CHUNK_SIZE)
+            val safeConcurrency = maxConcurrency.coerceIn(1, MAX_OBJECT_COST_BATCH_CONCURRENCY)
+            val safeDelayMs = interChunkDelayMs.coerceAtLeast(0L)
+            val chunks = pendingFetch.chunked(safeChunkSize)
+            val semaphore = kotlinx.coroutines.sync.Semaphore(safeConcurrency)
+            val lastError = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            val anyChunkSucceeded = java.util.concurrent.atomic.AtomicBoolean(false)
+
+            coroutineScope {
+                val jobs = chunks.mapIndexed { index, chunk ->
+                    async {
+                        semaphore.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            if (index > 0 && safeDelayMs > 0L) {
+                                delay(safeDelayMs)
+                            }
+                            currentCoroutineContext().ensureActive()
+                            val payload = Llsd.toXml(mapOf("object_ids" to chunk)).toByteArray(Charsets.UTF_8)
+                            val resp = try {
+                                // Capability URLs are opaque and used verbatim with their original scheme.
+                                http.post(
+                                    url = capUrl,
+                                    body = payload,
+                                    contentType = "application/llsd+xml",
+                                    headers = mapOf("Accept" to "application/llsd+xml"),
+                                    timeoutMs = 15_000,
+                                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                lastError.set(e.message ?: "Request failed")
+                                null
+                            }
+
+                            if (resp != null) {
+                                if (resp.status in 200..299 && resp.body.isNotEmpty()) {
+                                    val parsedMap = runCatching {
+                                        ObjectCostData.parseAllFromLlsdResponse(Llsd.parseXml(resp.body))
+                                    }.getOrNull()
+                                    if (parsedMap != null) {
+                                        anyChunkSucceeded.set(true)
+                                        for ((id, cost) in parsedMap) {
+                                            results[id] = cost
+                                            scene.findByFullId(id)?.let { existing ->
+                                                scene.updateObjectLocal(existing.localId) { it.copy(costData = cost) }
+                                            }
+                                        }
+                                        val _ = fetchedCounter.addAndGet(parsedMap.size)
+                                    } else {
+                                        lastError.set("Unrecognized object cost response")
+                                    }
+                                } else {
+                                    lastError.set(
+                                        if (resp.status !in 200..299) "HTTP ${resp.status}" else "Empty response",
+                                    )
+                                }
+                            }
+
+                            val completed = completedCounter.addAndGet(chunk.size).coerceAtMost(totalCount)
+                            onProgress(
+                                app.linkpoint.core.scene.BatchObjectCostProgress(
+                                    completedCount = completed,
+                                    totalCount = totalCount,
+                                    cachedCount = cachedCount,
+                                    fetchedCount = fetchedCounter.get(),
+                                ),
+                            )
+                        }
+                    }
+                }
+                val _ = jobs.awaitAll()
+            }
+
+            if (!anyChunkSucceeded.get() && results.isEmpty()) {
+                return CapabilityResourceResult.Error(lastError.get() ?: "Batch object cost request failed")
+            }
+            return CapabilityResourceResult.Available(LinkedHashMap(results))
         }
     }
 
@@ -1512,6 +1702,51 @@ internal class ViewerSessionBuildStudioHandler(
                     "Moved \"${item.name}\" to object #$localId"
                 },
             )
+        }
+    }
+
+    /**
+     * Update a task inventory item's next-owner permission mask (`UpdateTaskInventory`, Low 286),
+     * sanitizing via [ObjectPermissionsLogic.sanitizeNextOwnerMask] and scheduling a task inventory refresh.
+     */
+    fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+    ) {
+        with(session) {
+            requireConnected()
+            requireCanModifyTaskObject(localId, objectId)
+            val properties = objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId]
+            if (!ObjectPermissionsLogic.canModifyTaskItem(properties, item, selfId, _activeGroupId.value)) {
+                val message = "You do not have modify permission for this item."
+                _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
+                throw IllegalArgumentException(message)
+            }
+            val sanitizedMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+                ownerMask = item.ownerMask,
+                desiredNextOwnerMask = desiredNextOwnerMask,
+            )
+            val expectedCircuit = circuit!!
+            val reqAgentId = agentId
+            val reqSessionId = sessionId
+            expectedCircuit.send(
+                Messages.updateTaskInventory(
+                    agentId = reqAgentId,
+                    sessionId = reqSessionId,
+                    localId = localId,
+                    item = item,
+                    nextOwnerMask = sanitizedMask,
+                ),
+            )
+            scheduleTaskInventoryRefresh(
+                localId = localId,
+                expectedCircuit = expectedCircuit,
+                reqAgentId = reqAgentId,
+                reqSessionId = reqSessionId,
+            )
+            system("Updated next-owner permissions for \"${item.name}\" in object #$localId")
         }
     }
 
@@ -2281,5 +2516,10 @@ internal class ViewerSessionBuildStudioHandler(
         internal const val POST_REZ_MATCH_RADIUS_METERS: Float = 8.0f
         internal const val MAX_PENDING_POST_REZ_ENTRIES: Int = 32
         internal const val MAX_APPLIED_POST_REZ_IDS: Int = 256
+        internal const val DEFAULT_OBJECT_COST_BATCH_CHUNK_SIZE: Int = 48
+        internal const val MAX_OBJECT_COST_BATCH_CHUNK_SIZE: Int = 64
+        internal const val DEFAULT_OBJECT_COST_BATCH_CONCURRENCY: Int = 2
+        internal const val MAX_OBJECT_COST_BATCH_CONCURRENCY: Int = 4
+        internal const val DEFAULT_OBJECT_COST_BATCH_DELAY_MS: Long = 50L
     }
 }

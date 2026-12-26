@@ -782,7 +782,7 @@ internal class WorldRendererEnvironmentDelegate(
                 },
                 destroySceneLayer = {
                     arCoreSceneLayer?.setVisible(false)
-                    arCoreSceneLayer?.destroy()
+                    val _ = arCoreSceneLayer?.destroy()
                     arCoreSceneLayer = null
                 },
                 resetTrackingStatus = {
@@ -980,6 +980,7 @@ internal class WorldRendererEnvironmentDelegate(
     fun syncGlow() {
         with(host) {
             syncCameraExposure()
+            val cubemapCaptureActive = cubemapPoseOverride != null
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             val powerPolicy = currentPowerLoadPolicy()
             val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
@@ -987,7 +988,7 @@ internal class WorldRendererEnvironmentDelegate(
             val comparison = cinematicLookComparison.sanitized()
             val referenceLook = comparison.referenceLook
             val referenceGrade = referenceLook?.let { CinematicLook.resolveForSky(it, latestEnvSample.sky) }
-            val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx) {
+            val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx && !cubemapCaptureActive) {
                 val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
                     pose = lastCameraPose,
                     fallbackMeters = grade.dofFocusDistanceMeters,
@@ -1000,7 +1001,7 @@ internal class WorldRendererEnvironmentDelegate(
                 grade.dofFocusDistanceMeters
             }
             val plan = FilamentRenderPolicy.resolvePostProcess(
-                glowOn = glowOn && !capOptionalPostFx,
+                glowOn = glowOn && !capOptionalPostFx && !cubemapCaptureActive,
                 auroraSettings = auroraSettings,
                 auroraFrame = latestAuroraFrame,
                 filter = renderDebugFilter,
@@ -1032,18 +1033,19 @@ internal class WorldRendererEnvironmentDelegate(
                 gpuOverloaded = powerPolicy.gpuOverloaded,
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
+                cubemapCaptureActive = cubemapCaptureActive,
             ).requiresPostProcessing
             val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
             val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
-                requestedEnabled = grade.dofEnabled && postRequiredByPasses,
+                requestedEnabled = grade.dofEnabled && postRequiredByPasses && !cubemapCaptureActive,
                 deviceTier = deviceTier,
                 thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
-                capOptionalPostFx = capOptionalPostFx,
+                capOptionalPostFx = capOptionalPostFx || cubemapCaptureActive,
                 powerPolicy = powerPolicy,
                 cocScale = grade.dofCocScale,
             )
             val vignettePlan = FilamentRenderPolicy.resolveVignette(
-                enabled = grade.vignetteEnabled,
+                enabled = grade.vignetteEnabled && !cubemapCaptureActive,
                 midPoint = grade.vignetteMidPoint,
                 roundness = grade.vignetteRoundness,
                 feather = grade.vignetteFeather,
@@ -1066,10 +1068,11 @@ internal class WorldRendererEnvironmentDelegate(
                 appliedColorGradingProfile == colorGradingProfile &&
                 appliedQualityPostRequiresPost == qualityRequiresPost &&
                 appliedPostFxCapped == capOptionalPostFx &&
+                appliedCubemapCaptureActive == cubemapCaptureActive &&
                 appliedDofPlan == dofPlan &&
                 appliedVignettePlan == vignettePlan
             ) {
-                if (!capOptionalPostFx) {
+                if (!capOptionalPostFx && !cubemapCaptureActive) {
                     syncLiveDofFocusDistance(effectiveFocusDistance)
                 }
                 return
@@ -1201,6 +1204,7 @@ internal class WorldRendererEnvironmentDelegate(
             val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
                 viewQualityDithering = tierPolicy.dithering,
                 colorGradingTemporalDitheringEnabled = effectiveColorGradingProfile.temporalDitheringEnabled,
+                cubemapCaptureActive = cubemapCaptureActive,
             )
             if (appliedViewDithering != resolvedDithering) {
                 view.dithering = when (resolvedDithering) {
@@ -1214,6 +1218,7 @@ internal class WorldRendererEnvironmentDelegate(
             appliedColorGradingProfile = effectiveColorGradingProfile
             appliedQualityPostRequiresPost = qualityRequiresPost
             appliedPostFxCapped = capOptionalPostFx
+            appliedCubemapCaptureActive = cubemapCaptureActive
 
             val filamentViewRequiresPost =
                 view.dynamicResolutionOptions.enabled ||
@@ -1324,6 +1329,7 @@ internal class WorldRendererEnvironmentDelegate(
                 motionVectorsSupported = motionVectorsSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
             )
+            val cubemapCaptureActive = cubemapPoseOverride != null
             val profile = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
@@ -1343,11 +1349,18 @@ internal class WorldRendererEnvironmentDelegate(
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
+                cubemapCaptureActive = cubemapCaptureActive,
+            )
+            val viewBufferDitheringBaseline = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = deviceTier,
+                postProcessingSupported = postProcessingSupported,
+                reducedQuality = !powerPolicy.allowHighViewQuality,
             )
             val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
                 viewQualityDithering = viewQuality.dithering,
                 colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled
-                    ?: (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL),
+                    ?: (viewBufferDitheringBaseline.dithering == FilamentDithering.TEMPORAL),
+                cubemapCaptureActive = cubemapCaptureActive,
             )
             if (
                 !qualityPostDirty &&
@@ -1371,29 +1384,26 @@ internal class WorldRendererEnvironmentDelegate(
             appliedViewDithering = resolvedDithering
             appliedUsesLowTierLitMaterials = materials.usesLowTierLitMaterials
 
-            val renderQuality = View.RenderQuality()
-            renderQuality.hdrColorBuffer = resolveWorldViewHdrColorBufferQuality(
+            // Publish #651: with post-processing off there is no HDR chain to
+            // feed, and a float color buffer is per-pixel software conversion
+            // work on SwiftShader/llvmpipe. LOW there; real GPUs unchanged.
+            val resolvedHdrColorBufferQuality = resolveWorldViewHdrColorBufferQuality(
                 viewQuality = viewQuality,
                 profile = profile,
                 powerPolicy = powerPolicy,
                 deviceTier = deviceTier,
-            ).toFilamentViewQualityLevel()
-            // Publish #651: with post-processing off there is no HDR chain to
-            // feed, and a float color buffer is per-pixel software conversion
-            // work on SwiftShader/llvmpipe. LOW there; real GPUs unchanged.
-            if (!postProcessingSupported) {
-                renderQuality.hdrColorBuffer = View.QualityLevel.LOW
-            }
-            view.renderQuality = renderQuality
-
-            view.dithering = if (!postProcessingSupported) {
-                View.Dithering.NONE
+                postProcessingSupported = postProcessingSupported,
+            )
+            val effectiveDithering = if (postProcessingSupported && !cubemapCaptureActive) {
+                resolvedDithering
             } else {
-                when (resolvedDithering) {
-                    FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
-                    FilamentDithering.NONE -> View.Dithering.NONE
-                }
+                FilamentDithering.NONE
             }
+            applyFilamentViewBufferAndDithering(
+                view = view,
+                hdrColorBufferQuality = resolvedHdrColorBufferQuality,
+                dithering = effectiveDithering,
+            )
             view.shadowType = when {
                 !shadowsSupported -> View.ShadowType.PCF
                 viewQuality.shadowType == FilamentShadowType.PCSS -> View.ShadowType.PCSS
@@ -1463,6 +1473,7 @@ internal class WorldRendererEnvironmentDelegate(
                 fadeStartMeters = profile.terrainTriplanarFadeStartMeters,
                 fadeEndMeters = profile.terrainTriplanarFadeEndMeters,
             )
+            environmentRenderer.setCloudShadingTier(profile.cloudShadingTier)
         }
     }
 

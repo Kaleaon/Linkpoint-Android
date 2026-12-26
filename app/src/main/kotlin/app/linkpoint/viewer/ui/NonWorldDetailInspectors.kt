@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MuteFlags
@@ -41,7 +42,9 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.net.GridPlatform
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -384,6 +387,7 @@ internal fun InventoryDetailInspector(
     }
 
     fun dispatchUndo(
+        expectedCommand: InventoryUndoCommand,
         reselectItemId: UUID? = null,
         restoredSuccessMessage: String? = null,
     ) {
@@ -391,7 +395,7 @@ internal fun InventoryDetailInspector(
         isUndoBusy = true
         actionCoordinator.scope.launch {
             try {
-                when (val outcome = itemActionController.undoLastMutation()) {
+                when (val outcome = itemActionController.undoLastMutation(expectedCommand = expectedCommand)) {
                     is InventoryUndoOutcome.Applied -> {
                         val didRestoreItem = reselectItemId != null &&
                             outcome.command is InventoryUndoCommand.Trash &&
@@ -621,13 +625,14 @@ internal fun InventoryDetailInspector(
                                                             R.string.split_detail_inventory_renamed_notice,
                                                             LocaleFormatters.isolateBidi(renameResult.newName),
                                                         )
-                                                        if (renameResult.undoCommand != null) {
+                                                        val undoCommand = renameResult.undoCommand
+                                                        if (undoCommand != null) {
                                                             actionCoordinator.showUndo(
                                                                 message = noticeMessage,
                                                                 undoLabel = ctx.getString(R.string.shell_undo_action),
                                                                 clearOnNullSelection = false,
                                                             ) {
-                                                                dispatchUndo()
+                                                                dispatchUndo(expectedCommand = undoCommand)
                                                             }
                                                         } else {
                                                             actionCoordinator.showStatus(
@@ -808,6 +813,7 @@ internal fun InventoryDetailInspector(
                                                             clearOnNullSelection = false,
                                                         ) {
                                                             dispatchUndo(
+                                                                expectedCommand = trashResult.undoCommand,
                                                                 reselectItemId = trashResult.itemId,
                                                                 restoredSuccessMessage = ctx.getString(
                                                                     R.string.split_detail_inventory_restored_notice,
@@ -1100,6 +1106,8 @@ internal fun ObjectsDetailInspector(
     val connState by host.session.state.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val sceneRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val propsMap by host.session.objectProperties.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
 
     LaunchedEffect(sceneRevision) {
@@ -1129,6 +1137,65 @@ internal fun ObjectsDetailInspector(
             return@Column
         }
 
+        val selectedFullId = selected.fullId
+        val selectedSceneObj = remember(sceneRevision, selected.localId, selectedFullId) {
+            selectedFullId?.let { host.session.scene.findByFullId(it) } ?: host.session.scene.get(selected.localId)
+        }
+        val targetFullId = selectedFullId ?: selectedSceneObj?.fullId
+        val liveProps = targetFullId?.let { propsMap[it] }
+            ?: host.session.objectPropertiesFor(selected.localId, targetFullId)
+        val ownerId = (liveProps?.ownerId ?: selectedSceneObj?.ownerId ?: selected.ownerId)
+            ?.takeUnless { it == Messages.NULL_UUID }
+        val creatorId = liveProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }
+
+        var fetchedCostData by remember(selected.localId, targetFullId) {
+            mutableStateOf<ObjectCostData?>(null)
+        }
+
+        LaunchedEffect(ownerId, creatorId, isConnected) {
+            if (!isConnected) return@LaunchedEffect
+            if (ownerId != null && knownNames[ownerId].isNullOrBlank()) {
+                host.session.requestAgentName(ownerId)
+            }
+            if (creatorId != null && knownNames[creatorId].isNullOrBlank()) {
+                host.session.requestAgentName(creatorId)
+            }
+        }
+
+        LaunchedEffect(selected.localId, targetFullId, isConnected) {
+            val fullId = targetFullId ?: return@LaunchedEffect
+            if (!isConnected || selected.isAvatar || selectedSceneObj?.costData != null) {
+                return@LaunchedEffect
+            }
+            val result = try {
+                host.session.requestObjectCostResult(fullId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (result is CapabilityResourceResult.Available) {
+                fetchedCostData = result.data
+            }
+        }
+
+        val displayName = liveProps?.name?.takeIf { it.isNotBlank() }
+            ?: targetFullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+            ?: selected.name.takeIf { it.isNotBlank() }
+            ?: "—"
+        val ownerName = ownerId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+            ?: selected.ownerName?.takeIf { it.isNotBlank() }
+            ?: "—"
+        val creatorName = creatorId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+            ?: selected.creatorName?.takeIf { it.isNotBlank() }
+            ?: "—"
+        val description = liveProps?.description?.takeIf { it.isNotBlank() }
+            ?: selected.description?.takeIf { it.isNotBlank() }
+            ?: "—"
+        val liveLandImpact = selectedSceneObj?.costData?.landImpact?.takeIf { it > 0 }
+            ?: fetchedCostData?.landImpact?.takeIf { it > 0 }
+        val primOrLandImpact = liveLandImpact ?: selected.landImpact ?: selected.primCount
+
         val posText = "${LocaleFormatters.formatInteger(selected.worldPos.x.toInt())}, " +
             "${LocaleFormatters.formatInteger(selected.worldPos.y.toInt())}, " +
             LocaleFormatters.formatInteger(selected.worldPos.z.toInt())
@@ -1145,7 +1212,7 @@ internal fun ObjectsDetailInspector(
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Text(
-                        text = selected.name.ifBlank { "—" },
+                        text = displayName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
@@ -1154,11 +1221,11 @@ internal fun ObjectsDetailInspector(
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.inventory_properties_owner),
-                        value = selected.ownerName ?: "—",
+                        value = ownerName,
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.inventory_properties_creator),
-                        value = selected.creatorName ?: "—",
+                        value = creatorName,
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_distance),
@@ -1170,22 +1237,18 @@ internal fun ObjectsDetailInspector(
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_prims),
-                        value = LocaleFormatters.formatInteger(selected.landImpact ?: selected.primCount),
+                        value = LocaleFormatters.formatInteger(primOrLandImpact),
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.inventory_properties_description),
-                        value = selected.description?.ifBlank { "—" } ?: "—",
+                        value = description,
                     )
                 }
             }
 
-            val selectedFullId = selected.fullId
-            val selectedSceneObj = remember(sceneRevision, selected.localId, selectedFullId) {
-                selectedFullId?.let { host.session.scene.findByFullId(it) } ?: host.session.scene.get(selected.localId)
-            }
             val canSitSelected = !selected.isAvatar && !selected.isAttachment &&
                 (selectedSceneObj == null || host.session.scene.canSitOn(selectedSceneObj))
-            val isolatedObjectName = LocaleFormatters.isolateBidi(selected.name.ifBlank { "—" })
+            val isolatedObjectName = LocaleFormatters.isolateBidi(displayName)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -1327,7 +1390,7 @@ internal fun ObjectsDetailInspector(
                         onClick = {
                             if (isConnected) {
                                 val muteId = selectedFullId
-                                val muteName = selected.name
+                                val muteName = displayName.takeUnless { it == "—" } ?: selected.name
                                 try {
                                     host.session.muteEntity(
                                         id = muteId,

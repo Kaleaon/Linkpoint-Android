@@ -967,8 +967,8 @@ class LocalUiSoundsTest {
         )
 
         val viewerHostSrc = resolveFile(
-            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
         ).readText()
 
         assertTrue(
@@ -2593,10 +2593,17 @@ class LocalUiSoundsTest {
             assertTrue(sounds.interactionCueCacheSize() > 0)
 
             // Advance clock past stream end so pool is idle, then run normal trimMemory:
-            // releases idle pool and clears cueCache, preserves WAV files on disk.
+            // clears cueCache immediately and serializes idle pool release onto audioWorkQueue,
+            // preserving WAV files on disk.
             nowMs += 5_000L
             sounds.trimMemory(aggressive = false)
             assertEquals(0, sounds.interactionCueCacheSize())
+            assertEquals(
+                "trimMemory() must not call SoundPool.release() synchronously on caller thread",
+                0,
+                createdPools[0].releaseCount.get(),
+            )
+            testScope.runCurrent()
             assertEquals(1, createdPools[0].releaseCount.get())
             assertTrue("Normal trim must keep cached WAVs on disk", sounds.cachedWavBytesUsed() > 0L)
 
@@ -2613,12 +2620,19 @@ class LocalUiSoundsTest {
             assertEquals(1, createdPools[1].playCalls.size)
             assertTrue("Re-synthesized WAV must be recreated", sounds.cachedWavBytesUsed() > 0L)
 
-            // Contributor reclamation clears WAVs and resets SoundPool, and next play still succeeds.
+            // Contributor reclamation clears WAVs and schedules SoundPool reset on audioWorkQueue,
+            // and next play still succeeds.
             val bytesBeforeReclaim = sounds.cachedWavBytesUsed()
             val purged = sounds.reclaimCachedWavs(bytesBeforeReclaim)
             assertEquals(1, purged.filesRemoved)
             assertEquals(bytesBeforeReclaim, purged.bytesFreed)
             assertEquals(0L, sounds.cachedWavBytesUsed())
+            assertEquals(
+                "reclaimCachedWavs() must not call SoundPool.release() synchronously on caller thread",
+                0,
+                createdPools[1].releaseCount.get(),
+            )
+            testScope.runCurrent()
             assertEquals(1, createdPools[1].releaseCount.get())
 
             nowMs += 5_000L
@@ -2632,6 +2646,108 @@ class LocalUiSoundsTest {
         } finally {
             val _ = tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `reclaimCachedWavs during active playback serializes pool stop and release without disrupting custom tone`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(
+            AudioSettings(
+                masterVolume = 1.0f,
+                uiSoundsVolume = 0.8f,
+                uiInteractionSoundsOn = true,
+            ),
+        )
+        val createdPools = mutableListOf<FakeUiSoundPoolHandle>()
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        val clock = FakeClock(nowMs = 150_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = policyCoordinator,
+            poolFactory = { FakeUiSoundPoolHandle(autoCompleteOnLoad = true).also { createdPools += it } },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.VIP_FRIEND_IM) "content://tones/vip-im" else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // Start a custom MediaPlayer tone so it holds its own focus lease.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        testScope.runCurrent()
+        val customPlayer = createdPlayers.single()
+        assertEquals(1, customPlayer.startCount)
+        assertEquals(1, policyCoordinator.activeLeases)
+
+        // Start an active SoundPool stream (with a pending focus release job) and keep it active.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
+        testScope.runCurrent()
+        val firstPool = createdPools.single()
+        assertEquals(1, firstPool.playCalls.size)
+        val activeStreamId = firstPool.playCalls.single().streamId
+        assertEquals(2, policyCoordinator.activeLeases)
+        assertTrue(sounds.cachedWavBytesUsed() > 0L)
+
+        // Enqueue a second ready-sample SoundPool play (in-flight on audioWorkQueue, not yet executed)
+        // without advancing the clock past TELEPORT's 420 ms duration so activeStreamId remains active.
+        val focusRequestsBeforeQueuedPlay = bridge.focusRequestCount
+        sounds.playPreview(UiSoundEffect.TELEPORT)
+
+        // Reclaim cached WAVs while the first stream is active and the second play is queued in-flight.
+        val bytesBeforeReclaim = sounds.cachedWavBytesUsed()
+        val purged = sounds.reclaimCachedWavs(bytesBeforeReclaim)
+        assertEquals(1, purged.filesRemoved)
+        assertEquals(bytesBeforeReclaim, purged.bytesFreed)
+        assertEquals(0L, sounds.cachedWavBytesUsed())
+
+        // Neither SoundPool.stop() nor SoundPool.release() may run synchronously on the caller thread.
+        assertTrue("reclaimCachedWavs() must not call SoundPool.stop() synchronously", firstPool.stoppedStreams.isEmpty())
+        assertEquals("reclaimCachedWavs() must not call SoundPool.release() synchronously", 0, firstPool.releaseCount.get())
+
+        // Drain audioWorkQueue: queued in-flight play is invalidated, active stream is stopped,
+        // pool is released, and only the SoundPool focus lease is released.
+        testScope.runCurrent()
+        assertEquals(
+            "In-flight SoundPool play queued before reclaimCachedWavs() must be invalidated",
+            1,
+            firstPool.playCalls.size,
+        )
+        assertEquals(
+            "Invalidated in-flight play must not acquire focus",
+            focusRequestsBeforeQueuedPlay,
+            bridge.focusRequestCount,
+        )
+        assertEquals(listOf(activeStreamId), firstPool.stoppedStreams)
+        assertEquals(1, firstPool.releaseCount.get())
+
+        // Custom MediaPlayer tone must remain undisturbed with its focus lease intact.
+        assertEquals(0, customPlayer.stopCount)
+        assertEquals(0, customPlayer.releaseCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(1, policyCoordinator.activeLeases)
+        assertEquals(0, bridge.focusAbandonCount)
+
+        // Subsequent SoundPool playback cleanly recreates a new pool and plays.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
+        testScope.runCurrent()
+        assertEquals(2, createdPools.size)
+        assertEquals(1, createdPools[1].playCalls.size)
+
+        sounds.release()
+        testScope.advanceUntilIdle()
     }
 
     @Test
@@ -2961,5 +3077,244 @@ class LocalUiSoundsTest {
 
         sounds.release()
         testScope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `rapid taps across three distinct interaction cues cap at MAX_INTERACTION_STREAMS and reserve capacity for urgent alerts`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        val interactions = listOf(
+            UiInteractionSound.BUTTON_TAP,
+            UiInteractionSound.TAB_SWITCH,
+            UiInteractionSound.DRAWER_OPEN,
+        )
+        for (cue in interactions) {
+            sounds.playInteraction(cue, NavChrome.PIP_BOY)
+            testScope.advanceUntilIdle()
+            clock.advance(1_000L)
+        }
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        testScope.advanceUntilIdle()
+        clock.advance(1_000L)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.advanceUntilIdle()
+        clock.advance(1_000L)
+        val keywordSampleId = pool.playCalls[pool.playCalls.size - 2].sampleId
+        val imSampleId = pool.playCalls.last().sampleId
+        pool.playCalls.clear()
+        pool.stoppedStreams.clear()
+
+        // Three distinct rapid taps fill at most MAX_INTERACTION_STREAMS = 2 slots.
+        for (cue in interactions) {
+            sounds.playInteraction(cue, NavChrome.PIP_BOY)
+        }
+        testScope.runCurrent()
+        assertEquals(LocalUiSounds.MAX_INTERACTION_STREAMS, pool.playCalls.size)
+        val oldestInteractionStreamId = pool.playCalls[0].streamId
+
+        // Reserved 3rd slot immediately accepts KEYWORD_ALERT without evicting an interaction.
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        testScope.runCurrent()
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
+        assertEquals(keywordSampleId, pool.playCalls.last().sampleId)
+        assertTrue(pool.stoppedStreams.isEmpty())
+
+        // A second urgent alert (IM_RECEIVED) preempts the oldest active interaction stream.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS + 1, pool.playCalls.size)
+        assertEquals(imSampleId, pool.playCalls.last().sampleId)
+        assertEquals(listOf(oldestInteractionStreamId), pool.stoppedStreams)
+
+        sounds.release()
+    }
+
+    @Test
+    fun `active interaction cue is preempted when two alerts and one interaction occupy all streams`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        val alerts = listOf(
+            UiSoundEffect.TELEPORT,
+            UiSoundEffect.ALERT,
+            UiSoundEffect.KEYWORD_ALERT,
+            UiSoundEffect.IM_RECEIVED,
+        )
+        for (effect in alerts) {
+            assertTrue(sounds.play(effect))
+            testScope.advanceUntilIdle()
+            clock.advance(1_000L)
+        }
+        val keywordSampleId = pool.playCalls[2].sampleId
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.advanceUntilIdle()
+        clock.advance(1_000L)
+        pool.playCalls.clear()
+        pool.stoppedStreams.clear()
+
+        // Occupy all 3 streams with 2 alerts + 1 interaction.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.runCurrent()
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
+        val interactionStreamId = pool.playCalls.last().streamId
+
+        // Incoming alert preempts the active interaction stream.
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        testScope.runCurrent()
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS + 1, pool.playCalls.size)
+        assertEquals(keywordSampleId, pool.playCalls.last().sampleId)
+        assertEquals(listOf(interactionStreamId), pool.stoppedStreams)
+
+        // All 3 slots are now held by alerts, so a 4th alert is still capped.
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS + 1, pool.playCalls.size)
+
+        sounds.release()
+    }
+
+    @Test
+    fun `in-flight interaction cue is cancelled when an alert arrives at capacity`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        for (effect in listOf(UiSoundEffect.TELEPORT, UiSoundEffect.ALERT, UiSoundEffect.KEYWORD_ALERT)) {
+            assertTrue(sounds.play(effect))
+            testScope.advanceUntilIdle()
+            clock.advance(1_000L)
+        }
+        val keywordSampleId = pool.playCalls.last().sampleId
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.advanceUntilIdle()
+        clock.advance(1_000L)
+        pool.playCalls.clear()
+        pool.stoppedStreams.clear()
+
+        // Start 2 alerts so 2 active streams exist.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        testScope.runCurrent()
+        assertEquals(2, pool.playCalls.size)
+
+        // Queue an interaction cue (in-flight, not yet executed) to fill the 3rd slot.
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        assertEquals(2, pool.playCalls.size)
+
+        // Incoming alert cancels the in-flight interaction token and takes its slot.
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        testScope.runCurrent()
+
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
+        assertEquals(keywordSampleId, pool.playCalls.last().sampleId)
+        assertTrue(pool.stoppedStreams.isEmpty())
+
+        sounds.release()
+    }
+
+    @Test
+    fun `pending alert completing sample load preempts active interaction cue at capacity`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+        val clock = FakeClock(1_000L)
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        // Pre-warm 2 alerts and 1 interaction cue.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        testScope.runCurrent()
+        pool.completeLoad(pool.loadedSampleIds.last(), status = 0)
+        testScope.runCurrent()
+        clock.advance(1_000L)
+
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        testScope.runCurrent()
+        pool.completeLoad(pool.loadedSampleIds.last(), status = 0)
+        testScope.runCurrent()
+        clock.advance(1_000L)
+
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.runCurrent()
+        pool.completeLoad(pool.loadedSampleIds.last(), status = 0)
+        testScope.runCurrent()
+        clock.advance(1_000L)
+
+        pool.playCalls.clear()
+        pool.stoppedStreams.clear()
+
+        // Fill all 3 slots with 2 alerts + 1 active interaction.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.runCurrent()
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
+        val interactionStreamId = pool.playCalls.last().streamId
+
+        // Trigger a new alert whose sample is not yet loaded.
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        testScope.runCurrent()
+        val keywordSampleId = pool.loadedSampleIds.last()
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
+
+        // When sample load completes while at capacity, pending alert preempts the interaction cue.
+        pool.completeLoad(keywordSampleId, status = 0)
+        testScope.runCurrent()
+
+        assertEquals(LocalUiSounds.MAX_UI_STREAMS + 1, pool.playCalls.size)
+        assertEquals(keywordSampleId, pool.playCalls.last().sampleId)
+        assertEquals(listOf(interactionStreamId), pool.stoppedStreams)
+
+        sounds.release()
     }
 }

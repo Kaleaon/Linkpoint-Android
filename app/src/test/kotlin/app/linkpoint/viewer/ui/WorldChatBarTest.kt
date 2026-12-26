@@ -15,9 +15,15 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.terrain.TerrainPatch
+import app.linkpoint.viewer.readAppLocaleCatalogText
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -35,10 +41,13 @@ import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -694,7 +703,7 @@ class WorldChatBarTest {
         }
 
         val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val stringsWorld = read("src/main/res/values/strings_world.xml")
+        val stringsWorld = readAppLocaleCatalogText("src/main/res/values/strings_world.xml")
 
         assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))
         assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in chatBar)
@@ -903,11 +912,13 @@ class WorldChatBarTest {
         assertTrue(SafeMathExpressionEvaluator.evaluate("Math.sin(1)") is MathEvalResult.Error)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun dispatchChatOrSlashCommandExecutesFirestormCommandsAndRespectsToggle() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-firestorm-cmd-test").toFile()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scheduler = TestCoroutineScheduler()
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
         try {
             val session = ViewerSession(
                 http = http,
@@ -1978,6 +1989,7 @@ class WorldChatBarTest {
                 val extra = buildLinkpointExtraColors(palette, pack)
                 val look = LookResolver.resolve(pack, colorScheme, extra)
                 val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+                val opaqueHighlight = glossHighlight.copy(alpha = 1f)
                 val pillBase = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
                 val panelBase = look.panelSurface.copy(alpha = 1f)
                 val glossEnvelope = listOf(
@@ -1986,6 +1998,18 @@ class WorldChatBarTest {
                     ColorContrast.aeroGlossCompositedSurface(pillBase, glossHighlight),
                     ColorContrast.aeroGlossCompositedSurface(panelBase, glossHighlight),
                 )
+                val toastGlossEnvelope = resolveNearbyChatToastGlossEnvelope(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                )
+                assertTrue(
+                    "Expected non-empty translucent gloss toast envelope for ${palette.key}/${pack.key}",
+                    toastGlossEnvelope.isNotEmpty(),
+                )
+                val expectedToastAlphas = listOf(0.88f, 0.80f, 0.72f)
+                val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(panelBase))
+                val agslGlossedOpaque = ColorContrast.aeroGlossCompositedSurface(panelBase, opaqueHighlight)
 
                 for (glassEnabled in listOf(true, false)) {
                     val contentColors = resolveWorldChatBarContentColors(
@@ -2038,14 +2062,72 @@ class WorldChatBarTest {
                             "${palette.key}/${pack.key} glassEnabled=$glassEnabled listeningIcon contrast < 3.0:1",
                             ColorContrast.contrastRatio(contentColors.listeningIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
                         )
+                    }
+
+                    for (bg in toastGlossEnvelope) {
                         assertTrue(
-                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast body contrast < 4.5:1",
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast body contrast < 4.5:1 against $bg",
                             ColorContrast.contrastRatio(toastColors.body, bg) >= ColorContrast.WCAG_AA_TEXT,
                         )
                         assertTrue(
-                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast sender contrast < 4.5:1",
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast sender contrast < 4.5:1 against $bg",
                             ColorContrast.contrastRatio(toastColors.sender, bg) >= ColorContrast.WCAG_AA_TEXT,
                         )
+                    }
+
+                    expectedToastAlphas.forEachIndexed { age, requestedAlpha ->
+                        val requestedContainer = look.panelSurface.copy(alpha = requestedAlpha)
+                        val resolvedContainer = resolveNearbyChatToastGlossContainerColor(
+                            containerColor = requestedContainer,
+                            colorScheme = colorScheme,
+                            extra = extra,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} age=$age resolved alpha (${resolvedContainer.alpha}) must stay in [${requestedContainer.alpha}, 1f]",
+                            resolvedContainer.alpha in requestedContainer.alpha - 0.0001f..1f + 0.0001f,
+                        )
+                        if (palette.key in setOf("aero", "aero_aurora", "aurora")) {
+                            assertEquals(
+                                "${palette.key}/${pack.key} age=$age must preserve exact Aero toast alpha",
+                                requestedContainer.alpha,
+                                resolvedContainer.alpha,
+                                0.0001f,
+                            )
+                        }
+                        val effectiveAlpha = if (glassEnabled) resolvedContainer.alpha else 1f
+                        val backdrops = listOf("black" to ColorContrast.BLACK, "white" to ColorContrast.WHITE)
+                        for ((backdropName, backdrop) in backdrops) {
+                            val unglossedSurface = if (effectiveAlpha < 1f) {
+                                ColorContrast.compositeOver(panelBase.copy(alpha = effectiveAlpha), backdrop)
+                            } else {
+                                panelBase
+                            }
+                            val agslSurface = if (effectiveAlpha < 1f) {
+                                ColorContrast.compositeOver(agslGlossedOpaque.copy(alpha = effectiveAlpha), backdrop)
+                            } else {
+                                agslGlossedOpaque
+                            }
+                            val canvasSurface = ColorContrast.compositeOver(
+                                opaqueHighlight.copy(alpha = upperPeak),
+                                unglossedSurface,
+                            )
+                            for ((pathName, surface) in listOf(
+                                "unglossed" to unglossedSurface,
+                                "agsl" to agslSurface,
+                                "canvas" to canvasSurface,
+                            )) {
+                                val bodyRatio = ColorContrast.contrastRatio(toastColors.body, surface)
+                                assertTrue(
+                                    "${palette.key}/${pack.key} glass=$glassEnabled age=$age $backdropName/$pathName body (${"%.2f".format(bodyRatio)}:1) < 4.5:1",
+                                    bodyRatio >= ColorContrast.WCAG_AA_TEXT,
+                                )
+                                val senderRatio = ColorContrast.contrastRatio(toastColors.sender, surface)
+                                assertTrue(
+                                    "${palette.key}/${pack.key} glass=$glassEnabled age=$age $backdropName/$pathName sender (${"%.2f".format(senderRatio)}:1) < 4.5:1",
+                                    senderRatio >= ColorContrast.WCAG_AA_TEXT,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2475,5 +2557,221 @@ class WorldChatBarTest {
             "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
             validateSlashCommandError("/roll notadice"),
         )
+    }
+
+    @Test
+    fun buildResidentCameraFocusTargetResolvesSeatedAvatarWorldTransformAndFallbacks() {
+        val nowNanos = 1_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val seatedId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val unresolvedId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val absentId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+
+        // 1. Seated avatar with a resolved seat prim parent: must compose parent world transform
+        // rather than returning raw parent-local sit offset near the region origin.
+        val seatPos = Vec3(140f, 165f, 32f)
+        val sitOffset = Vec3(0.15f, -0.25f, 0.55f)
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000100"),
+                pcode = PCode.PRIM,
+                position = seatPos,
+                rotation = Quat.IDENTITY,
+                motionTimestampNanos = nowNanos,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = seatedId,
+                pcode = PCode.AVATAR,
+                parentId = 100L,
+                position = sitOffset,
+                rotation = Quat.IDENTITY,
+                motionTimestampNanos = nowNanos,
+            ),
+        )
+
+        val resolvedTarget = buildResidentCameraFocusTarget(
+            scene = scene,
+            residentId = seatedId,
+            fallbackX = 140f,
+            fallbackY = 165f,
+            fallbackZ = 32f,
+            displayName = "Seated Resident",
+        )
+        assertEquals(seatPos.x + sitOffset.x, resolvedTarget.fallbackPosition.x, 1e-3f)
+        assertEquals(seatPos.y + sitOffset.y, resolvedTarget.fallbackPosition.y, 1e-3f)
+        assertEquals(seatPos.z + sitOffset.z, resolvedTarget.fallbackPosition.z, 1e-3f)
+        assertEquals(200L, resolvedTarget.localId)
+        assertEquals(seatedId, resolvedTarget.fullId)
+        assertEquals("Seated Resident", resolvedTarget.displayName)
+        assertTrue(resolvedTarget.isTrackedEntity)
+
+        // 2. Seated avatar whose seat prim parent is missing from SceneStore:
+        // interpolatedWorldTransform returns null, so must fall back to coarse region coords
+        // instead of raw parent-local sit offset.
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = unresolvedId,
+                pcode = PCode.AVATAR,
+                parentId = 999L,
+                position = Vec3(0.1f, 0.2f, 0.5f),
+                rotation = Quat.IDENTITY,
+                motionTimestampNanos = nowNanos,
+            ),
+        )
+
+        val unresolvedTarget = buildResidentCameraFocusTarget(
+            scene = scene,
+            residentId = unresolvedId,
+            fallbackX = 180f,
+            fallbackY = 92f,
+            fallbackZ = 28f,
+            displayName = "   ",
+        )
+        assertEquals(Vec3(180f, 92f, 28f), unresolvedTarget.fallbackPosition)
+        assertEquals(201L, unresolvedTarget.localId)
+        assertEquals(unresolvedId, unresolvedTarget.fullId)
+        assertNull(unresolvedTarget.displayName)
+        assertTrue(unresolvedTarget.isTrackedEntity)
+
+        // 3. Resident absent from SceneStore: localId is null, fullId remains set so CameraRig
+        // can track the avatar once it loads, and fallbackPosition uses coarse region coords.
+        val absentTarget = buildResidentCameraFocusTarget(
+            scene = scene,
+            residentId = absentId,
+            fallbackX = 64f,
+            fallbackY = 210f,
+            fallbackZ = 40f,
+            displayName = "Distant Resident",
+        )
+        assertEquals(Vec3(64f, 210f, 40f), absentTarget.fallbackPosition)
+        assertNull(absentTarget.localId)
+        assertEquals(absentId, absentTarget.fullId)
+        assertEquals("Distant Resident", absentTarget.displayName)
+        assertTrue(absentTarget.isTrackedEntity)
+    }
+
+    @Test
+    fun lookAtSlashCommandPassesResolvedWorldTransformAndEntityIdsForSeatedAndAbsentResidents() = runBlocking {
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val grid = MockGrid().start()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val login = LoginClient.login(
+                http,
+                LoginRequest(
+                    grid = Grid("local", "MockGrid", grid.loginUrl),
+                    username = "Slash Tester",
+                    password = "secret",
+                    deviceId = "dev-slash-lookat-seated",
+                ),
+            )
+            session.connect(login)
+
+            val visiting = withTimeout(5_000L) {
+                session.nearby.first { list ->
+                    list.any { it.name == "Visiting Avatar" }
+                }
+            }.first { it.name == "Visiting Avatar" }
+
+            // Case 1: Resident absent from SceneStore -> coarse coords + fullId set, localId null.
+            session.scene.clear()
+            var captured: CameraFocusTarget? = null
+            val absentResult = dispatchChatOrSlashCommandResult(
+                session = session,
+                raw = "/lookat Visiting",
+                onFocusCameraTarget = { captured = it },
+            )
+            assertTrue("Expected Status for /lookat, got $absentResult", absentResult is SlashCommandDispatchResult.Status)
+            assertEquals(
+                CameraFocusTarget(
+                    fallbackPosition = Vec3(visiting.x.toFloat(), visiting.y.toFloat(), visiting.z.toFloat()),
+                    localId = null,
+                    fullId = visiting.id,
+                    displayName = visiting.name,
+                ),
+                captured,
+            )
+
+            // Case 2: Resident seated on a seat prim in SceneStore -> composed world coords + IDs.
+            val seatPos = Vec3(150f, 175f, 34f)
+            val sitOffset = Vec3(0.2f, -0.3f, 0.6f)
+            session.scene.putForTest(
+                SimObject(
+                    localId = 700L,
+                    fullId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000700"),
+                    pcode = PCode.PRIM,
+                    position = seatPos,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 701L,
+                    fullId = visiting.id,
+                    pcode = PCode.AVATAR,
+                    parentId = 700L,
+                    position = sitOffset,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+            captured = null
+            val seatedResult = dispatchChatOrSlashCommandResult(
+                session = session,
+                raw = "/lookat Visiting",
+                onFocusCameraTarget = { captured = it },
+            )
+            assertTrue("Expected Status for seated /lookat, got $seatedResult", seatedResult is SlashCommandDispatchResult.Status)
+            val seatedFocus = assertNotNull(captured).let { captured!! }
+            assertEquals(seatPos.x + sitOffset.x, seatedFocus.fallbackPosition.x, 1e-3f)
+            assertEquals(seatPos.y + sitOffset.y, seatedFocus.fallbackPosition.y, 1e-3f)
+            assertEquals(seatPos.z + sitOffset.z, seatedFocus.fallbackPosition.z, 1e-3f)
+            assertEquals(701L, seatedFocus.localId)
+            assertEquals(visiting.id, seatedFocus.fullId)
+            assertEquals(visiting.name, seatedFocus.displayName)
+
+            // Case 3: Resident seated on a missing seat prim -> coarse coords (not sit offset) + IDs.
+            session.scene.clear()
+            session.scene.putForTest(
+                SimObject(
+                    localId = 702L,
+                    fullId = visiting.id,
+                    pcode = PCode.AVATAR,
+                    parentId = 9999L,
+                    position = sitOffset,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+            captured = null
+            val unresolvedResult = dispatchChatOrSlashCommandResult(
+                session = session,
+                raw = "/lookat Visiting",
+                onFocusCameraTarget = { captured = it },
+            )
+            assertTrue("Expected Status for unresolved-parent /lookat, got $unresolvedResult", unresolvedResult is SlashCommandDispatchResult.Status)
+            assertEquals(
+                CameraFocusTarget(
+                    fallbackPosition = Vec3(visiting.x.toFloat(), visiting.y.toFloat(), visiting.z.toFloat()),
+                    localId = 702L,
+                    fullId = visiting.id,
+                    displayName = visiting.name,
+                ),
+                captured,
+            )
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            grid.close()
+        }
     }
 }

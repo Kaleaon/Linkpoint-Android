@@ -28,6 +28,8 @@ class ChatHistoryHydrationAndDividerTest {
         val candidates = listOf(
             File(relativePath),
             File("app/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
@@ -261,17 +263,28 @@ class ChatHistoryHydrationAndDividerTest {
             "ViewerHost must clear historical chat on disconnect and clearChatLogs",
             viewerHost.contains("session.clearHistoricalChat()"),
         )
-        listOf("if (e.isHistorical) continue", "if (g.isHistorical) continue").forEach { marker ->
+        // Log/sound collectors iterate via ChatTailScanDelta live-entry helpers,
+        // which break at isHistorical entries (see ChatTailScanDelta.kt).
+        listOf(
+            "entries.forEachNewLiveChatEntry(lastRecordedChatId)",
+            "list.forEachNewLiveGroupChatEntry(prev)",
+        ).forEach { marker ->
             assertTrue(
-                "ViewerHost log and sound collectors must skip isHistorical entries: $marker",
-                viewerHost.contains(marker),
+                "ViewerHost log and sound collectors must skip isHistorical entries via: $marker",
+                marker in viewerHost,
             )
         }
+        val tailScan = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ChatTailScanDelta.kt").readText()
+        assertTrue(
+            "ChatTailScanDelta must break live scans at isHistorical entries",
+            "candidate.isHistorical || candidate.id <= lastSeenId" in tailScan,
+        )
 
         val bgNotif = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
         assertTrue(
             "BackgroundNotificationManager must exclude isHistorical entries from notifications",
-            bgNotif.contains("filterNot { it.isHistorical }"),
+            "entry.isHistorical" in bgNotif &&
+                "forEachNewLiveChatEntry" in bgNotif,
         )
 
         val chatScreen = listOf(

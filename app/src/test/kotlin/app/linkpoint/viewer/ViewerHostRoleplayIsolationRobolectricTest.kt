@@ -12,12 +12,8 @@ import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.data.RoleplayPersonaStoreState
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.ui.LocalChatRange
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -43,12 +39,9 @@ class ViewerHostRoleplayIsolationRobolectricTest {
     }
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
-        val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
-        }
-        runBlocking { withTimeout(10_000L) { done.await() } }
+        // INSTRUMENTATION_TEST runs the Android main looper independently of this
+        // test thread; the bounded suspend join needs no detached IO worker.
+        runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
     }
 
     @Test
@@ -214,5 +207,24 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         assertNull(host.roleplaySwitchStatus.value)
         assertFalse(host.session.chatOutboundOptions.wrapOutgoingOoc)
         assertEquals(OocBracketStyle.DOUBLE_PAREN, host.session.chatOutboundOptions.oocBracketStyle)
+    }
+
+    @Test
+    fun initialDisconnectedStartupDoesNotWipePreConnectRoleplayPersonas() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val persona = RoleplayPersona(
+            id = "pre-connect-rp",
+            displayName = "Pre-Connect Persona",
+            defaultChatRange = PersonaChatRange.SAY,
+            oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+        )
+        host.saveRoleplayPersona(persona)
+
+        // Allow the background session.state collector to process the initial DISCONNECTED emission.
+        awaitGridCacheIdleBlocking(host)
+        Thread.sleep(100L)
+
+        assertEquals(listOf(persona), host.roleplayPersonas.value)
     }
 }

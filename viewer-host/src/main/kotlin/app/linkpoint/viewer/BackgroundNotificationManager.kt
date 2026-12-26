@@ -1,0 +1,3586 @@
+package app.linkpoint.viewer
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.IconCompat
+import androidx.core.net.toUri
+import app.linkpoint.core.ChatSessionScope
+import app.linkpoint.core.OutboundChatFlushReport
+import app.linkpoint.core.ReconnectRestoreWatermark
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ExperiencePermissionPrompt
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.data.NotificationToneUriValidator
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostMipmapKey
+import app.linkpoint.viewer.host.ViewerHostPluralKey
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.notifications.ChatDirectReply
+import app.linkpoint.viewer.notifications.DirectReplyRequest
+import app.linkpoint.viewer.notifications.DirectReplyTarget
+import app.linkpoint.viewer.notifications.MarkAsReadRequest
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
+
+/** Per-category Android notification channel revision and custom tone URI configuration. */
+data class BackgroundNotificationChannelConfig(
+    val revision: Int = 1,
+    val toneUri: String? = null,
+) {
+    val normalizedRevision: Int get() = revision.coerceAtLeast(1)
+}
+
+/**
+ * Builds a [BackgroundNotificationChannelConfig] provider backed by persisted [Prefs] channel
+ * revisions and tone URIs so cold-start and background callers stay in sync without initializing
+ * [ViewerHost].
+ */
+fun backgroundNotificationChannelConfigProvider(
+    prefs: Prefs,
+): (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = { channel ->
+    BackgroundNotificationChannelConfig(
+        revision = prefs.notificationChannelRevision(channel.channelId),
+        toneUri = prefs.notificationToneUri(channel.channelId),
+    )
+}
+
+/** Deep-link target destinations encoded into background notification [PendingIntent]s. */
+enum class NotificationDestination(val wireValue: String) {
+    PRIVATE_IM("private_im"),
+    CONFERENCE_CHAT("conference_chat"),
+    GROUP_CHAT("group_chat"),
+    LOCAL_CHAT("local_chat"),
+    WORLD_ALERTS("world_alerts"),
+    MCP_CONTROL_CENTER("mcp_control_center"),
+    ALT_MONITOR("alt_monitor"),
+    ;
+
+    companion object {
+        fun fromWireValue(raw: String?): NotificationDestination? = entries.firstOrNull { it.wireValue.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+/**
+ * Deterministic, collision-free notification ID allocator.
+ *
+ * Reserves fixed IDs for the group summary, local chat, and world alerts well above
+ * [ViewerService]'s ongoing foreground notification ID (`1`), and assigns monotonically
+ * increasing slot IDs per stable conversation key for private IMs and group chats.
+ */
+class NotificationIdAllocator {
+    private val dynamicIds = LinkedHashMap<String, Int>()
+    private var nextDynamicId = DYNAMIC_START_ID
+
+    @Synchronized
+    fun idFor(conversationKey: String): Int = when (conversationKey) {
+        KEY_SUMMARY -> SUMMARY_NOTIFICATION_ID
+        KEY_LOCAL_CHAT -> LOCAL_CHAT_NOTIFICATION_ID
+        KEY_WORLD_ALERTS -> WORLD_ALERTS_NOTIFICATION_ID
+        KEY_INVENTORY_OFFERS -> INVENTORY_OFFERS_NOTIFICATION_ID
+        KEY_RADAR_ALERTS -> RADAR_ALERTS_NOTIFICATION_ID
+        else -> dynamicIds.getOrPut(conversationKey) { nextDynamicId++ }
+    }
+
+    @Synchronized
+    fun assignedIdFor(conversationKey: String): Int? = when (conversationKey) {
+        KEY_SUMMARY -> SUMMARY_NOTIFICATION_ID
+        KEY_LOCAL_CHAT -> LOCAL_CHAT_NOTIFICATION_ID
+        KEY_WORLD_ALERTS -> WORLD_ALERTS_NOTIFICATION_ID
+        KEY_INVENTORY_OFFERS -> INVENTORY_OFFERS_NOTIFICATION_ID
+        KEY_RADAR_ALERTS -> RADAR_ALERTS_NOTIFICATION_ID
+        else -> dynamicIds[conversationKey]
+    }
+
+    @Synchronized
+    fun allAssignedIds(): Set<Int> = buildSet {
+        add(SUMMARY_NOTIFICATION_ID)
+        add(LOCAL_CHAT_NOTIFICATION_ID)
+        add(WORLD_ALERTS_NOTIFICATION_ID)
+        add(INVENTORY_OFFERS_NOTIFICATION_ID)
+        add(RADAR_ALERTS_NOTIFICATION_ID)
+        addAll(dynamicIds.values)
+    }
+
+    @Synchronized
+    fun allAssignedIdsExcludingPrefix(excludedPrefix: String): Set<Int> = buildSet {
+        add(LOCAL_CHAT_NOTIFICATION_ID)
+        add(WORLD_ALERTS_NOTIFICATION_ID)
+        add(INVENTORY_OFFERS_NOTIFICATION_ID)
+        add(RADAR_ALERTS_NOTIFICATION_ID)
+        for ((key, id) in dynamicIds) {
+            if (!key.startsWith(excludedPrefix)) {
+                add(id)
+            }
+        }
+    }
+
+    companion object {
+        /** Ongoing [ViewerService] notification ID; never allocated or cancelled here. */
+        const val FOREGROUND_SERVICE_NOTIFICATION_ID = 1
+        const val SUMMARY_NOTIFICATION_ID = 2000
+        const val LOCAL_CHAT_NOTIFICATION_ID = 2001
+        const val WORLD_ALERTS_NOTIFICATION_ID = 2002
+        const val INVENTORY_OFFERS_NOTIFICATION_ID = 2003
+        const val RADAR_ALERTS_NOTIFICATION_ID = 2004
+        const val MCP_APPROVAL_NOTIFICATION_ID = 2005
+        const val DYNAMIC_START_ID = 2100
+
+        const val KEY_SUMMARY = "__summary__"
+        const val KEY_LOCAL_CHAT = "local_chat"
+        const val KEY_WORLD_ALERTS = "world_alerts"
+        const val KEY_INVENTORY_OFFERS = "inventory_offers"
+        const val KEY_RADAR_ALERTS = "radar_alerts"
+    }
+}
+
+/** Single unread entry retained in an [UnreadConversationSnapshot]. */
+data class UnreadLine(
+    val text: String,
+    val timestampMs: Long,
+    val entryKey: String? = null,
+    val senderName: String? = null,
+    val outgoing: Boolean = false,
+    val queued: Boolean = false,
+    val queuedClientId: String? = null,
+)
+
+/** Immutable snapshot of a conversation's unread state ready for `InboxStyle` or `MessagingStyle` rendering. */
+data class UnreadConversationSnapshot(
+    val conversationKey: String,
+    val notificationId: Int,
+    val baseChannel: BackgroundNotificationChannel,
+    val deliveryChannel: BackgroundNotificationChannel = baseChannel,
+    val title: String,
+    val deepLink: NotificationDeepLink,
+    val totalUnreadCount: Int,
+    val inboxLines: List<String>,
+    val latestLine: String,
+    val latestTimestampMs: Long,
+    val messages: List<UnreadLine> = emptyList(),
+    val replyPeerId: UUID? = null,
+    val replySessionId: UUID? = null,
+    val suppressBubbleNotification: Boolean = false,
+    val catchUpSummary: app.linkpoint.core.chat.NotificationCatchUpSummary? = null,
+    val burstMessageCount: Int = messages.size,
+    val allowReply: Boolean = true,
+)
+
+/** Immutable snapshot of the grouped summary card across all active background conversations. */
+data class UnreadSummarySnapshot(
+    val notificationId: Int,
+    val channel: BackgroundNotificationChannel,
+    val totalUnreadCount: Int,
+    val conversationCount: Int,
+    val inboxLines: List<String>,
+    val deepLink: NotificationDeepLink,
+)
+
+/**
+ * Redacts an [UnreadSummarySnapshot] for Privacy Shield by replacing every inbox line with
+ * [redactedBody] and scrubbing any resident/group display name from [UnreadSummarySnapshot.deepLink]
+ * while preserving unread counts and routing metadata.
+ */
+internal fun redactSummarySnapshotForPrivacyShield(
+    snapshot: UnreadSummarySnapshot,
+    redactedBody: String,
+): UnreadSummarySnapshot = snapshot.copy(
+    inboxLines = snapshot.inboxLines.map { redactedBody },
+    deepLink = if (snapshot.deepLink.displayName != null) {
+        snapshot.deepLink.copy(displayName = null)
+    } else {
+        snapshot.deepLink
+    },
+)
+
+/** Immutable specification for publishing an Android 11+ Conversation Shortcut and floating chat bubble. */
+data class ConversationBubbleSpec(
+    val shortcutId: String,
+    val displayTitle: String,
+    val isGroup: Boolean,
+    val deepLink: NotificationDeepLink,
+    val desiredHeightDp: Int = ConversationBubblePolicy.DEFAULT_DESIRED_HEIGHT_DP,
+)
+
+/** Platform abstraction for registering channels and posting/cancelling notifications (testable on JVM). */
+interface BackgroundNotificationPoster {
+    fun ensureChannelsRegistered()
+    fun ensureChannelsRegistered(contextOverride: Context) {
+        ensureChannelsRegistered()
+    }
+    fun rotateChannel(
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+    ) = Unit
+    fun currentChannelSoundMatches(
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean = true
+    fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean = false
+    fun postConversation(
+        snapshot: UnreadConversationSnapshot,
+        onlyAlertOnce: Boolean = false,
+        silent: Boolean = false,
+    )
+    fun postSummary(snapshot: UnreadSummarySnapshot)
+    fun cancel(notificationId: Int)
+    fun activeBubbleNotificationIds(): Set<Int> = emptySet()
+    fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
+    fun postDirectReplyQueued(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long,
+        snapshot: UnreadConversationSnapshot? = null,
+    ) = Unit
+    fun postDirectReplyDisconnected(request: DirectReplyRequest) = Unit
+    fun postDirectReplyStaleSession(request: DirectReplyRequest) = Unit
+    fun postDirectReplyBlocked(request: DirectReplyRequest) = Unit
+}
+
+/** Android implementation using [NotificationManager], `MessagingStyle` for replyable chats, and `InboxStyle`. */
+class AndroidBackgroundNotificationPoster(
+    private val context: Context,
+    private val channelConfigProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig,
+    private val isChatBubblesEnabled: () -> Boolean = { true },
+    private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
+    private val localeTagProvider: () -> String = { LocalizedContextProvider.activeLocaleTag(context) },
+    private val deleteChannelOverride: ((String) -> Unit)? = null,
+    private val createChannelOverride: ((BackgroundNotificationChannel) -> Unit)? = null,
+    private val sessionScopeProvider: () -> ChatSessionScope? = { null },
+    private val isRadarImportanceMigrated: () -> Boolean = { true },
+    private val markRadarImportanceMigrated: () -> Unit = {},
+    private val onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { channel, nextRevision ->
+        val _ = runCatching { Prefs(context).setNotificationChannelRevision(channel.channelId, nextRevision) }
+    },
+    private val onDndOverrideLost: (Set<String>) -> Unit = { lost ->
+        val _ = runCatching {
+            val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                prefs = Prefs(context),
+                newlyLostChannelIds = lost,
+            )
+        }.onFailure { throwable ->
+            if (throwable is CancellationException) throw throwable
+        }
+    },
+    private val isPrivacyShieldActive: () -> Boolean = { false },
+    private val canSendIm: (UUID?) -> Boolean = { true },
+) : BackgroundNotificationPoster {
+
+    private val channelLock = Any()
+
+    @Volatile
+    var registeredLocaleTag: String? = null
+        private set
+
+    private fun activeChannelId(channel: BackgroundNotificationChannel): String = channel.versionedChannelId(channelConfigProvider(channel).normalizedRevision)
+
+    private fun notificationAudioAttributes(): AudioAttributes = Companion.notificationAudioAttributes()
+
+    private fun resolveSoundUri(toneUri: String?): Uri? = Companion.resolveSoundUri(context, toneUri)
+
+    private fun createVersionedChannel(
+        nm: NotificationManager,
+        localized: Context,
+        channel: BackgroundNotificationChannel,
+        versionedId: String,
+        toneUri: String?,
+        priorChannel: NotificationChannel? = null,
+        importanceOverride: Int? = null,
+    ) {
+        val existingChannel = if (priorChannel == null) {
+            runCatching { nm.getNotificationChannel(versionedId) }.getOrNull()
+        } else {
+            null
+        }
+        val sourceChannel = priorChannel ?: existingChannel
+        val androidChannel = NotificationChannel(
+            versionedId,
+            localized.getString(channel.displayNameRes),
+            importanceOverride ?: sourceChannel?.importance ?: channel.importance,
+        ).apply {
+            description = localized.getString(channel.descriptionRes)
+            if (sourceChannel != null) {
+                val shouldVibrate = sourceChannel.shouldVibrate()
+                enableVibration(shouldVibrate)
+                val pattern = sourceChannel.vibrationPattern
+                if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
+                    vibrationPattern = pattern.copyOf()
+                }
+                lightColor = sourceChannel.lightColor
+                enableLights(sourceChannel.shouldShowLights())
+                lockscreenVisibility = sourceChannel.lockscreenVisibility
+                setShowBadge(sourceChannel.canShowBadge())
+            } else {
+                setShowBadge(channel.showBadge)
+            }
+            if (existingChannel != null) {
+                setSound(existingChannel.sound, existingChannel.audioAttributes)
+            } else {
+                applyChannelSound(
+                    toneUri = toneUri,
+                    setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                    resolveSound = ::resolveSoundUri,
+                    audioAttributes = ::notificationAudioAttributes,
+                )
+            }
+            if (sourceChannel != null) {
+                setAllowBubbles(sourceChannel.canBubble())
+            } else if (
+                channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                channel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
+                channel == BackgroundNotificationChannel.GROUP_CHAT ||
+                channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+            ) {
+                setAllowBubbles(true)
+            }
+        }
+        nm.createNotificationChannel(androidChannel)
+    }
+
+    override fun ensureChannelsRegistered() {
+        ensureChannelsRegisteredWithContext(effectiveContext = context, useInjectedLocaleProvider = true)
+    }
+
+    override fun ensureChannelsRegistered(contextOverride: Context) {
+        ensureChannelsRegisteredWithContext(effectiveContext = contextOverride, useInjectedLocaleProvider = false)
+    }
+
+    private fun ensureChannelsRegisteredWithContext(
+        effectiveContext: Context,
+        useInjectedLocaleProvider: Boolean,
+    ) = synchronized(channelLock) {
+        val currentLocaleTag = if (useInjectedLocaleProvider) {
+            localeTagProvider()
+        } else {
+            LocalizedContextProvider.activeLocaleTag(effectiveContext)
+        }
+        if (registeredLocaleTag == currentLocaleTag) return@synchronized
+        if (deleteChannelOverride != null && createChannelOverride != null) {
+            registerChannelsAndDeleteLegacy(
+                deleteChannel = deleteChannelOverride,
+                createChannel = { ch, _, _ -> createChannelOverride(ch) },
+                configProvider = channelConfigProvider,
+            )
+            registeredLocaleTag = currentLocaleTag
+            return@synchronized
+        }
+        val localized = LocalizedContextProvider.wrap(effectiveContext)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return@synchronized
+        val radarMigrated = migrateRadarAlertChannelImportance(
+            isMigrated = isRadarImportanceMigrated,
+            markMigrated = markRadarImportanceMigrated,
+            currentRevision = { channelConfigProvider(BackgroundNotificationChannel.RADAR_ALERTS).normalizedRevision },
+            currentChannelImportance = { revision ->
+                val activeId = BackgroundNotificationChannel.RADAR_ALERTS.versionedChannelId(revision)
+                runCatching { nm.getNotificationChannel(activeId)?.importance }
+                    .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+                    .getOrNull()
+            },
+            onRotate = { previousRevision, _ ->
+                val cfg = channelConfigProvider(BackgroundNotificationChannel.RADAR_ALERTS)
+                val _ = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                    context = effectiveContext,
+                    prefs = null,
+                    channel = BackgroundNotificationChannel.RADAR_ALERTS,
+                    previousRevision = previousRevision,
+                    toneUri = cfg.toneUri,
+                    rotateChannel = { ch, prevRev, nextRev, uri ->
+                        rotateChannelInternal(
+                            nm = nm,
+                            localized = localized,
+                            channel = ch,
+                            previousRevision = prevRev,
+                            newRevision = nextRev,
+                            toneUri = uri,
+                            importanceOverride = NotificationManager.IMPORTANCE_DEFAULT,
+                        )
+                    },
+                    persistRevision = { nextRev ->
+                        onChannelRevisionUpdated(BackgroundNotificationChannel.RADAR_ALERTS, nextRev)
+                    },
+                    onDndOverrideLost = onDndOverrideLost,
+                )
+            },
+        )
+        val activeChannelIds = LinkedHashSet<String>()
+        registerChannelsAndDeleteLegacy(
+            deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
+            createChannel = { ch, versionedId, toneUri ->
+                val _ = activeChannelIds.add(versionedId)
+                if (!(radarMigrated && ch == BackgroundNotificationChannel.RADAR_ALERTS)) {
+                    createVersionedChannel(nm, localized, ch, versionedId, toneUri)
+                }
+            },
+            configProvider = channelConfigProvider,
+        )
+        val _ = RetiredNotificationChannelCleanupQueue.drain(
+            context = effectiveContext,
+            protectedChannelIds = activeChannelIds,
+        )
+        registeredLocaleTag = currentLocaleTag
+    }
+
+    private fun rotateChannelInternal(
+        nm: NotificationManager,
+        localized: Context,
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+        importanceOverride: Int? = null,
+    ) = synchronized(channelLock) {
+        val priorId = channel.versionedChannelId(previousRevision)
+        val nextId = channel.versionedChannelId(newRevision)
+        val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
+        val _ = rotateVersionedChannel(
+            channel = channel,
+            previousRevision = previousRevision,
+            nextRevision = newRevision,
+            toneUri = toneUri,
+            deleteChannel = { oldId ->
+                RetiredNotificationChannelCleanupQueue.retireChannel(
+                    context = context,
+                    channelId = oldId,
+                    protectedChannelId = nextId,
+                )
+            },
+            createChannel = { ch, versionedId, uri ->
+                createVersionedChannel(
+                    nm = nm,
+                    localized = localized,
+                    channel = ch,
+                    versionedId = versionedId,
+                    toneUri = uri,
+                    priorChannel = priorChannel,
+                    importanceOverride = importanceOverride,
+                )
+            },
+        )
+    }
+
+    override fun rotateChannel(
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+    ) {
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        rotateChannelInternal(
+            nm = nm,
+            localized = localized,
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = newRevision,
+            toneUri = toneUri,
+        )
+    }
+
+    override fun currentChannelSoundMatches(
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean = currentChannelSoundMatchesWithContext(context, channel, revision, expectedToneUri)
+
+    override fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean {
+        ensureChannelsRegistered()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        val existing = runCatching { nm.getNotificationChannel(activeChannelId(channel)) }.getOrNull()
+            ?: return false
+        return existing.canBypassDnd()
+    }
+
+    private fun currentChannelSoundMatchesWithContext(
+        targetContext: Context,
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean {
+        val nm = targetContext.getSystemService(NotificationManager::class.java) ?: return true
+        val channelId = channel.versionedChannelId(revision.coerceAtLeast(1))
+        val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
+        return Companion.channelSoundMatches(
+            existingSound = existing.sound,
+            expectedToneUri = expectedToneUri,
+            resolveSound = { uri -> Companion.resolveSoundUri(targetContext, uri) },
+        )
+    }
+
+    override fun postConversation(
+        snapshot: UnreadConversationSnapshot,
+        onlyAlertOnce: Boolean,
+        silent: Boolean,
+    ) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+
+        val privacyShieldActive = isPrivacyShieldActive()
+        val effectiveSnapshot = if (privacyShieldActive) {
+            redactSnapshotForPrivacyShield(localized, snapshot)
+        } else {
+            snapshot
+        }
+        val pendingIntent = buildContentIntent(effectiveSnapshot.notificationId, effectiveSnapshot.deepLink)
+        val replyTarget = resolveDirectReplyTarget(effectiveSnapshot)
+
+        val bubbleSpec = if (privacyShieldActive) {
+            null
+        } else {
+            ConversationBubblePolicy.resolve(
+                snapshot = effectiveSnapshot,
+                bubblesEnabled = isChatBubblesEnabled(),
+                sdkInt = sdkIntProvider(),
+            )
+        }
+        val conversationIcon = bubbleSpec?.let { createConversationIcon(it.shortcutId, it.displayTitle) }
+        val conversationPerson = if (bubbleSpec != null && conversationIcon != null) {
+            Person.Builder()
+                .setName(bubbleSpec.displayTitle)
+                .setKey(bubbleSpec.shortcutId)
+                .setIcon(conversationIcon)
+                .setImportant(true)
+                .build()
+        } else {
+            null
+        }
+        if (bubbleSpec != null && conversationPerson != null && conversationIcon != null) {
+            pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
+        }
+
+        val prefs = Prefs(context)
+        val aiThreadKey = when (replyTarget) {
+            is DirectReplyTarget.PrivateIm -> {
+                val keyId = replyTarget.peerId ?: replyTarget.sessionId
+                keyId?.let { app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(it.toString()) }
+            }
+
+            is DirectReplyTarget.GroupChat -> {
+                app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(replyTarget.groupId.toString())
+            }
+
+            is DirectReplyTarget.ConferenceChat -> {
+                app.linkpoint.viewer.chat.ChatIntelligenceController.conferenceThreadKey(replyTarget.sessionId.toString())
+            }
+
+            null -> when (effectiveSnapshot.deepLink.destination) {
+                NotificationDestination.PRIVATE_IM -> {
+                    val keyId = effectiveSnapshot.replyPeerId ?: effectiveSnapshot.deepLink.targetId ?: effectiveSnapshot.replySessionId
+                    keyId?.let { app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(it.toString()) }
+                }
+
+                NotificationDestination.GROUP_CHAT -> {
+                    effectiveSnapshot.deepLink.targetId?.let {
+                        app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(it.toString())
+                    }
+                }
+
+                NotificationDestination.CONFERENCE_CHAT -> {
+                    effectiveSnapshot.deepLink.targetId?.let {
+                        app.linkpoint.viewer.chat.ChatIntelligenceController.conferenceThreadKey(it.toString())
+                    }
+                }
+
+                NotificationDestination.LOCAL_CHAT -> {
+                    app.linkpoint.viewer.chat.ChatIntelligenceController.localThreadKey()
+                }
+
+                else -> null
+            }
+        }
+        val aiThreadOptedOut = aiThreadKey != null && aiThreadKey in prefs.chatAiOptOutThreadIds
+        val effectiveCatchUpSummary = if (!privacyShieldActive && prefs.chatAiDigestEnabled && !aiThreadOptedOut) {
+            effectiveSnapshot.catchUpSummary?.let { summary ->
+                app.linkpoint.viewer.chat.ChatIntelligenceFormatter
+                    .formatNotificationCatchUp(localized, summary)
+                    .takeIf { it.isNotBlank() }
+            }
+        } else {
+            null
+        }
+
+        val style: NotificationCompat.Style = if (replyTarget != null) {
+            buildMessagingStyle(
+                localized = localized,
+                snapshot = effectiveSnapshot,
+                isGroup = replyTarget is DirectReplyTarget.GroupChat || replyTarget is DirectReplyTarget.ConferenceChat,
+                conversationPerson = conversationPerson,
+                catchUpSummary = effectiveCatchUpSummary,
+            )
+        } else {
+            val inboxStyle = NotificationCompat.InboxStyle()
+                .setBigContentTitle(
+                    if (effectiveSnapshot.totalUnreadCount > 1) {
+                        "${effectiveSnapshot.title} (${effectiveSnapshot.totalUnreadCount})"
+                    } else {
+                        effectiveSnapshot.title
+                    },
+                )
+                .setSummaryText(summaryFooterFor(localized, effectiveSnapshot.baseChannel, effectiveSnapshot.totalUnreadCount))
+            if (effectiveCatchUpSummary != null) {
+                inboxStyle.addLine(effectiveCatchUpSummary)
+            }
+            for (line in effectiveSnapshot.inboxLines) {
+                inboxStyle.addLine(line)
+            }
+            inboxStyle
+        }
+
+        val icon = when (effectiveSnapshot.baseChannel) {
+            BackgroundNotificationChannel.WORLD_ALERTS,
+            BackgroundNotificationChannel.INVENTORY_OFFERS,
+            -> android.R.drawable.ic_dialog_info
+
+            else -> android.R.drawable.stat_notify_chat
+        }
+        val category = when (effectiveSnapshot.baseChannel) {
+            BackgroundNotificationChannel.WORLD_ALERTS,
+            BackgroundNotificationChannel.INVENTORY_OFFERS,
+            -> NotificationCompat.CATEGORY_EVENT
+
+            else -> NotificationCompat.CATEGORY_MESSAGE
+        }
+
+        val activeChannelId = activeChannelId(effectiveSnapshot.deliveryChannel)
+        val hasQueuedOutgoing = effectiveSnapshot.messages.any { it.queued }
+        val latestMessage = effectiveSnapshot.messages.lastOrNull()
+        val queuedStatus = if (hasQueuedOutgoing) {
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_STATUS))
+        } else {
+            null
+        }
+        val contentText = if (latestMessage != null && latestMessage.queued && queuedStatus != null) {
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_MESSAGE), latestMessage.text, queuedStatus)
+        } else {
+            effectiveSnapshot.latestLine
+        }
+        val builder = NotificationCompat.Builder(localized, activeChannelId)
+            .setSmallIcon(icon)
+            .setContentTitle(effectiveSnapshot.title)
+            .setContentText(contentText)
+            .setStyle(style)
+            .setNumber(effectiveSnapshot.totalUnreadCount)
+            .setWhen(effectiveSnapshot.latestTimestampMs)
+            .setShowWhen(true)
+            .setOnlyAlertOnce(onlyAlertOnce)
+            .setCategory(category)
+            .setGroup(BackgroundNotificationManager.GROUP_KEY_MESSAGES)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+        if (silent || effectiveSnapshot.suppressBubbleNotification) {
+            builder.setSilent(true)
+        }
+        if (queuedStatus != null) {
+            builder.setSubText(queuedStatus)
+        }
+
+        if (bubbleSpec != null && conversationIcon != null) {
+            val bubbleIntent = buildBubblePendingIntent(bubbleSpec)
+            val bubbleMetadataBuilder = NotificationCompat.BubbleMetadata.Builder(bubbleIntent, conversationIcon)
+                .setDesiredHeight(bubbleSpec.desiredHeightDp)
+            if (effectiveSnapshot.suppressBubbleNotification) {
+                bubbleMetadataBuilder.setSuppressNotification(true)
+            }
+            builder
+                .setShortcutId(bubbleSpec.shortcutId)
+                .setBubbleMetadata(bubbleMetadataBuilder.build())
+        }
+        if (replyTarget != null) {
+            val sessionScope = sessionScopeProvider()
+            val replyAllowed = effectiveSnapshot.allowReply && !privacyShieldActive && canSendImForTarget(replyTarget)
+            if (replyAllowed) {
+                val smartReplyChoices = if (prefs.chatAiSmartReplyEnabled && !aiThreadOptedOut) {
+                    val recent = effectiveSnapshot.messages.mapIndexed { idx, line ->
+                        app.linkpoint.core.chat.ChatDigestMessage(
+                            id = idx.toLong(),
+                            senderName = line.senderName?.takeIf { it.isNotBlank() } ?: effectiveSnapshot.title,
+                            text = line.text,
+                            timestampMs = line.timestampMs,
+                            isOutgoing = line.outgoing,
+                            isSystem = false,
+                        )
+                    }
+                    val rankedSuggestions = app.linkpoint.core.chat.SecondLifeSmartReplyRanker.rank(
+                        recentMessages = recent,
+                        mlKitSuggestions = emptyList(),
+                    )
+                    app.linkpoint.viewer.chat.ChatIntelligenceFormatter.formatSmartReplies(
+                        context = localized,
+                        suggestions = rankedSuggestions,
+                    )
+                } else {
+                    emptyList()
+                }
+                ChatDirectReply.buildReplyAction(
+                    context = localized,
+                    target = replyTarget,
+                    notificationId = effectiveSnapshot.notificationId,
+                    channelId = activeChannelId,
+                    groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+                    gridKey = sessionScope?.gridKey,
+                    accountId = sessionScope?.accountId,
+                    smartReplyChoices = smartReplyChoices,
+                )?.let { builder.addAction(it) }
+            }
+            ChatDirectReply.buildMarkAsReadAction(
+                context = localized,
+                target = replyTarget,
+                notificationId = effectiveSnapshot.notificationId,
+                channelId = activeChannelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+                gridKey = sessionScope?.gridKey,
+                accountId = sessionScope?.accountId,
+            )?.let { builder.addAction(it) }
+        }
+
+        safeNotify(nm, effectiveSnapshot.notificationId, builder.build())
+    }
+
+    private fun canSendImForTarget(target: DirectReplyTarget): Boolean = when (target) {
+        is DirectReplyTarget.PrivateIm -> canSendIm(target.peerId ?: target.sessionId)
+        is DirectReplyTarget.GroupChat -> canSendIm(target.groupId)
+        is DirectReplyTarget.ConferenceChat -> canSendIm(target.sessionId)
+    }
+
+    private fun redactSnapshotForPrivacyShield(
+        localized: Context,
+        snapshot: UnreadConversationSnapshot,
+    ): UnreadConversationSnapshot {
+        val isChat = snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM ||
+            snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
+            snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT ||
+            snapshot.baseChannel == BackgroundNotificationChannel.LOCAL_CHAT
+        val redactedTitle = if (isChat) {
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_SENDER))
+        } else {
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_TITLE))
+        }
+        val redactedBody = if (isChat) {
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_BODY))
+        } else {
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY))
+        }
+        return snapshot.copy(
+            title = redactedTitle,
+            deepLink = snapshot.deepLink.copy(displayName = redactedTitle),
+            inboxLines = snapshot.inboxLines.map { redactedBody },
+            latestLine = redactedBody,
+            messages = snapshot.messages.map { msg ->
+                msg.copy(
+                    text = redactedBody,
+                    senderName = if (msg.outgoing) msg.senderName else redactedTitle,
+                )
+            },
+            catchUpSummary = null,
+            allowReply = false,
+        )
+    }
+
+    private data class DirectReplyPrivacyState(
+        val isActive: Boolean,
+        val redactedSender: String?,
+        val redactedBody: String?,
+        val visibility: Int?,
+    ) {
+        fun resolveTitle(rawTitle: String): String = if (isActive) redactedSender.orEmpty() else rawTitle
+
+        fun resolveBody(rawBody: String): String = if (isActive) redactedBody.orEmpty() else rawBody
+
+        fun resolveSelfName(rawSenderName: String, defaultSelfLabel: () -> String): String = if (isActive) {
+            defaultSelfLabel()
+        } else {
+            rawSenderName.ifBlank(defaultSelfLabel)
+        }
+
+        fun redactDeepLink(deepLink: NotificationDeepLink): NotificationDeepLink = if (isActive) {
+            deepLink.copy(displayName = null)
+        } else {
+            deepLink
+        }
+
+        fun applyVisibility(builder: NotificationCompat.Builder) {
+            visibility?.let { val _ = builder.setVisibility(it) }
+        }
+    }
+
+    private fun resolveDirectReplyPrivacyState(localized: Context): DirectReplyPrivacyState {
+        val active = isPrivacyShieldActive()
+        return DirectReplyPrivacyState(
+            isActive = active,
+            redactedSender = if (active) {
+                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_SENDER))
+            } else {
+                null
+            },
+            redactedBody = if (active) {
+                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_BODY))
+            } else {
+                null
+            },
+            visibility = PrivacyShieldPolicy.resolveNotificationVisibility(shouldRedact = active),
+        )
+    }
+
+    override fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
+
+        val pendingIntent = buildContentIntent(
+            request.notificationId,
+            privacy.redactDeepLink(request.target.toDeepLink()),
+        )
+        val selfPerson = Person.Builder()
+            .setName(privacy.resolveSelfName(senderName) { resolveSelfReplyLabel(localized) })
+            .build()
+        val isGroup = request.target is DirectReplyTarget.GroupChat || request.target is DirectReplyTarget.ConferenceChat
+        val conversationTitle = privacy.resolveTitle(request.target.resolveConversationTitle(localized))
+        val replyText = privacy.resolveBody(request.replyText)
+        val style = NotificationCompat.MessagingStyle(selfPerson)
+            .setConversationTitle(conversationTitle)
+            .setGroupConversation(isGroup)
+            .addMessage(replyText, timestampMs, selfPerson)
+
+        val bubbleSpec = if (privacy.isActive) {
+            null
+        } else {
+            ConversationBubblePolicy.resolveForDirectReply(
+                target = request.target,
+                bubblesEnabled = isChatBubblesEnabled(),
+                sdkInt = sdkIntProvider(),
+            )
+        }
+        val conversationIcon = bubbleSpec?.let { createConversationIcon(it.shortcutId, it.displayTitle) }
+        if (bubbleSpec != null && conversationIcon != null) {
+            val conversationPerson = Person.Builder()
+                .setName(bubbleSpec.displayTitle)
+                .setKey(bubbleSpec.shortcutId)
+                .setIcon(conversationIcon)
+                .setImportant(true)
+                .build()
+            pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
+        }
+
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(conversationTitle)
+            .setContentText(replyText)
+            .setStyle(style)
+            .setWhen(timestampMs)
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+        privacy.applyVisibility(builder)
+
+        if (bubbleSpec != null && conversationIcon != null) {
+            val bubbleIntent = buildBubblePendingIntent(bubbleSpec)
+            builder
+                .setShortcutId(bubbleSpec.shortcutId)
+                .setBubbleMetadata(
+                    NotificationCompat.BubbleMetadata.Builder(bubbleIntent, conversationIcon)
+                        .setDesiredHeight(bubbleSpec.desiredHeightDp)
+                        .build(),
+                )
+        }
+
+        val sentScope = request.sessionScope ?: sessionScopeProvider()
+        if (!privacy.isActive && canSendImForTarget(request.target)) {
+            ChatDirectReply.buildReplyAction(
+                context = localized,
+                target = request.target,
+                notificationId = request.notificationId,
+                channelId = targetChannelId,
+                groupKey = request.groupKey,
+                gridKey = sentScope?.gridKey,
+                accountId = sentScope?.accountId,
+            )?.let { builder.addAction(it) }
+        }
+        ChatDirectReply.buildMarkAsReadAction(
+            context = localized,
+            target = request.target,
+            notificationId = request.notificationId,
+            channelId = targetChannelId,
+            groupKey = request.groupKey,
+            gridKey = sentScope?.gridKey,
+            accountId = sentScope?.accountId,
+        )?.let { builder.addAction(it) }
+
+        safeNotify(nm, request.notificationId, builder.build())
+    }
+
+    override fun postDirectReplyQueued(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long,
+        snapshot: UnreadConversationSnapshot?,
+    ) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
+        val effectiveSnapshot = if (privacy.isActive && snapshot != null) {
+            redactSnapshotForPrivacyShield(localized, snapshot)
+        } else {
+            snapshot
+        }
+
+        val pendingIntent = buildContentIntent(
+            request.notificationId,
+            privacy.redactDeepLink(effectiveSnapshot?.deepLink ?: request.target.toDeepLink()),
+        )
+        val selfPerson = Person.Builder()
+            .setName(privacy.resolveSelfName(senderName) { resolveSelfReplyLabel(localized) })
+            .build()
+        val isGroup = request.target is DirectReplyTarget.GroupChat || request.target is DirectReplyTarget.ConferenceChat
+        val conversationTitle = privacy.resolveTitle(
+            effectiveSnapshot?.title ?: request.target.resolveConversationTitle(localized),
+        )
+        val queuedStatus = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_STATUS))
+        val queuedMessage = privacy.resolveBody(
+            localized.getString(
+                ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_MESSAGE),
+                request.replyText,
+                queuedStatus,
+            ),
+        )
+
+        val bubbleSpec = if (privacy.isActive) {
+            null
+        } else {
+            effectiveSnapshot?.let {
+                ConversationBubblePolicy.resolve(
+                    snapshot = it,
+                    bubblesEnabled = isChatBubblesEnabled(),
+                    sdkInt = sdkIntProvider(),
+                )
+            } ?: ConversationBubblePolicy.resolveForDirectReply(
+                target = request.target,
+                bubblesEnabled = isChatBubblesEnabled(),
+                sdkInt = sdkIntProvider(),
+            )
+        }
+        val conversationIcon = bubbleSpec?.let { createConversationIcon(it.shortcutId, it.displayTitle) }
+        val conversationPerson = if (bubbleSpec != null && conversationIcon != null) {
+            Person.Builder()
+                .setName(bubbleSpec.displayTitle)
+                .setKey(bubbleSpec.shortcutId)
+                .setIcon(conversationIcon)
+                .setImportant(true)
+                .build()
+        } else {
+            null
+        }
+        if (bubbleSpec != null && conversationPerson != null && conversationIcon != null) {
+            pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
+        }
+
+        val style = if (effectiveSnapshot != null && effectiveSnapshot.messages.isNotEmpty()) {
+            buildMessagingStyle(
+                localized = localized,
+                snapshot = effectiveSnapshot,
+                isGroup = isGroup,
+                conversationPerson = conversationPerson,
+            )
+        } else {
+            NotificationCompat.MessagingStyle(selfPerson)
+                .setConversationTitle(conversationTitle)
+                .setGroupConversation(isGroup)
+                .addMessage(queuedMessage, timestampMs, selfPerson)
+        }
+
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request, effectiveSnapshot))
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(conversationTitle)
+            .setContentText(queuedMessage)
+            .setSubText(queuedStatus)
+            .setStyle(style)
+            .setWhen(timestampMs)
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+        privacy.applyVisibility(builder)
+
+        if (bubbleSpec != null && conversationIcon != null) {
+            val bubbleIntent = buildBubblePendingIntent(bubbleSpec)
+            builder
+                .setShortcutId(bubbleSpec.shortcutId)
+                .setBubbleMetadata(
+                    NotificationCompat.BubbleMetadata.Builder(bubbleIntent, conversationIcon)
+                        .setDesiredHeight(bubbleSpec.desiredHeightDp)
+                        .build(),
+                )
+        }
+
+        val queuedScope = request.sessionScope ?: sessionScopeProvider()
+        if (!privacy.isActive && canSendImForTarget(request.target)) {
+            ChatDirectReply.buildReplyAction(
+                context = localized,
+                target = request.target,
+                notificationId = request.notificationId,
+                channelId = targetChannelId,
+                groupKey = request.groupKey,
+                gridKey = queuedScope?.gridKey,
+                accountId = queuedScope?.accountId,
+            )?.let { builder.addAction(it) }
+        }
+        ChatDirectReply.buildMarkAsReadAction(
+            context = localized,
+            target = request.target,
+            notificationId = request.notificationId,
+            channelId = targetChannelId,
+            groupKey = request.groupKey,
+            gridKey = queuedScope?.gridKey,
+            accountId = queuedScope?.accountId,
+        )?.let { builder.addAction(it) }
+
+        safeNotify(nm, request.notificationId, builder.build())
+    }
+
+    override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
+
+        val reconnectIntent = buildContentIntent(
+            requestCode = reconnectRequestCodeFor(request.notificationId),
+            deepLink = privacy.redactDeepLink(request.target.toDeepLink(reconnect = true)),
+        )
+        val failureText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_TEXT))
+        val reconnectLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_ACTION))
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
+
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(privacy.resolveTitle(request.target.resolveConversationTitle(localized)))
+            .setContentText(failureText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(failureText))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(reconnectIntent)
+            .setAutoCancel(true)
+            .addAction(
+                android.R.drawable.ic_popup_sync,
+                reconnectLabel,
+                reconnectIntent,
+            )
+        privacy.applyVisibility(builder)
+
+        safeNotify(nm, request.notificationId, builder.build())
+    }
+
+    override fun postDirectReplyStaleSession(request: DirectReplyRequest) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
+
+        val staleText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_SESSION_CHANGED_TEXT))
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
+
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(privacy.resolveTitle(request.target.resolveConversationTitle(localized)))
+            .setContentText(staleText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(staleText))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+        privacy.applyVisibility(builder)
+
+        safeNotify(nm, request.notificationId, builder.build())
+    }
+
+    override fun postDirectReplyBlocked(request: DirectReplyRequest) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
+
+        val blockedText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_BLOCKED_TEXT))
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
+        val contentTitle = privacy.resolveTitle(request.target.resolveConversationTitle(localized))
+
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(contentTitle)
+            .setContentText(blockedText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(blockedText))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+        privacy.applyVisibility(builder)
+
+        safeNotify(nm, request.notificationId, builder.build())
+    }
+
+    private fun buildMessagingStyle(
+        localized: Context,
+        snapshot: UnreadConversationSnapshot,
+        isGroup: Boolean,
+        conversationPerson: Person? = null,
+        catchUpSummary: String? = snapshot.catchUpSummary?.let { summary ->
+            app.linkpoint.viewer.chat.ChatIntelligenceFormatter
+                .formatNotificationCatchUp(localized, summary)
+                .takeIf { it.isNotBlank() }
+        },
+    ): NotificationCompat.MessagingStyle {
+        val selfPerson = Person.Builder()
+            .setName(resolveSelfReplyLabel(localized))
+            .build()
+        val style = NotificationCompat.MessagingStyle(selfPerson)
+            .setConversationTitle(snapshot.title)
+            .setGroupConversation(isGroup)
+        if (!catchUpSummary.isNullOrBlank()) {
+            val catchUpPerson = Person.Builder()
+                .setName(localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CATCH_UP_SENDER_LABEL)))
+                .build()
+            val summaryTs = snapshot.messages.firstOrNull()?.timestampMs ?: snapshot.latestTimestampMs
+            style.addMessage(catchUpSummary, summaryTs, catchUpPerson)
+        }
+        if (snapshot.messages.isNotEmpty()) {
+            val queuedStatus = if (snapshot.messages.any { it.queued }) {
+                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_STATUS))
+            } else {
+                null
+            }
+            for (msg in snapshot.messages) {
+                val person = if (msg.outgoing) {
+                    selfPerson
+                } else if (!isGroup && conversationPerson != null) {
+                    conversationPerson
+                } else {
+                    Person.Builder()
+                        .setName(msg.senderName?.takeIf { it.isNotBlank() } ?: snapshot.title)
+                        .build()
+                }
+                val messageText = if (msg.queued && queuedStatus != null) {
+                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_MESSAGE), msg.text, queuedStatus)
+                } else {
+                    msg.text
+                }
+                style.addMessage(messageText, msg.timestampMs, person)
+            }
+        } else {
+            val sender = conversationPerson ?: Person.Builder().setName(snapshot.title).build()
+            style.addMessage(snapshot.latestLine, snapshot.latestTimestampMs, sender)
+        }
+        return style
+    }
+
+    private fun pushConversationShortcut(
+        spec: ConversationBubbleSpec,
+        person: Person,
+        icon: IconCompat,
+    ) {
+        val shortcutIntent = ViewerHostBridge.mainActivityIntent(context).apply {
+            action = Intent.ACTION_VIEW
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        spec.deepLink.applyToIntent(shortcutIntent)
+
+        val shortcut = ShortcutInfoCompat.Builder(context, spec.shortcutId)
+            .setShortLabel(spec.displayTitle)
+            .setLongLabel(spec.displayTitle)
+            .setLongLived(true)
+            .setPerson(person)
+            .setIcon(icon)
+            .setIntent(shortcutIntent)
+            .setCategories(setOf(ConversationBubblePolicy.CATEGORY_CONVERSATION))
+            .build()
+        val _ = runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
+    }
+
+    private fun buildBubblePendingIntent(spec: ConversationBubbleSpec): PendingIntent {
+        val intent = ViewerHostBridge.bubbleChatActivityIntent(context).apply {
+            action = Intent.ACTION_VIEW
+        }
+        spec.deepLink.applyToIntent(intent)
+        return PendingIntent.getActivity(
+            context,
+            ConversationBubblePolicy.bubbleRequestCodeFor(spec.shortcutId),
+            intent,
+            ConversationBubblePolicy.bubblePendingIntentFlags(sdkIntProvider()),
+        )
+    }
+
+    private fun createConversationIcon(shortcutId: String, title: String): IconCompat = runCatching {
+        val sizePx = 108
+        val bitmap = createBitmap(sizePx, sizePx)
+        val canvas = Canvas(bitmap)
+        val palette = intArrayOf(
+            0xFF2B6CB0.toInt(),
+            0xFF2F855A.toInt(),
+            0xFF6B46C1.toInt(),
+            0xFFB7791F.toInt(),
+            0xFFC53030.toInt(),
+            0xFF2C7A7B.toInt(),
+        )
+        val bgColor = palette[(shortcutId.hashCode() and 0x7FFFFFFF) % palette.size]
+        canvas.drawColor(bgColor)
+
+        val initials = ConversationBubblePolicy.initialsFor(title)
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = 42f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val textY = (sizePx / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
+        canvas.drawText(initials, sizePx / 2f, textY, textPaint)
+        IconCompat.createWithAdaptiveBitmap(bitmap)
+    }.getOrElse {
+        IconCompat.createWithResource(context, ViewerHostBridge.mipmapRes(ViewerHostMipmapKey.IC_LAUNCHER))
+    }
+
+    private fun resolveSelfReplyLabel(localized: Context): String = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_YOU))
+
+    override fun postSummary(snapshot: UnreadSummarySnapshot) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+
+        val effectiveSnapshot = if (isPrivacyShieldActive()) {
+            redactSummarySnapshotForPrivacyShield(
+                snapshot = snapshot,
+                redactedBody = localized.getString(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY),
+                ),
+            )
+        } else {
+            snapshot
+        }
+        val pendingIntent = buildContentIntent(effectiveSnapshot.notificationId, effectiveSnapshot.deepLink)
+        val summaryTitle = localized.resources.getQuantityString(
+            ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_UNREAD_NOTIFICATIONS_COUNT),
+            effectiveSnapshot.totalUnreadCount,
+            effectiveSnapshot.totalUnreadCount,
+        )
+        val conversationSummary = localized.resources.getQuantityString(
+            ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_CONVERSATIONS_COUNT),
+            effectiveSnapshot.conversationCount,
+            effectiveSnapshot.conversationCount,
+        )
+        val style = NotificationCompat.InboxStyle()
+            .setBigContentTitle(summaryTitle)
+            .setSummaryText(conversationSummary)
+        for (line in effectiveSnapshot.inboxLines) {
+            style.addLine(line)
+        }
+
+        val notification = NotificationCompat.Builder(localized, activeChannelId(effectiveSnapshot.channel))
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(summaryTitle)
+            .setContentText(effectiveSnapshot.inboxLines.firstOrNull() ?: summaryTitle)
+            .setStyle(style)
+            .setNumber(effectiveSnapshot.totalUnreadCount)
+            .setGroup(BackgroundNotificationManager.GROUP_KEY_MESSAGES)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        safeNotify(nm, effectiveSnapshot.notificationId, notification)
+    }
+
+    override fun cancel(notificationId: Int) {
+        if (notificationId == NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        try {
+            nm.cancel(notificationId)
+        } catch (_: Exception) {
+            // Ignore notification cancellation failures on restricted OEM ROMs.
+        }
+        val _ = RetiredNotificationChannelCleanupQueue.drain(context)
+    }
+
+    override fun activeBubbleNotificationIds(): Set<Int> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || sdkIntProvider() < ConversationBubblePolicy.MIN_BUBBLE_SDK_INT) {
+            return emptySet()
+        }
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return emptySet()
+        return try {
+            nm.activeNotifications
+                ?.asSequence()
+                ?.filter { sbn ->
+                    val flags = sbn.notification?.flags ?: 0
+                    (flags and android.app.Notification.FLAG_BUBBLE) != 0 &&
+                        sbn.id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID
+                }
+                ?.map { it.id }
+                ?.toSet()
+                .orEmpty()
+        } catch (_: Exception) {
+            // Ignore getActiveNotifications() security or binder failures on restricted OEM ROMs.
+            emptySet()
+        }
+    }
+
+    private fun buildContentIntent(requestCode: Int, deepLink: NotificationDeepLink): PendingIntent {
+        val intent = ViewerHostBridge.mainActivityIntent(context).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        deepLink.applyToIntent(intent)
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun canPostNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = context.checkSelfPermission(
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return false
+        }
+        return true
+    }
+
+    private fun safeNotify(nm: NotificationManager, id: Int, notification: android.app.Notification) {
+        if (id == NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) return
+        try {
+            nm.notify(id, notification)
+        } catch (_: SecurityException) {
+            // Permission was revoked between check and notify; ignore cleanly.
+        }
+    }
+
+    private fun summaryFooterFor(
+        localized: Context,
+        channel: BackgroundNotificationChannel,
+        count: Int,
+    ): String = when (channel) {
+        BackgroundNotificationChannel.WORLD_ALERTS ->
+            localized.resources.getQuantityString(ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_PENDING_ALERTS_COUNT), count, count)
+
+        BackgroundNotificationChannel.INVENTORY_OFFERS ->
+            localized.resources.getQuantityString(ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_PENDING_OFFERS_COUNT), count, count)
+
+        else ->
+            localized.resources.getQuantityString(ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_UNREAD_MESSAGES_COUNT), count, count)
+    }
+
+    companion object {
+        const val RECONNECT_REQUEST_CODE_OFFSET = 300_000
+
+        fun notificationAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        fun resolveSoundUri(
+            context: Context,
+            toneUri: String?,
+            defaultUriProvider: () -> Uri? = {
+                runCatching {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                }.getOrNull()
+            },
+        ): Uri? = NotificationToneUriValidator.resolveSoundUri(
+            context = context,
+            toneUri = toneUri,
+            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+            defaultUriProvider = defaultUriProvider,
+            fallbackDefaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+        )
+
+        /**
+         * Compares an existing Android `NotificationChannel`'s [existingSound] against a tri-state
+         * [expectedToneUri] using a raw URI equality fast-path before falling back to [resolveSound].
+         */
+        fun channelSoundMatches(
+            existingSound: Uri?,
+            expectedToneUri: String?,
+            resolveSound: (String?) -> Uri?,
+        ): Boolean {
+            if (Prefs.isSilentNotificationTone(expectedToneUri)) {
+                return existingSound == null
+            }
+            val expectedRawUri = Prefs.normalizeNotificationToneUri(expectedToneUri)?.let { raw ->
+                runCatching { raw.toUri() }.getOrNull()
+            }
+            if (expectedRawUri != null && existingSound == expectedRawUri) {
+                return true
+            }
+            return existingSound == resolveSound(expectedToneUri)
+        }
+
+        /**
+         * Applies a tri-state [toneUri] (`null` = Default, [Prefs.NOTIFICATION_TONE_SILENT] = Silent,
+         * or custom URI) to a notification channel via [setSound].
+         */
+        fun applyChannelSound(
+            toneUri: String?,
+            setSound: (Uri?, AudioAttributes?) -> Unit,
+            resolveSound: (String?) -> Uri?,
+            audioAttributes: () -> AudioAttributes?,
+        ) {
+            if (Prefs.isSilentNotificationTone(toneUri)) {
+                setSound(null, null)
+            } else {
+                setSound(resolveSound(toneUri), audioAttributes())
+            }
+        }
+
+        fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
+
+        /**
+         * Resolves the logical [BackgroundNotificationChannel] for an inline direct-reply update or
+         * error notification, preserving [BackgroundNotificationChannel.VIP_FRIEND_IM] from
+         * [snapshot], [DirectReplyRequest.target], or [DirectReplyRequest.channelId] before falling
+         * back to [DirectReplyTarget.toNotificationChannel].
+         */
+        fun resolveDirectReplyChannel(
+            request: DirectReplyRequest,
+            snapshot: UnreadConversationSnapshot? = null,
+        ): BackgroundNotificationChannel {
+            if (
+                snapshot?.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
+                snapshot?.deliveryChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
+            ) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            val targetChannel = request.target.toNotificationChannel()
+            if (targetChannel == BackgroundNotificationChannel.VIP_FRIEND_IM) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            if (request.target is DirectReplyTarget.PrivateIm && ChatDirectReply.isVipFriendChannelId(request.channelId)) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            return snapshot?.deliveryChannel ?: targetChannel
+        }
+
+        fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? {
+            val isPrivateImBase = snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM ||
+                snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
+            val isVipFriend = snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
+                snapshot.deliveryChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
+            return when {
+                isPrivateImBase &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.replyPeerId,
+                    sessionId = snapshot.replySessionId,
+                    peerName = snapshot.title,
+                    isVipFriend = isVipFriend,
+                )
+
+                isPrivateImBase &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.deepLink.targetId,
+                    sessionId = null,
+                    peerName = snapshot.title,
+                    isVipFriend = isVipFriend,
+                )
+
+                snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT &&
+                    snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
+                    groupId = snapshot.deepLink.targetId,
+                    groupName = snapshot.title,
+                )
+
+                snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
+                    snapshot.deepLink.destination == NotificationDestination.CONFERENCE_CHAT &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.ConferenceChat(
+                    sessionId = snapshot.deepLink.targetId,
+                    conferenceTitle = snapshot.title,
+                )
+
+                else -> null
+            }
+        }
+    }
+}
+
+/**
+ * Coordinates Lumiya-style channel-separated background notifications, `InboxStyle` unread
+ * aggregation, group summaries, deep-link intents, and automatic cancellation.
+ */
+class BackgroundNotificationManager constructor(
+    private val session: ViewerSession,
+    private val scope: CoroutineScope,
+    private val appInForeground: StateFlow<Boolean>,
+    private val notifyPrivateIm: StateFlow<Boolean>,
+    private val notifyGroupChat: StateFlow<Boolean>,
+    private val notifyLocalChat: StateFlow<Boolean>,
+    private val notifyWorldAlerts: StateFlow<Boolean>,
+    private val poster: BackgroundNotificationPoster,
+    val store: UnreadNotificationStore = UnreadNotificationStore(),
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val groupChatFlow: StateFlow<Map<UUID, List<GroupChatEntry>>> = session.groupChat,
+    private val groupNoticesFlow: StateFlow<List<GroupNotice>> = session.groupNotices,
+    private val stringsProvider: () -> BackgroundNotificationStrings = { BackgroundNotificationStrings() },
+    private val conferenceChatFlow: StateFlow<Map<UUID, List<ConferenceChatEntry>>> = session.conferenceChat,
+    private val notifyInventoryOffers: StateFlow<Boolean> = MutableStateFlow(true),
+    private val offersFlow: StateFlow<List<PendingOffer>> = session.offers,
+    private val alertCooldownMs: Long = DEFAULT_ALERT_COOLDOWN_MS,
+    private val notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
+    private val notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
+    private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
+    private val mutedIdsProvider: () -> Set<UUID> = { session.mutedIds.value },
+    private val sessionStateFlow: StateFlow<ConnectionState> = session.state,
+    private val scriptTeleportRequestsFlow: kotlinx.coroutines.flow.SharedFlow<app.linkpoint.core.model.ScriptTeleportRequestEvent> =
+        session.scriptTeleportRequests,
+    private val experiencePermissionsFlow: StateFlow<List<ExperiencePermissionPrompt>> =
+        session.experiencePermissions,
+    private val isGroupMuted: (UUID) -> Boolean = { false },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ioDispatcherProvider: (() -> CoroutineDispatcher)? = null,
+    private val isPrivacyShieldActive: () -> Boolean = { false },
+    private val canShowNames: () -> Boolean = { true },
+    private val canSendIm: (UUID?) -> Boolean = { true },
+    private val canShowLocation: () -> Boolean = { true },
+    private val chatFlow: StateFlow<List<ChatEntry>> = session.chat,
+    private val reconnectRestoreWatermarkFlow: StateFlow<ReconnectRestoreWatermark> =
+        session.reconnectRestoreWatermark,
+    private val beforeInitialChannelRegistration: (() -> Unit)? = null,
+    private val notifyVipFriendIm: StateFlow<Boolean> = MutableStateFlow(true),
+    private val isVipFriend: (UUID) -> Boolean = { false },
+    private val companionFilterPolicy: CompanionAlertFilterResolver = object : CompanionAlertFilterResolver {
+        override fun isDoNotDisturb(accountScope: String): Boolean = session.doNotDisturb.value
+
+        override fun mutedIds(accountScope: String): Set<UUID> = mutedIdsProvider()
+
+        override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
+
+        override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+    },
+) {
+    constructor(
+        context: Context,
+        session: ViewerSession,
+        scope: CoroutineScope,
+        appInForeground: StateFlow<Boolean>,
+        notifyPrivateIm: StateFlow<Boolean>,
+        notifyGroupChat: StateFlow<Boolean>,
+        notifyLocalChat: StateFlow<Boolean>,
+        notifyInventoryOffers: StateFlow<Boolean>,
+        notifyWorldAlerts: StateFlow<Boolean>,
+        channelConfigProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = {
+            BackgroundNotificationChannelConfig()
+        },
+        notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
+        notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
+        keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
+        sessionScopeProvider: () -> ChatSessionScope? = { null },
+        isRadarImportanceMigrated: () -> Boolean = { true },
+        markRadarImportanceMigrated: () -> Unit = {},
+        onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { _, _ -> },
+        onDndOverrideLost: (Set<String>) -> Unit = { lost ->
+            val _ = runCatching {
+                val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                    prefs = Prefs(context.applicationContext),
+                    newlyLostChannelIds = lost,
+                )
+            }.onFailure { throwable ->
+                if (throwable is CancellationException) throw throwable
+            }
+        },
+        isGroupMuted: (UUID) -> Boolean = { false },
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ioDispatcherProvider: (() -> CoroutineDispatcher)? = null,
+        isPrivacyShieldActive: () -> Boolean = { false },
+        canShowNames: () -> Boolean = { true },
+        canSendIm: (UUID?) -> Boolean = { true },
+        canShowLocation: () -> Boolean = { true },
+        beforeInitialChannelRegistration: (() -> Unit)? = null,
+        notifyVipFriendIm: StateFlow<Boolean> = MutableStateFlow(true),
+        isVipFriend: (UUID) -> Boolean = { false },
+        companionFilterPolicy: CompanionAlertFilterResolver = object : CompanionAlertFilterResolver {
+            override fun isDoNotDisturb(accountScope: String): Boolean = session.doNotDisturb.value
+
+            override fun mutedIds(accountScope: String): Set<UUID> = session.mutedIds.value
+
+            override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
+
+            override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+        },
+    ) : this(
+        session = session,
+        scope = scope,
+        appInForeground = appInForeground,
+        notifyPrivateIm = notifyPrivateIm,
+        notifyGroupChat = notifyGroupChat,
+        notifyLocalChat = notifyLocalChat,
+        notifyWorldAlerts = notifyWorldAlerts,
+        poster = AndroidBackgroundNotificationPoster(
+            context = context.applicationContext,
+            channelConfigProvider = channelConfigProvider,
+            isChatBubblesEnabled = { notifyChatBubbles.value },
+            sessionScopeProvider = sessionScopeProvider,
+            isRadarImportanceMigrated = isRadarImportanceMigrated,
+            markRadarImportanceMigrated = markRadarImportanceMigrated,
+            onChannelRevisionUpdated = onChannelRevisionUpdated,
+            onDndOverrideLost = onDndOverrideLost,
+            isPrivacyShieldActive = isPrivacyShieldActive,
+            canSendIm = canSendIm,
+        ),
+        stringsProvider = { BackgroundNotificationStrings.fromContext(context.applicationContext) },
+        notifyInventoryOffers = notifyInventoryOffers,
+        notifyChatBubbles = notifyChatBubbles,
+        notifyRadarAlerts = notifyRadarAlerts,
+        keywordMatcherProvider = keywordMatcherProvider,
+        isGroupMuted = isGroupMuted,
+        ioDispatcher = ioDispatcher,
+        ioDispatcherProvider = ioDispatcherProvider,
+        isPrivacyShieldActive = isPrivacyShieldActive,
+        canShowNames = canShowNames,
+        canSendIm = canSendIm,
+        canShowLocation = canShowLocation,
+        beforeInitialChannelRegistration = beforeInitialChannelRegistration,
+        notifyVipFriendIm = notifyVipFriendIm,
+        isVipFriend = isVipFriend,
+        companionFilterPolicy = companionFilterPolicy,
+    )
+
+    private data class TrackedQueuedDirectReply(
+        val clientId: String,
+        val request: DirectReplyRequest,
+        val senderName: String,
+        val enqueuedAtMs: Long,
+    )
+
+    private val seenWorldAlertKeys = LinkedHashSet<String>()
+    private val lastAlertTimeByConversation = HashMap<String, Long>()
+    private val openBubbleConversationsByToken = LinkedHashMap<Any, String>()
+    private val trackedQueuedReplies = LinkedHashMap<String, TrackedQueuedDirectReply>()
+
+    @Volatile
+    private var started = false
+
+    @Volatile
+    private var initialChannelRegistrationJob: Job? = null
+    private val notificationIpcQueue = SerializedNotificationIpcQueue(
+        scope = scope,
+        ioDispatcher = ioDispatcher,
+        ioDispatcherProvider = ioDispatcherProvider,
+    )
+    private val foregroundCleanup = ForegroundNotificationCleanupCoordinator(
+        ipcQueue = notificationIpcQueue,
+        poster = poster,
+        store = store,
+        openBubbleConversationKeys = ::openBubbleConversationKeys,
+        seenWorldAlertKeys = seenWorldAlertKeys,
+        lastAlertTimeByConversation = lastAlertTimeByConversation,
+        syncSummary = ::syncSummaryNow,
+    )
+
+    suspend fun awaitInitialChannelRegistration() {
+        initialChannelRegistrationJob?.join()
+    }
+
+    suspend fun awaitPendingIpc() = notificationIpcQueue.awaitIdle()
+
+    suspend fun awaitForegroundCleanup() = foregroundCleanup.await()
+
+    suspend fun awaitPendingForegroundCleanup() = foregroundCleanup.await()
+
+    fun ensureChannelsRegistered() {
+        poster.ensureChannelsRegistered()
+    }
+
+    fun ensureChannelsRegistered(contextOverride: Context) {
+        poster.ensureChannelsRegistered(contextOverride)
+    }
+
+    /**
+     * Rotates the Android `NotificationChannel` for [channel] from [previousRevision] to
+     * [newRevision] with [toneUri] so API 26+ devices immediately adopt the new custom tone.
+     */
+    fun rotateChannelTone(
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+    ) {
+        poster.rotateChannel(
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = newRevision,
+            toneUri = toneUri,
+        )
+    }
+
+    /**
+     * Returns `true` when the active Android `NotificationChannel` for [channel] at [revision]
+     * already matches the expected sound for [expectedToneUri] (or when OS channel inspection
+     * is unavailable).
+     */
+    fun currentChannelSoundMatches(
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean = poster.currentChannelSoundMatches(
+        channel = channel,
+        revision = revision,
+        expectedToneUri = expectedToneUri,
+    )
+
+    /**
+     * Returns `true` when Android's live `NotificationChannel` for [channel] currently has
+     * Do Not Disturb override enabled (`NotificationChannel.canBypassDnd()`).
+     */
+    fun canChannelBypassDnd(
+        channel: BackgroundNotificationChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+    ): Boolean = poster.canChannelBypassDnd(channel)
+
+    fun isChatBubblesEnabled(): Boolean = notifyChatBubbles.value
+
+    fun start() {
+        if (started) return
+        started = true
+        initialChannelRegistrationJob = scope.launch(ioDispatcher) {
+            beforeInitialChannelRegistration?.invoke()
+            poster.ensureChannelsRegistered()
+        }
+        observeChat()
+        observeConferenceChat()
+        observeGroupChat()
+        observeGroupNotices()
+        observeOffers()
+        observeDialogs()
+        observeScriptPermissions()
+        observeExperiencePermissions()
+        observeScriptTeleportRequests()
+        observeNotifications()
+        observeLogoutForTrackedReplies()
+    }
+
+    /**
+     * Registers or updates the conversation key currently visible in a [BubbleChatActivity] window
+     * using an instance-scoped [token] so multiple bubble windows never overwrite each other.
+     */
+    fun registerOpenBubbleConversation(token: Any, conversationKey: String) {
+        synchronized(openBubbleConversationsByToken) {
+            val _ = openBubbleConversationsByToken.put(token, conversationKey)
+        }
+        if (store.markConversationRead(conversationKey)) {
+            notificationIpcQueue.enqueue {
+                syncSummaryNow()
+            }
+        }
+    }
+
+    /** Unregisters the active bubble conversation for [token] when its window stops or switches away. */
+    fun unregisterOpenBubbleConversation(token: Any) {
+        synchronized(openBubbleConversationsByToken) {
+            val _ = openBubbleConversationsByToken.remove(token)
+        }
+    }
+
+    /** Returns `true` when [conversationKey] is actively visible in at least one open bubble window. */
+    fun isConversationOpenInBubble(conversationKey: String): Boolean = synchronized(openBubbleConversationsByToken) {
+        openBubbleConversationsByToken.values.contains(conversationKey)
+    }
+
+    fun openBubbleConversationKeys(): Set<String> = synchronized(openBubbleConversationsByToken) {
+        openBubbleConversationsByToken.values.toSet()
+    }
+
+    /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
+    fun onAppForegrounded() = foregroundCleanup.schedule()
+
+    /**
+     * Silently refreshes active background notifications and the grouped summary when Privacy
+     * Shield activates so any pre-shield plaintext cards in the Android shade are overwritten
+     * with redacted copies without re-alerting. When Privacy Shield turns off, already-redacted
+     * shade cards remain redacted instead of re-exposing prior plaintext.
+     */
+    fun onPrivacyShieldStateChanged(active: Boolean) {
+        if (!active) return
+        notificationIpcQueue.enqueue {
+            if (!isPrivacyShieldActive()) return@enqueue
+            val snapshots = store.activeConversations()
+            if (snapshots.isEmpty()) return@enqueue
+            for (snapshot in snapshots) {
+                poster.postConversation(snapshot, onlyAlertOnce = true, silent = true)
+            }
+            syncSummary()
+        }
+    }
+
+    /**
+     * Clears primary-session background notifications while preserving companion alt unread
+     * conversations, deduplication keys, alert cooldowns, and [ViewerService] ID `1`.
+     */
+    fun cancelPrimaryBackgroundNotifications(clearPendingReplies: Boolean = true) {
+        foregroundCleanup.cancel()
+        val idsToCancel = store.clearConversationsExcludingPrefix(COMPANION_KEY_PREFIX)
+            .filter {
+                it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID &&
+                    it != NotificationIdAllocator.SUMMARY_NOTIFICATION_ID
+            }
+        synchronized(seenWorldAlertKeys) {
+            val _ = seenWorldAlertKeys.removeAll { !it.startsWith(COMPANION_KEY_PREFIX) }
+        }
+        synchronized(lastAlertTimeByConversation) {
+            val _ = lastAlertTimeByConversation.keys.removeAll { !it.startsWith(COMPANION_KEY_PREFIX) }
+        }
+        if (clearPendingReplies) {
+            clearTrackedDirectReplies()
+        }
+        notificationIpcQueue.enqueue {
+            for (id in idsToCancel) {
+                poster.cancel(id)
+            }
+            syncSummaryNow()
+        }
+    }
+
+    /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
+    fun cancelAllBackgroundNotifications(clearPendingReplies: Boolean = true) {
+        foregroundCleanup.cancel()
+        val idsToCancel = store.clearAll()
+            .filter { it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID }
+        synchronized(seenWorldAlertKeys) {
+            seenWorldAlertKeys.clear()
+        }
+        synchronized(lastAlertTimeByConversation) {
+            lastAlertTimeByConversation.clear()
+        }
+        if (clearPendingReplies) {
+            clearTrackedDirectReplies()
+        }
+        if (idsToCancel.isNotEmpty()) {
+            notificationIpcQueue.enqueue {
+                for (id in idsToCancel) {
+                    poster.cancel(id)
+                }
+            }
+        }
+    }
+
+    fun clearPrivateIm(targetId: UUID) {
+        clearConversation(privateImKey(targetId))
+    }
+
+    fun clearConferenceChat(sessionId: UUID) {
+        clearConversation(conferenceChatKey(sessionId))
+    }
+
+    fun clearGroupChat(groupId: UUID) {
+        clearConversation(groupChatKey(groupId))
+    }
+
+    fun clearLocalChat() {
+        clearConversation(NotificationIdAllocator.KEY_LOCAL_CHAT)
+    }
+
+    fun clearWorldAlerts() {
+        clearConversation(NotificationIdAllocator.KEY_WORLD_ALERTS)
+    }
+
+    fun clearInventoryOffers() {
+        clearConversation(NotificationIdAllocator.KEY_INVENTORY_OFFERS)
+    }
+
+    fun clearRadarAlerts() {
+        clearConversation(NotificationIdAllocator.KEY_RADAR_ALERTS)
+    }
+
+    fun clearConversation(conversationKey: String) {
+        clearAlertCooldown(conversationKey)
+        val removedId = store.clearConversation(conversationKey) ?: return
+        notificationIpcQueue.enqueue {
+            if (removedId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                poster.cancel(removedId)
+            }
+            syncSummaryNow()
+        }
+    }
+
+    /**
+     * Clears the tracked conversation for a mark-as-read notification broadcast and cancels its
+     * notification card, falling back to cancelling [MarkAsReadRequest.notificationId] if the
+     * conversation was not tracked in the in-memory unread store.
+     */
+    fun onDirectReplyMarkedRead(request: MarkAsReadRequest) {
+        val key = findConversationKey(request.target)
+        val hadTracked = key != null && store.snapshotFor(key) != null
+        if (key != null && hadTracked) {
+            clearConversation(key)
+        } else if (request.notificationId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+            val notificationId = request.notificationId
+            notificationIpcQueue.enqueue {
+                poster.cancel(notificationId)
+            }
+        }
+    }
+
+    /**
+     * Records an outgoing inline direct reply in the tracked conversation (without inflating unread
+     * counts) and re-posts the notification immediately to clear Android's inline reply spinner.
+     * Returns `true` if a tracked conversation was updated, `false` otherwise.
+     */
+    fun onDirectReplySent(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long = clock(),
+    ): Boolean {
+        val key = findConversationKey(request.target) ?: return false
+        val updated = store.recordOutgoingReply(
+            conversationKey = key,
+            senderName = senderName,
+            text = request.replyText,
+            timestampMs = timestampMs,
+        ) ?: return false
+        notificationIpcQueue.enqueue {
+            poster.postConversation(updated, onlyAlertOnce = true)
+            syncSummaryNow()
+        }
+        return true
+    }
+
+    /** Clears all tracked queued direct replies silently without posting disconnected error alerts (e.g. on logout). */
+    fun clearTrackedDirectReplies() {
+        synchronized(trackedQueuedReplies) {
+            trackedQueuedReplies.clear()
+        }
+    }
+
+    /**
+     * Atomically extracts tracked direct replies matching [clientIds] (drained from
+     * `ViewerHost.outboundChatQueue`), executes [cleanup] (such as clearing all existing
+     * background notifications), and then posts disconnected failure alerts for each extracted
+     * reply so the alerts are not immediately cancelled by [cleanup].
+     */
+    fun failTrackedDirectRepliesAfter(
+        clientIds: Collection<String>,
+        cleanup: () -> Unit,
+    ) {
+        val failed = synchronized(trackedQueuedReplies) {
+            val matched = mutableListOf<TrackedQueuedDirectReply>()
+            for (id in clientIds) {
+                trackedQueuedReplies.remove(id)?.let { matched += it }
+            }
+            matched
+        }
+        cleanup()
+        for (entry in failed) {
+            onDirectReplyDisconnected(entry.request)
+        }
+    }
+
+    /**
+     * Reconciles an [OutboundChatFlushReport] from `ViewerHost.flushOutboundChatQueueOnConnect`
+     * against notification-originated queued replies:
+     * - [OutboundChatFlushReport.sentIds]: updates the queued line to sent and refreshes the notification.
+     * - [OutboundChatFlushReport.failedIds] / [OutboundChatFlushReport.expiredIds]: posts a disconnected failure alert.
+     * - [OutboundChatFlushReport.discardedScopeMismatchIds]: posts a stale-session alert.
+     */
+    fun onOutboundChatFlushed(
+        report: OutboundChatFlushReport,
+        timestampMs: Long = clock(),
+    ) {
+        val sentEntries = removeTrackedReplies(report.sentIds)
+        val failedEntries = removeTrackedReplies(report.failedIds) + removeTrackedReplies(report.expiredIds)
+        val staleEntries = removeTrackedReplies(report.discardedScopeMismatchIds)
+        val _ = removeTrackedReplies(report.discardedRegionMismatchIds)
+
+        for (entry in sentEntries) {
+            val key = findConversationKey(entry.request.target)
+            val updated = key?.let { store.markQueuedOutgoingReplySent(it, entry.clientId, timestampMs) }
+                ?: key?.let {
+                    store.recordOutgoingReply(
+                        conversationKey = it,
+                        senderName = entry.senderName,
+                        text = entry.request.replyText,
+                        timestampMs = timestampMs,
+                    )
+                }
+            if (updated != null) {
+                notificationIpcQueue.enqueue {
+                    poster.postConversation(updated, onlyAlertOnce = true)
+                    syncSummaryNow()
+                }
+            } else if (!appInForeground.value) {
+                notificationIpcQueue.enqueue {
+                    poster.postDirectReplySent(
+                        request = entry.request,
+                        senderName = entry.senderName,
+                        timestampMs = timestampMs,
+                    )
+                }
+            }
+        }
+
+        for (entry in failedEntries) {
+            removeQueuedLineFromStore(entry.request.target, entry.clientId, repostIfRemaining = false)
+            onDirectReplyDisconnected(entry.request)
+        }
+
+        for (entry in staleEntries) {
+            removeQueuedLineFromStore(entry.request.target, entry.clientId, repostIfRemaining = false)
+            onDirectReplyStaleSession(entry.request)
+        }
+    }
+
+    /**
+     * Called when a queued entry in `ViewerHost.outboundChatQueue` is cancelled by the user
+     * (e.g. tapping cancel in `ChatScreen`). Removes pending notification tracking cleanly so no
+     * false failure alert appears later.
+     */
+    fun onQueuedDirectReplyCancelled(clientId: String) {
+        val removed = synchronized(trackedQueuedReplies) {
+            trackedQueuedReplies.remove(clientId)
+        } ?: return
+        removeQueuedLineFromStore(removed.request.target, clientId, repostIfRemaining = true)
+    }
+
+    /**
+     * Called when scheduled TTL pruning removes expired entries from `ViewerHost.outboundChatQueue`.
+     * Posts a disconnected failure alert for each notification-originated reply that expired.
+     */
+    fun onQueuedDirectRepliesExpired(clientIds: Collection<String>) {
+        val expired = removeTrackedReplies(clientIds)
+        for (entry in expired) {
+            removeQueuedLineFromStore(entry.request.target, entry.clientId, repostIfRemaining = false)
+            onDirectReplyDisconnected(entry.request)
+        }
+    }
+
+    fun trackedQueuedReplyCount(): Int = synchronized(trackedQueuedReplies) {
+        trackedQueuedReplies.size
+    }
+
+    private fun removeTrackedReplies(clientIds: Collection<String>): List<TrackedQueuedDirectReply> {
+        if (clientIds.isEmpty()) return emptyList()
+        return synchronized(trackedQueuedReplies) {
+            val matched = mutableListOf<TrackedQueuedDirectReply>()
+            for (id in clientIds) {
+                trackedQueuedReplies.remove(id)?.let { matched += it }
+            }
+            matched
+        }
+    }
+
+    private fun removeQueuedLineFromStore(
+        target: DirectReplyTarget,
+        clientId: String,
+        repostIfRemaining: Boolean,
+    ) {
+        val key = findConversationKey(target) ?: return
+        val (cancelledId, remainingSnapshot) = store.removeQueuedOutgoingReply(key, clientId)
+        if (cancelledId != null) {
+            notificationIpcQueue.enqueue {
+                if (repostIfRemaining && cancelledId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                    poster.cancel(cancelledId)
+                }
+                syncSummaryNow()
+            }
+        } else if (remainingSnapshot != null) {
+            notificationIpcQueue.enqueue {
+                if (repostIfRemaining) {
+                    poster.postConversation(remainingSnapshot, onlyAlertOnce = true)
+                }
+                syncSummaryNow()
+            }
+        }
+    }
+
+    private fun findConversationKey(target: DirectReplyTarget): String? {
+        val primary = target.toConversationKey()
+        if (primary != null && store.snapshotFor(primary) != null) return primary
+        if (target is DirectReplyTarget.PrivateIm && target.sessionId != null) {
+            val sessionKey = privateImKey(target.sessionId)
+            if (store.snapshotFor(sessionKey) != null) return sessionKey
+        }
+        return primary
+    }
+
+    /**
+     * Registers a notification-originated entry queued in `ViewerHost.outboundChatQueue`, appends
+     * it to the conversation snapshot with queued status (preserving prior unread history), and
+     * re-posts the notification silently so Android clears the inline reply spinner.
+     */
+    fun onDirectReplyQueued(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long = clock(),
+        clientId: String? = null,
+    ) {
+        if (clientId != null) {
+            synchronized(trackedQueuedReplies) {
+                trackedQueuedReplies[clientId] = TrackedQueuedDirectReply(
+                    clientId = clientId,
+                    request = request,
+                    senderName = senderName,
+                    enqueuedAtMs = timestampMs,
+                )
+            }
+        }
+        val key = findConversationKey(request.target)
+        val updatedSnapshot = if (key != null) {
+            store.recordOutgoingReply(
+                conversationKey = key,
+                senderName = senderName,
+                text = request.replyText,
+                timestampMs = timestampMs,
+                queued = true,
+                queuedClientId = clientId,
+            )
+        } else {
+            null
+        }
+        notificationIpcQueue.enqueue {
+            if (key != null) {
+                syncSummaryNow()
+            }
+            poster.postDirectReplyQueued(
+                request = request,
+                senderName = senderName,
+                timestampMs = timestampMs,
+                snapshot = updatedSnapshot,
+            )
+        }
+    }
+
+    /** Posts a concise failure notification with a tap-to-reconnect deep link when a reply cannot be sent. */
+    fun onDirectReplyDisconnected(request: DirectReplyRequest) {
+        notificationIpcQueue.enqueue {
+            poster.postDirectReplyDisconnected(request)
+        }
+    }
+
+    /** Posts a concise error notification when a reply targets a previous grid or account session. */
+    fun onDirectReplyStaleSession(request: DirectReplyRequest) {
+        notificationIpcQueue.enqueue {
+            poster.postDirectReplyStaleSession(request)
+        }
+    }
+
+    /** Posts a concise error notification when Privacy Shield or an RLVa rule blocks a reply. */
+    fun onDirectReplyBlocked(request: DirectReplyRequest) {
+        notificationIpcQueue.enqueue {
+            poster.postDirectReplyBlocked(request)
+        }
+    }
+
+    fun onIncomingChatEntry(entry: ChatEntry) {
+        if (appInForeground.value) return
+        val senderId = entry.fromId
+        val isVipIm = entry.kind == ChatKind.IM && senderId != null && isVipFriend(senderId)
+        if (session.doNotDisturb.value && !isVipIm) return
+        if (senderId != null && senderId in mutedIdsProvider()) return
+        val classification = AlertEventClassifier.classifyChat(
+            entry,
+            keywordMatcher = keywordMatcherProvider(),
+            isVipFriend = isVipFriend,
+        ) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+        val deliveryChannel = classification.backgroundChannel.toNotificationChannel()
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val showNames = canShowNames()
+        val fromSelf = session.selfId != null && entry.fromId == session.selfId
+        when (entry.kind) {
+            ChatKind.IM -> {
+                if (isVipIm) {
+                    if (!isKeywordMatch && !notifyVipFriendIm.value) return
+                } else {
+                    if (!isKeywordMatch && !notifyPrivateIm.value) return
+                }
+                val effectiveDeliveryChannel = if (isVipIm) {
+                    BackgroundNotificationChannel.VIP_FRIEND_IM
+                } else {
+                    deliveryChannel
+                }
+                val targetId = entry.fromId ?: entry.sessionId
+                val rawSenderName = entry.fromName.ifBlank {
+                    targetId?.let { session.knownName(it) } ?: strings.fallbackResident
+                }
+                val visibleSenderName = when {
+                    privacyShieldActive -> strings.redactedChatSender
+                    showNames || fromSelf -> rawSenderName
+                    else -> strings.fallbackResident
+                }
+                val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
+                val convoKey = targetId?.let { privateImKey(it) } ?: "im:name:${rawSenderName.lowercase()}"
+                val isOpenInBubble = isConversationOpenInBubble(convoKey)
+                val baseChannel = if (isVipIm) {
+                    BackgroundNotificationChannel.VIP_FRIEND_IM
+                } else {
+                    BackgroundNotificationChannel.PRIVATE_IM
+                }
+                val snapshot = store.appendMessage(
+                    conversationKey = convoKey,
+                    baseChannel = baseChannel,
+                    deliveryChannel = effectiveDeliveryChannel,
+                    title = visibleSenderName,
+                    lineText = visibleText,
+                    timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+                    deepLink = NotificationDeepLink(
+                        destination = NotificationDestination.PRIVATE_IM,
+                        targetId = targetId,
+                        displayName = visibleSenderName,
+                    ),
+                    senderName = visibleSenderName,
+                    replyPeerId = entry.fromId,
+                    replySessionId = entry.sessionId,
+                    countAsUnread = !isOpenInBubble,
+                ) ?: return
+                val replyAllowed = !privacyShieldActive && canSendIm(targetId)
+                val postSnapshot = snapshot.copy(
+                    suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
+                    allowReply = replyAllowed,
+                )
+                postIncomingConversation(
+                    snapshot = postSnapshot,
+                    bypassCooldown = isKeywordMatch || isVipIm,
+                    suppressForOpenBubble = isOpenInBubble,
+                )
+                syncSummary()
+            }
+
+            ChatKind.OBJECT_IM -> {
+                if (!isKeywordMatch && !notifyPrivateIm.value) return
+                val rawObjectName = entry.fromName.ifBlank { strings.fallbackScriptedObject }
+                val visibleObjectName = if (privacyShieldActive) strings.redactedNotificationTitle else rawObjectName
+                val visibleText = if (privacyShieldActive) strings.redactedNotificationBody else entry.text
+                val targetId = entry.fromId ?: entry.sessionId
+                val convoKey = targetId?.let { "obj_im:$it" } ?: "obj_im:name:${rawObjectName.lowercase()}"
+                val snapshot = store.appendMessage(
+                    conversationKey = convoKey,
+                    baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                    deliveryChannel = deliveryChannel,
+                    title = visibleObjectName,
+                    lineText = visibleText,
+                    timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+                    deepLink = NotificationDeepLink(
+                        destination = NotificationDestination.LOCAL_CHAT,
+                        targetId = targetId,
+                        displayName = visibleObjectName,
+                    ),
+                ) ?: return
+                postIncomingConversation(snapshot.copy(allowReply = false), bypassCooldown = isKeywordMatch)
+                syncSummary()
+            }
+
+            ChatKind.LOCAL -> {
+                if (!isKeywordMatch && !notifyLocalChat.value) return
+                val rawSenderName = entry.fromName.ifBlank { strings.fallbackNearby }
+                val visibleSenderName = when {
+                    privacyShieldActive -> strings.redactedChatSender
+                    showNames || fromSelf -> rawSenderName
+                    else -> strings.fallbackResident
+                }
+                val visibleTitle = if (privacyShieldActive) strings.redactedChatSender else strings.localChatTitle
+                val visibleLine = if (privacyShieldActive) {
+                    strings.redactedChatBody
+                } else {
+                    "$visibleSenderName: ${entry.text}"
+                }
+                val snapshot = store.appendMessage(
+                    conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
+                    baseChannel = BackgroundNotificationChannel.LOCAL_CHAT,
+                    deliveryChannel = deliveryChannel,
+                    title = visibleTitle,
+                    lineText = visibleLine,
+                    timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+                    deepLink = NotificationDeepLink(
+                        destination = NotificationDestination.LOCAL_CHAT,
+                        displayName = visibleTitle,
+                    ),
+                ) ?: return
+                postIncomingConversation(snapshot.copy(allowReply = false), bypassCooldown = isKeywordMatch)
+                syncSummary()
+            }
+
+            ChatKind.SYSTEM -> Unit
+        }
+    }
+
+    fun onIncomingConferenceMessage(sessionId: UUID, title: String, entry: ConferenceChatEntry) {
+        if (appInForeground.value || session.doNotDisturb.value) return
+        val senderId = entry.fromId
+        if (senderId != null && senderId in mutedIdsProvider()) return
+        val classification = AlertEventClassifier.classifyConferenceChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+        if (!isKeywordMatch && !notifyPrivateIm.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val showNames = canShowNames()
+        val fromSelf = session.selfId != null && entry.fromId == session.selfId
+        val cleanTitle = when {
+            privacyShieldActive -> strings.redactedChatSender
+            showNames -> title.ifBlank { strings.fallbackConference }
+            else -> strings.fallbackConference
+        }
+        val sender = when {
+            privacyShieldActive -> strings.redactedChatSender
+            showNames || fromSelf -> entry.fromName.ifBlank { strings.fallbackResident }
+            else -> strings.fallbackResident
+        }
+        val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
+        val convoKey = conferenceChatKey(sessionId)
+        val isOpenInBubble = isConversationOpenInBubble(convoKey)
+        val snapshot = store.appendMessage(
+            conversationKey = convoKey,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            deliveryChannel = classification.backgroundChannel.toNotificationChannel(),
+            title = cleanTitle,
+            lineText = visibleText,
+            timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.CONFERENCE_CHAT,
+                targetId = sessionId,
+                displayName = cleanTitle,
+            ),
+            senderName = sender,
+            countAsUnread = !isOpenInBubble,
+        ) ?: return
+        val replyAllowed = !privacyShieldActive && canSendIm(sessionId)
+        val postSnapshot = snapshot.copy(
+            suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
+            allowReply = replyAllowed,
+        )
+        postIncomingConversation(
+            snapshot = postSnapshot,
+            bypassCooldown = isKeywordMatch,
+            suppressForOpenBubble = isOpenInBubble,
+        )
+        syncSummary()
+    }
+
+    fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
+        if (appInForeground.value || session.doNotDisturb.value) return
+        if (isGroupMuted(groupId)) return
+        val senderId = entry.fromId
+        if (senderId != null && senderId in mutedIdsProvider()) return
+        val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+        if (!isKeywordMatch && !notifyGroupChat.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val showNames = canShowNames()
+        val fromSelf = session.selfId != null && entry.fromId == session.selfId
+        val cleanGroup = if (privacyShieldActive) {
+            strings.redactedChatSender
+        } else {
+            groupName.ifBlank { strings.fallbackGroup }
+        }
+        val sender = when {
+            privacyShieldActive -> strings.redactedChatSender
+            showNames || fromSelf -> entry.fromName.ifBlank { strings.fallbackMember }
+            else -> strings.fallbackMember
+        }
+        val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
+        val convoKey = groupChatKey(groupId)
+        val isOpenInBubble = isConversationOpenInBubble(convoKey)
+        val snapshot = store.appendMessage(
+            conversationKey = convoKey,
+            baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            deliveryChannel = classification.backgroundChannel.toNotificationChannel(),
+            title = cleanGroup,
+            lineText = visibleText,
+            timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = groupId,
+                displayName = cleanGroup,
+            ),
+            senderName = sender,
+            countAsUnread = !isOpenInBubble,
+        ) ?: return
+        val replyAllowed = !privacyShieldActive && canSendIm(groupId)
+        val postSnapshot = snapshot.copy(
+            suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
+            allowReply = replyAllowed,
+        )
+        postIncomingConversation(
+            snapshot = postSnapshot,
+            bypassCooldown = isKeywordMatch,
+            suppressForOpenBubble = isOpenInBubble,
+        )
+        syncSummary()
+    }
+
+    fun onIncomingGroupNotice(notice: GroupNotice) {
+        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        if (isGroupMuted(notice.groupId)) return
+        val classification = AlertEventClassifier.classifyGroupNotice(notice)
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val showNames = canShowNames()
+        val rawGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.groups.value.firstOrNull { it.id == notice.groupId }?.name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: strings.fallbackGroup
+        val cleanGroup = if (privacyShieldActive) strings.redactedNotificationTitle else rawGroup
+        val sender = when {
+            privacyShieldActive -> strings.redactedNotificationTitle
+            showNames -> notice.senderName.trim().ifBlank { rawGroup }
+            else -> strings.fallbackMember
+        }
+        val noticeBody = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            formatGroupNoticeLine(notice, strings)
+        }
+        val convoKey = groupChatKey(notice.groupId)
+        val isOpenInBubble = isConversationOpenInBubble(convoKey)
+        val snapshot = store.appendMessage(
+            conversationKey = convoKey,
+            baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            deliveryChannel = classification.backgroundChannel.toNotificationChannel(),
+            title = cleanGroup,
+            lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody",
+            timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = notice.groupId,
+                displayName = cleanGroup,
+                showNotices = true,
+            ),
+            entryKey = groupNoticeKey(notice),
+            countAsUnread = !isOpenInBubble,
+        ) ?: return
+        val postSnapshot = snapshot.copy(
+            suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
+            allowReply = !privacyShieldActive && canSendIm(notice.groupId),
+        )
+        postIncomingConversation(postSnapshot, suppressForOpenBubble = isOpenInBubble)
+        syncSummary()
+    }
+
+    fun onNewInventoryOffer(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyInventoryOffers.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) strings.redactedNotificationTitle else strings.inventoryOffersTitle
+        val line = if (privacyShieldActive) strings.redactedNotificationBody else summaryLine
+        val snapshot = store.appendMessage(
+            conversationKey = NotificationIdAllocator.KEY_INVENTORY_OFFERS,
+            baseChannel = BackgroundNotificationChannel.INVENTORY_OFFERS,
+            title = title,
+            lineText = line,
+            timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.WORLD_ALERTS,
+                displayName = title,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot)
+        syncSummary()
+    }
+
+    fun onNewWorldAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyWorldAlerts.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) strings.redactedNotificationTitle else strings.worldAlertsTitle
+        val line = if (privacyShieldActive) strings.redactedNotificationBody else summaryLine
+        val snapshot = store.appendMessage(
+            conversationKey = NotificationIdAllocator.KEY_WORLD_ALERTS,
+            baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+            title = title,
+            lineText = line,
+            timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.WORLD_ALERTS,
+                displayName = title,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot)
+        syncSummary()
+    }
+
+    fun onRadarPresenceAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyRadarAlerts.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) strings.redactedNotificationTitle else strings.radarAlertsTitle
+        val line = if (privacyShieldActive) strings.redactedNotificationBody else summaryLine
+        val snapshot = store.appendMessage(
+            conversationKey = NotificationIdAllocator.KEY_RADAR_ALERTS,
+            baseChannel = BackgroundNotificationChannel.RADAR_ALERTS,
+            title = title,
+            lineText = line,
+            timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.LOCAL_CHAT,
+                displayName = title,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot)
+        syncSummary()
+    }
+
+    fun onCompanionIncomingIm(
+        accountScope: String,
+        companionResidentName: String,
+        entry: ChatEntry,
+    ) {
+        if (appInForeground.value || entry.isHistorical) return
+        val senderId = entry.fromId
+        val isCompanionVipFriend: (UUID) -> Boolean = { companionFilterPolicy.isVipFriend(accountScope, it) }
+        val isVipIm = entry.kind == ChatKind.IM && senderId != null && isCompanionVipFriend(senderId)
+        if (companionFilterPolicy.isDoNotDisturb(accountScope) && !isVipIm) return
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
+        val classification = AlertEventClassifier.classifyChat(
+            entry,
+            keywordMatcher = keywordMatcherProvider(),
+            isVipFriend = isCompanionVipFriend,
+        ) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+        if (isVipIm) {
+            if (!isKeywordMatch && !notifyVipFriendIm.value) return
+        } else {
+            if (!isKeywordMatch && !notifyPrivateIm.value) return
+        }
+        val deliveryChannel = classification.backgroundChannel.toNotificationChannel()
+        val effectiveDeliveryChannel = if (isVipIm) {
+            BackgroundNotificationChannel.VIP_FRIEND_IM
+        } else {
+            deliveryChannel
+        }
+        val baseChannel = if (isVipIm) {
+            BackgroundNotificationChannel.VIP_FRIEND_IM
+        } else {
+            BackgroundNotificationChannel.PRIVATE_IM
+        }
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val showNames = canShowNames()
+        val targetId = entry.fromId ?: entry.sessionId
+        val rawSender = entry.fromName.ifBlank { strings.fallbackResident }
+        val visibleSender = when {
+            privacyShieldActive -> strings.redactedChatSender
+            showNames -> rawSender
+            else -> strings.fallbackResident
+        }
+        val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, visibleSender)
+        }
+        val convoKey = targetId?.let { companionImKey(accountScope, it) }
+            ?: companionImNameKey(accountScope, rawSender)
+        val snapshot = store.appendMessage(
+            conversationKey = convoKey,
+            baseChannel = baseChannel,
+            deliveryChannel = effectiveDeliveryChannel,
+            title = title,
+            lineText = visibleText,
+            timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                targetId = targetId,
+                displayName = companionResidentName,
+            ),
+            senderName = visibleSender,
+        ) ?: return
+        postIncomingConversation(
+            snapshot = snapshot.copy(allowReply = false),
+            bypassCooldown = isKeywordMatch || isVipIm,
+        )
+        syncSummary()
+    }
+
+    fun onCompanionGroupNotice(
+        accountScope: String,
+        companionResidentName: String,
+        notice: GroupNotice,
+    ) {
+        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyGroupChat.value) return
+        if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val showNames = canShowNames()
+        val rawGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" } ?: strings.fallbackGroup
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, rawGroup)
+        }
+        val sender = when {
+            privacyShieldActive -> strings.redactedNotificationTitle
+            showNames -> notice.senderName.trim().ifBlank { rawGroup }
+            else -> strings.fallbackMember
+        }
+        val noticeBody = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            formatGroupNoticeLine(notice, strings)
+        }
+        val convoKey = companionGroupNoticeKey(accountScope, notice.groupId)
+        val snapshot = store.appendMessage(
+            conversationKey = convoKey,
+            baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            deliveryChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            title = title,
+            lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody",
+            timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                targetId = notice.groupId,
+                displayName = companionResidentName,
+                showNotices = true,
+            ),
+            entryKey = "companion:$accountScope:${groupNoticeKey(notice)}",
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        syncSummary()
+    }
+
+    fun onCompanionInventoryOffer(
+        accountScope: String,
+        companionResidentName: String,
+        offer: PendingOffer.InventoryOffer,
+        timestampMs: Long = clock(),
+    ) {
+        val alertKey = "companion:$accountScope:${offerAlertKey(offer)}"
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyInventoryOffers.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, strings.inventoryOffersTitle)
+        }
+        val line = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            formatOfferLine(offer, strings = strings, canShowNames = canShowNames())
+        }
+        val snapshot = store.appendMessage(
+            conversationKey = companionInventoryOfferKey(accountScope),
+            baseChannel = BackgroundNotificationChannel.INVENTORY_OFFERS,
+            title = title,
+            lineText = line,
+            timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                displayName = companionResidentName,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        syncSummary()
+    }
+
+    fun onCompanionPaymentNotice(
+        accountScope: String,
+        companionResidentName: String,
+        notice: PaymentNotice,
+    ) {
+        val alertKey = "companion:$accountScope:payment:${notice.id}"
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyWorldAlerts.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, strings.worldAlertsTitle)
+        }
+        val summaryLine = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            val formattedAmount = "L$${notice.amount}"
+            val verb = if (notice.direction == PaymentDirection.INCOMING) "received from" else "paid to"
+            val counterparty = notice.targetName.ifBlank { strings.fallbackResident }
+            val detail = notice.description.ifBlank { notice.simulatorMessage }.trim()
+            if (detail.isNotEmpty()) {
+                "$formattedAmount $verb $counterparty — $detail"
+            } else {
+                "$formattedAmount $verb $counterparty"
+            }
+        }
+        val snapshot = store.appendMessage(
+            conversationKey = companionPaymentKey(accountScope),
+            baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+            title = title,
+            lineText = summaryLine,
+            timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                displayName = companionResidentName,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        syncSummary()
+    }
+
+    fun onCompanionDisconnectAlert(
+        accountScope: String,
+        companionResidentName: String,
+        reason: CompanionDisconnectReason,
+        detail: String? = null,
+    ) {
+        if (appInForeground.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, strings.worldAlertsTitle)
+        }
+        val line = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            val baseMessage = when (reason) {
+                CompanionDisconnectReason.RETRY_EXHAUSTED -> strings.companionReconnectExhausted
+                CompanionDisconnectReason.MFA_REQUIRED -> strings.companionReconnectMfaRequired
+                CompanionDisconnectReason.AUTH_REFUSED -> strings.companionReconnectAuthRefused
+                CompanionDisconnectReason.KICKED -> strings.companionDisconnectedKicked
+            }
+            val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanDetail != null && reason == CompanionDisconnectReason.AUTH_REFUSED) {
+                "$baseMessage — $cleanDetail"
+            } else {
+                baseMessage
+            }
+        }
+        val timestampMs = clock()
+        val alertKey = "companion:$accountScope:status:${reason.name}:$timestampMs"
+        val snapshot = store.appendMessage(
+            conversationKey = companionStatusKey(accountScope),
+            baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+            title = title,
+            lineText = line,
+            timestampMs = timestampMs,
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                displayName = companionResidentName,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false), bypassCooldown = true)
+        syncSummary()
+    }
+
+    fun clearCompanionNotifications(accountScope: String) {
+        val prefix = companionPrefix(accountScope)
+        val idsToCancel = store.clearConversationsWithPrefix(prefix)
+        synchronized(seenWorldAlertKeys) {
+            val _ = seenWorldAlertKeys.removeAll { it.startsWith(prefix) }
+        }
+        synchronized(lastAlertTimeByConversation) {
+            val _ = lastAlertTimeByConversation.keys.removeAll { it.startsWith(prefix) }
+        }
+        notificationIpcQueue.enqueue {
+            for (id in idsToCancel) {
+                if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                    poster.cancel(id)
+                }
+            }
+            syncSummaryNow()
+        }
+    }
+
+    fun onWorldAlertResolved(alertKey: String) {
+        val _ = synchronized(seenWorldAlertKeys) {
+            seenWorldAlertKeys.remove(alertKey)
+        }
+        val keysToCheck = listOf(
+            NotificationIdAllocator.KEY_WORLD_ALERTS,
+            NotificationIdAllocator.KEY_INVENTORY_OFFERS,
+        )
+        var changed = false
+        val cancelledIds = mutableListOf<Int>()
+        val updatedSnapshots = mutableListOf<UnreadConversationSnapshot>()
+        for (conversationKey in keysToCheck) {
+            val (cancelledId, updatedSnapshot) = store.removeEntry(
+                conversationKey = conversationKey,
+                entryKey = alertKey,
+            )
+            if (cancelledId != null) {
+                clearAlertCooldown(conversationKey)
+                if (cancelledId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                    cancelledIds += cancelledId
+                }
+                changed = true
+            } else if (updatedSnapshot != null) {
+                updatedSnapshots += updatedSnapshot
+                changed = true
+            }
+        }
+        if (changed) {
+            notificationIpcQueue.enqueue {
+                for (id in cancelledIds) {
+                    poster.cancel(id)
+                }
+                for (snapshot in updatedSnapshots) {
+                    poster.postConversation(snapshot, onlyAlertOnce = true)
+                }
+                syncSummaryNow()
+            }
+        }
+    }
+
+    private fun postIncomingConversation(
+        snapshot: UnreadConversationSnapshot,
+        bypassCooldown: Boolean = false,
+        suppressForOpenBubble: Boolean = false,
+    ) {
+        val onlyAlertOnce = if (suppressForOpenBubble) {
+            true
+        } else {
+            shouldSilenceBurst(
+                conversationKey = snapshot.conversationKey,
+                nowMs = clock(),
+                bypassCooldown = bypassCooldown,
+            )
+        }
+        notificationIpcQueue.enqueue {
+            poster.postConversation(
+                snapshot,
+                onlyAlertOnce = onlyAlertOnce,
+                silent = suppressForOpenBubble,
+            )
+        }
+    }
+
+    private fun shouldSilenceBurst(
+        conversationKey: String,
+        nowMs: Long,
+        bypassCooldown: Boolean = false,
+    ): Boolean {
+        if (alertCooldownMs <= 0L) return false
+        return synchronized(lastAlertTimeByConversation) {
+            if (bypassCooldown) {
+                lastAlertTimeByConversation[conversationKey] = nowMs
+                return@synchronized false
+            }
+            val lastAlertMs = lastAlertTimeByConversation[conversationKey]
+            val withinCooldown = lastAlertMs != null && nowMs >= lastAlertMs && (nowMs - lastAlertMs) < alertCooldownMs
+            if (!withinCooldown) {
+                lastAlertTimeByConversation[conversationKey] = nowMs
+            }
+            withinCooldown
+        }
+    }
+
+    private fun clearAlertCooldown(conversationKey: String) {
+        synchronized(lastAlertTimeByConversation) {
+            lastAlertTimeByConversation.remove(conversationKey)
+            Unit
+        }
+    }
+
+    private fun syncSummary() {
+        notificationIpcQueue.enqueue {
+            syncSummaryNow()
+        }
+    }
+
+    private fun syncSummaryNow() {
+        val summary = store.summarySnapshot()
+        if (summary == null) {
+            poster.cancel(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID)
+        } else {
+            val effectiveSummary = if (isPrivacyShieldActive()) {
+                redactSummarySnapshotForPrivacyShield(
+                    snapshot = summary,
+                    redactedBody = stringsProvider().redactedNotificationBody,
+                )
+            } else {
+                summary
+            }
+            poster.postSummary(effectiveSummary)
+        }
+    }
+
+    private fun observeChat() {
+        scope.launch {
+            var lastChatId = -1L
+            var firstEmission = true
+            chatFlow.collect { entries ->
+                if (firstEmission) {
+                    firstEmission = false
+                    entries.latestLiveChatId()?.let { lastChatId = it }
+                    return@collect
+                }
+                if (entries.isEmpty()) {
+                    lastChatId = -1L
+                    return@collect
+                }
+                val restoredMaxChatId = reconnectRestoreWatermarkFlow.value.maxChatId
+                if (restoredMaxChatId > lastChatId) {
+                    lastChatId = restoredMaxChatId
+                }
+                lastChatId = entries.forEachNewLiveChatEntry(lastChatId) { entry ->
+                    onIncomingChatEntry(entry)
+                }
+            }
+        }
+    }
+
+    private fun observeConferenceChat() {
+        scope.launch {
+            val lastIdsByConference = HashMap<UUID, Long>()
+            var firstEmission = true
+            conferenceChatFlow.collect { byConference ->
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((sid, list) in byConference) {
+                        list.latestConferenceChatId()?.let { lastIdsByConference[sid] = it }
+                    }
+                    return@collect
+                }
+                if (byConference.isEmpty()) {
+                    lastIdsByConference.clear()
+                    return@collect
+                }
+                val restoredMaxIds = reconnectRestoreWatermarkFlow.value.maxConferenceChatIds
+                lastIdsByConference.keys.retainAll(byConference.keys)
+                for ((sid, list) in byConference) {
+                    if (list.isEmpty()) {
+                        lastIdsByConference.remove(sid)
+                        continue
+                    }
+                    val lastId = maxOf(lastIdsByConference[sid] ?: -1L, restoredMaxIds[sid] ?: -1L)
+                    var title: String? = null
+                    lastIdsByConference[sid] = list.forEachNewConferenceChatEntry(lastId) { entry ->
+                        val resolvedTitle = title ?: (
+                            session.conferenceSessions.value[sid]?.title ?: stringsProvider().fallbackConference
+                            ).also { title = it }
+                        onIncomingConferenceMessage(sid, resolvedTitle, entry)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observeGroupChat() {
+        scope.launch {
+            val lastIdsByGroup = HashMap<UUID, Long>()
+            var firstEmission = true
+            groupChatFlow.collect { byGroup ->
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((gid, list) in byGroup) {
+                        list.latestLiveGroupChatId()?.let { lastIdsByGroup[gid] = it }
+                    }
+                    return@collect
+                }
+                if (byGroup.isEmpty()) {
+                    lastIdsByGroup.clear()
+                    return@collect
+                }
+                val restoredMaxIds = reconnectRestoreWatermarkFlow.value.maxGroupChatIds
+                lastIdsByGroup.keys.retainAll(byGroup.keys)
+                for ((gid, list) in byGroup) {
+                    if (list.latestLiveGroupChatId() == null) {
+                        lastIdsByGroup.remove(gid)
+                        continue
+                    }
+                    val lastId = maxOf(lastIdsByGroup[gid] ?: -1L, restoredMaxIds[gid] ?: -1L)
+                    var groupName: String? = null
+                    lastIdsByGroup[gid] = list.forEachNewLiveGroupChatEntry(lastId) { entry ->
+                        val resolvedGroupName = groupName ?: (
+                            session.groups.value.firstOrNull { it.id == gid }?.name ?: stringsProvider().fallbackGroup
+                            ).also { groupName = it }
+                        onIncomingGroupMessage(gid, resolvedGroupName, entry)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observeGroupNotices() {
+        scope.launch {
+            val seenNoticeIds = HashSet<UUID>()
+            var firstEmission = true
+            groupNoticesFlow.collect { notices ->
+                if (notices.isEmpty()) {
+                    seenNoticeIds.clear()
+                    firstEmission = false
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (notice in notices) seenNoticeIds.add(notice.id)
+                    return@collect
+                }
+                val restoredNoticeIds = reconnectRestoreWatermarkFlow.value.restoredNoticeIds
+                if (restoredNoticeIds.isNotEmpty()) {
+                    val _ = seenNoticeIds.addAll(restoredNoticeIds)
+                }
+                for (notice in notices) {
+                    if (!seenNoticeIds.add(notice.id)) continue
+                    onIncomingGroupNotice(notice)
+                }
+            }
+        }
+    }
+
+    private fun observeOffers() {
+        scope.launch {
+            var activeKeys = emptySet<String>()
+            var firstEmission = true
+            offersFlow.collect { offers ->
+                val currentByKey = offers.associateBy { offerAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeKeys = currentByKey.keys
+                    val _ = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    return@collect
+                }
+                val removed = activeKeys - currentByKey.keys
+                for (key in removed) onWorldAlertResolved(key)
+                val added = currentByKey.keys - activeKeys
+                val strings = stringsProvider()
+                for (key in added) {
+                    val offer = currentByKey[key] ?: continue
+                    val line = formatOfferLine(offer, strings, canShowNames = canShowNames())
+                    when (AlertEventClassifier.classifyOffer(offer).backgroundChannel) {
+                        AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, line)
+                        else -> onNewWorldAlert(key, line)
+                    }
+                }
+                activeKeys = currentByKey.keys
+            }
+        }
+    }
+
+    private fun observeDialogs() {
+        scope.launch {
+            var activeKeys = emptySet<String>()
+            var firstEmission = true
+            session.dialogs.collect { dialogs ->
+                val currentByKey = dialogs.associateBy { dialogAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeKeys = currentByKey.keys
+                    synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    return@collect
+                }
+                val removed = activeKeys - currentByKey.keys
+                for (key in removed) onWorldAlertResolved(key)
+                val added = currentByKey.keys - activeKeys
+                val strings = stringsProvider()
+                for (key in added) {
+                    val dialog = currentByKey[key] ?: continue
+                    when (AlertEventClassifier.classifyDialog(dialog).backgroundChannel) {
+                        AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, formatDialogLine(dialog, strings), dialog.receivedAt)
+                        else -> onNewWorldAlert(key, formatDialogLine(dialog, strings), dialog.receivedAt)
+                    }
+                }
+                activeKeys = currentByKey.keys
+            }
+        }
+    }
+
+    private fun observeScriptPermissions() {
+        scope.launch {
+            var activeKeys = emptySet<String>()
+            var firstEmission = true
+            session.scriptPermissions.collect { prompts ->
+                val currentByKey = prompts.associateBy { permissionAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeKeys = currentByKey.keys
+                    synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    return@collect
+                }
+                val removed = activeKeys - currentByKey.keys
+                for (key in removed) onWorldAlertResolved(key)
+                val added = currentByKey.keys - activeKeys
+                val strings = stringsProvider()
+                for (key in added) {
+                    val prompt = currentByKey[key] ?: continue
+                    when (AlertEventClassifier.classifyScriptPermission(prompt).backgroundChannel) {
+                        AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, formatPermissionLine(prompt, strings), prompt.receivedAt)
+                        else -> onNewWorldAlert(key, formatPermissionLine(prompt, strings), prompt.receivedAt)
+                    }
+                }
+                activeKeys = currentByKey.keys
+            }
+        }
+    }
+
+    private fun observeExperiencePermissions() {
+        val _ = scope.launch {
+            var activeKeys = emptySet<String>()
+            var firstEmission = true
+            experiencePermissionsFlow.collect { prompts ->
+                val currentByKey = prompts.associateBy { experiencePermissionAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeKeys = currentByKey.keys
+                    val _ = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    return@collect
+                }
+                val removed = activeKeys - currentByKey.keys
+                for (key in removed) onWorldAlertResolved(key)
+                val added = currentByKey.keys - activeKeys
+                val strings = stringsProvider()
+                for (key in added) {
+                    val prompt = currentByKey[key] ?: continue
+                    when (AlertEventClassifier.classifyExperiencePermission(prompt).backgroundChannel) {
+                        AlertBackgroundChannel.INVENTORY_OFFERS ->
+                            onNewInventoryOffer(key, formatExperiencePermissionLine(prompt, strings), prompt.receivedAt)
+
+                        else ->
+                            onNewWorldAlert(key, formatExperiencePermissionLine(prompt, strings), prompt.receivedAt)
+                    }
+                }
+                activeKeys = currentByKey.keys
+            }
+        }
+    }
+
+    private fun observeScriptTeleportRequests() {
+        scope.launch {
+            var sequence = 0L
+            scriptTeleportRequestsFlow.collect { request ->
+                val key = "script_tp:${++sequence}:${request.objectName}:${request.simName}:${request.x}:${request.y}:${request.z}"
+                val strings = stringsProvider()
+                val line = formatScriptTeleportRequestLine(request, strings, canShowLocation = canShowLocation())
+                when (AlertEventClassifier.classifyScriptTeleportRequest(request).backgroundChannel) {
+                    AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, line, clock())
+                    else -> onNewWorldAlert(key, line, clock())
+                }
+            }
+        }
+    }
+
+    private fun observeNotifications() {
+        scope.launch {
+            var activeUnreadKeys = emptySet<String>()
+            var firstEmission = true
+            session.notifications.collect { records ->
+                val unreadByKey = records
+                    .filter {
+                        it.status == NotificationStatus.UNREAD &&
+                            it.kind != NotificationKind.MISSED_VOICE_CALL &&
+                            it.kind != NotificationKind.GROUP_NOTICE &&
+                            it.kind != NotificationKind.FRIEND_PRESENCE &&
+                            it.kind != NotificationKind.OFFER
+                    }
+                    .associateBy { recordAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeUnreadKeys = unreadByKey.keys
+                    synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeUnreadKeys) }
+                    return@collect
+                }
+                val resolved = activeUnreadKeys - unreadByKey.keys
+                for (key in resolved) onWorldAlertResolved(key)
+                val added = unreadByKey.keys - activeUnreadKeys
+                val strings = stringsProvider()
+                for (key in added) {
+                    val record = unreadByKey[key] ?: continue
+                    onNewWorldAlert(key, formatNotificationRecordLine(record, strings), record.timestampMs)
+                }
+                activeUnreadKeys = unreadByKey.keys
+            }
+        }
+    }
+
+    private fun observeLogoutForTrackedReplies() {
+        scope.launch {
+            sessionStateFlow.collect { state ->
+                if (state == ConnectionState.LOGGING_OUT) {
+                    clearTrackedDirectReplies()
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val GROUP_KEY_MESSAGES = "linkpoint_messages"
+        const val DEFAULT_ALERT_COOLDOWN_MS = 5_000L
+
+        /** Legacy camelCase channel IDs from the retired parallel chat notification manager. */
+        val RETIRED_LEGACY_CHANNEL_IDS: List<String> = listOf(
+            "localChat",
+            "groupChat",
+            "privateIM",
+        )
+
+        /** Legacy unversioned snake_case channel IDs replaced by versioned `*_vN` channels. */
+        val LEGACY_UNVERSIONED_CHANNEL_IDS: List<String> = listOf(
+            "private_im",
+            "group_chat",
+            "local_chat",
+            "inventory_offers",
+            "world_alerts",
+        )
+
+        /** All retired legacy channel IDs deleted once on startup so Android Settings shows only 5 channels. */
+        val LEGACY_CHANNEL_IDS: List<String> = RETIRED_LEGACY_CHANNEL_IDS + LEGACY_UNVERSIONED_CHANNEL_IDS
+
+        const val COMPANION_KEY_PREFIX = "companion:"
+
+        fun privateImKey(targetId: UUID): String = "im:$targetId"
+        fun conferenceChatKey(sessionId: UUID): String = "conference:$sessionId"
+        fun groupChatKey(groupId: UUID): String = "group:$groupId"
+        fun companionPrefix(accountScope: String): String = "$COMPANION_KEY_PREFIX$accountScope:"
+        fun companionImKey(accountScope: String, targetId: UUID): String = "companion:$accountScope:im:$targetId"
+        fun companionImNameKey(accountScope: String, senderName: String): String = "companion:$accountScope:im:name:${senderName.lowercase(Locale.ROOT)}"
+        fun companionGroupNoticeKey(accountScope: String, groupId: UUID): String = "companion:$accountScope:group:$groupId"
+        fun companionInventoryOfferKey(accountScope: String): String = "companion:$accountScope:inventory_offers"
+        fun companionPaymentKey(accountScope: String): String = "companion:$accountScope:payments"
+        fun companionStatusKey(accountScope: String): String = "companion:$accountScope:status"
+
+        fun prefixCompanionTitle(companionResidentName: String, title: String): String {
+            val cleanResident = companionResidentName.trim()
+            if (cleanResident.isEmpty()) return title
+            return "[$cleanResident] $title"
+        }
+        fun conversationKeyFor(deepLink: NotificationDeepLink?): String? {
+            val targetId = deepLink?.targetId ?: return null
+            return when (deepLink.destination) {
+                NotificationDestination.PRIVATE_IM -> privateImKey(targetId)
+                NotificationDestination.GROUP_CHAT -> groupChatKey(targetId)
+                NotificationDestination.CONFERENCE_CHAT -> conferenceChatKey(targetId)
+                else -> null
+            }
+        }
+        fun groupNoticeKey(notice: GroupNotice): String = "notice:${notice.id}"
+
+        fun formatGroupNoticeLine(
+            notice: GroupNotice,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String = buildString {
+            val subject = notice.subject.trim()
+            val body = notice.body.trim().replace('\n', ' ')
+            if (subject.isNotEmpty()) append(strings.groupNoticeSubject(subject))
+            if (body.isNotEmpty()) {
+                if (isNotEmpty()) append(" — ")
+                append(body)
+            }
+            if (isEmpty()) append(strings.groupNoticeEmpty)
+        }
+
+        fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
+
+        fun dialogAlertKey(dialog: ScriptDialog): String = "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
+
+        fun permissionAlertKey(prompt: ScriptPermissionPrompt): String = "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}"
+
+        fun experiencePermissionAlertKey(prompt: ExperiencePermissionPrompt): String = "exp_perm:${prompt.experienceId}"
+
+        fun recordAlertKey(record: NotificationRecord): String = when (record.kind) {
+            NotificationKind.OFFER -> "offer:${record.referenceId ?: record.id}"
+
+            NotificationKind.SCRIPT_DIALOG -> record.referenceId ?: "notif:${record.id}"
+
+            NotificationKind.SCRIPT_PERMISSION,
+            NotificationKind.EXPERIENCE_PERMISSION,
+            -> record.referenceId ?: "notif:${record.id}"
+
+            NotificationKind.GROUP_NOTICE -> "notice:${record.referenceId ?: record.id}"
+
+            NotificationKind.SIMULATOR_ALERT,
+            NotificationKind.WEB_LINK,
+            -> "notif:${record.id}"
+
+            NotificationKind.MISSED_VOICE_CALL -> "missed_call:${record.referenceId ?: record.id}"
+
+            NotificationKind.FRIEND_PRESENCE -> "friend_presence:${record.senderId ?: record.id}"
+        }
+
+        fun formatOfferLine(
+            offer: PendingOffer,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+            canShowNames: Boolean = true,
+        ): String {
+            fun senderLabel(raw: String): String = if (canShowNames) {
+                raw.ifBlank { strings.fallbackResident }
+            } else {
+                strings.fallbackResident
+            }
+            return when (offer) {
+                is PendingOffer.Lure ->
+                    strings.offerLure(
+                        senderLabel(offer.fromName),
+                        offer.text.ifBlank { strings.offerLureFallback },
+                    )
+
+                is PendingOffer.TeleportRequest ->
+                    strings.offerTeleportRequest(
+                        senderLabel(offer.fromName),
+                        offer.text.ifBlank { strings.offerTeleportRequestFallback },
+                    )
+
+                is PendingOffer.Friend ->
+                    strings.offerFriend(senderLabel(offer.fromName))
+
+                is PendingOffer.InventoryOffer ->
+                    strings.offerInventory(
+                        strings.offerInventoryAssetType(offer.assetType),
+                        senderLabel(offer.fromName),
+                        offer.text.ifBlank { strings.offerInventoryItemFallback },
+                    )
+
+                is PendingOffer.GroupInvitation ->
+                    strings.offerGroupInvite(
+                        offer.groupName.ifBlank { strings.fallbackGroup },
+                        senderLabel(offer.fromName),
+                    )
+
+                is PendingOffer.ConferenceInvitation ->
+                    strings.offerConferenceInvite(
+                        offer.sessionName.ifBlank { strings.fallbackConference },
+                        senderLabel(offer.fromName),
+                    )
+            }
+        }
+
+        fun formatDialogLine(
+            dialog: ScriptDialog,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
+            val obj = dialog.objectName.ifBlank { strings.fallbackScriptedObject }
+            val msg = dialog.message.trim().replace('\n', ' ').ifBlank { strings.dialogMessageFallback }
+            return "$obj: $msg"
+        }
+
+        fun formatPermissionLine(
+            prompt: ScriptPermissionPrompt,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
+            val obj = prompt.objectName.ifBlank { strings.fallbackScriptedObject }
+            val perms = prompt.permissionLabels.joinToString(", ").ifBlank { strings.permissionFallback }
+            return if (prompt.isDebitRequest) {
+                strings.permissionDebit(obj, perms)
+            } else {
+                strings.permissionRequest(obj, perms)
+            }
+        }
+
+        fun formatExperiencePermissionLine(
+            prompt: ExperiencePermissionPrompt,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
+            val title = prompt.displayTitle.trim().ifBlank { strings.fallbackScriptedObject }
+            val detail = prompt.displayDescription.trim().replace('\n', ' ').ifBlank { strings.permissionFallback }
+            return strings.permissionRequest(title, detail)
+        }
+
+        fun formatNotificationRecordLine(
+            record: NotificationRecord,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
+            val title = record.title.trim()
+            val body = record.body.trim().replace('\n', ' ')
+            return when {
+                title.isNotEmpty() && body.isNotEmpty() -> "$title: $body"
+                title.isNotEmpty() -> title
+                body.isNotEmpty() -> body
+                else -> strings.worldAlertFallback
+            }
+        }
+
+        fun formatScriptTeleportRequestLine(
+            request: app.linkpoint.core.model.ScriptTeleportRequestEvent,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+            locale: Locale = Locale.getDefault(),
+            canShowLocation: Boolean = true,
+        ): String {
+            val obj = request.objectName.trim().ifBlank { strings.fallbackScriptedObject }
+            if (!canShowLocation) {
+                return strings.offerTeleportRequest(obj, strings.offerTeleportRequestFallback)
+            }
+            val sim = request.simName.trim().ifBlank { "—" }
+            return "${LocaleFormatters.isolateBidi(obj, locale)} ${LocaleFormatters.directionalArrow(locale)} ${LocaleFormatters.isolateBidi(sim, locale)} (${request.x}, ${request.y}, ${request.z})"
+        }
+
+        /** Builds an Android intent that opens system notification settings for [channel] at [revision]. */
+        fun buildChannelSettingsIntent(
+            packageName: String,
+            channel: BackgroundNotificationChannel,
+            revision: Int = 1,
+        ): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            putExtra(Settings.EXTRA_CHANNEL_ID, channel.versionedChannelId(revision))
+        }
+    }
+}
+
+/**
+ * Registers the five canonical [BackgroundNotificationChannel] entries and deletes retired
+ * legacy channel IDs (`localChat`, `groupChat`, `privateIM`) so Android system settings show
+ * only the consolidated channels.
+ */
+fun registerBackgroundChannels(
+    createChannel: (BackgroundNotificationChannel) -> Unit,
+    deleteLegacyChannel: (String) -> Unit,
+) {
+    for (ch in BackgroundNotificationChannel.entries) {
+        createChannel(ch)
+    }
+    for (legacyId in BackgroundNotificationManager.RETIRED_LEGACY_CHANNEL_IDS) {
+        deleteLegacyChannel(legacyId)
+    }
+}
+
+fun registerChannelsAndDeleteLegacy(
+    deleteChannel: (String) -> Unit,
+    createChannel: (BackgroundNotificationChannel, String, String?) -> Unit,
+    configProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = {
+        BackgroundNotificationChannelConfig()
+    },
+) {
+    for (legacyId in BackgroundNotificationManager.LEGACY_CHANNEL_IDS) {
+        try {
+            deleteChannel(legacyId)
+        } catch (_: Exception) {
+            // Ignore OEM NotificationManager failures when cleaning up orphaned legacy channels.
+        }
+    }
+    for (ch in BackgroundNotificationChannel.entries) {
+        val cfg = configProvider(ch)
+        createChannel(ch, ch.versionedChannelId(cfg.normalizedRevision), cfg.toneUri)
+    }
+}
+
+/**
+ * Normalizes a persisted or picker-supplied notification tone URI into its canonical tri-state
+ * representation: `null` for blank or the system default notification URI,
+ * [Prefs.NOTIFICATION_TONE_SILENT] for silent, or a trimmed custom URI.
+ */
+fun normalizeNotificationToneUri(
+    toneUri: String?,
+    systemDefaultUri: String? = runCatching {
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString()
+    }.getOrNull(),
+): String? {
+    val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return null
+    if (Prefs.isSilentNotificationTone(normalized)) return Prefs.NOTIFICATION_TONE_SILENT
+    val normalizedDefault = systemDefaultUri?.trim()?.takeIf { it.isNotEmpty() }
+    if (normalizedDefault != null && normalized == normalizedDefault) return null
+    return normalized
+}
+
+/**
+ * Rotates a category's Android `NotificationChannel` to [nextRevision] with [toneUri], creating
+ * the new versioned channel before deleting the prior channel ID so no gap exists without a valid
+ * channel on API 26+ devices. Returns the newly registered versioned channel ID.
+ */
+fun rotateVersionedChannel(
+    channel: BackgroundNotificationChannel,
+    previousRevision: Int,
+    nextRevision: Int,
+    toneUri: String?,
+    deleteChannel: (String) -> Unit,
+    createChannel: (BackgroundNotificationChannel, String, String?) -> Unit,
+): String {
+    val priorId = channel.versionedChannelId(previousRevision)
+    val nextId = channel.versionedChannelId(nextRevision)
+    createChannel(channel, nextId, toneUri)
+    if (priorId != nextId) {
+        try {
+            deleteChannel(priorId)
+        } catch (_: Exception) {
+            // Ignore OEM NotificationManager failures when deleting prior channel revision.
+        }
+    }
+    return nextId
+}
+
+fun AlertBackgroundChannel.toNotificationChannel(): BackgroundNotificationChannel = when (this) {
+    AlertBackgroundChannel.PRIVATE_IM -> BackgroundNotificationChannel.PRIVATE_IM
+    AlertBackgroundChannel.VIP_FRIEND_IM -> BackgroundNotificationChannel.VIP_FRIEND_IM
+    AlertBackgroundChannel.GROUP_CHAT -> BackgroundNotificationChannel.GROUP_CHAT
+    AlertBackgroundChannel.LOCAL_CHAT -> BackgroundNotificationChannel.LOCAL_CHAT
+    AlertBackgroundChannel.INVENTORY_OFFERS -> BackgroundNotificationChannel.INVENTORY_OFFERS
+    AlertBackgroundChannel.WORLD_ALERTS -> BackgroundNotificationChannel.WORLD_ALERTS
+    AlertBackgroundChannel.RADAR_ALERTS -> BackgroundNotificationChannel.RADAR_ALERTS
+    AlertBackgroundChannel.KEYWORD_ALERTS -> BackgroundNotificationChannel.KEYWORD_ALERTS
+    AlertBackgroundChannel.MCP_APPROVALS -> BackgroundNotificationChannel.MCP_APPROVALS
+}

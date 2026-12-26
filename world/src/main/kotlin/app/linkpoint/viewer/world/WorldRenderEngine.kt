@@ -207,6 +207,9 @@ interface WorldRenderEngine :
     var onWorldDoubleTap: ((Vec3) -> Unit)?
         get() = null
         set(_) {}
+    var onWorldTerrainTap: ((Vec3) -> Unit)?
+        get() = null
+        set(_) {}
     var onWorldSecondaryPick: ((PickHit) -> Unit)?
         get() = null
         set(_) {}
@@ -228,6 +231,15 @@ interface WorldRenderEngine :
     var showComplexityXRay: Boolean
         get() = false
         set(_) = Unit
+    var showObjectBudgetXRay: Boolean
+        get() = false
+        set(_) = Unit
+    var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = emptyMap()
+        set(_) = Unit
+
+    /** Thread-safe resident GPU bytes for texture [id], or `null` when not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = null
     var showLookAtCrosshairs: Boolean
         get() = false
         set(_) {}

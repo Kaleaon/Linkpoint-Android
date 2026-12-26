@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.res.Resources
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -25,14 +27,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.BoxItemAuditResult
+import app.linkpoint.core.model.BoxPackagingWarning
+import app.linkpoint.core.model.BoxPermissionPreset
+import app.linkpoint.core.model.BoxPreflightAuditReport
+import app.linkpoint.core.model.BoxPreflightAuditor
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ScriptRunStatus
@@ -43,6 +53,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -52,6 +63,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -101,16 +113,17 @@ internal fun BuildStudioContentsTab(
         null
     }
     val selfId = host?.session?.selfId ?: UUID(0L, 0L)
+    val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
     val canModify =
-        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId) {
+        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId, isOfflineLocked) {
             if (!backend.isLiveSession) {
-                true
+                !isOfflineLocked
             } else {
                 ObjectPermissionsLogic.canModifyObject(inspectInfo, selfId, activeGroupId)
             }
         }
     val canMutateContents = if (!backend.isLiveSession) {
-        canMutate
+        canMutate && !isOfflineLocked
     } else {
         canMutateTaskContents(canMutate, inspectInfo, selfId, activeGroupId)
     }
@@ -119,6 +132,32 @@ internal fun BuildStudioContentsTab(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val boxName = inspectInfo?.name?.ifBlank { null } ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
+    var selectedPreset by remember(selectedObject.localId) {
+        mutableStateOf(BoxPermissionPreset.COPY_NO_TRANSFER)
+    }
+    var preflightExpanded by remember(selectedObject.localId) {
+        mutableStateOf(true)
+    }
+    var showFixAllConfirm by remember(selectedObject.localId) {
+        mutableStateOf(false)
+    }
+    val auditReport = remember(inspectInfo, items, selectedPreset, selfId, activeGroupId) {
+        if (items == null) {
+            null
+        } else {
+            BoxPreflightAuditor.audit(
+                inspectInfo = inspectInfo,
+                items = items,
+                preset = selectedPreset,
+                agentId = selfId,
+                activeGroupId = activeGroupId,
+            )
+        }
+    }
+    val auditByItemId = remember(auditReport) {
+        auditReport?.itemResults?.associateBy { it.item.itemId }.orEmpty()
+    }
+    val canFixPermissions = backend.isLiveSession && canMutateContents && objId != null
     var pendingBulkScriptAction by remember(selectedObject.localId) {
         mutableStateOf<BulkScriptAction?>(null)
     }
@@ -471,6 +510,16 @@ internal fun BuildStudioContentsTab(
             testTag = "contents_copy_wear_feedback",
         )
     }
+    if (auditReport != null && loadState !is TaskInventoryLoadState.Failed) {
+        BuildStudioPreflightSummaryStrip(
+            report = auditReport,
+            expanded = preflightExpanded,
+            onToggleExpanded = { preflightExpanded = !preflightExpanded },
+            onSelectPreset = { selectedPreset = it },
+            canFixPermissions = canFixPermissions,
+            onRequestFixAll = { showFixAllConfirm = true },
+        )
+    }
     when {
         loadState is TaskInventoryLoadState.Failed -> {
             ThemedSurface(
@@ -538,9 +587,21 @@ internal fun BuildStudioContentsTab(
         }
 
         else -> {
+            val badgeMLabel = stringResource(R.string.world_build_studio_preflight_badge_m)
+            val badgeCLabel = stringResource(R.string.world_build_studio_preflight_badge_c)
+            val badgeTLabel = stringResource(R.string.world_build_studio_preflight_badge_t)
+            val permModifyLabel = stringResource(R.string.inventory_properties_perm_modify)
+            val permCopyLabel = stringResource(R.string.inventory_properties_perm_copy)
+            val permTransferLabel = stringResource(R.string.inventory_properties_perm_transfer)
+            val permNoneLabel = stringResource(R.string.world_object_perm_none)
+            val leakTagLabel = stringResource(R.string.world_build_studio_preflight_item_leak_tag)
+            val mismatchTagLabel = stringResource(R.string.world_build_studio_preflight_item_mismatch_tag)
+            val readOnlyTagLabel = stringResource(R.string.world_build_studio_preflight_item_read_only_tag)
+            val fixItemLabel = stringResource(R.string.world_build_studio_preflight_fix_item)
             for (item in items) {
                 val localizedTypeLabel = InventoryActionLogic.assetTypeLabel(item.assetType, context)
                 val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
+                val itemAudit = auditByItemId[item.itemId]
                 val scriptStartedMsg = if (item.isScript) {
                     stringResource(R.string.world_build_studio_script_started_status, item.name)
                 } else {
@@ -556,11 +617,18 @@ internal fun BuildStudioContentsTab(
                 } else {
                     ""
                 }
+                val fixItemStatusMsg = stringResource(R.string.world_build_studio_preflight_fix_item_status, item.name)
+                val nextOwnerSummary = buildList {
+                    if (itemAudit?.nextOwnerModify == true) add(permModifyLabel)
+                    if (itemAudit?.nextOwnerCopy == true) add(permCopyLabel)
+                    if (itemAudit?.nextOwnerTransfer == true) add(permTransferLabel)
+                }.ifEmpty { listOf(permNoneLabel) }.joinToString(", ")
+                val nextOwnerCd = stringResource(R.string.world_build_studio_preflight_next_owner_cd, nextOwnerSummary)
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainerLow,
+                    containerColor = if (itemAudit?.hasCopyTransferLeak == true) cs.errorContainer else cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("contents_item_row_${item.itemId}"),
                 ) {
                     Column(
                         modifier =
@@ -605,11 +673,85 @@ internal fun BuildStudioContentsTab(
                                 )
                             }
                         }
+                        if (itemAudit != null) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            ) {
+                                NextOwnerPermissionBadges(
+                                    itemId = item.itemId,
+                                    itemAudit = itemAudit,
+                                    badgeMLabel = badgeMLabel,
+                                    badgeCLabel = badgeCLabel,
+                                    badgeTLabel = badgeTLabel,
+                                    contentDescriptionText = nextOwnerCd,
+                                )
+                                if (itemAudit.hasCopyTransferLeak) {
+                                    PreflightInlineTag(
+                                        label = leakTagLabel,
+                                        containerColor = cs.error,
+                                        contentColor = cs.onError,
+                                        testTag = "contents_item_leak_${item.itemId}",
+                                    )
+                                } else if (!itemAudit.matchesPreset) {
+                                    PreflightInlineTag(
+                                        label = mismatchTagLabel,
+                                        containerColor = cs.secondaryContainer,
+                                        contentColor = cs.onSecondaryContainer,
+                                        testTag = "contents_item_mismatch_${item.itemId}",
+                                    )
+                                }
+                                if (!itemAudit.canModifyItem) {
+                                    PreflightInlineTag(
+                                        label = readOnlyTagLabel,
+                                        containerColor = cs.surfaceContainerHigh,
+                                        contentColor = cs.onSurfaceVariant,
+                                        testTag = "contents_item_readonly_${item.itemId}",
+                                    )
+                                }
+                            }
+                        }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
+                            if (itemAudit != null && !itemAudit.matchesPreset) {
+                                ThemedButton(
+                                    enabled = canFixPermissions && itemAudit.isFixable,
+                                    onClick = {
+                                        val targetObjId = objId ?: return@ThemedButton
+                                        try {
+                                            if (backend.updateTaskInventoryItemPermissions(
+                                                    localId = selectedObject.localId,
+                                                    objectId = targetObjId,
+                                                    item = item,
+                                                    desiredNextOwnerMask = itemAudit.sanitizedFixMask,
+                                                    onError = { onStatus(it, true) },
+                                                )
+                                            ) {
+                                                onStatus(fixItemStatusMsg, false)
+                                            }
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(
+                                                e.toUserFacingError(
+                                                    context = context,
+                                                    fallbackMessage = readOnlyMsg,
+                                                    logTag = "BuildStudioContents",
+                                                ),
+                                                true,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("contents_item_fix_${item.itemId}"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(fixItemLabel)
+                                }
+                            }
                             if (item.isScript) {
                                 val isStatusKnown = runStatus != null
                                 val isScriptRunning = runStatus?.running == true
@@ -827,6 +969,70 @@ internal fun BuildStudioContentsTab(
         }
     }
 
+    if (showFixAllConfirm && auditReport != null && objId != null && auditReport.fixableItems.isNotEmpty()) {
+        val fixable = auditReport.fixableItems
+        val presetLabel = presetLabel(auditReport.preset)
+        val confirmMessage = pluralStringResource(
+            R.plurals.world_build_studio_preflight_fix_all_confirm_message,
+            fixable.size,
+            fixable.size,
+            boxName,
+            presetLabel,
+        )
+        val successStatusMsg = pluralStringResource(
+            R.plurals.world_build_studio_preflight_fix_all_status,
+            fixable.size,
+            fixable.size,
+            boxName,
+        )
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_build_studio_preflight_fix_all_confirm_title),
+            message = confirmMessage,
+            confirmLabel = stringResource(R.string.world_build_studio_preflight_fix_all),
+            onConfirm = {
+                showFixAllConfirm = false
+                if (!canFixPermissions) {
+                    onStatus(if (!canModify) readOnlyMsg else disconnectedMsg, true)
+                } else {
+                    try {
+                        var failureMessage: String? = null
+                        for (entry in fixable) {
+                            val ok = backend.updateTaskInventoryItemPermissions(
+                                localId = selectedObject.localId,
+                                objectId = objId,
+                                item = entry.item,
+                                desiredNextOwnerMask = entry.sanitizedFixMask,
+                                onError = { failureMessage = it },
+                            )
+                            if (!ok) {
+                                if (failureMessage == null) failureMessage = readOnlyMsg
+                                break
+                            }
+                        }
+                        val err = failureMessage
+                        if (err != null) {
+                            onStatus(err, true)
+                        } else {
+                            onStatus(successStatusMsg, false)
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(
+                            e.toUserFacingError(
+                                context = context,
+                                fallbackMessage = readOnlyMsg,
+                                logTag = "BuildStudioContents",
+                            ),
+                            true,
+                        )
+                    }
+                }
+            },
+            onDismiss = { showFixAllConfirm = false },
+            confirmTestTag = "contents_preflight_fix_all_confirm",
+            dismissTestTag = "contents_preflight_fix_all_dismiss",
+        )
+    }
+
     BuildStudioBulkScriptConfirmDialog(
         pendingBulkScriptAction = pendingBulkScriptAction,
         onPendingBulkScriptActionChange = { pendingBulkScriptAction = it },
@@ -1030,4 +1236,332 @@ internal fun handleTaskItemCopyOutcome(
             onStatus(outcome.reason.asString(context), true)
         }
     }
+}
+
+@Composable
+private fun BuildStudioPreflightSummaryStrip(
+    report: BoxPreflightAuditReport,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onSelectPreset: (BoxPermissionPreset) -> Unit,
+    canFixPermissions: Boolean,
+    onRequestFixAll: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val density = LocalLinkpointDensity.current
+    val lookDensity = LocalLinkpointLook.current.densityTokens
+    val statusText = if (report.isClean) {
+        stringResource(R.string.world_build_studio_preflight_status_ready)
+    } else {
+        stringResource(R.string.world_build_studio_preflight_status_attention)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth().testTag("contents_preflight_strip"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.listSpacing, vertical = density.menuItemVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                ) {
+                    Icon(
+                        imageVector = if (report.hasCriticalLeak) {
+                            LinkpointIcons.Status.Warning
+                        } else if (report.isClean) {
+                            LinkpointIcons.Status.Confirm
+                        } else {
+                            LinkpointIcons.Status.SecurityAlert
+                        },
+                        contentDescription = null,
+                        tint = when {
+                            report.hasCriticalLeak -> cs.error
+                            report.isClean -> lp.ok
+                            else -> lp.warn
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.world_build_studio_preflight_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when {
+                                report.hasCriticalLeak -> cs.error
+                                report.isClean -> lp.ok
+                                else -> cs.onSurfaceVariant
+                            },
+                            modifier = Modifier.testTag("contents_preflight_status"),
+                        )
+                    }
+                }
+                ThemedIconButton(
+                    onClick = onToggleExpanded,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("contents_preflight_toggle"),
+                ) {
+                    Icon(
+                        imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = stringResource(
+                            if (expanded) {
+                                R.string.world_build_studio_preflight_collapse_cd
+                            } else {
+                                R.string.world_build_studio_preflight_expand_cd
+                            },
+                        ),
+                    )
+                }
+            }
+            if (expanded) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_preflight_preset_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                ) {
+                    for (preset in BoxPermissionPreset.entries) {
+                        ThemedChip(
+                            onClick = { onSelectPreset(preset) },
+                            selected = report.preset == preset,
+                            label = { Text(presetLabel(preset)) },
+                            modifier = Modifier.testTag(presetTestTag(preset)),
+                        )
+                    }
+                }
+                if (report.hasCriticalLeak) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.errorContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointAssertiveAlert()
+                            .testTag("contents_preflight_leak_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = density.listSpacing, vertical = density.menuItemVerticalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.Warning,
+                                contentDescription = null,
+                                tint = cs.onErrorContainer,
+                            )
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.world_build_studio_preflight_leak_alert,
+                                    report.leakCount,
+                                    report.leakCount,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                if (report.packagingWarnings.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("contents_preflight_packaging_warnings"),
+                        verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                    ) {
+                        for (warning in report.packagingWarnings) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(packagingWarningTestTag(warning)),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Warning,
+                                    contentDescription = null,
+                                    tint = lp.warn,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = packagingWarningLabel(warning),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (report.mismatchCount > 0) {
+                    ThemedButton(
+                        enabled = canFixPermissions && report.fixableItems.isNotEmpty(),
+                        onClick = onRequestFixAll,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("contents_preflight_fix_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_preflight_fix_all))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextOwnerPermissionBadges(
+    itemId: UUID,
+    itemAudit: BoxItemAuditResult,
+    badgeMLabel: String,
+    badgeCLabel: String,
+    badgeTLabel: String,
+    contentDescriptionText: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val micro = LocalLinkpointLook.current.densityTokens.microSpacing
+    Row(
+        modifier = Modifier
+            .semantics(mergeDescendants = true) {
+                contentDescription = contentDescriptionText
+            }
+            .testTag("contents_item_perms_$itemId"),
+        horizontalArrangement = Arrangement.spacedBy(micro),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PermissionBitBadge(
+            letter = badgeMLabel,
+            granted = itemAudit.nextOwnerModify,
+            isLeakBit = false,
+            cs = cs,
+        )
+        PermissionBitBadge(
+            letter = badgeCLabel,
+            granted = itemAudit.nextOwnerCopy,
+            isLeakBit = itemAudit.hasCopyTransferLeak,
+            cs = cs,
+        )
+        PermissionBitBadge(
+            letter = badgeTLabel,
+            granted = itemAudit.nextOwnerTransfer,
+            isLeakBit = itemAudit.hasCopyTransferLeak,
+            cs = cs,
+        )
+    }
+}
+
+@Composable
+private fun PermissionBitBadge(
+    letter: String,
+    granted: Boolean,
+    isLeakBit: Boolean,
+    cs: androidx.compose.material3.ColorScheme,
+) {
+    val bg = when {
+        granted && isLeakBit -> cs.error
+        granted -> cs.primaryContainer
+        else -> cs.surfaceContainerHigh
+    }
+    val fg = when {
+        granted && isLeakBit -> cs.onError
+        granted -> cs.onPrimaryContainer
+        else -> cs.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
+            .clip(MaterialTheme.shapes.extraSmall)
+            .background(bg)
+            .padding(horizontal = 5.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letter,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (granted) FontWeight.Bold else FontWeight.Normal,
+            ),
+            color = fg,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PreflightInlineTag(
+    label: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+    testTag: String,
+) {
+    Box(
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.extraSmall)
+            .background(containerColor)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun presetLabel(preset: BoxPermissionPreset): String = when (preset) {
+    BoxPermissionPreset.COPY_NO_TRANSFER -> stringResource(R.string.world_build_studio_preflight_preset_copy_no_trans)
+    BoxPermissionPreset.MOD_COPY_NO_TRANSFER -> stringResource(R.string.world_build_studio_preflight_preset_mod_copy_no_trans)
+    BoxPermissionPreset.NO_COPY_TRANSFER -> stringResource(R.string.world_build_studio_preflight_preset_no_copy_trans)
+    BoxPermissionPreset.MOD_NO_COPY_TRANSFER -> stringResource(R.string.world_build_studio_preflight_preset_mod_no_copy_trans)
+    BoxPermissionPreset.FULL_PERM -> stringResource(R.string.world_build_studio_preflight_preset_full_perm)
+}
+
+private fun presetTestTag(preset: BoxPermissionPreset): String = when (preset) {
+    BoxPermissionPreset.COPY_NO_TRANSFER -> "contents_preflight_preset_copy_no_transfer"
+    BoxPermissionPreset.MOD_COPY_NO_TRANSFER -> "contents_preflight_preset_mod_copy_no_transfer"
+    BoxPermissionPreset.NO_COPY_TRANSFER -> "contents_preflight_preset_no_copy_transfer"
+    BoxPermissionPreset.MOD_NO_COPY_TRANSFER -> "contents_preflight_preset_mod_no_copy_transfer"
+    BoxPermissionPreset.FULL_PERM -> "contents_preflight_preset_full_perm"
+}
+
+@Composable
+private fun packagingWarningLabel(warning: BoxPackagingWarning): String = when (warning) {
+    BoxPackagingWarning.DEFAULT_OR_BLANK_NAME -> stringResource(R.string.world_build_studio_preflight_warning_default_name)
+    BoxPackagingWarning.MISSING_UNPACKER_SCRIPT -> stringResource(R.string.world_build_studio_preflight_warning_missing_script)
+    BoxPackagingWarning.MISSING_LANDMARK -> stringResource(R.string.world_build_studio_preflight_warning_missing_landmark)
+    BoxPackagingWarning.MISSING_NOTECARD -> stringResource(R.string.world_build_studio_preflight_warning_missing_notecard)
+}
+
+private fun packagingWarningTestTag(warning: BoxPackagingWarning): String = when (warning) {
+    BoxPackagingWarning.DEFAULT_OR_BLANK_NAME -> "contents_preflight_warning_default_name"
+    BoxPackagingWarning.MISSING_UNPACKER_SCRIPT -> "contents_preflight_warning_missing_script"
+    BoxPackagingWarning.MISSING_LANDMARK -> "contents_preflight_warning_missing_landmark"
+    BoxPackagingWarning.MISSING_NOTECARD -> "contents_preflight_warning_missing_notecard"
 }

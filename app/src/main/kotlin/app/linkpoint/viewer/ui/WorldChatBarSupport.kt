@@ -64,6 +64,8 @@ internal fun resolveWorldChatBarSurfaceConfig(
     glassEnabled: Boolean,
     colorScheme: ColorScheme? = null,
     recessed: Boolean = false,
+    extra: LinkpointColors? = null,
+    highContrast: Boolean = false,
 ): WorldChatBarSurfaceConfig {
     if (recessed && colorScheme != null) {
         val recessedColors = colorScheme.hudRecessedOverlayColors(look)
@@ -103,7 +105,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
         navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
         else -> look.inputShape
     }
-    val containerColor = when {
+    val rawContainerColor = when {
         isFrostedGlassBarActive -> Color.Transparent
 
         navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
@@ -116,6 +118,20 @@ internal fun resolveWorldChatBarSurfaceConfig(
             look.panelSurface.copy(alpha = 1f)
 
         else -> look.panelSurface
+    }
+    val containerColor = if (
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        highContrast &&
+        colorScheme != null
+    ) {
+        resolveWorldChatBarGlossSurfaceColor(
+            base = rawContainerColor,
+            colorScheme = colorScheme,
+            extra = extra,
+            highContrast = true,
+        )
+    } else {
+        rawContainerColor
     }
     val border = when {
         isFrostedGlassBarActive -> null
@@ -348,10 +364,11 @@ internal fun resolveWorldChatBarCyberpunkTickColor(
     colorScheme: ColorScheme,
     surfaceBackground: Color,
     inputFocused: Boolean,
+    highContrast: Boolean = false,
 ): Color = ColorContrast.ensureMinContrast(
     fg = if (inputFocused) colorScheme.primary else colorScheme.secondary,
     bg = surfaceBackground.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = ColorContrast.chromeFloor(highContrast),
 )
 
 private const val WORLD_CHAT_BAR_GLASS_ALPHA = 0.80f
@@ -419,14 +436,77 @@ private fun resolveWorldChatBarFrostedEnvelope(
     }
 }
 
+/**
+ * Shifts mid-luminance Frutiger Aero gloss fills in high-contrast mode by the smallest blend
+ * required so a 7.0:1 text contrast ratio remains reachable against both the base fill and its
+ * peak specular gloss surface. Returns [base] unchanged when [highContrast] is `false`.
+ */
+internal fun resolveWorldChatBarGlossSurfaceColor(
+    base: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+    highContrast: Boolean = false,
+): Color {
+    if (!highContrast) return base
+    val highlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    return shiftHighContrastChatGlossFill(
+        fill = base,
+        highlight = highlight,
+        highContrast = true,
+    ).copy(alpha = base.alpha)
+}
+
+private fun shiftHighContrastChatGlossFill(
+    fill: Color,
+    highlight: Color,
+    highContrast: Boolean,
+): Color {
+    if (!highContrast) return fill
+    val opaque = fill.copy(alpha = 1f)
+    val glossed = ColorContrast.aeroGlossCompositedSurface(base = opaque, highlight = highlight)
+    val whiteMin = minOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, opaque),
+        ColorContrast.contrastRatio(ColorContrast.WHITE, glossed),
+    )
+    val blackMin = minOf(
+        ColorContrast.contrastRatio(ColorContrast.BLACK, opaque),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, glossed),
+    )
+    if (maxOf(whiteMin, blackMin) >= 7.0) return opaque
+    val endpoint = if (whiteMin >= blackMin) ColorContrast.WHITE else ColorContrast.BLACK
+    val away = if (endpoint == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) / 2f
+        val candidate = ColorContrast.blend(opaque, away, mid)
+        val candidateGlossed = ColorContrast.aeroGlossCompositedSurface(base = candidate, highlight = highlight)
+        val minRatio = minOf(
+            ColorContrast.contrastRatio(endpoint, candidate),
+            ColorContrast.contrastRatio(endpoint, candidateGlossed),
+        )
+        if (minRatio >= 7.0) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(opaque, away, hi)
+}
+
 private fun resolveWorldChatBarGlossEnvelope(
     colorScheme: ColorScheme,
     look: ResolvedLook,
     extra: LinkpointColors,
+    highContrast: Boolean = false,
 ): List<Color> {
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
-    val pillBase = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
-    val panelBase = look.panelSurface.copy(alpha = 1f)
+    val pillBase = shiftHighContrastChatGlossFill(
+        fill = colorScheme.surfaceContainerHigh.copy(alpha = 1f),
+        highlight = glossHighlight,
+        highContrast = highContrast,
+    )
+    val panelBase = shiftHighContrastChatGlossFill(
+        fill = look.panelSurface.copy(alpha = 1f),
+        highlight = glossHighlight,
+        highContrast = highContrast,
+    )
     return listOf(
         pillBase,
         panelBase,
@@ -442,8 +522,9 @@ private fun resolveWorldChatBarGlossEnvelope(
  * and enforces WCAG 2.2 AA contrast for accent/error icons and the text cursor against the frosted
  * composite envelope. Under [SurfaceTreatment.GLOSS], calibrates foregrounds against the raw and
  * peak-glossed [ColorScheme.surfaceContainerHigh] and [ResolvedLook.panelSurface] backgrounds
- * regardless of `glassEnabled`. Non-frosted, non-gloss packs and frosted `glassEnabled = false`
- * preserve theme defaults unchanged.
+ * regardless of `glassEnabled` (raising floors to 7.0:1 text and 4.5:1 chrome when [highContrast]
+ * is `true`). Non-frosted, non-gloss packs and frosted `glassEnabled = false` preserve theme
+ * defaults unchanged.
  */
 internal fun resolveWorldChatBarContentColors(
     colorScheme: ColorScheme,
@@ -451,6 +532,7 @@ internal fun resolveWorldChatBarContentColors(
     extra: LinkpointColors,
     glassEnabled: Boolean,
     recessed: Boolean = false,
+    highContrast: Boolean = false,
 ): WorldChatBarContentColors {
     if (recessed) {
         val recessedColors = colorScheme.hudRecessedOverlayColors(look)
@@ -475,35 +557,38 @@ internal fun resolveWorldChatBarContentColors(
         )
     }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+        val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+        val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
         val envelope = resolveWorldChatBarGlossEnvelope(
             colorScheme = colorScheme,
             look = look,
             extra = extra,
+            highContrast = highContrast,
         )
         val resolvedInputText = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val resolvedPlaceholder = ColorContrast.ensureMinContrastAgainstAll(
             fg = extra.mutedOnSurface,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val resolvedPrimary = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.primary,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val resolvedInactiveIcon = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurfaceVariant,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val resolvedError = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.error,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         return WorldChatBarContentColors(
             inputText = resolvedInputText,
@@ -554,6 +639,130 @@ internal fun resolveWorldChatBarContentColors(
 }
 
 private val NEARBY_CHAT_TOAST_AQUA_ALPHAS: List<Float> = listOf(0.88f, 0.80f, 0.72f)
+private val NEARBY_CHAT_TOAST_GLOSS_ALPHAS: List<Float> = listOf(0.88f, 0.80f, 0.72f)
+
+private fun bestAnchorContrast(backgrounds: List<Color>): Double {
+    val whiteMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.WHITE, it) }
+    val blackMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.BLACK, it) }
+    return maxOf(whiteMin, blackMin)
+}
+
+private fun nearbyChatToastGlossSurfaces(
+    opaqueBase: Color,
+    alpha: Float,
+    glossHighlight: Color,
+): List<Color> {
+    val clampedAlpha = alpha.coerceIn(0f, 1f)
+    val opaqueHighlight = glossHighlight.copy(alpha = 1f)
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(opaqueBase))
+    val agslGlossedOpaque = ColorContrast.aeroGlossCompositedSurface(
+        base = opaqueBase,
+        highlight = opaqueHighlight,
+    )
+    return buildList {
+        add(opaqueBase)
+        add(agslGlossedOpaque)
+        if (clampedAlpha < 1f) {
+            val translucentBase = opaqueBase.copy(alpha = clampedAlpha)
+            val baseOverBlack = ColorContrast.compositeOver(translucentBase, ColorContrast.BLACK)
+            val baseOverWhite = ColorContrast.compositeOver(translucentBase, ColorContrast.WHITE)
+            add(baseOverBlack)
+            add(baseOverWhite)
+            // AGSL path (FRUTIGER_AERO_GLOSS_AGSL): gloss blended onto opaque base, then premultiplied
+            // by toast alpha and composited over the 3D scene backdrop.
+            val agslGlossedTranslucent = agslGlossedOpaque.copy(alpha = clampedAlpha)
+            add(ColorContrast.compositeOver(agslGlossedTranslucent, ColorContrast.BLACK))
+            add(ColorContrast.compositeOver(agslGlossedTranslucent, ColorContrast.WHITE))
+            // Canvas fallback path (drawFrutigerAeroGloss): translucent base composited over backdrop,
+            // then upper specular gloss gradient drawn on top.
+            val canvasGlossOverlay = opaqueHighlight.copy(alpha = upperPeak)
+            add(ColorContrast.compositeOver(canvasGlossOverlay, baseOverBlack))
+            add(ColorContrast.compositeOver(canvasGlossOverlay, baseOverWhite))
+        }
+    }
+}
+
+/**
+ * Resolves the container color for [SurfaceTreatment.GLOSS] nearby chat toast pills.
+ * Preserves the requested translucent fade alpha (`0.88`, `0.80`, `0.72`) whenever black or white
+ * text can reach WCAG 2.1 AA (`4.5:1`) across unglossed, AGSL-glossed, and Canvas-fallback-glossed
+ * surfaces over `#000000` and `#FFFFFF` backdrops, and minimally lifts alpha via binary search only
+ * for mid-tone palettes that cannot mathematically reach `4.5:1` at the requested alpha.
+ */
+internal fun resolveNearbyChatToastGlossContainerColor(
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    highContrast: Boolean = false,
+): Color {
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val opaqueBase = shiftHighContrastChatGlossFill(
+        fill = containerColor.copy(alpha = 1f),
+        highlight = glossHighlight,
+        highContrast = highContrast,
+    )
+    val initialAlpha = containerColor.alpha.coerceIn(0f, 1f)
+    if (initialAlpha >= 1f) return opaqueBase
+    val minRatio = (if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT) + 0.05
+    val initialSurfaces = nearbyChatToastGlossSurfaces(
+        opaqueBase = opaqueBase,
+        alpha = initialAlpha,
+        glossHighlight = glossHighlight,
+    )
+    val resolvedAlpha = if (bestAnchorContrast(initialSurfaces) < minRatio) {
+        var lo = initialAlpha
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            val midSurfaces = nearbyChatToastGlossSurfaces(
+                opaqueBase = opaqueBase,
+                alpha = mid,
+                glossHighlight = glossHighlight,
+            )
+            if (bestAnchorContrast(midSurfaces) >= minRatio) {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        hi
+    } else {
+        initialAlpha
+    }
+    return if (resolvedAlpha < 1f) opaqueBase.copy(alpha = resolvedAlpha) else opaqueBase
+}
+
+/**
+ * Computes the worst-case background surface envelope for [SurfaceTreatment.GLOSS] nearby chat
+ * toast pills across all standard fade alphas (`0.88`, `0.80`, `0.72`), modeling opaque fallback
+ * (`glassEnabled = false`), unglossed translucent bases, AGSL gloss compositing, and Canvas
+ * fallback gloss compositing over `#000000` and `#FFFFFF` backdrops.
+ */
+internal fun resolveNearbyChatToastGlossEnvelope(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    extra: LinkpointColors,
+    highContrast: Boolean = false,
+): List<Color> {
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    return buildList {
+        for (alpha in NEARBY_CHAT_TOAST_GLOSS_ALPHAS) {
+            val resolvedContainer = resolveNearbyChatToastGlossContainerColor(
+                containerColor = look.panelSurface.copy(alpha = alpha),
+                colorScheme = colorScheme,
+                extra = extra,
+                highContrast = highContrast,
+            )
+            addAll(
+                nearbyChatToastGlossSurfaces(
+                    opaqueBase = resolvedContainer.copy(alpha = 1f),
+                    alpha = resolvedContainer.alpha,
+                    glossHighlight = glossHighlight,
+                ),
+            )
+        }
+    }
+}
 
 /**
  * Resolves grounded [MacAquaGelStyle] colors and specular highlight for [NavChrome.MAC_AQUA]
@@ -578,12 +787,6 @@ internal fun resolveNearbyChatToastAquaGelStyle(
     val opaqueBase = initial.base.copy(alpha = 1f)
     val initialAlpha = initial.base.alpha.coerceIn(0f, 1f)
     val minRatio = ColorContrast.WCAG_AA_TEXT + 0.05
-
-    fun bestAnchorContrast(backgrounds: List<Color>): Double {
-        val whiteMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.WHITE, it) }
-        val blackMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.BLACK, it) }
-        return maxOf(whiteMin, blackMin)
-    }
 
     fun baseSurfaces(alpha: Float): List<Color> {
         if (alpha >= 1f) return listOf(opaqueBase)
@@ -699,18 +902,20 @@ internal fun resolveNearbyChatToastAquaGelEnvelope(
  * When frosted glass is active (`glassEnabled` with [SurfaceTreatment.FROSTED]), routes body text
  * through [ResolvedLook.liquidGlassForeground] and enforces WCAG 2.2 AA text contrast (`4.5:1`) for
  * sender labels against the frosted composite envelope. Under [SurfaceTreatment.GLOSS], calibrates
- * body and sender text against the raw and peak-glossed [ColorScheme.surfaceContainerHigh] and
- * [ResolvedLook.panelSurface] backgrounds regardless of `glassEnabled`. Under
- * [SurfaceTreatment.AQUA_PORCELAIN], calibrates body and sender text against the grounded Aqua gel
- * base, specular peak, and translucent composite envelope across toast alphas (`0.88`, `0.80`,
- * `0.72`) regardless of `glassEnabled`. Other non-frosted packs and frosted `glassEnabled = false`
- * preserve theme defaults unchanged.
+ * body and sender text against the translucent gloss envelope ([resolveNearbyChatToastGlossEnvelope])
+ * covering opaque fallback, unglossed translucent bases, AGSL gloss, and Canvas fallback gloss over
+ * `#000000` and `#FFFFFF` backdrops across toast alphas (`0.88`, `0.80`, `0.72`) regardless of
+ * `glassEnabled`. Under [SurfaceTreatment.AQUA_PORCELAIN], calibrates body and sender text against
+ * the grounded Aqua gel base, specular peak, and translucent composite envelope across toast alphas
+ * (`0.88`, `0.80`, `0.72`) regardless of `glassEnabled`. Other non-frosted packs and frosted
+ * `glassEnabled = false` preserve theme defaults unchanged.
  */
 internal fun resolveNearbyChatToastColors(
     colorScheme: ColorScheme,
     look: ResolvedLook,
     extra: LinkpointColors,
     glassEnabled: Boolean,
+    highContrast: Boolean = false,
 ): NearbyChatToastColors {
     if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
         val envelope = resolveNearbyChatToastAquaGelEnvelope(
@@ -734,20 +939,22 @@ internal fun resolveNearbyChatToastColors(
         )
     }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
-        val envelope = resolveWorldChatBarGlossEnvelope(
+        val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+        val envelope = resolveNearbyChatToastGlossEnvelope(
             colorScheme = colorScheme,
             look = look,
             extra = extra,
+            highContrast = highContrast,
         )
         val resolvedBody = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val resolvedSender = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.secondary,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         return NearbyChatToastColors(
             body = resolvedBody,

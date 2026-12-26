@@ -44,12 +44,10 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
+import app.linkpoint.viewer.ui.components.rememberChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
-import app.linkpoint.viewer.ui.components.resolveStargateChromeFramingSpec
-import app.linkpoint.viewer.ui.components.stargateChromeSurfaceFrame
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -83,6 +81,8 @@ internal fun Composer(
     val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
+    val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
+    var emojiPickerOpen by rememberSaveable(dictationKey) { mutableStateOf(false) }
     val autoReplace = rememberChatAutoReplaceController(
         host = host,
         text = text,
@@ -212,49 +212,29 @@ internal fun Composer(
     } else {
         null
     }
-    val stargateBarChrome = resolveStargateChromeFramingSpec(
+    val barChrome = resolveChromeSurfaceFramingSpec(
         pack = pack,
         colorScheme = cs,
         containerColor = composerContainerColor,
         border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
     )
-    val composerBarModifier = when {
-        isPipBoy ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .pipBoyCornerBrackets(
-                    color = resolvePipBoyTacticalAccentColor(
-                        accentColor = cs.primary,
-                        surfaceBackground = composerContainerColor,
-                    ),
-                )
-                .testTag("chat_composer_bar")
-
-        stargateBarChrome.isStargateFrame ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .stargateChromeSurfaceFrame(
-                    pack = pack,
-                    colorScheme = cs,
-                    containerColor = composerContainerColor,
-                    chamferSize = stargateBarChrome.chamferSize,
-                )
-                .testTag("chat_composer_bar")
-
-        else ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .testTag("chat_composer_bar")
-    }
+    val composerBarModifier = Modifier
+        .fillMaxWidth()
+        .shellOverlayBottomPadding()
+        .rememberChromeSurfaceFrame(
+            pack = pack,
+            colorScheme = cs,
+            containerColor = composerContainerColor,
+            chamferSize = barChrome.chamferSize,
+            includePipBoyBrackets = isPipBoy,
+        )
+        .testTag("chat_composer_bar")
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = composerContainerColor,
-        border = stargateBarChrome.surfaceBorder,
+        border = barChrome.surfaceBorder,
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {
@@ -263,7 +243,7 @@ internal fun Composer(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ThemedHorizontalDivider(
-                color = stargateBarChrome.tacticalColors?.divider ?: Color.Unspecified,
+                color = barChrome.stargateTacticalColors?.divider ?: Color.Unspecified,
             )
             Column(
                 modifier = Modifier
@@ -300,6 +280,7 @@ internal fun Composer(
                     stringResource(R.string.world_world_chat_bar_dictate_start)
                 }
                 val historyRecallLabel = stringResource(R.string.social_chat_history_prev_cd)
+                val emojiPickerLabel = stringResource(R.string.social_chat_emoji_picker_cd)
                 val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
                 val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
                 val composerSecondaryActions = buildList {
@@ -314,6 +295,16 @@ internal fun Composer(
                             ),
                         )
                     }
+                    add(
+                        AdaptiveActionItem(
+                            label = emojiPickerLabel,
+                            icon = LinkpointIcons.Comms.EmojiGesture,
+                            selected = emojiPickerOpen,
+                            iconTint = if (emojiPickerOpen) cs.primary else cs.onSurfaceVariant,
+                            onClick = { emojiPickerOpen = !emojiPickerOpen },
+                            testTag = "chat_composer_emoji_toggle",
+                        ),
+                    )
                     if (speechRecognitionAvailable) {
                         add(
                             AdaptiveActionItem(
@@ -445,5 +436,12 @@ internal fun Composer(
                 )
             }
         }
+    }
+    if (emojiPickerOpen) {
+        ChatEmojiPickerSheet(
+            recentShortcodes = recentEmojiShortcodes,
+            onSelectEmoji = composerAssist.onInsertEmoji,
+            onDismiss = { emojiPickerOpen = false },
+        )
     }
 }
