@@ -967,8 +967,8 @@ class LocalUiSoundsTest {
         )
 
         val viewerHostSrc = resolveFile(
-            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
         ).readText()
 
         assertTrue(
