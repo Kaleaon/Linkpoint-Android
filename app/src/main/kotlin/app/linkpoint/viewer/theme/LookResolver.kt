@@ -4002,7 +4002,6 @@ object LookResolver {
         )
     }
 
-    internal const val HIGH_CONTRAST_TEXT_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_TEXT
     internal const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
 
     /** Pure, exhaustive resolver producing a WCAG-verified [ResolvedLook] for any palette × layout pair. */

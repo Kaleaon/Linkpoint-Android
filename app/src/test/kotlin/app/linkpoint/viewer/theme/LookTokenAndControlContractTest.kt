@@ -7631,7 +7631,7 @@ class LookTokenAndControlContractTest {
                         failures += "$label [hc]: hudRecessedOverlayBorderColor over $bgName ${"%.2f".format(borderRatio)}:1 < 4.5:1"
                     }
                     val contentRatio = ColorContrast.contrastRatio(hcRecessedContent, bg)
-                    if (contentRatio < LookResolver.HIGH_CONTRAST_TEXT_FLOOR) {
+                    if (contentRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
                         failures += "$label [hc]: hudRecessedOverlayContentColor over $bgName ${"%.2f".format(contentRatio)}:1 < 7.0:1"
                     }
                 }
@@ -7663,7 +7663,7 @@ class LookTokenAndControlContractTest {
                         failures += "$label [hc]: custom hudRecessedOverlayBorderColor over $bgName ${"%.2f".format(recessedBorderRatio)}:1 < 4.5:1"
                     }
                     val recessedContentRatio = ColorContrast.contrastRatio(hcCustomRecessedContent, bg)
-                    if (recessedContentRatio < LookResolver.HIGH_CONTRAST_TEXT_FLOOR) {
+                    if (recessedContentRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
                         failures += "$label [hc]: custom hudRecessedOverlayContentColor over $bgName ${"%.2f".format(recessedContentRatio)}:1 < 7.0:1"
                     }
                 }
