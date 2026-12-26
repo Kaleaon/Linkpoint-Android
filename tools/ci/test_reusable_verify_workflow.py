@@ -103,7 +103,7 @@ EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'build-logic/settings.gradle.kts', 'build-logic/src/main/**', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-    "'gradle/signing.gradle.kts', 'tools/ci/gradle-cache-retention.init.gradle.kts')"
+    "'tools/ci/gradle-cache-retention.init.gradle.kts')"
 )
 EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
     "hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py')"
@@ -736,12 +736,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_or_dispatch(self) -> None:
         ci_wf = _load_workflow(CI_YML)
         self.assertEqual(ci_wf.get("permissions"), {"contents": "read"})
+        ci_concurrency = ci_wf.get("concurrency") or {}
         self.assertEqual(
-            ci_wf.get("concurrency"),
-            {
-                "group": "ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
-                "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
-            },
+            " ".join(str(ci_concurrency.get("group") or "").split()),
+            (
+                "${{ (github.event_name == 'pull_request' && "
+                "(github.event.action == 'labeled' || github.event.action == 'unlabeled') && "
+                "github.event.label.name != 'duplicate-pr') && format('ci-noop-{0}', github.run_id) || "
+                "format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
+            ),
+        )
+        self.assertEqual(
+            ci_concurrency.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' }}",
         )
         for job_id, job in ci_wf["jobs"].items():
             if job_id != "prune-superseded-caches":
@@ -3009,11 +3016,13 @@ fi
             for s in steps
             if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
         )
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
         self.assertIn("tee build/reports/pss-soak-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         report_run = next(
@@ -3110,11 +3119,13 @@ fi
             for s in steps
             if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
         )
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("app.linkpoint.viewer.ThermalStabilityInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
         self.assertIn("tee build/reports/thermal-stability-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         report_run = next(
@@ -3400,7 +3411,7 @@ fi
         )
         confirm_step = next(
             s for s in bench_steps
-            if isinstance(s, dict) and s.get("name") == "Confirm p95-only benchmark failures"
+            if isinstance(s, dict) and s.get("name") == "Confirm regressed benchmark suites"
         )
         confirm_run = str(confirm_step.get("run") or "")
         self.assertIn("--fail-on-new", str(compare_step.get("run") or ""))
