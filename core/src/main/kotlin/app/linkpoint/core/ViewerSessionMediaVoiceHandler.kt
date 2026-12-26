@@ -1600,6 +1600,7 @@ internal class ViewerSessionMediaVoiceHandler(
             _offers.value = emptyList()
             _resolvedLures.value = emptyList()
             _dialogs.value = emptyList()
+            clearDialogHistoryAndMacros(fromDisconnect = true)
             _scriptDebugState.value = scriptDebugStore.clearAll()
             overheadChatBuffer.clear()
             scene.clear()

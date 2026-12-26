@@ -1109,6 +1109,119 @@ class ViewerSession(
 
     /** Script dialogs (llDialog / llTextBox) waiting for an answer, oldest first; the UI shows the first. Unanswered ones past the cap drop off the front, as in React-Linkpoint's queue. */
     val dialogs: StateFlow<List<ScriptDialog>> = _dialogs
+
+    internal val dialogHistoryBuffer = ScriptDialogHistoryBuffer()
+    internal val _dialogHistory = MutableStateFlow<List<ScriptDialogHistoryEntry>>(emptyList())
+
+    /** Bounded per-session history of answered, replied, dismissed, and superseded script dialogs, newest first. */
+    val dialogHistory: StateFlow<List<ScriptDialogHistoryEntry>> = _dialogHistory
+
+    internal val scriptDialogMacroEngine = ScriptDialogMacroEngine(clock = { clock() })
+    internal val _scriptDialogRecording = MutableStateFlow<ScriptDialogRecordingState>(ScriptDialogRecordingState.Idle)
+
+    /** Live state of the script dialog macro recorder. */
+    val scriptDialogRecording: StateFlow<ScriptDialogRecordingState> = _scriptDialogRecording
+
+    internal val _scriptDialogMacroReplay = MutableStateFlow<ScriptDialogMacroReplayState>(ScriptDialogMacroReplayState.Idle)
+
+    /** Live state of the sequential script dialog macro replay controller. */
+    val scriptDialogMacroReplay: StateFlow<ScriptDialogMacroReplayState> = _scriptDialogMacroReplay
+
+    internal val scriptDialogMacroTimeoutLock = Any()
+    internal var scriptDialogMacroTimeoutJob: Job? = null
+
+    internal fun recordDialogHistory(
+        dialog: ScriptDialog,
+        outcome: ScriptDialogHistoryOutcome,
+        selectedResponse: String? = null,
+    ) {
+        _dialogHistory.value = dialogHistoryBuffer.record(
+            referenceId = scriptDialogRefId(dialog),
+            dialog = dialog,
+            outcome = outcome,
+            archivedAtMs = clock(),
+            selectedResponse = selectedResponse,
+        )
+    }
+
+    internal fun cancelScriptDialogMacroTimeout() {
+        synchronized(scriptDialogMacroTimeoutLock) {
+            scriptDialogMacroTimeoutJob?.cancel()
+            scriptDialogMacroTimeoutJob = null
+        }
+    }
+
+    internal fun clearDialogHistoryAndMacros(fromDisconnect: Boolean = false) {
+        cancelScriptDialogMacroTimeout()
+        _dialogHistory.value = dialogHistoryBuffer.clear()
+        if (fromDisconnect) {
+            _scriptDialogMacroReplay.value = scriptDialogMacroEngine.onDisconnected()
+            _scriptDialogRecording.value = scriptDialogMacroEngine.currentRecording()
+        } else {
+            scriptDialogMacroEngine.resetAll()
+            _scriptDialogRecording.value = ScriptDialogRecordingState.Idle
+            _scriptDialogMacroReplay.value = ScriptDialogMacroReplayState.Idle
+        }
+    }
+
+    internal fun handleScriptDialogMacroIncoming(dialog: ScriptDialog) {
+        val isConnected = _state.value == ConnectionState.CONNECTED && circuit != null
+        val muted = isMuted(dialog.objectId, dialog.objectName) || isMuted(dialog.ownerId, dialog.ownerName)
+        val dispatch = scriptDialogMacroEngine.onIncomingDialog(
+            dialog = dialog,
+            isConnected = isConnected,
+            isMuted = muted,
+        )
+        executeScriptDialogMacroDispatch(dispatch)
+    }
+
+    internal fun executeScriptDialogMacroDispatch(dispatch: ScriptDialogMacroEngine.ReplayDispatch) {
+        when (dispatch) {
+            ScriptDialogMacroEngine.ReplayDispatch.None -> Unit
+
+            is ScriptDialogMacroEngine.ReplayDispatch.Halted -> {
+                cancelScriptDialogMacroTimeout()
+                _scriptDialogMacroReplay.value = dispatch.state
+            }
+
+            is ScriptDialogMacroEngine.ReplayDispatch.SendButton -> {
+                cancelScriptDialogMacroTimeout()
+                val sent = runCatching {
+                    mapLandmarkHandler.answerDialog(dispatch.dialog, dispatch.wireIndex, recordInMacro = false)
+                }.getOrDefault(false)
+                val next = scriptDialogMacroEngine.onStepDispatched(dispatch.stepIndex, sent)
+                _scriptDialogMacroReplay.value = next
+                scheduleScriptDialogMacroTimeoutIfWaiting(next)
+            }
+
+            is ScriptDialogMacroEngine.ReplayDispatch.SendText -> {
+                cancelScriptDialogMacroTimeout()
+                val sent = runCatching {
+                    mapLandmarkHandler.answerDialogText(dispatch.dialog, dispatch.text, recordInMacro = false)
+                }.getOrDefault(false)
+                val next = scriptDialogMacroEngine.onStepDispatched(dispatch.stepIndex, sent)
+                _scriptDialogMacroReplay.value = next
+                scheduleScriptDialogMacroTimeoutIfWaiting(next)
+            }
+        }
+    }
+
+    private fun scheduleScriptDialogMacroTimeoutIfWaiting(state: ScriptDialogMacroReplayState) {
+        val running = state as? ScriptDialogMacroReplayState.Running
+        if (running == null || !running.waitingForNextDialog) {
+            cancelScriptDialogMacroTimeout()
+            return
+        }
+        val expectedStep = running.currentStepIndex
+        synchronized(scriptDialogMacroTimeoutLock) {
+            scriptDialogMacroTimeoutJob?.cancel()
+            scriptDialogMacroTimeoutJob = scope.launch {
+                delay(ScriptDialogMacroEngine.STEP_TIMEOUT_MS)
+                val timedOut = scriptDialogMacroEngine.onStepTimeout(expectedStep)
+                _scriptDialogMacroReplay.value = timedOut
+            }
+        }
+    }
     internal val _scriptPermissions = MutableStateFlow<List<ScriptPermissionPrompt>>(emptyList())
 
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
@@ -5348,6 +5461,80 @@ class ViewerSession(
     fun answerDialog(dialog: ScriptDialog, buttonIndex: Int): Boolean = mapLandmarkHandler.answerDialog(dialog, buttonIndex)
     fun answerDialogText(dialog: ScriptDialog, text: String): Boolean = mapLandmarkHandler.answerDialogText(dialog, text)
     fun dismissDialog(dialog: ScriptDialog) = mapLandmarkHandler.dismissDialog(dialog)
+
+    /**
+     * Reopens a previously archived [ScriptDialogHistoryEntry] at the front of the active dialog
+     * queue so the resident can inspect its original prompt and resend a choice on the captured
+     * channel. Returns false if the object or owner is muted.
+     */
+    fun reopenDialogFromHistory(entry: ScriptDialogHistoryEntry): Boolean {
+        if (isMuted(entry.objectId, entry.objectName) || isMuted(entry.ownerId, entry.ownerName)) {
+            return false
+        }
+        val reopened = entry.toScriptDialog(reopenedFromHistory = true)
+        val refId = entry.referenceId
+        _dialogs.update { queue ->
+            val withoutDuplicate = queue.filterNot { scriptDialogRefId(it) == refId }
+            listOf(reopened) + withoutDuplicate
+        }
+        return true
+    }
+
+    /**
+     * Sends a button reply directly for a [ScriptDialogHistoryEntry] without requiring it to be
+     * queued in [dialogs]. Never sends when disconnected or while the object/owner is muted.
+     */
+    fun answerHistoryDialog(entry: ScriptDialogHistoryEntry, buttonIndex: Int): Boolean = mapLandmarkHandler.answerDialog(entry.toScriptDialog(reopenedFromHistory = true), buttonIndex, recordInMacro = false)
+
+    /**
+     * Sends a text-box reply directly for a [ScriptDialogHistoryEntry] without requiring it to be
+     * queued in [dialogs]. Never sends when disconnected or while the object/owner is muted.
+     */
+    fun answerHistoryDialogText(entry: ScriptDialogHistoryEntry, text: String): Boolean = mapLandmarkHandler.answerDialogText(entry.toScriptDialog(reopenedFromHistory = true), text, recordInMacro = false)
+
+    fun startScriptDialogMacroRecording(dialog: ScriptDialog) {
+        cancelScriptDialogMacroTimeout()
+        _scriptDialogRecording.value = scriptDialogMacroEngine.startRecording(dialog)
+        _scriptDialogMacroReplay.value = scriptDialogMacroEngine.currentReplay()
+    }
+
+    fun cancelScriptDialogMacroRecording() {
+        _scriptDialogRecording.value = scriptDialogMacroEngine.cancelRecording()
+    }
+
+    fun finishScriptDialogMacroRecording(name: String): ScriptDialogMacroEngine.RecordedMacroDraft? {
+        val (draft, nextState) = scriptDialogMacroEngine.finishRecording(name)
+        _scriptDialogRecording.value = nextState
+        return draft
+    }
+
+    fun startScriptDialogMacroReplay(
+        macroName: String,
+        steps: List<ScriptDialogMacroStep>,
+        activeDialog: ScriptDialog,
+    ) {
+        val isConnected = _state.value == ConnectionState.CONNECTED && circuit != null
+        val muted = isMuted(activeDialog.objectId, activeDialog.objectName) ||
+            isMuted(activeDialog.ownerId, activeDialog.ownerName)
+        val dispatch = scriptDialogMacroEngine.startReplay(
+            macroName = macroName,
+            steps = steps,
+            activeDialog = activeDialog,
+            isConnected = isConnected,
+            isMuted = muted,
+        )
+        _scriptDialogRecording.value = scriptDialogMacroEngine.currentRecording()
+        executeScriptDialogMacroDispatch(dispatch)
+    }
+
+    fun cancelScriptDialogMacroReplay() {
+        cancelScriptDialogMacroTimeout()
+        _scriptDialogMacroReplay.value = scriptDialogMacroEngine.cancelReplay()
+    }
+
+    fun clearScriptDialogMacroReplayStatus() {
+        _scriptDialogMacroReplay.value = scriptDialogMacroEngine.clearReplayStatus()
+    }
     internal val touchGrabLock = Any()
     internal var activeTouchGrab: ActiveTouchGrab? = null
 

@@ -1451,14 +1451,23 @@ internal class ViewerSessionMapLandmarkHandler(
      * text box (answer it with [answerDialogText]), or the label cannot travel in the
      * reply's Variable 1 field.
      */
-    fun answerDialog(dialog: ScriptDialog, buttonIndex: Int): Boolean {
+    fun answerDialog(
+        dialog: ScriptDialog,
+        buttonIndex: Int,
+        recordInMacro: Boolean = true,
+    ): Boolean {
         with(session) {
             requireConnected()
             if (dialog.isTextBox) return false
+            if (isMuted(dialog.objectId, dialog.objectName) || isMuted(dialog.ownerId, dialog.ownerName)) return false
             val label = dialog.effectiveButtons.getOrNull(buttonIndex) ?: return false
             if (label.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
             circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, buttonIndex, label))
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.SELECTED, selectedResponse = label)
+            if (recordInMacro) {
+                _scriptDialogRecording.value = scriptDialogMacroEngine.recordButtonStep(dialog, label)
+            }
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Selected: $label")
             return true
         }
@@ -1471,13 +1480,22 @@ internal class ViewerSessionMapLandmarkHandler(
      * hovertext, titles, or filters). Text past [ScriptDialog.MAX_REPLY_BYTES] UTF-8
      * bytes cannot travel in the reply field and returns false, leaving the dialog queued.
      */
-    fun answerDialogText(dialog: ScriptDialog, text: String): Boolean {
+    fun answerDialogText(
+        dialog: ScriptDialog,
+        text: String,
+        recordInMacro: Boolean = true,
+    ): Boolean {
         with(session) {
             requireConnected()
             if (!dialog.isTextBox) return false
+            if (isMuted(dialog.objectId, dialog.objectName) || isMuted(dialog.ownerId, dialog.ownerName)) return false
             if (text.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
             circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, dialog.textBoxIndex, text))
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.REPLIED, selectedResponse = text)
+            if (recordInMacro) {
+                _scriptDialogRecording.value = scriptDialogMacroEngine.recordTextStep(dialog, text)
+            }
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Replied")
             return true
         }
@@ -1487,6 +1505,7 @@ internal class ViewerSessionMapLandmarkHandler(
     fun dismissDialog(dialog: ScriptDialog) {
         with(session) {
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.DISMISSED)
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.DISMISSED, "Dismissed")
         }
     }
