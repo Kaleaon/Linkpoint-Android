@@ -1,0 +1,614 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@Composable
+internal fun ObjectsDetailActionRow(
+    host: ViewerHost,
+    selected: AreaSearchItem,
+    selectedFullId: UUID?,
+    targetFullId: UUID?,
+    ownerId: UUID?,
+    ownerName: String,
+    displayName: String,
+    liveWorldPos: Vec3,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    canSitSelected: Boolean,
+    isSelfAvatar: Boolean,
+    isOwnerSelf: Boolean,
+    isForSale: Boolean,
+    salePrice: Int,
+    saleType: Int,
+    scripts: List<TaskInventoryItem>,
+    actionCoordinator: DetailInspectorActionCoordinator,
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val scope = rememberCoroutineScope()
+    var derenderMenuExpanded by remember(selected.localId, targetFullId) {
+        mutableStateOf(false)
+    }
+    val isolatedObjectName = LocaleFormatters.isolateBidi(displayName)
+
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+    ) {
+        ThemedButton(
+            onClick = {
+                if (isConnected) {
+                    try {
+                        val touched = host.session.touchObject(
+                            selected.localId,
+                            0,
+                            liveWorldPos,
+                            Vec3.ZERO,
+                            Vec3.ZERO,
+                        )
+                        if (touched) {
+                            actionCoordinator.showStatus(
+                                message = ctx.getString(
+                                    R.string.split_detail_object_touched_notice,
+                                    isolatedObjectName,
+                                ),
+                                tone = DetailInspectorStatusTone.SUCCESS,
+                            )
+                        } else {
+                            actionCoordinator.showError(
+                                ctx.getString(
+                                    R.string.split_detail_object_touch_failed,
+                                    isolatedObjectName,
+                                ),
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        actionCoordinator.showError(
+                            e.toUserFacingError(
+                                ctx,
+                                fallbackMessage = ctx.getString(
+                                    R.string.split_detail_object_touch_failed,
+                                    isolatedObjectName,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            },
+            enabled = isConnected,
+            variant = ThemedButtonVariant.PRIMARY,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("detail_object_action_touch"),
+        ) {
+            Text(stringResource(R.string.world_action_touch_fallback))
+        }
+        if (selectedFullId != null && canSitSelected) {
+            ThemedButton(
+                onClick = {
+                    if (isConnected) {
+                        try {
+                            val sat = host.session.sitOn(selectedFullId)
+                            if (sat) {
+                                actionCoordinator.showStatus(
+                                    message = ctx.getString(
+                                        R.string.split_detail_object_sat_notice,
+                                        isolatedObjectName,
+                                    ),
+                                    tone = DetailInspectorStatusTone.SUCCESS,
+                                )
+                            } else {
+                                actionCoordinator.showError(
+                                    ctx.getString(
+                                        R.string.split_detail_object_sit_failed,
+                                        isolatedObjectName,
+                                    ),
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            actionCoordinator.showError(
+                                e.toUserFacingError(
+                                    ctx,
+                                    fallbackMessage = ctx.getString(
+                                        R.string.split_detail_object_sit_failed,
+                                        isolatedObjectName,
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                },
+                enabled = isConnected,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("detail_object_action_sit"),
+            ) {
+                Text(stringResource(R.string.world_area_search_action_sit))
+            }
+        }
+        if (isOwnerSelf) {
+            ThemedButton(
+                onClick = {
+                    if (isConnected) {
+                        actionCoordinator.requestConfirmation(
+                            DetailInspectorConfirmation(
+                                title = ctx.resources.getQuantityString(
+                                    R.plurals.world_area_search_confirm_take_title,
+                                    1,
+                                    1,
+                                ),
+                                message = ctx.resources.getQuantityString(
+                                    R.plurals.world_area_search_confirm_take_message,
+                                    1,
+                                    1,
+                                ),
+                                confirmLabel = ctx.getString(R.string.world_action_take_chip),
+                                onConfirm = {
+                                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                                        actionCoordinator.showError(disconnectedMsg)
+                                        return@DetailInspectorConfirmation
+                                    }
+                                    try {
+                                        host.session.takeObject(selected.localId)
+                                        actionCoordinator.showStatus(
+                                            message = ctx.getString(
+                                                R.string.split_detail_object_take_requested_notice,
+                                                isolatedObjectName,
+                                            ),
+                                            tone = DetailInspectorStatusTone.INFO,
+                                        )
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        actionCoordinator.showError(
+                                            e.toUserFacingError(
+                                                ctx,
+                                                fallbackMessage = ctx.getString(
+                                                    R.string.split_detail_object_take_failed,
+                                                    isolatedObjectName,
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                },
+                            ),
+                        )
+                    }
+                },
+                enabled = isConnected,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("detail_object_action_take"),
+            ) {
+                Text(stringResource(R.string.world_action_take_chip))
+            }
+        }
+        if (targetFullId != null && !isSelfAvatar) {
+            ThemedButton(
+                onClick = {
+                    ObjectInspectorActions.openPaymentModal(
+                        host = host,
+                        targetId = targetFullId,
+                        displayName = displayName,
+                        localId = selected.localId,
+                        isAvatar = selected.isAvatar,
+                        ownerId = ownerId,
+                    )
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("detail_object_action_pay"),
+            ) {
+                Text(stringResource(R.string.world_area_search_action_pay))
+            }
+        }
+        if (isForSale) {
+            val buyLabel = stringResource(
+                R.string.commerce_area_search_buy_price,
+                LocaleFormatters.formatLinden(salePrice),
+            )
+            ThemedButton(
+                onClick = {
+                    if (isConnected) {
+                        actionCoordinator.requestConfirmation(
+                            DetailInspectorConfirmation(
+                                title = ctx.getString(
+                                    R.string.commerce_area_search_confirm_buy_title,
+                                    displayName,
+                                ),
+                                message = ctx.getString(
+                                    R.string.commerce_area_search_confirm_buy_message,
+                                    displayName,
+                                    ctx.getString(formatSaleTypeLabel(saleType)),
+                                    LocaleFormatters.formatLinden(salePrice),
+                                ),
+                                confirmLabel = buyLabel,
+                                onConfirm = {
+                                    val _ = scope.launch {
+                                        val outcome = ObjectInspectorActions.buyObject(
+                                            session = host.session,
+                                            context = ctx,
+                                            localId = selected.localId,
+                                            fullId = targetFullId,
+                                            displayName = displayName,
+                                            saleType = saleType,
+                                            salePrice = salePrice,
+                                            disconnectedMsg = disconnectedMsg,
+                                        )
+                                        actionCoordinator.showOutcome(
+                                            message = outcome.message,
+                                            isError = outcome.isError,
+                                        )
+                                    }
+                                },
+                            ),
+                        )
+                    }
+                },
+                enabled = isConnected,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("detail_object_action_buy"),
+            ) {
+                Text(buyLabel)
+            }
+        }
+        if (targetFullId != null && !selected.isAvatar) {
+            ThemedButton(
+                onClick = {
+                    val outcome = ObjectInspectorActions.resetScripts(
+                        session = host.session,
+                        context = ctx,
+                        targetId = targetFullId,
+                        scripts = scripts,
+                        disconnectedMsg = disconnectedMsg,
+                    )
+                    actionCoordinator.showStatus(
+                        message = outcome.message,
+                        tone = if (outcome.isError) DetailInspectorStatusTone.ERROR else DetailInspectorStatusTone.INFO,
+                    )
+                },
+                enabled = isConnected,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("detail_object_action_reset_scripts"),
+            ) {
+                Text(stringResource(R.string.world_inspector_action_reset_scripts))
+            }
+        }
+        if (targetFullId != null && !isSelfAvatar) {
+            Box {
+                ThemedButton(
+                    onClick = { derenderMenuExpanded = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("detail_object_action_derender"),
+                ) {
+                    Text(stringResource(R.string.world_inspector_action_derender))
+                }
+                ThemedDropdownMenu(
+                    expanded = derenderMenuExpanded,
+                    onDismissRequest = { derenderMenuExpanded = false },
+                ) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.world_action_derender_temp)) },
+                        onClick = {
+                            derenderMenuExpanded = false
+                            ObjectInspectorActions.derenderTemporary(
+                                host = host,
+                                context = ctx,
+                                targetId = targetFullId,
+                                displayName = displayName,
+                                isAvatar = selected.isAvatar,
+                            )?.let { outcome ->
+                                actionCoordinator.showStatus(
+                                    message = outcome.message,
+                                    tone = DetailInspectorStatusTone.INFO,
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("detail_object_action_derender_temp"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.world_action_derender_perm), color = cs.error) },
+                        onClick = {
+                            derenderMenuExpanded = false
+                            actionCoordinator.requestConfirmation(
+                                DetailInspectorConfirmation(
+                                    title = ctx.getString(R.string.world_confirm_derender_perm_title),
+                                    message = ctx.getString(
+                                        R.string.world_confirm_derender_perm_message,
+                                        displayName,
+                                    ),
+                                    confirmLabel = ctx.getString(R.string.world_confirm_derender_perm_action),
+                                    onConfirm = {
+                                        ObjectInspectorActions.derenderPermanent(
+                                            host = host,
+                                            context = ctx,
+                                            targetId = targetFullId,
+                                            displayName = displayName,
+                                            isAvatar = selected.isAvatar,
+                                        )?.let { outcome ->
+                                            actionCoordinator.showStatus(
+                                                message = outcome.message,
+                                                tone = DetailInspectorStatusTone.INFO,
+                                            )
+                                        }
+                                    },
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("detail_object_action_derender_perm"),
+                    )
+                }
+            }
+        }
+        ThemedButton(
+            onClick = {
+                ObjectInspectorActions.focusCamera(
+                    host = host,
+                    fallbackPosition = liveWorldPos,
+                    localId = selected.localId,
+                    fullId = targetFullId,
+                    displayName = displayName,
+                )
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("detail_object_action_focus"),
+        ) {
+            Text(stringResource(R.string.world_area_search_action_focus))
+        }
+        if (ownerId != null) {
+            ThemedButton(
+                onClick = {
+                    ObjectInspectorActions.openOwnerProfile(host, ownerId, ownerName)
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("detail_object_action_owner_profile"),
+            ) {
+                Text(stringResource(R.string.world_area_search_action_owner_profile))
+            }
+        }
+        if (selectedFullId != null) {
+            ThemedButton(
+                onClick = {
+                    if (isConnected) {
+                        val muteId = selectedFullId
+                        val muteName = displayName.takeUnless { it == "—" } ?: selected.name
+                        try {
+                            host.session.muteEntity(
+                                id = muteId,
+                                name = muteName,
+                                isObject = true,
+                            )
+                            actionCoordinator.showUndo(
+                                message = ctx.getString(
+                                    R.string.split_detail_object_muted_notice,
+                                    isolatedObjectName,
+                                ),
+                                undoLabel = ctx.getString(R.string.shell_undo_action),
+                            ) {
+                                try {
+                                    host.session.unmuteEntity(
+                                        id = muteId,
+                                        name = muteName,
+                                    )
+                                    actionCoordinator.showStatus(
+                                        message = ctx.getString(
+                                            R.string.split_detail_object_unmuted_notice,
+                                            isolatedObjectName,
+                                        ),
+                                        tone = DetailInspectorStatusTone.SUCCESS,
+                                    )
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    actionCoordinator.showError(
+                                        e.toUserFacingError(
+                                            ctx,
+                                            fallbackMessage = ctx.getString(
+                                                R.string.split_detail_object_unmute_failed,
+                                                isolatedObjectName,
+                                            ),
+                                        ),
+                                    )
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            actionCoordinator.showError(
+                                e.toUserFacingError(
+                                    ctx,
+                                    fallbackMessage = ctx.getString(
+                                        R.string.split_detail_object_mute_failed,
+                                        isolatedObjectName,
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                },
+                enabled = isConnected,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("detail_object_action_mute"),
+            ) {
+                Text(stringResource(R.string.group_mute_chip_label))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ObjectsDetailTaskInventoryCard(
+    host: ViewerHost,
+    localId: Long,
+    isConnected: Boolean,
+    taskInventoryState: TaskInventoryLoadState?,
+    scripts: List<TaskInventoryItem>,
+    actionCoordinator: DetailInspectorActionCoordinator,
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("detail_object_task_inventory_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.split_detail_object_task_inventory_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                ThemedButton(
+                    onClick = {
+                        if (isConnected) {
+                            try {
+                                host.session.requestTaskInventory(localId)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                actionCoordinator.showError(e.toUserFacingError(ctx))
+                            }
+                        }
+                    },
+                    enabled = isConnected,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("detail_object_task_inventory_refresh"),
+                ) {
+                    Text(stringResource(R.string.split_detail_object_task_inventory_refresh))
+                }
+            }
+            when (taskInventoryState) {
+                is TaskInventoryLoadState.Loading -> {
+                    Text(
+                        text = stringResource(R.string.split_detail_object_task_inventory_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+
+                is TaskInventoryLoadState.Failed -> {
+                    Text(
+                        text = taskInventoryState.reason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                    )
+                }
+
+                is TaskInventoryLoadState.Loaded -> {
+                    val taskItems = taskInventoryState.items
+                    if (taskItems.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.split_detail_object_task_inventory_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    } else {
+                        DetailMetadataRow(
+                            label = stringResource(R.string.split_detail_label_items),
+                            value = LocaleFormatters.formatInteger(taskItems.size),
+                        )
+                        DetailMetadataRow(
+                            label = stringResource(R.string.world_inspector_script_count_label),
+                            value = LocaleFormatters.formatInteger(scripts.size),
+                        )
+                        ThemedHorizontalDivider()
+                        taskItems.take(8).forEach { taskItem ->
+                            Text(
+                                text = taskItem.name.ifBlank { "—" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                null -> {
+                    Text(
+                        text = stringResource(R.string.split_detail_object_task_inventory_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}

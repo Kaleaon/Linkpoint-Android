@@ -15,8 +15,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,11 +43,11 @@ import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.ObjectCostData
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
@@ -61,11 +64,81 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.sqrt
+
+@Immutable
+internal data class DetailFolderHydrationState(
+    val isLoaded: Boolean,
+    val isLoading: Boolean,
+    val errorMessage: String?,
+    val retry: () -> Unit,
+)
 
 @Composable
-private fun DetailMetadataRow(
+internal fun rememberDetailFolderHydration(
+    host: ViewerHost,
+    folderId: UUID?,
+    fallbackErrorMessage: String,
+): DetailFolderHydrationState {
+    val ctx = LocalContext.current
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val isLoaded = folderId != null && folderId in inv.loaded
+
+    var isLoading by remember(folderId) { mutableStateOf(false) }
+    var errorMessage by remember(folderId) { mutableStateOf<String?>(null) }
+    var attemptNonce by remember(folderId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(folderId, isLoaded, isConnected, attemptNonce) {
+        if (folderId == null || isLoaded) {
+            isLoading = false
+            errorMessage = null
+            return@LaunchedEffect
+        }
+        if (!isConnected) {
+            isLoading = false
+            return@LaunchedEffect
+        }
+        isLoading = true
+        errorMessage = null
+        try {
+            val err = executeInventoryFolderFetch(
+                fallbackError = fallbackErrorMessage,
+                context = ctx,
+            ) {
+                host.session.fetchInventoryFolders(listOf(folderId))
+            }
+            if (err != null && folderId !in host.session.inventory.value.loaded) {
+                errorMessage = err
+            }
+        } finally {
+            isLoading = false
+        }
+    }
+
+    val retry = remember(folderId) {
+        {
+            if (folderId != null && !isLoading) {
+                errorMessage = null
+                attemptNonce++
+            }
+        }
+    }
+
+    return DetailFolderHydrationState(
+        isLoaded = isLoaded,
+        isLoading = isLoading,
+        errorMessage = errorMessage,
+        retry = retry,
+    )
+}
+
+@Composable
+internal fun DetailMetadataRow(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
@@ -527,9 +600,8 @@ internal fun InventoryDetailInspector(
         val primaryOpenActionLabelRes = remember(primaryTapDecision) {
             inventoryDetailPrimaryActionLabelRes(primaryTapDecision)
         }
-        val creatorName = remember(resolved.creatorId) {
-            if (resolved.creatorId == UUID(0L, 0L)) "—" else host.session.knownName(resolved.creatorId) ?: resolved.creatorId.toString()
-        }
+        val knownNames = rememberResolvedAgentNames(host, resolved.creatorId)
+        val creatorName = knownNames.resolveAgentName(resolved.creatorId, uuidFallback = true)
         val acquiredText = remember(resolved.creationDate) {
             if (resolved.creationDate > 0) {
                 LocaleFormatters.formatLocalizedDateTime(resolved.creationDate.toLong() * 1000L)
@@ -890,6 +962,11 @@ internal fun OutfitsDetailInspector(
 
     val folderId = selectionState.selectedOutfitFolderId
     val folder = remember(inv, folderId) { folderId?.let { inv.folders[it] } }
+    val folderHydration = rememberDetailFolderHydration(
+        host = host,
+        folderId = folder?.id,
+        fallbackErrorMessage = stringResource(R.string.outfits_load_contents_failed),
+    )
 
     Column(
         modifier = modifier
@@ -921,12 +998,13 @@ internal fun OutfitsDetailInspector(
         val items = remember(inv, folder.id) {
             inv.items[folder.id].orEmpty().filter { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
         }
-        if (isConnected && folder.id !in inv.loaded && items.isEmpty()) {
-            DetailHydratingSkeleton()
-            return@Column
-        }
         val isPinned = folder.id in pinnedIds
         val tags = outfitTagsByFolder[folder.id].orEmpty()
+        val itemCountText = if (items.isEmpty() && !folderHydration.isLoaded && (folderHydration.isLoading || folderHydration.errorMessage != null)) {
+            "—"
+        } else {
+            LocaleFormatters.formatInteger(items.size)
+        }
 
         Column(
             modifier = Modifier
@@ -949,7 +1027,7 @@ internal fun OutfitsDetailInspector(
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_items),
-                        value = LocaleFormatters.formatInteger(items.size),
+                        value = itemCountText,
                     )
                     if (tags.isNotEmpty()) {
                         FlowRow(
@@ -975,6 +1053,27 @@ internal fun OutfitsDetailInspector(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    } else if (folderHydration.isLoading) {
+                        ThemedHorizontalDivider()
+                        SkeletonDetail(modifier = Modifier.fillMaxWidth())
+                    } else if (folderHydration.errorMessage != null) {
+                        ThemedHorizontalDivider()
+                        Text(
+                            text = folderHydration.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                            modifier = Modifier.testTag("detail_outfit_hydration_error"),
+                        )
+                        ThemedButton(
+                            onClick = folderHydration.retry,
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("detail_outfit_retry"),
+                        ) {
+                            Text(stringResource(R.string.action_retry))
                         }
                     }
                 }
@@ -1097,20 +1196,34 @@ internal fun ObjectsDetailInspector(
     modifier: Modifier = Modifier,
     actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
-    val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val connState by host.session.state.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val sceneRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val propsMap by host.session.objectProperties.collectAsStateWithLifecycle()
-    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val taskInventoryStates by host.session.taskInventoryStates.collectAsStateWithLifecycle()
+    val liveAgentPos by rememberQuantizedAgentPosition(host.session.agentPosition)
     val isConnected = connState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
 
     LaunchedEffect(sceneRevision) {
         selectionState.pruneStaleObject(host.session.scene)
     }
 
     val selected = selectionState.selectedObjectSnapshot
+    var observedSceneVersion by remember { mutableLongStateOf(host.session.scene.version) }
+    var sceneVersionTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(selected?.localId, selected?.fullId) {
+        if (selected == null) return@LaunchedEffect
+        while (true) {
+            delay(AREA_SEARCH_FALLBACK_POLL_MS)
+            val currentVersion = host.session.scene.version
+            if (currentVersion != observedSceneVersion) {
+                observedSceneVersion = currentVersion
+                sceneVersionTick++
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -1134,7 +1247,7 @@ internal fun ObjectsDetailInspector(
         }
 
         val selectedFullId = selected.fullId
-        val selectedSceneObj = remember(sceneRevision, selected.localId, selectedFullId) {
+        val selectedSceneObj = remember(sceneRevision, sceneVersionTick, selected.localId, selectedFullId) {
             selectedFullId?.let { host.session.scene.findByFullId(it) } ?: host.session.scene.get(selected.localId)
         }
         val targetFullId = selectedFullId ?: selectedSceneObj?.fullId
@@ -1143,35 +1256,35 @@ internal fun ObjectsDetailInspector(
         val ownerId = (liveProps?.ownerId ?: selectedSceneObj?.ownerId ?: selected.ownerId)
             ?.takeUnless { it == Messages.NULL_UUID }
         val creatorId = liveProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }
+        val knownNames = rememberResolvedAgentNames(host, ownerId, creatorId)
 
         var fetchedCostData by remember(selected.localId, targetFullId) {
             mutableStateOf<ObjectCostData?>(null)
         }
 
-        LaunchedEffect(ownerId, creatorId, isConnected) {
-            if (!isConnected) return@LaunchedEffect
-            if (ownerId != null && knownNames[ownerId].isNullOrBlank()) {
-                host.session.requestAgentName(ownerId)
-            }
-            if (creatorId != null && knownNames[creatorId].isNullOrBlank()) {
-                host.session.requestAgentName(creatorId)
-            }
-        }
-
         LaunchedEffect(selected.localId, targetFullId, isConnected) {
             val fullId = targetFullId ?: return@LaunchedEffect
-            if (!isConnected || selected.isAvatar || selectedSceneObj?.costData != null) {
+            if (!isConnected || selected.isAvatar) {
                 return@LaunchedEffect
             }
-            val result = try {
-                host.session.requestObjectCostResult(fullId)
+            if (selectedSceneObj?.costData == null) {
+                val result = try {
+                    host.session.requestObjectCostResult(fullId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (result is CapabilityResourceResult.Available) {
+                    fetchedCostData = result.data
+                }
+            }
+            try {
+                host.session.requestTaskInventory(selected.localId)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                null
-            }
-            if (result is CapabilityResourceResult.Available) {
-                fetchedCostData = result.data
+                // Task inventory may be unavailable for non-modifiable objects.
             }
         }
 
@@ -1179,12 +1292,8 @@ internal fun ObjectsDetailInspector(
             ?: targetFullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
             ?: selected.name.takeIf { it.isNotBlank() }
             ?: "—"
-        val ownerName = ownerId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-            ?: selected.ownerName?.takeIf { it.isNotBlank() }
-            ?: "—"
-        val creatorName = creatorId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-            ?: selected.creatorName?.takeIf { it.isNotBlank() }
-            ?: "—"
+        val ownerName = knownNames.resolveAgentName(ownerId, fallback = selected.ownerName)
+        val creatorName = knownNames.resolveAgentName(creatorId, fallback = selected.creatorName)
         val description = liveProps?.description?.takeIf { it.isNotBlank() }
             ?: selected.description?.takeIf { it.isNotBlank() }
             ?: "—"
@@ -1192,9 +1301,31 @@ internal fun ObjectsDetailInspector(
             ?: fetchedCostData?.landImpact?.takeIf { it > 0 }
         val primOrLandImpact = liveLandImpact ?: selected.landImpact ?: selected.primCount
 
-        val posText = "${LocaleFormatters.formatInteger(selected.worldPos.x.toInt())}, " +
-            "${LocaleFormatters.formatInteger(selected.worldPos.y.toInt())}, " +
-            LocaleFormatters.formatInteger(selected.worldPos.z.toInt())
+        val liveWorldPos = remember(sceneRevision, sceneVersionTick, selectedSceneObj, selected.worldPos) {
+            selectedSceneObj?.let { host.session.scene.worldTransform(it)?.first ?: it.position }
+                ?: selected.worldPos
+        }
+        val liveDistanceMeters = remember(liveWorldPos, liveAgentPos, selected.distanceMeters) {
+            val dx = liveWorldPos.x - liveAgentPos.x
+            val dy = liveWorldPos.y - liveAgentPos.y
+            val dz = liveWorldPos.z - liveAgentPos.z
+            val dist = sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist.isFinite()) dist else selected.distanceMeters
+        }
+        val posText = "${LocaleFormatters.formatInteger(liveWorldPos.x.toInt())}, " +
+            "${LocaleFormatters.formatInteger(liveWorldPos.y.toInt())}, " +
+            LocaleFormatters.formatInteger(liveWorldPos.z.toInt())
+
+        val isAttachment = selected.isAttachment || (selectedSceneObj != null && host.session.scene.isAttached(selectedSceneObj))
+        val isSelfAvatar = selected.isAvatar && targetFullId == host.session.selfId
+        val isOwnerSelf = !selected.isAvatar && !isAttachment &&
+            host.session.selfId != null && ownerId == host.session.selfId
+        val isForSale = !selected.isAvatar && (liveProps?.isForSale ?: selected.isForSale)
+        val salePrice = if (liveProps?.isForSale == true) liveProps.salePrice else selected.salePrice
+        val saleType = if (liveProps?.isForSale == true) liveProps.saleType else selected.saleType
+        val taskInventoryState = targetFullId?.let { taskInventoryStates[it] }
+        val loadedTaskItems = (taskInventoryState as? TaskInventoryLoadState.Loaded)?.items
+        val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript }.orEmpty() }
 
         Column(
             modifier = Modifier
@@ -1225,7 +1356,7 @@ internal fun ObjectsDetailInspector(
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_distance),
-                        value = LocaleFormatters.formatMeters(selected.distanceMeters),
+                        value = LocaleFormatters.formatMeters(liveDistanceMeters),
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_position),
@@ -1242,214 +1373,38 @@ internal fun ObjectsDetailInspector(
                 }
             }
 
-            val canSitSelected = !selected.isAvatar && !selected.isAttachment &&
+            val canSitSelected = !selected.isAvatar && !isAttachment &&
                 (selectedSceneObj == null || host.session.scene.canSitOn(selectedSceneObj))
-            val isolatedObjectName = LocaleFormatters.isolateBidi(displayName)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        if (isConnected) {
-                            try {
-                                val touched = host.session.touchObject(
-                                    selected.localId,
-                                    0,
-                                    selected.worldPos,
-                                    Vec3.ZERO,
-                                    Vec3.ZERO,
-                                )
-                                if (touched) {
-                                    actionCoordinator.showStatus(
-                                        message = ctx.getString(
-                                            R.string.split_detail_object_touched_notice,
-                                            isolatedObjectName,
-                                        ),
-                                        tone = DetailInspectorStatusTone.SUCCESS,
-                                    )
-                                } else {
-                                    actionCoordinator.showError(
-                                        ctx.getString(
-                                            R.string.split_detail_object_touch_failed,
-                                            isolatedObjectName,
-                                        ),
-                                    )
-                                }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                actionCoordinator.showError(
-                                    e.toUserFacingError(
-                                        ctx,
-                                        fallbackMessage = ctx.getString(
-                                            R.string.split_detail_object_touch_failed,
-                                            isolatedObjectName,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
-                    },
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("detail_object_action_touch"),
-                ) {
-                    Text(stringResource(R.string.world_action_touch_fallback))
-                }
-                if (selectedFullId != null && canSitSelected) {
-                    ThemedButton(
-                        onClick = {
-                            if (isConnected) {
-                                try {
-                                    val sat = host.session.sitOn(selectedFullId)
-                                    if (sat) {
-                                        actionCoordinator.showStatus(
-                                            message = ctx.getString(
-                                                R.string.split_detail_object_sat_notice,
-                                                isolatedObjectName,
-                                            ),
-                                            tone = DetailInspectorStatusTone.SUCCESS,
-                                        )
-                                    } else {
-                                        actionCoordinator.showError(
-                                            ctx.getString(
-                                                R.string.split_detail_object_sit_failed,
-                                                isolatedObjectName,
-                                            ),
-                                        )
-                                    }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    actionCoordinator.showError(
-                                        e.toUserFacingError(
-                                            ctx,
-                                            fallbackMessage = ctx.getString(
-                                                R.string.split_detail_object_sit_failed,
-                                                isolatedObjectName,
-                                            ),
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                        enabled = isConnected,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("detail_object_action_sit"),
-                    ) {
-                        Text(stringResource(R.string.world_area_search_action_sit))
-                    }
-                }
-                ThemedButton(
-                    onClick = {
-                        if (isConnected) {
-                            try {
-                                host.session.takeObject(selected.localId)
-                                actionCoordinator.showStatus(
-                                    message = ctx.getString(
-                                        R.string.split_detail_object_taken_notice,
-                                        isolatedObjectName,
-                                    ),
-                                    tone = DetailInspectorStatusTone.SUCCESS,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                actionCoordinator.showError(
-                                    e.toUserFacingError(
-                                        ctx,
-                                        fallbackMessage = ctx.getString(
-                                            R.string.split_detail_object_take_failed,
-                                            isolatedObjectName,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
-                    },
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("detail_object_action_take"),
-                ) {
-                    Text(stringResource(R.string.world_action_take_chip))
-                }
-                if (selectedFullId != null) {
-                    ThemedButton(
-                        onClick = {
-                            if (isConnected) {
-                                val muteId = selectedFullId
-                                val muteName = displayName.takeUnless { it == "—" } ?: selected.name
-                                try {
-                                    host.session.muteEntity(
-                                        id = muteId,
-                                        name = muteName,
-                                        isObject = true,
-                                    )
-                                    actionCoordinator.showUndo(
-                                        message = ctx.getString(
-                                            R.string.split_detail_object_muted_notice,
-                                            isolatedObjectName,
-                                        ),
-                                        undoLabel = ctx.getString(R.string.shell_undo_action),
-                                    ) {
-                                        try {
-                                            host.session.unmuteEntity(
-                                                id = muteId,
-                                                name = muteName,
-                                            )
-                                            actionCoordinator.showStatus(
-                                                message = ctx.getString(
-                                                    R.string.split_detail_object_unmuted_notice,
-                                                    isolatedObjectName,
-                                                ),
-                                                tone = DetailInspectorStatusTone.SUCCESS,
-                                            )
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            actionCoordinator.showError(
-                                                e.toUserFacingError(
-                                                    ctx,
-                                                    fallbackMessage = ctx.getString(
-                                                        R.string.split_detail_object_unmute_failed,
-                                                        isolatedObjectName,
-                                                    ),
-                                                ),
-                                            )
-                                        }
-                                    }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    actionCoordinator.showError(
-                                        e.toUserFacingError(
-                                            ctx,
-                                            fallbackMessage = ctx.getString(
-                                                R.string.split_detail_object_mute_failed,
-                                                isolatedObjectName,
-                                            ),
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                        enabled = isConnected,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("detail_object_action_mute"),
-                    ) {
-                        Text(stringResource(R.string.group_mute_chip_label))
-                    }
-                }
+            ObjectsDetailActionRow(
+                host = host,
+                selected = selected,
+                selectedFullId = selectedFullId,
+                targetFullId = targetFullId,
+                ownerId = ownerId,
+                ownerName = ownerName,
+                displayName = displayName,
+                liveWorldPos = liveWorldPos,
+                isConnected = isConnected,
+                disconnectedMsg = disconnectedMsg,
+                canSitSelected = canSitSelected,
+                isSelfAvatar = isSelfAvatar,
+                isOwnerSelf = isOwnerSelf,
+                isForSale = isForSale,
+                salePrice = salePrice,
+                saleType = saleType,
+                scripts = scripts,
+                actionCoordinator = actionCoordinator,
+            )
+
+            if (!selected.isAvatar && targetFullId != null) {
+                ObjectsDetailTaskInventoryCard(
+                    host = host,
+                    localId = selected.localId,
+                    isConnected = isConnected,
+                    taskInventoryState = taskInventoryState,
+                    scripts = scripts,
+                    actionCoordinator = actionCoordinator,
+                )
             }
         }
     }
@@ -1488,9 +1443,11 @@ internal fun ParcelDetailInspector(
             return@Column
         }
 
-        val ownerText = remember(currentParcel.ownerId) {
-            currentParcel.ownerId?.let { host.session.knownName(it) ?: it.toString() } ?: "—"
+        val selectedOwner = selectionState.selectedParcelObjectOwnerId?.let { ownerId ->
+            objectOwners.firstOrNull { it.ownerId == ownerId }
         }
+        val knownNames = rememberResolvedAgentNames(host, currentParcel.ownerId, selectedOwner?.ownerId)
+        val ownerText = knownNames.resolveAgentName(currentParcel.ownerId, uuidFallback = true)
         val primText = remember(currentParcel.totalPrims, currentParcel.maxPrims) {
             val used = currentParcel.totalPrims?.let { LocaleFormatters.formatInteger(it) } ?: "—"
             val cap = currentParcel.maxPrims?.let { LocaleFormatters.formatInteger(it) } ?: "—"
@@ -1517,9 +1474,6 @@ internal fun ParcelDetailInspector(
             if ((currentParcel.parcelFlags and ParcelFlags.RESTRICT_PUSHOBJECT) != 0L) {
                 add(stringResource(R.string.world_parcel_flag_restrict_pushobject))
             }
-        }
-        val selectedOwner = selectionState.selectedParcelObjectOwnerId?.let { ownerId ->
-            objectOwners.firstOrNull { it.ownerId == ownerId }
         }
 
         Column(
@@ -1567,7 +1521,7 @@ internal fun ParcelDetailInspector(
                         ThemedHorizontalDivider()
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_properties_owner),
-                            value = host.session.knownName(selectedOwner.ownerId) ?: selectedOwner.ownerId.toString(),
+                            value = knownNames.resolveAgentName(selectedOwner.ownerId, uuidFallback = true),
                         )
                         DetailMetadataRow(
                             label = stringResource(R.string.split_detail_label_prims),
@@ -1649,6 +1603,7 @@ internal fun TransactionsDetailInspector(
             return@Column
         }
 
+        val receiptLabels = rememberReceiptLabels()
         val signedAmount = if (selected.direction == PaymentDirection.INCOMING) {
             LocaleFormatters.formatSignedLinden(selected.amount)
         } else {
@@ -1684,19 +1639,19 @@ internal fun TransactionsDetailInspector(
                         modifier = Modifier.testTag("detail_transaction_amount"),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_status, ""),
-                        value = selected.status.name,
+                        label = stringResource(R.string.transactions_receipt_label_status),
+                        value = receiptLabels.statusLabel(selected.status),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_timestamp, ""),
+                        label = stringResource(R.string.transactions_receipt_label_timestamp),
                         value = LocaleFormatters.formatLocalizedDateTime(selected.timestampMs),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_details, ""),
+                        label = stringResource(R.string.transactions_receipt_label_details),
                         value = detailsText,
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_balance_after, ""),
+                        label = stringResource(R.string.transactions_receipt_label_balance_after),
                         value = balanceAfterText,
                     )
                 }
@@ -1808,8 +1763,12 @@ internal fun MuteListDetailInspector(
                     val liveEntry = mutes.firstOrNull {
                         it.id == selected.id && it.name == selected.name && it.type == selected.type
                     }
+                    val muteAgentId = selected.id.takeIf {
+                        selected.type == MuteType.AGENT && (liveEntry?.name ?: selected.name).isBlank()
+                    }
+                    val knownNames = rememberResolvedAgentNames(host, muteAgentId)
                     val displayName = (liveEntry?.name ?: selected.name).ifBlank {
-                        host.session.knownName(selected.id) ?: "—"
+                        knownNames.resolveAgentName(selected.id)
                     }
                     val entryFlags = liveEntry?.flags ?: MuteFlags.DEFAULT
                     ThemedCard(modifier = Modifier.fillMaxWidth()) {
