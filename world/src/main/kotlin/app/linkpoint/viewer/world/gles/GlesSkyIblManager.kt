@@ -1102,6 +1102,7 @@ class GlesSkyIblManager internal constructor(
      */
     fun trimMemory(aggressive: Boolean) {
         rgba8ScratchBuf = null
+        DynamicCubemap.trimMemory(aggressive)
         if (aggressive) {
             deleteDynamicCubemapTexture()
             worker.invalidate()
@@ -1113,9 +1114,10 @@ class GlesSkyIblManager internal constructor(
 
     /**
      * Applies a runtime [DeviceTier] transition on the GL thread: releases CPU scratch buffers,
-     * cancels pending worker builds, updates the target cubemap resolution from
-     * [RenderTierPolicy.forTier], deletes the dynamic cubemap texture on tier downgrade, and
-     * clears the installed fingerprint so subsequent syncs rebuild at the new resolution.
+     * cancels pending worker builds, drops oversized [DynamicCubemap] static lookup tables,
+     * updates the target cubemap resolution from [RenderTierPolicy.forTier], deletes the dynamic
+     * cubemap texture on tier downgrade, and clears the installed fingerprint so subsequent syncs
+     * rebuild at the new resolution.
      */
     fun updateDeviceTier(tier: DeviceTier) {
         val nextSize = RenderTierPolicy.forTier(tier).skyCubemapSize
@@ -1125,6 +1127,7 @@ class GlesSkyIblManager internal constructor(
         targetCubemapSize = nextSize
         worker.cancelPendingAndReleaseScratch()
         worker.setCubemapSize(nextSize)
+        DynamicCubemap.trimForMaxCubemapSize(nextSize)
         if (isDowngrade) {
             deleteDynamicCubemapTexture()
             worker.invalidate()

@@ -74,6 +74,7 @@ import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
@@ -201,6 +202,7 @@ import app.linkpoint.core.scene.PoseTimelineKeyframe
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
@@ -214,6 +216,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.tools.AoAnimEntry
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoProfile
@@ -3405,6 +3409,7 @@ class ViewerHost(
     val showObjectChatBubbles = MutableStateFlow(prefs.showObjectChatBubbles)
 
     init {
+        WorldPicker.configureForTier(deviceTier)
         syncLookAtPrivacyToSession()
     }
 
@@ -5956,6 +5961,8 @@ class ViewerHost(
                     inventorySoundPreview.stop()
                     if (handle != null && previousRegionHandle != null && handle != previousRegionHandle) {
                         avatarPoserController.clearLiveAlignmentScope()
+                        TerrainComposition.clearNoiseCache()
+                        WorldPicker.trimMemory(aggressive = true)
                     }
                     if (handle != null) previousRegionHandle = handle
                 }
@@ -10734,6 +10741,8 @@ class ViewerHost(
         appearanceDraft.reset(selfId = null, appearance = null)
         appearanceBomPreview.clearAll()
         clearSessionLocalTextureBindings()
+        TerrainComposition.clearNoiseCache()
+        WorldPicker.trimMemory(aggressive = true)
     }
 
     private fun clearSessionNotifications() {
@@ -15604,6 +15613,8 @@ class ViewerHost(
                 CAPABILITY_HTTP_MAX_REQUESTS_STANDARD
             },
         )
+        WorldPicker.configureForTier(newTier)
+        DynamicCubemap.trimForMaxCubemapSize(RenderTierPolicy.forTier(newTier).skyCubemapSize)
         val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 
         if (!prefs.hasPersistedKey("shadow_detail")) {
@@ -17030,6 +17041,9 @@ class ViewerHost(
         sculpts.trimMemory()
         animations.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
+        TerrainComposition.clearNoiseCache()
+        WorldPicker.trimMemory(aggressive)
+        DynamicCubemap.trimMemory(aggressive)
         soundController.trimMemory(aggressive)
         lastCapturedSnapshot.value = null
         backgroundCache.trimMemory(aggressive)

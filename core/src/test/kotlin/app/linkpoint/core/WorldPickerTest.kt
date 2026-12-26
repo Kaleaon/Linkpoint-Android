@@ -899,4 +899,67 @@ class WorldPickerTest {
         assertNotNull("Target behind >48 IGNORE overlays must still be hit", hitThroughManyOverlays)
         assertEquals(999L, hitThroughManyOverlays!!.obj.localId)
     }
+
+    @Test
+    fun configureForTierEnforcesConstrainedCapsAndTrimMemoryEvictsOrClearsCaches() {
+        try {
+            WorldPicker.configureForTier(DeviceTier.STANDARD)
+            WorldPicker.trimMemory(aggressive = true)
+            assertEquals(WorldPicker.PRIM_CACHE_MAX_STANDARD, WorldPicker.primFaceCacheLimit)
+            assertEquals(WorldPicker.FOLIAGE_CACHE_MAX_STANDARD, WorldPicker.foliageFaceCacheLimit)
+            assertEquals(0, WorldPicker.primFaceCacheSize)
+            assertEquals(0, WorldPicker.foliageFaceCacheSize)
+
+            // Seed more entries than CONSTRAINED caps (64 prims, 16 foliage).
+            for (i in 0 until 80) {
+                val _ = WorldPicker.primFaces(PrimParams(profileHollow = i.toFloat() * 0.01f))
+            }
+            for (species in 0 until 20) {
+                for (detailTier in 0..1) {
+                    val tree = SimObject(
+                        localId = 10_000L + species * 10L + detailTier,
+                        fullId = UUID(0x9000L, species * 10L + detailTier),
+                        pcode = PCode.TREE,
+                        position = Vec3.ZERO,
+                        scale = Vec3(1f, 1f, 1f),
+                        treeSpecies = species,
+                    )
+                    val _ = WorldPicker.foliageFaces(tree, detailTier = detailTier)
+                }
+            }
+            assertEquals(80, WorldPicker.primFaceCacheSize)
+            assertTrue("Expected >16 foliage entries before downgrade", WorldPicker.foliageFaceCacheSize > WorldPicker.FOLIAGE_CACHE_MAX_CONSTRAINED)
+
+            // Downgrade to CONSTRAINED: caps shrink and surplus entries are evicted immediately.
+            WorldPicker.configureForTier(DeviceTier.CONSTRAINED)
+            assertEquals(WorldPicker.PRIM_CACHE_MAX_CONSTRAINED, WorldPicker.primFaceCacheLimit)
+            assertEquals(WorldPicker.FOLIAGE_CACHE_MAX_CONSTRAINED, WorldPicker.foliageFaceCacheLimit)
+            assertEquals(WorldPicker.PRIM_CACHE_MAX_CONSTRAINED, WorldPicker.primFaceCacheSize)
+            assertEquals(WorldPicker.FOLIAGE_CACHE_MAX_CONSTRAINED, WorldPicker.foliageFaceCacheSize)
+
+            // Inserting new entries on CONSTRAINED must not exceed the constrained cap.
+            for (i in 80 until 95) {
+                val _ = WorldPicker.primFaces(PrimParams(profileHollow = i.toFloat() * 0.01f))
+            }
+            assertEquals(WorldPicker.PRIM_CACHE_MAX_CONSTRAINED, WorldPicker.primFaceCacheSize)
+
+            // Non-aggressive trim evicts down to half of the active cap.
+            WorldPicker.trimMemory(aggressive = false)
+            assertEquals(WorldPicker.PRIM_CACHE_MAX_CONSTRAINED / 2, WorldPicker.primFaceCacheSize)
+            assertEquals(WorldPicker.FOLIAGE_CACHE_MAX_CONSTRAINED / 2, WorldPicker.foliageFaceCacheSize)
+
+            // Aggressive trim clears both caches completely.
+            WorldPicker.trimMemory(aggressive = true)
+            assertEquals(0, WorldPicker.primFaceCacheSize)
+            assertEquals(0, WorldPicker.foliageFaceCacheSize)
+
+            // Subsequent demand rebuilds identical prim geometry cleanly.
+            val rebuilt = WorldPicker.primFaces(PrimParams())
+            assertTrue(rebuilt.isNotEmpty())
+            assertEquals(1, WorldPicker.primFaceCacheSize)
+        } finally {
+            WorldPicker.configureForTier(DeviceTier.STANDARD)
+            WorldPicker.trimMemory(aggressive = true)
+        }
+    }
 }
