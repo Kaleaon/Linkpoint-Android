@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -87,8 +89,17 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     onOpenGriefGuardTray: () -> Unit,
     anchorAboveThumbDock: Boolean = false,
     thumbDockBottomPadding: Dp = 0.dp,
+    active2dDragGuide: Hud2dActiveDragGuide? = null,
+    topBannerBoundsDp: HudRect? = null,
 ) {
     val performHaptic = rememberHapticPerformer()
+    val density = LocalDensity.current
+    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val bannerStartPadding = if (density.fontScale >= 1.5f || containerWidthDp < 340.dp) {
+        64.dp
+    } else {
+        12.dp
+    }
     val slotAlignment = if (anchorAboveThumbDock) Alignment.BottomCenter else Alignment.TopCenter
     val verticalAnchor = if (anchorAboveThumbDock) {
         HingeSafeOverlayVerticalAnchor.BOTTOM
@@ -109,7 +120,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
         ) {
             12.dp
         } else {
-            topBannerStartPadding
+            maxOf(topBannerStartPadding, bannerStartPadding)
         }
         val effectiveEndPadding = if (
             !anchorAboveThumbDock &&
@@ -198,6 +209,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             onResetLayout = onReset2dHudLayout,
                             onDone = onExitHud2dEditLayoutMode,
                             orientation = active2dOrientation,
+                            dimmedForDragOverlap = isHud2dDragOverlappingBanner(
+                                activeDragGuide = active2dDragGuide,
+                                bannerBoundsDp = topBannerBoundsDp,
+                            ),
                         )
                     }
 

@@ -117,6 +117,7 @@ fun ProjectedWorldLabelOverlay(
     val textMeasurer = rememberTextMeasurer(cacheSize = PROJECTED_LABEL_TEXT_CACHE_SIZE)
     val arcPillFormat = stringResource(R.string.world_xray_pill_arc)
     val arcPillJellyDollFormat = stringResource(R.string.world_xray_pill_arc_jellydoll)
+    val nameplateDistanceTypingFormat = stringResource(R.string.world_nameplate_distance_typing)
 
     val nameplateTitleStyle = remember(typography) {
         typography.labelLarge.copy(
@@ -285,7 +286,11 @@ fun ProjectedWorldLabelOverlay(
                     } else {
                         null
                     }
-                    val distText = candidate.secondaryText
+                    val distText = formatAvatarNameplateSubtitle(
+                        secondaryText = candidate.secondaryText,
+                        isTyping = candidate.isTyping,
+                        distanceTypingFormat = nameplateDistanceTypingFormat,
+                    )
                     val subHeight = if (!distText.isNullOrEmpty()) {
                         lineGap + textMeasurer.measure(
                             text = AnnotatedString(distText),
@@ -642,7 +647,11 @@ fun ProjectedWorldLabelOverlay(
                     } else {
                         null
                     }
-                    val distText = label.secondaryText
+                    val distText = formatAvatarNameplateSubtitle(
+                        secondaryText = label.secondaryText,
+                        isTyping = allowAvatarNames && label.isTyping,
+                        distanceTypingFormat = nameplateDistanceTypingFormat,
+                    )
                     val subLayout = if (!distText.isNullOrEmpty()) {
                         textMeasurer.measure(
                             text = AnnotatedString(distText),
@@ -908,6 +917,15 @@ internal fun spatialPinCategoryLabel(category: SpatialPinCategory): String = whe
     SpatialPinCategory.BUILD_NOTE -> stringResource(R.string.spatial_pin_category_build)
     SpatialPinCategory.LANDMARK -> stringResource(R.string.spatial_pin_category_explore)
     SpatialPinCategory.GENERAL -> stringResource(R.string.spatial_pin_category_note)
+}
+
+internal fun formatAvatarNameplateSubtitle(
+    secondaryText: String?,
+    isTyping: Boolean,
+    distanceTypingFormat: String,
+): String? {
+    val distText = secondaryText?.takeIf { it.isNotEmpty() } ?: return null
+    return if (isTyping) distanceTypingFormat.format(distText) else distText
 }
 
 private fun DrawScope.drawGlyphRoundRect(
