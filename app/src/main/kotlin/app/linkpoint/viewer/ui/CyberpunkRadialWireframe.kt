@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -183,6 +184,33 @@ internal fun DrawScope.drawCyberpunkOctagonWireframe(
             cap = cap,
         )
     }
+}
+
+/**
+ * The detent itself remains circular: movement uses Euclidean radius, not the octagon's
+ * shorter apothem. Keep the surrounding frame and knob faceted without moving the run cue.
+ */
+internal fun DrawScope.drawCyberpunkCircularRunDetentGuide(
+    center: Offset,
+    radius: Float,
+    strokeColor: Color,
+    haloColor: Color,
+    strokeWidthPx: Float,
+    haloPadPx: Float,
+) {
+    if (radius <= 0f) return
+    drawCircle(
+        color = haloColor,
+        radius = radius,
+        center = center,
+        style = Stroke(width = strokeWidthPx + haloPadPx),
+    )
+    drawCircle(
+        color = strokeColor,
+        radius = radius,
+        center = center,
+        style = Stroke(width = strokeWidthPx),
+    )
 }
 
 /**

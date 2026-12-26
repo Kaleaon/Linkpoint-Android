@@ -771,14 +771,13 @@ fun VirtualTouchJoystick(
                     haloPadPx = strokePx * 2.0f,
                     cap = StrokeCap.Square,
                 )
-                drawCyberpunkOctagonWireframe(
+                drawCyberpunkCircularRunDetentGuide(
                     center = center,
                     radius = runRingRadius,
                     strokeColor = colors.runGuideRing,
                     haloColor = colors.guideHalo,
                     strokeWidthPx = strokePx * 1.25f,
                     haloPadPx = strokePx * 1.4f,
-                    cap = StrokeCap.Square,
                 )
                 val tickInner = outerRadius * 0.72f
                 val tickOuter = outerRadius * 0.88f
