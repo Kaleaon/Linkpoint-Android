@@ -1282,11 +1282,7 @@ internal fun Main(
                                 splitCockpitAvailable = canSplit && !pocketModeEnabled
                                 desktopFloatersModeActive = !pocketModeEnabled && splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                             }
-                            val useDesktopFloaters = shouldUseDesktopFloaters(
-                                destination = currentDestination,
-                                pocketModeEnabled = pocketModeEnabled,
-                                splitMode = splitMode,
-                            )
+                            val useDesktopFloaters = shouldUseDesktopFloaters(currentDestination, pocketModeEnabled, splitMode)
                             val useSplitCockpit = currentDestination == NavDestination.WORLD &&
                                 !pocketModeEnabled &&
                                 !isZen &&
@@ -1302,10 +1298,7 @@ internal fun Main(
                                 pocketModeEnabled = pocketModeEnabled,
                             )
                             if (useDesktopFloaters) {
-                                val showDesktopMoreModal = shouldShowDesktopMoreModal(
-                                    desktopMoreModalOpen = desktopMoreModalOpen,
-                                    isZen = isZen,
-                                )
+                                val showDesktopMoreModal = shouldShowDesktopMoreModal(desktopMoreModalOpen, isZen)
                                 val desktopMoreModalTitle = if (showDesktopMoreModal) {
                                     val activeScreen = shellActiveMoreState.value?.let { name ->
                                         MoreScreen.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
