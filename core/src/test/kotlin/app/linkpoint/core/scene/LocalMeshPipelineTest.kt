@@ -523,6 +523,21 @@ class LocalMeshPipelineTest {
     }
 
     @Test
+    fun canonicalMaterialFaceMergeRetainsEveryVertexSkinTuple() {
+        val original = MeshUploadEncoder.parseModel(minimalRiggedGltf(), "rigged.gltf").submeshes.single()
+        val second = original.copy(
+            name = "second",
+            skinJoints = IntArray(requireNotNull(original.skinJoints).size) { 1 },
+            skinWeights = FloatArray(requireNotNull(original.skinWeights).size) { if (it % 4 == 0) 1f else 0f },
+        )
+        val merged = MeshUploadEncoder.groupSubmeshesByMaterial(listOf(original, second)).single()
+        assertEquals(original.positions.size * 2, merged.positions.size)
+        assertTrue((requireNotNull(original.skinJoints) + requireNotNull(second.skinJoints)).contentEquals(merged.skinJoints))
+        assertTrue((requireNotNull(original.skinWeights) + requireNotNull(second.skinWeights)).contentEquals(merged.skinWeights))
+        assertEquals(original.indices.size + second.indices.size, merged.indices.size)
+    }
+
+    @Test
     fun highSourceReplacementAndReloadKeepIdentityAndRejectStaleWatcher() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(http = fakeHttp(), scope = scope)

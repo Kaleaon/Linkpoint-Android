@@ -332,6 +332,7 @@
     <string name="core_notice_inv_rename_folder_failed">Não foi possível renomear a pasta do inventário.</string>
     <string name="core_notice_inv_rename_item_failed">Não foi possível renomear o item do inventário.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Não foi possível desafixar o marco favorito.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Não foi possível aplicar as permissões padrão de compartilhamento ao novo item do inventário.</string>
     <string name="core_notice_inventory_root_unavailable">A pasta raiz do inventário ainda não está disponível.</string>
     <string name="core_notice_item_already_rezzing">%1$s já está sendo materializado.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s não pode ser materializado no mundo.</string>

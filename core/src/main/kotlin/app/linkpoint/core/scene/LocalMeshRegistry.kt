@@ -82,6 +82,7 @@ private fun estimateRetainedUploadOptionsBytes(options: MeshUploadOptions): Long
             bytes += submesh.positions.size.toLong() * Float.SIZE_BYTES
             bytes += submesh.normals.size.toLong() * Float.SIZE_BYTES
             bytes += submesh.uvs.size.toLong() * Float.SIZE_BYTES
+            bytes += submesh.diffuseColor.size.toLong() * Float.SIZE_BYTES
             bytes += submesh.indices.size.toLong() * Int.SIZE_BYTES
             bytes += (submesh.skinJoints?.size?.toLong() ?: 0L) * Int.SIZE_BYTES
             bytes += (submesh.skinWeights?.size?.toLong() ?: 0L) * Float.SIZE_BYTES

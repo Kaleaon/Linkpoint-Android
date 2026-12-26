@@ -507,6 +507,14 @@
         <item quantity="one"> · %1$d Warnung</item>
         <item quantity="other"> · %1$d Warnungen</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">%1$d gesperrtes Prim kann nicht gelöscht werden. Zuerst im Tab Berechtigungen entsperren.</item>
+        <item quantity="other">%1$d gesperrte Prims können nicht gelöscht werden. Zuerst im Tab Berechtigungen entsperren.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">%1$d Prim gelöscht · %2$d gesperrt geschützt</item>
+        <item quantity="other">%1$d Prims gelöscht · %2$d gesperrt geschützt</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">%1$d Prim gelöscht</item>
         <item quantity="other">%1$d Prims gelöscht</item>
@@ -731,7 +739,7 @@
     <string name="offline_outbox_banner_title">Postausgang bereit</string>
     <string name="offline_outbox_build_dialog_edit_title">Vorgemerkten Studio-Bau bearbeiten</string>
     <string name="offline_outbox_build_fee_cap_label">Genehmigtes Upload-Limit (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Remote-Bearbeitungen bei Konflikt überschreiben</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Zuletzt berechnete Upload-Gebühr: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Enthaltene Texturen und PBR-Materialien hochladen</string>
     <string name="offline_outbox_compose_notecard">Neuer Notizkarten-Entwurf</string>
     <string name="offline_outbox_discard_confirm_body">Dieses vorgemerkte Element wird dauerhaft aus dem Offline-Postausgang entfernt.</string>
@@ -783,8 +791,10 @@
     <string name="offline_outbox_status_syncing">Synchronisierung…</string>
     <string name="offline_outbox_sync_error_build_conflict">Änderungen in-world stehen im Konflikt zu diesem Bau.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Upload-Gebühren übersteigen dein genehmigtes L$-Limit. Bearbeite den Eintrag zum Freigeben.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Die Upload-Gebühren (L$%1$d) überschreiten Ihr genehmigtes L$-Limit. Bearbeiten Sie den Eintrag zur Freigabe.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Die vorgemerkte .pfs-Datei konnte nicht gelesen werden.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Bau-Synchronisierung unterbrochen. Erneut versuchen, um ohne Duplikate fortzusetzen.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Sie befinden sich nicht auf der Zielparzelle für diesen eingereihten Bau.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parzellenrechte, Land Impact oder RLVa blockieren diesen Bau.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Du befindest dich nicht in der Zielregion für diesen Bau.</string>
     <string name="offline_outbox_sync_error_generic">Synchronisierung fehlgeschlagen. Versuche es bei stabiler Verbindung erneut.</string>

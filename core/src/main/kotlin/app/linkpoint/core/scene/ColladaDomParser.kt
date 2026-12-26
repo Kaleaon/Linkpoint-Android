@@ -84,6 +84,165 @@ internal object ColladaDomParser {
         val skin: ColladaSkinData? = null,
     )
 
+    internal data class ParsedMaterialTable(
+        val materials: List<ColladaMaterialInfo>,
+        val materialIndexById: Map<String, Int>,
+        val symbolToMaterialIndex: Map<String, Int>,
+    ) {
+        fun resolveMaterialIndex(symbol: String): Int? = materialIndexById[symbol] ?: symbolToMaterialIndex[symbol]
+
+        fun resolveMaterial(symbol: String): ColladaMaterialInfo? = resolveMaterialIndex(symbol)?.let { materials.getOrNull(it) }
+    }
+
+    /**
+     * Parse `<library_images>`, `<library_effects>`, `<library_materials>`, and `<instance_material>`
+     * bindings from [doc] so both [ColladaToGltfConverter] and [MeshUploadEncoder.parseCollada]
+     * resolve identical material names, RGBA diffuse colors, and texture indices.
+     */
+    internal fun parseMaterials(doc: Document): ParsedMaterialTable {
+        val imageIndexById = LinkedHashMap<String, Int>()
+        val imageNodes = doc.getElementsByTagName("image")
+        for (i in 0 until imageNodes.length) {
+            val imgEl = imageNodes.item(i) as? Element ?: continue
+            val imgId = imgEl.getAttribute("id").ifBlank { continue }
+            if (imgId !in imageIndexById) {
+                imageIndexById[imgId] = imageIndexById.size
+            }
+        }
+
+        val effectsById = parseEffects(doc.getElementsByTagName("effect"), imageIndexById)
+        val materials = ArrayList<ColladaMaterialInfo>()
+        val materialIndexById = LinkedHashMap<String, Int>()
+        val matNodes = doc.getElementsByTagName("material")
+        for (i in 0 until matNodes.length) {
+            val matEl = matNodes.item(i) as? Element ?: continue
+            val matId = matEl.getAttribute("id").ifBlank { continue }
+            val matName = matEl.getAttribute("name").ifBlank { matId }
+            val instEffect = XmlSupport.firstChildByTag(matEl, "instance_effect")
+            val effectId = instEffect?.getAttribute("url")?.removePrefix("#").orEmpty()
+            val effectInfo = effectsById[effectId]
+            val info = ColladaMaterialInfo(
+                id = matId,
+                name = matName,
+                baseColorFactor = effectInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f),
+                metallicFactor = effectInfo?.metallicFactor ?: 0f,
+                roughnessFactor = effectInfo?.roughnessFactor ?: 0.85f,
+                emissiveFactor = effectInfo?.emissiveFactor?.copyOf() ?: floatArrayOf(0f, 0f, 0f),
+                textureIndex = effectInfo?.textureIndex ?: -1,
+            )
+            materialIndexById[matId] = materials.size
+            if (matName.isNotBlank() && matName !in materialIndexById) {
+                materialIndexById[matName] = materials.size
+            }
+            materials += info
+        }
+
+        val symbolToMaterialIdx = HashMap<String, Int>()
+        val instMats = doc.getElementsByTagName("instance_material")
+        for (i in 0 until instMats.length) {
+            val im = instMats.item(i) as? Element ?: continue
+            val symbol = im.getAttribute("symbol")
+            val target = im.getAttribute("target").removePrefix("#")
+            val idx = materialIndexById[target]
+            if (symbol.isNotBlank() && idx != null) {
+                symbolToMaterialIdx[symbol] = idx
+            }
+        }
+
+        return ParsedMaterialTable(
+            materials = materials,
+            materialIndexById = materialIndexById,
+            symbolToMaterialIndex = symbolToMaterialIdx,
+        )
+    }
+
+    private fun parseEffects(
+        effectNodes: org.w3c.dom.NodeList,
+        imageIndexById: Map<String, Int>,
+    ): Map<String, ColladaMaterialInfo> {
+        val out = HashMap<String, ColladaMaterialInfo>()
+        for (i in 0 until effectNodes.length) {
+            val eff = effectNodes.item(i) as? Element ?: continue
+            val id = eff.getAttribute("id").ifBlank { continue }
+            val profile = XmlSupport.firstChildByTag(eff, "profile_COMMON") ?: continue
+
+            val surfaceToImage = HashMap<String, String>()
+            val samplerToSurface = HashMap<String, String>()
+            for (newParam in XmlSupport.childElementsByTag(profile, "newparam")) {
+                val sid = newParam.getAttribute("sid").trim()
+                if (sid.isBlank()) continue
+                val surface = XmlSupport.firstChildByTag(newParam, "surface")
+                val initFrom = XmlSupport.firstChildByTag(surface, "init_from")?.textContent?.trim().orEmpty()
+                if (initFrom.isNotBlank()) {
+                    surfaceToImage[sid] = initFrom
+                }
+                val sampler = XmlSupport.firstChildByTag(newParam, "sampler2D")
+                val source = XmlSupport.firstChildByTag(sampler, "source")?.textContent?.trim().orEmpty()
+                if (source.isNotBlank()) {
+                    samplerToSurface[sid] = source
+                }
+            }
+
+            val tech = XmlSupport.firstChildByTag(profile, "technique") ?: continue
+            val shader = XmlSupport.firstChildByTag(tech, "phong")
+                ?: XmlSupport.firstChildByTag(tech, "blinn")
+                ?: XmlSupport.firstChildByTag(tech, "lambert")
+                ?: XmlSupport.firstChildByTag(tech, "constant")
+                ?: continue
+            val diffuseEl = XmlSupport.firstChildByTag(shader, "diffuse")
+            val diffuseColor = XmlSupport.firstChildByTag(diffuseEl, "color")
+                ?.textContent?.let(::parseFloatList)
+            val texRef = XmlSupport.firstChildByTag(diffuseEl, "texture")
+                ?.getAttribute("texture")?.trim().orEmpty()
+            val textureIndex = if (texRef.isNotBlank()) {
+                val surfaceSid = samplerToSurface[texRef] ?: texRef
+                val imageId = surfaceToImage[surfaceSid] ?: surfaceSid
+                imageIndexById[imageId] ?: -1
+            } else {
+                -1
+            }
+            val emissionColor = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(shader, "emission"), "color")
+                ?.textContent?.let(::parseFloatList)
+            val shininess = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(shader, "shininess"), "float")
+                ?.textContent?.trim()?.toFloatOrNull()
+            val baseColor = if (diffuseColor != null && diffuseColor.size >= 3) {
+                floatArrayOf(
+                    diffuseColor[0].coerceIn(0f, 1f),
+                    diffuseColor[1].coerceIn(0f, 1f),
+                    diffuseColor[2].coerceIn(0f, 1f),
+                    diffuseColor.getOrElse(3) { 1f }.coerceIn(0f, 1f),
+                )
+            } else {
+                floatArrayOf(1f, 1f, 1f, 1f)
+            }
+            val emissive = if (emissionColor != null && emissionColor.size >= 3) {
+                floatArrayOf(
+                    emissionColor[0].coerceIn(0f, 1f),
+                    emissionColor[1].coerceIn(0f, 1f),
+                    emissionColor[2].coerceIn(0f, 1f),
+                )
+            } else {
+                floatArrayOf(0f, 0f, 0f)
+            }
+            // Convert Collada Phong/Blinn shininess (0..128) to approximate PBR roughness (1..0.15)
+            val roughness = if (shininess != null && shininess >= 0f) {
+                (1f - (shininess.coerceIn(0f, 128f) / 128f) * 0.85f).coerceIn(0.15f, 1f)
+            } else {
+                0.85f
+            }
+            out[id] = ColladaMaterialInfo(
+                id = id,
+                name = id,
+                baseColorFactor = baseColor,
+                metallicFactor = 0f,
+                roughnessFactor = roughness,
+                emissiveFactor = emissive,
+                textureIndex = textureIndex,
+            )
+        }
+        return out
+    }
+
     internal fun parseDocument(xmlBytes: ByteArray, wrapErrors: Boolean = true): Document {
         if (!wrapErrors) {
             return XmlSupport.parseDocument(xmlBytes)
