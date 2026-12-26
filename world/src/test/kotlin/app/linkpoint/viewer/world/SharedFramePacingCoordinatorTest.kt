@@ -3699,6 +3699,91 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
+    fun `sustained software GL skips below target EMA exhaust grace and latch load`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_24,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertTrue(coordinator.currentBudget.emaFrameTimeMs < 1_000f / 24f)
+        repeat(8) { index ->
+            val result = coordinator.recordSkippedFrame(
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 24f,
+                workNanos = 2_000_000L,
+                isSoftwareGlRenderer = true,
+            )
+            assertEquals("Unpresented frame $index", index >= 2, result.deadlineMissed)
+        }
+        assertTrue(coordinator.currentBudget.emaFrameTimeMs < 1_000f / 24f)
+        assertTrue("Sustained skips must signal load even with stale healthy EMA", coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `software GL skip with missed CPU deadline never uses grace`() {
+        val coordinator = createCoordinator()
+        val result = coordinator.recordSkippedFrame(
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 24f,
+            workNanos = 80_000_000L,
+            isSoftwareGlRenderer = true,
+        )
+        assertTrue("A real CPU stall must not be hidden", result.deadlineMissed)
+        assertEquals(80_000_000L, result.adpfCpuDurationNanos)
+    }
+
+    @Test
+    fun `software GL skip grace rearms only after healthy real presentations`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_24,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        var nowNs = 1_000_000_000L
+        fun skip(): Boolean {
+            nowNs += 41_666_667L
+            return coordinator.recordSkippedFrame(
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 24f,
+                workNanos = 2_000_000L,
+                isSoftwareGlRenderer = true,
+            ).deadlineMissed
+        }
+        fun render(): Boolean {
+            nowNs += 41_666_667L
+            return coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 20_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 24f,
+                displayRefreshHz = 60f,
+                isSoftwareGlRenderer = true,
+            ).deadlineMissed
+        }
+
+        assertFalse(skip())
+        assertFalse(render())
+        assertFalse(skip())
+        assertFalse(render())
+        assertTrue("Alternating rejected and rendered frames cannot renew grace indefinitely", skip())
+        // The first presentation after an ungraced skip may reflect a real cadence gap.
+        val _ = render()
+        repeat(4) { assertFalse(render()) }
+        assertFalse("Healthy actual presentations renew transient grace", skip())
+    }
+
+    @Test
     fun `Filament software-GL pacing clears load step-down and recovers from CONSERVE to FULL within 15s budget`() {
         // Use production default hysteresis (90 healthy frames for V-Sync + 45 per governor step)
         // at Filament's software-GL 24 FPS cap (41.67 ms target on 60 Hz display).
