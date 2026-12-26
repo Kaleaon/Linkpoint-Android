@@ -4,9 +4,12 @@
 Prunes superseded caches so active repository cache usage stays well below the
 10 GiB GitHub Actions quota and never evicts the Android SDK/NDK cache:
 
-1. ``gradle-build-cache-v2-`` on ``refs/heads/main``: retain only the newest
-   entry per canonical scope (``core``, ``app-debug``, ``app-build``,
-   ``wear-test``) and delete all legacy/non-canonical scopes.
+1. ``gradle-build-cache-v2-``:
+   - on ``refs/heads/main``, retain only the newest entry per canonical scope
+     (``core``, ``app-debug``, ``app-build``, ``wear-test``) and delete all
+     legacy/non-canonical scopes;
+   - on non-PR feature branches (``refs/heads/*`` where ``ref != refs/heads/main``),
+     delete unconditionally so stray branch build caches do not linger.
 2. ``gradle-home-v2`` on ``refs/heads/main``: retain only the single newest
    snapshot from the canonical ``setup-gradle`` writer (``app-checks``) and
    delete older canonical snapshots plus all non-canonical/legacy job scopes
@@ -61,6 +64,17 @@ Prunes superseded caches so active repository cache usage stays well below the
      ``(created_at, cache_id)``) and delete older entries;
    - on any non-``main`` ref, delete unconditionally because non-``main`` OAR
      cache saves are disallowed.
+9. Automatic dependency submission Gradle caches (``*-temurin-gradle-*``,
+   including ``Linux-jdk21-temurin-gradle-*``):
+   - on ``refs/heads/main``, retain at most the single newest entry (ordered by
+     ``(created_at, cache_id)``) and delete older entries;
+   - on any non-``main`` ref, delete entries outside the short in-flight safety
+     buffer (default 15 minutes).
+10. Total cache budget enforcement (``--max-total-mib``, default ``7168`` MiB):
+   - if projected surviving cache storage still exceeds the configured budget,
+     evict remaining non-``main`` caches oldest-activity-first until projected
+     usage fits within the budget, without ever deleting ``refs/heads/main``
+     baseline caches.
 """
 
 from __future__ import annotations
@@ -75,9 +89,11 @@ import sys
 from typing import Iterable
 
 MAIN_REF = "refs/heads/main"
+BRANCH_REF_PREFIX = "refs/heads/"
 PR_MERGE_REF_RE = re.compile(r"^refs/pull/\d+/merge$")
 BYTES_PER_MIB = 1024 * 1024
 
+BUILD_CACHE_V2_PREFIX = "gradle-build-cache-v2-"
 CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-core-": "core",
     "gradle-build-cache-v2-Linux-app-debug-": "app-debug",
@@ -105,8 +121,11 @@ ANDROID_GMD_PREFIX = "android-gmd-"
 CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
 CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-"
 APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
+TEMURIN_GRADLE_MARKER = "-temurin-gradle-"
 DEFAULT_SAVE_WINDOW_MINUTES = 60
 DEFAULT_IN_FLIGHT_BUFFER_MINUTES = 60
+DEFAULT_TEMURIN_IN_FLIGHT_BUFFER_MINUTES = 15
+DEFAULT_MAX_TOTAL_MIB = 7168
 
 
 @dataclass(frozen=True)
@@ -277,6 +296,11 @@ def _extract_ccache_v2_scope(key: str) -> str | None:
     return scope
 
 
+def _is_temurin_gradle_cache_key(key: str) -> bool:
+    prefix, sep, suffix = key.partition(TEMURIN_GRADLE_MARKER)
+    return bool(sep and prefix and suffix)
+
+
 def select_caches_to_delete(
     raw_caches: Iterable[dict],
     *,
@@ -284,6 +308,8 @@ def select_caches_to_delete(
     canonical_gradle_home_jobs: Iterable[str] | str = CANONICAL_SETUP_GRADLE_JOBS,
     save_window_minutes: int = DEFAULT_SAVE_WINDOW_MINUTES,
     in_flight_buffer_minutes: int = DEFAULT_IN_FLIGHT_BUFFER_MINUTES,
+    temurin_in_flight_buffer_minutes: int = DEFAULT_TEMURIN_IN_FLIGHT_BUFFER_MINUTES,
+    max_total_mib: int | None = DEFAULT_MAX_TOTAL_MIB,
     now: datetime | None = None,
 ) -> list[PruneCandidate]:
     """Return all cache entries that should be deleted, ordered deterministically."""
@@ -308,10 +334,12 @@ def select_caches_to_delete(
 
     main_entries = [e for e in entries if e.ref == main_ref]
 
-    # 1. gradle-build-cache-v2-* on main: keep newest per canonical scope, delete legacy scopes.
+    # 1. gradle-build-cache-v2-*:
+    #    - on main: keep newest per canonical scope, delete legacy scopes.
+    #    - on non-PR feature branches (refs/heads/* != main): delete unconditionally.
     build_caches_by_scope: dict[str, list[CacheEntry]] = {}
     for entry in main_entries:
-        if entry.key.startswith("gradle-build-cache-v2-"):
+        if entry.key.startswith(BUILD_CACHE_V2_PREFIX):
             scope = _classify_build_cache_scope(entry.key)
             build_caches_by_scope.setdefault(scope, []).append(entry)
 
@@ -323,6 +351,14 @@ def select_caches_to_delete(
             ordered = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
             for entry in ordered[:-1]:
                 mark(entry, f"superseded-gradle-build-cache:{scope}")
+
+    for entry in entries:
+        if (
+            entry.ref.startswith(BRANCH_REF_PREFIX)
+            and entry.ref != main_ref
+            and entry.key.startswith(BUILD_CACHE_V2_PREFIX)
+        ):
+            mark(entry, "non-main-branch-gradle-build-cache")
 
     # 2. gradle-home-v2 on main: keep single newest canonical writer snapshot, delete older & zombie scopes.
     normalized_canonical_jobs = _normalize_canonical_jobs(canonical_gradle_home_jobs)
@@ -484,6 +520,46 @@ def select_caches_to_delete(
             if entry.key in main_ccache_v2_keys and PR_MERGE_REF_RE.match(entry.ref):
                 mark(entry, "pr-duplicate-ccache-v2")
 
+    # 8. Automatic dependency submission Gradle caches (*-temurin-gradle-*):
+    #    - on main: retain at most the single newest entry.
+    #    - on non-main: delete entries outside the short in-flight safety buffer.
+    main_temurin_entries = [
+        e for e in main_entries if _is_temurin_gradle_cache_key(e.key)
+    ]
+    if main_temurin_entries:
+        ordered_temurin = sorted(
+            main_temurin_entries,
+            key=lambda e: (e.created_at, e.cache_id),
+        )
+        for entry in ordered_temurin[:-1]:
+            mark(entry, "superseded-main-temurin-gradle")
+
+    temurin_in_flight_cutoff = current_time - timedelta(
+        minutes=max(0, temurin_in_flight_buffer_minutes)
+    )
+    for entry in entries:
+        if entry.ref == main_ref or not _is_temurin_gradle_cache_key(entry.key):
+            continue
+        if temurin_in_flight_buffer_minutes <= 0 or entry.created_at < temurin_in_flight_cutoff:
+            mark(entry, "non-main-temurin-gradle")
+
+    # 9. Total cache budget enforcement: evict remaining non-main caches oldest-activity-first
+    #    until projected storage fits within max_total_mib, never deleting main baseline caches.
+    if max_total_mib is not None and max_total_mib >= 0:
+        max_total_bytes = int(max_total_mib * BYTES_PER_MIB)
+        surviving = [e for e in entries if e.cache_id not in candidates_by_id]
+        projected_bytes = sum(e.size_in_bytes for e in surviving)
+        if projected_bytes > max_total_bytes:
+            evictable_non_main = sorted(
+                (e for e in surviving if e.ref != main_ref and e.size_in_bytes > 0),
+                key=lambda e: (e.last_activity_at, e.created_at, e.cache_id),
+            )
+            for entry in evictable_non_main:
+                if projected_bytes <= max_total_bytes:
+                    break
+                mark(entry, "budget-eviction-non-main")
+                projected_bytes -= entry.size_in_bytes
+
     return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
 
 
@@ -563,11 +639,35 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--temurin-in-flight-buffer-minutes",
+        type=int,
+        default=DEFAULT_TEMURIN_IN_FLIGHT_BUFFER_MINUTES,
+        help=(
+            "Short safety buffer in minutes before now to protect in-flight "
+            "non-main *-temurin-gradle-* dependency submission caches "
+            f"(default: {DEFAULT_TEMURIN_IN_FLIGHT_BUFFER_MINUTES})."
+        ),
+    )
+    parser.add_argument(
+        "--max-total-mib",
+        type=int,
+        default=DEFAULT_MAX_TOTAL_MIB,
+        help=(
+            "Maximum projected repository cache usage in MiB; remaining non-main "
+            "caches are evicted oldest-activity-first until usage fits within budget "
+            f"(default: {DEFAULT_MAX_TOTAL_MIB})."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Print planned deletions without invoking DELETE requests.",
     )
     args = parser.parse_args(argv)
+    if args.temurin_in_flight_buffer_minutes < 0:
+        parser.error("--temurin-in-flight-buffer-minutes must be >= 0")
+    if args.max_total_mib < 0:
+        parser.error("--max-total-mib must be >= 0")
 
     canonical_jobs = (
         tuple(args.canonical_gradle_home_job)
@@ -581,6 +681,8 @@ def main(argv: list[str] | None = None) -> int:
         canonical_gradle_home_jobs=canonical_jobs,
         save_window_minutes=args.save_window_minutes,
         in_flight_buffer_minutes=args.in_flight_buffer_minutes,
+        temurin_in_flight_buffer_minutes=args.temurin_in_flight_buffer_minutes,
+        max_total_mib=args.max_total_mib,
     )
     if not candidates:
         print("No superseded GitHub Actions caches to prune.")
