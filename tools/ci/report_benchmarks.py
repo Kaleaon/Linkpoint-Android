@@ -706,8 +706,19 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
 
 _BENCHMARK_REPORTER_RECORD_RE = re.compile(r"\bBenchmarkReporter\.record\w*\s*\(")
+_BENCHMARK_BLACKHOLE_RE = re.compile(r"\bBenchmarkBlackhole\b")
 _NAMED_STRING_ARG_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"\\])*)"$')
 _PLAIN_STRING_LITERAL_RE = re.compile(r'^"((?:\\.|[^"\\])*)"$')
+_KOTLIN_FUN_DECL_RE = re.compile(
+    r"\bfun\s+(?:<[^>{}()=]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))\s*\("
+)
+_KOTLIN_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>{}()=]+>\s*)?[({]")
+_KOTLIN_TEST_ANNOTATION_RE = re.compile(r"@(?:[A-Za-z_][A-Za-z0-9_.]*\.)?Test\b")
+_KOTLIN_TOP_LEVEL_BOUNDARY_RE = re.compile(
+    r"^\s*(?:@|fun\b|private\b|internal\b|public\b|protected\b|override\b|suspend\b|"
+    r"inline\b|open\b|final\b|val\b|var\b|const\b|class\b|object\b|companion\b|"
+    r"interface\b|data\b|enum\b|sealed\b|\})"
+)
 
 
 def _strip_kotlin_comments(source: str) -> str:
@@ -929,8 +940,213 @@ def discover_jvm_benchmark_suites(repo_root: str) -> dict[str, str]:
     return suites
 
 
+def _mask_kotlin_strings(cleaned: str) -> str:
+    """Replace Kotlin string and char literal contents with spaces while preserving length and newlines."""
+    out: list[str] = []
+    i = 0
+    n = len(cleaned)
+    while i < n:
+        if cleaned[i : i + 3] == '"""':
+            out.append("   ")
+            i += 3
+            while i < n:
+                if cleaned[i : i + 3] == '"""':
+                    out.append("   ")
+                    i += 3
+                    break
+                out.append("\n" if cleaned[i] == "\n" else " ")
+                i += 1
+            continue
+        ch = cleaned[i]
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(" ")
+            i += 1
+            escaped = False
+            while i < n:
+                c = cleaned[i]
+                out.append("\n" if c == "\n" else " ")
+                i += 1
+                if escaped:
+                    escaped = False
+                elif c == "\\":
+                    escaped = True
+                elif c == quote:
+                    break
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _find_matching_delimiter(masked: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    """Return index of matching closing delimiter in masked Kotlin source, or -1 if unmatched."""
+    depth = 0
+    n = len(masked)
+    i = open_idx
+    while i < n:
+        ch = masked[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _has_test_annotation_before(masked: str, fun_start: int) -> bool:
+    """Return True if a @Test annotation immediately precedes the function declaration at fun_start."""
+    i = fun_start - 1
+    paren_depth = 0
+    bracket_depth = 0
+    while i >= 0:
+        ch = masked[i]
+        if ch == ")":
+            paren_depth += 1
+        elif ch == "(":
+            if paren_depth == 0:
+                break
+            paren_depth -= 1
+        elif ch == "]":
+            bracket_depth += 1
+        elif ch == "[":
+            if bracket_depth == 0:
+                break
+            bracket_depth -= 1
+        elif paren_depth == 0 and bracket_depth == 0 and ch in "{};":
+            break
+        i -= 1
+    prefix = masked[i + 1 : fun_start]
+    return bool(_KOTLIN_TEST_ANNOTATION_RE.search(prefix))
+
+
+def _extract_kotlin_functions(cleaned: str) -> tuple[list[tuple[str, str]], dict[str, list[str]]]:
+    """Extract `@Test` function bodies and same-file helper bodies from comment-stripped Kotlin source."""
+    masked = _mask_kotlin_strings(cleaned)
+    n = len(masked)
+    test_funcs: list[tuple[str, str]] = []
+    helper_bodies: dict[str, list[str]] = {}
+
+    for match in _KOTLIN_FUN_DECL_RE.finditer(masked):
+        name = match.group(1) or match.group(2)
+        if not name:
+            continue
+        is_test = _has_test_annotation_before(masked, match.start())
+        lparen_idx = match.end() - 1
+        rparen_idx = _find_matching_delimiter(masked, lparen_idx, "(", ")")
+        if rparen_idx < 0:
+            continue
+
+        # Scan past optional return type / where-clause to '{' or '=' at depth 0.
+        i = rparen_idx + 1
+        angle_depth = 0
+        paren_depth = 0
+        bracket_depth = 0
+        body_start = -1
+        body_kind = ""
+        while i < n:
+            ch = masked[i]
+            if ch == "<":
+                angle_depth += 1
+            elif ch == ">" and angle_depth > 0:
+                angle_depth -= 1
+            elif ch == "(":
+                paren_depth += 1
+            elif ch == ")" and paren_depth > 0:
+                paren_depth -= 1
+            elif ch == "[":
+                bracket_depth += 1
+            elif ch == "]" and bracket_depth > 0:
+                bracket_depth -= 1
+            elif angle_depth == 0 and paren_depth == 0 and bracket_depth == 0:
+                if ch == "{":
+                    body_start = i
+                    body_kind = "block"
+                    break
+                if ch == "=":
+                    body_start = i + 1
+                    body_kind = "expr"
+                    break
+                if ch in "};":
+                    break
+            i += 1
+
+        if body_start < 0:
+            continue
+
+        if body_kind == "block":
+            body_end = _find_matching_delimiter(masked, body_start, "{", "}")
+            if body_end < 0:
+                continue
+            body = cleaned[body_start : body_end + 1]
+        else:
+            # Expression body (e.g. `= runBlocking { ... }` or `= helper(...)`).
+            pos = body_start
+            b_depth = 0
+            p_depth = 0
+            k_depth = 0
+            while pos < n:
+                ch = masked[pos]
+                if ch == "{":
+                    b_depth += 1
+                elif ch == "}":
+                    if b_depth == 0:
+                        break
+                    b_depth -= 1
+                elif ch == "(":
+                    p_depth += 1
+                elif ch == ")" and p_depth > 0:
+                    p_depth -= 1
+                elif ch == "[":
+                    k_depth += 1
+                elif ch == "]" and k_depth > 0:
+                    k_depth -= 1
+                elif ch == "\n" and b_depth == 0 and p_depth == 0 and k_depth == 0:
+                    next_pos = pos + 1
+                    while next_pos < n and masked[next_pos] in " \t\r\n":
+                        next_pos += 1
+                    if next_pos >= n:
+                        pos = next_pos
+                        break
+                    line_end = masked.find("\n", next_pos)
+                    next_line = masked[next_pos:] if line_end < 0 else masked[next_pos:line_end]
+                    if _KOTLIN_TOP_LEVEL_BOUNDARY_RE.match(next_line):
+                        break
+                pos += 1
+            body = cleaned[body_start:pos]
+
+        if is_test:
+            test_funcs.append((name, body))
+        else:
+            helper_bodies.setdefault(name, []).append(body)
+
+    return test_funcs, helper_bodies
+
+
+def _test_body_records_metrics(body: str, helper_bodies: dict[str, list[str]]) -> bool:
+    """Return True if `body` or any transitively called same-file helper calls BenchmarkReporter.record*()."""
+    queue: list[str] = [body]
+    visited_helpers: set[str] = set()
+    while queue:
+        chunk = queue.pop()
+        if _BENCHMARK_REPORTER_RECORD_RE.search(chunk):
+            return True
+        if not helper_bodies:
+            continue
+        masked_chunk = _mask_kotlin_strings(chunk)
+        for call_match in _KOTLIN_CALL_RE.finditer(masked_chunk):
+            callee = call_match.group(1)
+            if callee in helper_bodies and callee not in visited_helpers:
+                visited_helpers.add(callee)
+                queue.extend(helper_bodies[callee])
+    return False
+
+
 def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
-    """Verify every discovered `*BenchmarkTest.kt` records structured metrics via `BenchmarkReporter`."""
+    """Verify every discovered `*BenchmarkTest.kt` records structured metrics via `BenchmarkReporter`
+    in every `@Test` method (directly or via same-file helpers) and uses `BenchmarkBlackhole`."""
     root = os.path.abspath(repo_root)
     errors: list[dict[str, str]] = []
     for suite_name, rel_path in discover_jvm_benchmark_suites(root).items():
@@ -941,12 +1157,35 @@ def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
         except OSError as exc:
             errors.append({"file": rel_path, "message": f"Unable to read benchmark suite '{suite_name}': {exc}"})
             continue
-        if not _BENCHMARK_REPORTER_RECORD_RE.search(content):
+        cleaned = _strip_kotlin_comments(content)
+        test_funcs, helper_bodies = _extract_kotlin_functions(cleaned)
+        if not test_funcs:
+            if not _BENCHMARK_REPORTER_RECORD_RE.search(cleaned):
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark suite '{suite_name}' does not record structured metrics via "
+                        f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    ),
+                })
+            continue
+
+        for test_name, body in test_funcs:
+            if not _test_body_records_metrics(body, helper_bodies):
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark test '{suite_name}.{test_name}' does not record structured metrics via "
+                        f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    ),
+                })
+
+        if not _BENCHMARK_BLACKHOLE_RE.search(cleaned):
             errors.append({
                 "file": rel_path,
                 "message": (
-                    f"Benchmark suite '{suite_name}' does not record structured metrics via "
-                    f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    f"Benchmark suite '{suite_name}' does not use BenchmarkBlackhole to prevent "
+                    f"JIT dead-code elimination; consume timed outputs with BenchmarkBlackhole"
                 ),
             })
     return errors

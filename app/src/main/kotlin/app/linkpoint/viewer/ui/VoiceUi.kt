@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1779,9 +1778,9 @@ private fun ParticipantMixerRow(
                     contentColor = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
                     shape = initialsBadgeShape,
                     textStyle = MaterialTheme.typography.labelMedium,
-                    border = BorderStroke(
-                        width = if (participant.speaking) 2.dp else 1.dp,
+                    border = LocalLinkpointLook.current.borderStroke(
                         color = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        width = if (participant.speaking) 2.dp else 1.dp,
                     ),
                 )
                 Column(

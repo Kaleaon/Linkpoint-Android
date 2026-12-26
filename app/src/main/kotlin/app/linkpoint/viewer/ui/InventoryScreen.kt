@@ -264,13 +264,7 @@ fun InventoryScreen(
             clearActiveSelection()
             filterQuery = ""
             selectedAssetTypes = emptySet()
-            baseFilterState = baseFilterState.copy(
-                assetFilter = InventoryAssetFilter.ALL,
-                permissionFilters = emptySet(),
-                includeTrash = false,
-                demosOnly = false,
-                dateFilter = InventoryDateFilter(),
-            )
+            baseFilterState = InventoryFilterState(tab = baseFilterState.tab)
         }
         fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
             tab = activeTab,

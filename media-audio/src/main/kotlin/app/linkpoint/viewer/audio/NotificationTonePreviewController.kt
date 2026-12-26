@@ -310,7 +310,7 @@ class NotificationTonePreviewController internal constructor(
             )
             return
         }
-        if (!policyGate.allowsTonePreview()) {
+        if (!policyGate.allowsTonePreview(refreshIfCold = false)) {
             stop()
         }
     }

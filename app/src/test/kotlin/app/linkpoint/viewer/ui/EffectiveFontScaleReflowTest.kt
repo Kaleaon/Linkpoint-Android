@@ -480,7 +480,7 @@ class EffectiveFontScaleReflowTest {
             )
 
             // 1.0x + Large Type: compact action bar stacks Apply below the input field.
-            composeRule.runOnIdle {
+            composeRule.runOnUiThread {
                 osFontScale = 1.0f
                 largeTypeEnabled = true
             }
@@ -499,7 +499,7 @@ class EffectiveFontScaleReflowTest {
             )
 
             // 1.5x OS scale: compact action bar also stacks Apply below the input field.
-            composeRule.runOnIdle {
+            composeRule.runOnUiThread {
                 osFontScale = 1.5f
                 largeTypeEnabled = false
             }

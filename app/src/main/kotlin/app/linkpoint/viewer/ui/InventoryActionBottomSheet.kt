@@ -608,27 +608,16 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_wear_attachment"),
                                 )
-                                val attachToBlockReason = remember(
-                                    item,
-                                    isAttachedItem,
-                                    rlvaEnabled,
-                                    rlvaRestrictions,
-                                    wornAttachmentIds,
-                                    sceneStructuralRevision,
-                                ) {
-                                    if (!isAttachedItem) {
-                                        null
-                                    } else {
-                                        host.session.queryRlvaDetachBlockReason(item)?.formatLocalized(sheetCtx)
-                                    }
-                                }
-                                val canAttachTo = canMutateOutfit && attachToBlockReason == null
+                                // Attach-to stays enabled for a worn item even
+                                // when RLVa detach is locked: same-point
+                                // re-attach is allowed by the gate, and the
+                                // picker gates each destination individually.
+                                val canAttachTo = canMutateOutfit
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
                                     supportingContent = {
                                         Text(
-                                            attachToBlockReason
-                                                ?: stringResource(R.string.social_info_choose_attachment_point_mode),
+                                            stringResource(R.string.social_info_choose_attachment_point_mode),
                                         )
                                     },
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },

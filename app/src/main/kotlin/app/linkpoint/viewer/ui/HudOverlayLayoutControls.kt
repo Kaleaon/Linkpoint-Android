@@ -2210,7 +2210,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                     rawBounds = unprotectedRaw,
                 )
             }
-
+            val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
+            val dragSurfaceSemantics = Modifier.semantics { contentDescription = handleCd }
             val dragModifier = Modifier.pointerInput(clusterId, density) {
                 var lastCandidate: Hud2dClusterPosition? = null
                 var lastPreview: WorldHudSlotLayout.Hud2dDragPreviewResult? = null
@@ -2299,11 +2300,10 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                     },
                 )
             }
-            val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .semantics { contentDescription = handleCd }
+                    .then(dragSurfaceSemantics)
                     .consumeAllPointerEvents()
                     .then(dragModifier)
                     .testTag("world_hud_2d_drag_surface_${clusterId.key}"),
