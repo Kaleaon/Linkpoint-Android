@@ -550,7 +550,7 @@ class ViewerSession(
 
     /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
     val lureReplyEvents: SharedFlow<LureReplyEvent> = _lureReplyEvents.asSharedFlow()
-    internal val recentPeopleTracker = RecentPeopleTracker()
+    internal val recentPeopleTracker = RecentPeopleTracker { _region.value?.name to _parcel.value?.name }
     internal val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
 
     /** Bounded, newest-first list of residents recently encountered via chat, IM, or radar presence. */
@@ -4125,6 +4125,10 @@ class ViewerSession(
 
     @Volatile internal var hoverPreferencesJob: Job? = null
 
+    internal data class AgentLanguageRequest(val generation: Long, val capUrl: String, val payload: ByteArray)
+
+    internal val agentLanguageLock = Any()
+    internal var agentLanguagePending: AgentLanguageRequest? = null
     @Volatile internal var agentLanguageJob: Job? = null
 
     @JvmName("selfAvatarBoundingSize")
