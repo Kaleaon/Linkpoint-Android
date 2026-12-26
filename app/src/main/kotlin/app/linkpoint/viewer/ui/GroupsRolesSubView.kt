@@ -227,7 +227,7 @@ internal fun GroupsRolesSubView(
                                             host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)
                                         }
                                     },
-                                    modifier = Modifier.testTag("group_roles_title_${roleTitle.roleId}"),
+                                    modifier = Modifier.testTagForRoleId("group_roles_title", roleTitle.roleId),
                                 )
                             }
                         }
@@ -259,7 +259,7 @@ internal fun GroupsRolesSubView(
                         shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerLow,
                         borderColor = cs.outlineVariant,
-                        modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
+                        modifier = Modifier.fillMaxWidth().testTagForRoleId("group_role_row", role.roleId),
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
@@ -303,7 +303,7 @@ internal fun GroupsRolesSubView(
                                 powers = role.powers,
                                 modifier = Modifier
                                     .padding(top = 4.dp)
-                                    .testTag("group_role_powers_${role.roleId}"),
+                                    .testTagForRoleId("group_role_powers", role.roleId),
                             )
                         }
                     }

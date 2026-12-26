@@ -136,7 +136,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                                     host.session.updateGroupTitle(current.id, roleTitle.roleId)
                                 }
                             },
-                            modifier = Modifier.testTag("group_title_${roleTitle.roleId}"),
+                            modifier = Modifier.testTagForRoleId("group_title", roleTitle.roleId),
                         )
                     }
                 }

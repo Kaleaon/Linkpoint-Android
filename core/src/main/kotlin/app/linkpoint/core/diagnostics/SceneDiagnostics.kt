@@ -78,11 +78,15 @@ data class RenderDebugFilter(
     val showParticleBeacons: Boolean = false,
     val showMediaBeacons: Boolean = false,
     val highlightTransparent: Boolean = false,
+    val showWireframe: Boolean = false,
+    val showPhysicsShapes: Boolean = false,
     val showPropertyLines: Boolean = false,
     val showLandOwners: Boolean = false,
     val banLineMode: BanLineMode = BanLineMode.HIDE,
     val beaconWidthMeters: Float = DEFAULT_BEACON_WIDTH_METERS,
     val beaconRangeMeters: Float = DEFAULT_BEACON_RANGE_METERS,
+    val physicsOverlayRangeMeters: Float = DEFAULT_PHYSICS_OVERLAY_RANGE_METERS,
+    val physicsOverlayOpacity: Float = DEFAULT_PHYSICS_OVERLAY_OPACITY,
 ) {
     /** Backward-compatible boolean accessor: true when Mouselook hides all or head-only self geometry. */
     val hideSelfInMouselook: Boolean
@@ -105,7 +109,7 @@ data class RenderDebugFilter(
         get() = enabledBeaconCategoryMask != 0
 
     val hasActiveDiagnosticOverlays: Boolean
-        get() = hasActiveCategoryBeacons || highlightTransparent
+        get() = hasActiveCategoryBeacons || highlightTransparent || showWireframe || showPhysicsShapes
 
     fun isBeaconCategoryEnabled(category: BeaconCategory): Boolean = when (category) {
         BeaconCategory.SCRIPTED -> showScriptedBeacons
@@ -133,6 +137,8 @@ data class RenderDebugFilter(
         showParticleBeacons = false,
         showMediaBeacons = false,
         highlightTransparent = false,
+        showWireframe = false,
+        showPhysicsShapes = false,
     )
 
     val hasActiveOverrides: Boolean
@@ -158,7 +164,9 @@ data class RenderDebugFilter(
             hiddenLocalIds.isNotEmpty() ||
             isolatedLocalId != null ||
             hasActiveCategoryBeacons ||
-            highlightTransparent
+            highlightTransparent ||
+            showWireframe ||
+            showPhysicsShapes
 
     companion object {
         const val DEFAULT_BEACON_WIDTH_METERS: Float = 0.22f
@@ -167,6 +175,12 @@ data class RenderDebugFilter(
         const val DEFAULT_BEACON_RANGE_METERS: Float = 128f
         const val MIN_BEACON_RANGE_METERS: Float = 16f
         const val MAX_BEACON_RANGE_METERS: Float = 256f
+        const val DEFAULT_PHYSICS_OVERLAY_RANGE_METERS: Float = 64f
+        const val MIN_PHYSICS_OVERLAY_RANGE_METERS: Float = 8f
+        const val MAX_PHYSICS_OVERLAY_RANGE_METERS: Float = 128f
+        const val DEFAULT_PHYSICS_OVERLAY_OPACITY: Float = 0.35f
+        const val MIN_PHYSICS_OVERLAY_OPACITY: Float = 0.10f
+        const val MAX_PHYSICS_OVERLAY_OPACITY: Float = 0.85f
     }
 
     /**

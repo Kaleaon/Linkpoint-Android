@@ -482,16 +482,6 @@ object LayoutInvariantChecker {
             "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
             "posture=${config.postureKind}, fontScale=${config.fontScale}x]"
 
-        val entry = CatalogScreenEntry(
-            id = screenId,
-            displayName = screenDisplayName,
-            tier = "modal",
-            composableName = screenDisplayName,
-            primaryRootTag = rootTag ?: screenId,
-            primaryControlTags = primaryControlTags,
-            content = {},
-        )
-
         val (rootNode, rootBounds) = if (rootTag != null) {
             val taggedNodes = composeRule.onAllNodesWithTag(rootTag, useUnmergedTree = true).fetchSemanticsNodes()
             if (taggedNodes.isEmpty()) {
