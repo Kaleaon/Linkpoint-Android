@@ -1820,6 +1820,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Преобразовывать чтения и записи list[index] в стандартные вызовы списков LSL.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Ленивые списки</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Не выбрана (поиск только в инвентаре)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Доступ к этой папке был отозван. Выберите папку снова или очистите её.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Не удалось сохранить доступ к выбранной папке. Предыдущая настройка папки сохранена.</string>
     <string name="settings_lsl_preproc_local_folder_title">Локальная папка #include</string>
     <string name="settings_lsl_preproc_optimizer_summary">Удалять неиспользуемые глобальные переменные и пользовательские функции перед загрузкой.</string>
     <string name="settings_lsl_preproc_optimizer_title">Оптимизатор мёртвого кода</string>

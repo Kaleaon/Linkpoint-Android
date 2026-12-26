@@ -1751,6 +1751,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Lower list[index] reads and assignments into LSL list calls.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Lazy lists</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Not set (resolving from inventory only)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Access to this folder was revoked. Choose the folder again or clear it.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Could not keep access to the selected folder. Your previous folder setting was kept.</string>
     <string name="settings_lsl_preproc_local_folder_title">Local #include folder</string>
     <string name="settings_lsl_preproc_optimizer_summary">Strip unused top-level globals and user functions before upload.</string>
     <string name="settings_lsl_preproc_optimizer_title">Dead-code optimizer</string>

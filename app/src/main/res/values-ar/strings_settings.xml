@@ -1892,6 +1892,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">تحويل قراءات وتعيينات list[index] إلى استدعاءات قوائم LSL قياسية.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">القوائم الكسولة</string>
     <string name="settings_lsl_preproc_local_folder_not_set">غير محدد (الحل من المخزون فقط)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">تم إبطال الوصول إلى هذا المجلد. اختر المجلد مرة أخرى أو قم بمسحه.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">تعذّر الاحتفاظ بالوصول إلى المجلد المحدد. تم الإبقاء على إعداد المجلد السابق.</string>
     <string name="settings_lsl_preproc_local_folder_title">مجلد #include المحلي</string>
     <string name="settings_lsl_preproc_optimizer_summary">إزالة المتغيرات العامة والدوال غير المستخدمة قبل الرفع.</string>
     <string name="settings_lsl_preproc_optimizer_title">محسّن الشيفرة غير المستخدمة</string>

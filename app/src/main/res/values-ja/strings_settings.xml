@@ -1712,6 +1712,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index] の読み取りと代入を標準LSLリスト呼び出しに変換します。</string>
     <string name="settings_lsl_preproc_lazy_lists_title">遅延リスト</string>
     <string name="settings_lsl_preproc_local_folder_not_set">未設定（インベントリのみから解決）</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">このフォルダへのアクセス権が取り消されました。フォルダを再選択するかクリアしてください。</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">選択したフォルダへのアクセス権を保持できませんでした。以前のフォルダ設定を維持します。</string>
     <string name="settings_lsl_preproc_local_folder_title">ローカル #include フォルダ</string>
     <string name="settings_lsl_preproc_optimizer_summary">アップロード前に未使用のグローバル変数とユーザー関数を除去します。</string>
     <string name="settings_lsl_preproc_optimizer_title">デッドコード最適化</string>
