@@ -6366,36 +6366,6 @@ class UiSemanticTokenGuardrailTest {
         return out.toString()
     }
 
-    private fun findMatchingDelimiter(text: String, openIndex: Int, openChar: Char, closeChar: Char): Int {
-        if (openIndex < 0 || openIndex >= text.length || text[openIndex] != openChar) return -1
-        var depth = 0
-        var inString = false
-        var i = openIndex
-        while (i < text.length) {
-            val ch = text[i]
-            if (inString) {
-                if (ch == '\\' && i + 1 < text.length) {
-                    i += 2
-                    continue
-                }
-                if (ch == '"') inString = false
-            } else {
-                when (ch) {
-                    '"' -> inString = true
-
-                    openChar -> depth++
-
-                    closeChar -> {
-                        depth--
-                        if (depth == 0) return i
-                    }
-                }
-            }
-            i++
-        }
-        return -1
-    }
-
     private fun skipWhitespace(text: String, startIndex: Int): Int {
         var i = startIndex
         while (i < text.length && text[i].isWhitespace()) i++
