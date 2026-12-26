@@ -546,6 +546,16 @@ class WorldRenderer(
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
+        /** True while hidden by CPU software Hi-Z occlusion culling (preserving GPU buffers). */
+        var hiddenByOcclusion = false
+
+        /** Number of consecutive syncs this entity's GPU buffers have been retained while occluded. */
+        var occludedFramesRetained = 0
+
+        /** True when removed from the active Filament Scene for any visibility reason. */
+        val isHiddenInScene: Boolean
+            get() = hiddenByCameraInsideAlpha || hiddenByOcclusion
+
         /** Companion blended entity for mixed-face world objects (`0` when unsplit). */
         var blendEntity: Int = 0
 
@@ -4114,6 +4124,9 @@ class WorldRenderer(
 
         /** Camera near/far planes (design §6, E-7: the near plane is also the sun-split near input). */
         const val CAMERA_NEAR = 0.1f
+
+        /** Number of sync ticks to preserve GPU buffers of occluded entities via setDrawnSceneHidden before evicting. */
+        internal const val OCCLUSION_BUFFER_RETENTION_FRAMES = 120
         const val CAMERA_FAR = 1100f
         val WHITE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
         val INVISIBLE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0f), 1f, 1f, 0f)

@@ -35,6 +35,8 @@ data class WorldStats(
     val lights: Int = 0,
     /** Objects frustum-culled during the latest sync. */
     val culled: Int = 0,
+    /** Objects hidden by CPU software Hi-Z occlusion culling during the latest sync. */
+    val occluded: Int = 0,
     /** Avatars currently simplified to JellyDoll silhouettes. */
     val jellyDolls: Int = 0,
     /** Current GPU texture memory in MB. */
