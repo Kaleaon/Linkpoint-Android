@@ -217,7 +217,7 @@ internal data class DesktopChromeState(
     val onToggleFloater: (String) -> Unit = {},
     val onFloaterPillClick: (String) -> Unit = {},
     val onMenuAction: (DesktopMenuAction) -> Unit = {},
-    val onSendNearbyChat: (String) -> Unit = {},
+    val onSendNearbyChat: (String) -> SlashCommandDispatchResult = { SlashCommandDispatchResult.ChatSent },
     val onToggleCamHud: () -> Unit = {},
     val onDockButtonClick: (DesktopDockButtonId) -> Unit = {},
     val shortcutGating: DesktopShortcutGatingState = DesktopShortcutGatingState(),
@@ -822,6 +822,13 @@ internal fun KeyEvent.isUnmodifiedF10KeyDown(): Boolean = type == KeyEventType.K
     !isShiftPressed &&
     !isAltPressed
 
+/** Consumes an unmodified F10 down event, but invokes the menu toggle only for its first down. */
+internal fun KeyEvent.consumeUnmodifiedF10KeyDown(onFirstKeyDown: () -> Unit): Boolean {
+    if (!isUnmodifiedF10KeyDown()) return false
+    if (nativeKeyEvent.repeatCount == 0) onFirstKeyDown()
+    return true
+}
+
 internal fun dispatchRootBubbleKeyEvent(
     keyEvent: KeyEvent,
     textInputFocused: Boolean,
@@ -848,8 +855,10 @@ internal fun dispatchRootBubbleKeyEvent(
     ) {
         return false
     }
-    performUiAudio(UiInteractionSound.SELECTION_TICK)
-    onActivateMenuBar()
+    if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+        performUiAudio(UiInteractionSound.SELECTION_TICK)
+        onActivateMenuBar()
+    }
     return true
 }
 

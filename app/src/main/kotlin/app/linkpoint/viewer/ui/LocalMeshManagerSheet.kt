@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -204,18 +205,22 @@ internal fun LocalMeshManagerSheet(
                 sourceUriString = uriString,
             )
         },
-        onReloadMesh = { meshId, _, bytes, _ ->
+        onReloadMesh = { meshId, fileName, bytes, uri, expectedVersion ->
             host.localMeshController.reloadLocalMesh(
                 localMeshId = meshId,
                 sourceBytes = bytes,
+                sourceFileName = fileName,
+                sourceUri = uri,
+                expectedContentVersion = expectedVersion,
             )
         },
-        onAssignLod = { meshId, tier, fileName, bytes ->
+        onAssignLod = { meshId, tier, fileName, bytes, uri ->
             host.localMeshController.assignLocalMeshLod(
                 localMeshId = meshId,
                 tier = tier,
                 lodFileName = fileName,
                 lodBytes = bytes,
+                lodUri = uri,
             )
         },
         onApplyMesh = { targetLocalId, meshId ->
@@ -259,8 +264,8 @@ internal fun LocalMeshManagerSheet(
     initialTargetMode: LocalMeshTargetMode = LocalMeshTargetMode.SELECTED_PRIM,
     initialAttachmentLocalId: Long? = null,
     onAddMesh: suspend (displayName: String, fileName: String, bytes: ByteArray, uriString: String?, autoReload: Boolean) -> LocalMeshEntry,
-    onReloadMesh: suspend (meshId: UUID, fileName: String, bytes: ByteArray, uriString: String?) -> LocalMeshEntry?,
-    onAssignLod: suspend (meshId: UUID, tier: MeshLodTier, fileName: String, bytes: ByteArray) -> LocalMeshEntry?,
+    onReloadMesh: suspend (meshId: UUID, fileName: String, bytes: ByteArray, uriString: String?, expectedVersion: Long?) -> LocalMeshEntry?,
+    onAssignLod: suspend (meshId: UUID, tier: MeshLodTier, fileName: String, bytes: ByteArray, uriString: String?) -> LocalMeshEntry?,
     onApplyMesh: (targetLocalId: Long, meshId: UUID) -> Boolean,
     onClearTargetOverride: (targetLocalId: Long) -> Boolean,
     onRezPlaceholder: (meshId: UUID) -> Long?,
@@ -315,14 +320,14 @@ internal fun LocalMeshManagerSheet(
     }
 
     // Lifecycle-aware bounded SAF Auto-Reload polling on Dispatchers.IO while sheet is STARTED.
-    LaunchedEffect(autoReloadEnabled, entries, lifecycleOwner) {
-        if (!autoReloadEnabled) return@LaunchedEffect
-        val watchable = entries.filter { !it.sourceUri.isNullOrBlank() }
-        if (watchable.isEmpty()) return@LaunchedEffect
+    val latestEntries by rememberUpdatedState(entries)
+    val latestReloadMesh by rememberUpdatedState(onReloadMesh)
+    LaunchedEffect(autoReloadEnabled, lifecycleOwner, isBusy) {
+        if (!autoReloadEnabled || isBusy) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(autoReloadPollMs.coerceAtLeast(500L))
-                for (entry in watchable) {
+                for (entry in latestEntries) {
                     val uriStr = entry.sourceUri ?: continue
                     val uri = runCatching { uriStr.toUri() }.getOrNull() ?: continue
                     val snapshot = withContext(Dispatchers.IO) {
@@ -334,7 +339,6 @@ internal fun LocalMeshManagerSheet(
                         continue
                     }
                     if (snapshot != previous) {
-                        safSnapshots[entry.id] = snapshot
                         val read = withContext(Dispatchers.IO) {
                             readSafMeshBytes(ctx, uri)
                         }
@@ -342,9 +346,10 @@ internal fun LocalMeshManagerSheet(
                             val (pickedName, bytes) = read
                             try {
                                 val updated = withContext(Dispatchers.Default) {
-                                    onReloadMesh(entry.id, pickedName, bytes, uriStr)
+                                    latestReloadMesh(entry.id, pickedName, bytes, uriStr, entry.contentVersion)
                                 }
                                 if (updated != null) {
+                                    safSnapshots[entry.id] = snapshot
                                     statusError = null
                                     statusNotice = ctx.getString(
                                         R.string.world_local_mesh_auto_reloaded_status,
@@ -354,8 +359,12 @@ internal fun LocalMeshManagerSheet(
                             } catch (ce: CancellationException) {
                                 throw ce
                             } catch (_: Exception) {
+                                safSnapshots[entry.id] = snapshot
                                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
                             }
+                        } else {
+                            // Preserve one attempt per unchanged unreadable snapshot.
+                            safSnapshots[entry.id] = snapshot
                         }
                     }
                 }
@@ -414,9 +423,15 @@ internal fun LocalMeshManagerSheet(
                 }
                 val (pickedName, bytes) = read
                 val updated = withContext(Dispatchers.Default) {
-                    onAssignLod(req.localMeshId, req.tier, pickedName, bytes)
+                    onAssignLod(req.localMeshId, req.tier, pickedName, bytes, uri.toString())
                 }
                 if (updated != null) {
+                    if (req.tier == MeshLodTier.HIGH) {
+                        val _ = safSnapshots.remove(updated.id)
+                        withContext(Dispatchers.IO) {
+                            querySafSnapshot(ctx.contentResolver, uri)
+                        }?.let { safSnapshots[updated.id] = it }
+                    }
                     statusNotice = ctx.getString(
                         R.string.world_local_mesh_lod_assigned_status,
                         lodTierShortLabel(ctx, req.tier),
@@ -454,9 +469,10 @@ internal fun LocalMeshManagerSheet(
                 val (pickedName, bytes) = read
                 val uriStr = uri.toString()
                 val updated = withContext(Dispatchers.Default) {
-                    onReloadMesh(targetEntry.id, pickedName, bytes, uriStr)
+                    onReloadMesh(targetEntry.id, pickedName, bytes, uriStr, null)
                 }
                 if (updated != null) {
+                    val _ = safSnapshots.remove(updated.id)
                     withContext(Dispatchers.IO) {
                         querySafSnapshot(ctx.contentResolver, uri)
                     }?.let { safSnapshots[updated.id] = it }
@@ -499,7 +515,7 @@ internal fun LocalMeshManagerSheet(
                         }
                         val (pickedName, bytes) = read
                         val updated = withContext(Dispatchers.Default) {
-                            onReloadMesh(entry.id, pickedName, bytes, uriStr)
+                            onReloadMesh(entry.id, pickedName, bytes, uriStr, null)
                         }
                         if (updated != null) {
                             withContext(Dispatchers.IO) {
