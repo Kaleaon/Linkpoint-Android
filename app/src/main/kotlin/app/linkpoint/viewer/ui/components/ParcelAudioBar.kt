@@ -66,7 +66,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
@@ -500,15 +499,12 @@ fun ParcelAudioBarContent(
             borderColor = frostedBarSpec.surface.rimBorderColor,
         )
 
-        LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ->
-            Modifier.stargateChromeSurfaceFrame(
-                pack = layout,
-                colorScheme = cs,
-                containerColor = baseContainerColor,
-                chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
-            )
-
-        else -> Modifier
+        else -> Modifier.rememberChromeSurfaceFrame(
+            pack = layout,
+            colorScheme = cs,
+            containerColor = baseContainerColor,
+            chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+        )
     }
 
     ThemedSurface(

@@ -1984,6 +1984,7 @@ class WorldChatBarTest {
                 val extra = buildLinkpointExtraColors(palette, pack)
                 val look = LookResolver.resolve(pack, colorScheme, extra)
                 val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+                val opaqueHighlight = glossHighlight.copy(alpha = 1f)
                 val pillBase = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
                 val panelBase = look.panelSurface.copy(alpha = 1f)
                 val glossEnvelope = listOf(
@@ -1992,6 +1993,18 @@ class WorldChatBarTest {
                     ColorContrast.aeroGlossCompositedSurface(pillBase, glossHighlight),
                     ColorContrast.aeroGlossCompositedSurface(panelBase, glossHighlight),
                 )
+                val toastGlossEnvelope = resolveNearbyChatToastGlossEnvelope(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                )
+                assertTrue(
+                    "Expected non-empty translucent gloss toast envelope for ${palette.key}/${pack.key}",
+                    toastGlossEnvelope.isNotEmpty(),
+                )
+                val expectedToastAlphas = listOf(0.88f, 0.80f, 0.72f)
+                val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(panelBase))
+                val agslGlossedOpaque = ColorContrast.aeroGlossCompositedSurface(panelBase, opaqueHighlight)
 
                 for (glassEnabled in listOf(true, false)) {
                     val contentColors = resolveWorldChatBarContentColors(
@@ -2044,14 +2057,72 @@ class WorldChatBarTest {
                             "${palette.key}/${pack.key} glassEnabled=$glassEnabled listeningIcon contrast < 3.0:1",
                             ColorContrast.contrastRatio(contentColors.listeningIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
                         )
+                    }
+
+                    for (bg in toastGlossEnvelope) {
                         assertTrue(
-                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast body contrast < 4.5:1",
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast body contrast < 4.5:1 against $bg",
                             ColorContrast.contrastRatio(toastColors.body, bg) >= ColorContrast.WCAG_AA_TEXT,
                         )
                         assertTrue(
-                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast sender contrast < 4.5:1",
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast sender contrast < 4.5:1 against $bg",
                             ColorContrast.contrastRatio(toastColors.sender, bg) >= ColorContrast.WCAG_AA_TEXT,
                         )
+                    }
+
+                    expectedToastAlphas.forEachIndexed { age, requestedAlpha ->
+                        val requestedContainer = look.panelSurface.copy(alpha = requestedAlpha)
+                        val resolvedContainer = resolveNearbyChatToastGlossContainerColor(
+                            containerColor = requestedContainer,
+                            colorScheme = colorScheme,
+                            extra = extra,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} age=$age resolved alpha (${resolvedContainer.alpha}) must stay in [${requestedContainer.alpha}, 1f]",
+                            resolvedContainer.alpha in requestedContainer.alpha - 0.0001f..1f + 0.0001f,
+                        )
+                        if (palette.key in setOf("aero", "aero_aurora", "aurora")) {
+                            assertEquals(
+                                "${palette.key}/${pack.key} age=$age must preserve exact Aero toast alpha",
+                                requestedContainer.alpha,
+                                resolvedContainer.alpha,
+                                0.0001f,
+                            )
+                        }
+                        val effectiveAlpha = if (glassEnabled) resolvedContainer.alpha else 1f
+                        val backdrops = listOf("black" to ColorContrast.BLACK, "white" to ColorContrast.WHITE)
+                        for ((backdropName, backdrop) in backdrops) {
+                            val unglossedSurface = if (effectiveAlpha < 1f) {
+                                ColorContrast.compositeOver(panelBase.copy(alpha = effectiveAlpha), backdrop)
+                            } else {
+                                panelBase
+                            }
+                            val agslSurface = if (effectiveAlpha < 1f) {
+                                ColorContrast.compositeOver(agslGlossedOpaque.copy(alpha = effectiveAlpha), backdrop)
+                            } else {
+                                agslGlossedOpaque
+                            }
+                            val canvasSurface = ColorContrast.compositeOver(
+                                opaqueHighlight.copy(alpha = upperPeak),
+                                unglossedSurface,
+                            )
+                            for ((pathName, surface) in listOf(
+                                "unglossed" to unglossedSurface,
+                                "agsl" to agslSurface,
+                                "canvas" to canvasSurface,
+                            )) {
+                                val bodyRatio = ColorContrast.contrastRatio(toastColors.body, surface)
+                                assertTrue(
+                                    "${palette.key}/${pack.key} glass=$glassEnabled age=$age $backdropName/$pathName body (${"%.2f".format(bodyRatio)}:1) < 4.5:1",
+                                    bodyRatio >= ColorContrast.WCAG_AA_TEXT,
+                                )
+                                val senderRatio = ColorContrast.contrastRatio(toastColors.sender, surface)
+                                assertTrue(
+                                    "${palette.key}/${pack.key} glass=$glassEnabled age=$age $backdropName/$pathName sender (${"%.2f".format(senderRatio)}:1) < 4.5:1",
+                                    senderRatio >= ColorContrast.WCAG_AA_TEXT,
+                                )
+                            }
+                        }
                     }
                 }
             }

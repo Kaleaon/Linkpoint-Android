@@ -2108,4 +2108,171 @@ class SwapChainLifecycleTest {
             ),
         )
     }
+
+    @Test
+    fun `external surface callbacks ignore stale SurfaceHolder after display switch or destroy`() {
+        class FakeExternalHolder(val name: String)
+        class FakeExternalSurfaceView(val holder: FakeExternalHolder)
+
+        val destroyedSwapChains = ArrayList<FakeSwapChain>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { val _ = destroyedSwapChains.add(it) },
+        )
+
+        var externalSurfaceView: FakeExternalSurfaceView? = null
+        var destroyed = false
+        var externalViewportWidth = 0
+        var externalViewportHeight = 0
+        var swapChainSeq = 0
+        val readyEvents = ArrayList<Triple<Boolean, Int, Int>>()
+
+        fun externalSurfaceCreated(holder: FakeExternalHolder) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            val _ = coordinator.onExternalSurfaceCreated {
+                FakeSwapChain("ext-${holder.name}-${++swapChainSeq}")
+            }
+        }
+
+        fun externalSurfaceChanged(holder: FakeExternalHolder, width: Int, height: Int) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            if (width <= 0 || height <= 0) {
+                externalViewportWidth = 0
+                externalViewportHeight = 0
+                val _ = readyEvents.add(Triple(false, 0, 0))
+                return
+            }
+            externalViewportWidth = width
+            externalViewportHeight = height
+            val _ = readyEvents.add(Triple(true, width, height))
+        }
+
+        fun externalSurfaceDestroyed(holder: FakeExternalHolder) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            externalViewportWidth = 0
+            externalViewportHeight = 0
+            val _ = coordinator.onExternalSurfaceDestroyed()
+            val _ = readyEvents.add(Triple(false, 0, 0))
+        }
+
+        val holderA = FakeExternalHolder("A")
+        val holderB = FakeExternalHolder("B")
+        val viewA = FakeExternalSurfaceView(holderA)
+        val viewB = FakeExternalSurfaceView(holderB)
+
+        // Attach external display A and receive normal callbacks.
+        externalSurfaceView = viewA
+        externalSurfaceCreated(holderA)
+        externalSurfaceChanged(holderA, 1920, 1080)
+        val scA = coordinator.externalSwapChain!!
+        assertEquals(1920, externalViewportWidth)
+        assertEquals(1080, externalViewportHeight)
+        assertEquals(listOf(Triple(true, 1920, 1080)), readyEvents)
+
+        // Switch to external display B.
+        externalSurfaceView = viewB
+        externalSurfaceCreated(holderB)
+        externalSurfaceChanged(holderB, 2560, 1440)
+        val scB = coordinator.externalSwapChain!!
+        assertEquals(listOf(scA), destroyedSwapChains)
+        assertEquals(2560, externalViewportWidth)
+        assertEquals(1440, externalViewportHeight)
+        assertEquals(2, readyEvents.size)
+
+        // Late stale callbacks from holderA must be completely ignored.
+        externalSurfaceChanged(holderA, 800, 600)
+        externalSurfaceDestroyed(holderA)
+        externalSurfaceCreated(holderA)
+        assertSame(scB, coordinator.externalSwapChain)
+        assertEquals(listOf(scA), destroyedSwapChains)
+        assertEquals(2560, externalViewportWidth)
+        assertEquals(1440, externalViewportHeight)
+        assertEquals(2, readyEvents.size)
+
+        // Once the renderer is destroyed, even active holderB callbacks are ignored.
+        destroyed = true
+        externalSurfaceChanged(holderB, 1280, 720)
+        externalSurfaceDestroyed(holderB)
+        assertSame(scB, coordinator.externalSwapChain)
+        assertEquals(2560, externalViewportWidth)
+        assertEquals(1440, externalViewportHeight)
+        assertEquals(2, readyEvents.size)
+    }
+
+    @Test
+    fun `createSwapChainGuarded catches external SwapChain creation failures and reports not ready`() {
+        var flushSucceeds = true
+        val failures = ArrayList<Throwable>()
+        val readyEvents = ArrayList<Triple<Boolean, Int, Int>>()
+        var externalViewportWidth = 1920
+        var externalViewportHeight = 1080
+        var createCalls = 0
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { flushSucceeds },
+            destroySwapChain = {},
+        )
+
+        fun createExternalGuarded(shouldThrow: Boolean, tag: String) {
+            var creationFailed = false
+            val _ = coordinator.onExternalSurfaceCreated {
+                createSwapChainGuarded(
+                    isDestroyed = false,
+                    isSurfaceValid = true,
+                    create = {
+                        createCalls++
+                        if (shouldThrow) {
+                            throw IllegalStateException("native external ANativeWindow disconnected")
+                        }
+                        FakeSwapChain(tag)
+                    },
+                    onFailure = { t ->
+                        creationFailed = true
+                        val _ = failures.add(t)
+                        externalViewportWidth = 0
+                        externalViewportHeight = 0
+                        val _ = readyEvents.add(Triple(false, 0, 0))
+                    },
+                )
+            }
+            val hasExternalOrPending =
+                coordinator.externalSwapChain != null || coordinator.hasPendingExternalCreate
+            if (!creationFailed && hasExternalOrPending) {
+                externalViewportWidth = 1920
+                externalViewportHeight = 1080
+                val _ = readyEvents.add(Triple(true, externalViewportWidth, externalViewportHeight))
+            }
+        }
+
+        // Immediate native failure on hot-unplug must not throw and must report not-ready.
+        createExternalGuarded(shouldThrow = true, tag = "ext-fail-1")
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(1, createCalls)
+        assertEquals(1, failures.size)
+        assertEquals(0, externalViewportWidth)
+        assertEquals(0, externalViewportHeight)
+        assertEquals(listOf(Triple(false, 0, 0)), readyEvents)
+
+        // Subsequent reconnect succeeds cleanly and reports ready.
+        createExternalGuarded(shouldThrow = false, tag = "ext-ok-1")
+        assertEquals(FakeSwapChain("ext-ok-1"), coordinator.externalSwapChain)
+        assertEquals(2, createCalls)
+        assertEquals(1, failures.size)
+        assertEquals(Triple(true, 1920, 1080), readyEvents.last())
+
+        // Deferred external replacement failure during drainPending() is also caught cleanly.
+        flushSucceeds = false
+        createExternalGuarded(shouldThrow = true, tag = "ext-fail-deferred")
+        assertTrue(coordinator.hasPendingExternalCreate)
+        assertNull(coordinator.externalSwapChain)
+
+        flushSucceeds = true
+        val _ = coordinator.drainPending()
+        assertFalse(coordinator.hasPendingExternalCreate)
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(3, createCalls)
+        assertEquals(2, failures.size)
+        assertEquals(0, externalViewportWidth)
+        assertEquals(0, externalViewportHeight)
+        assertEquals(Triple(false, 0, 0), readyEvents.last())
+    }
 }

@@ -1956,4 +1956,109 @@ class FilamentSharedCoreTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun sharedAvatarPoseCoordinatorFiltersTransparentPbrAndUnriggedPeripheralBomAttachments() {
+        val scene = SceneStore()
+        val avatar = SimObject(
+            localId = 300L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val transparentPbrHead = SimObject(
+            localId = 301L,
+            fullId = UUID.randomUUID(),
+            parentId = 300L,
+            attachmentPoint = 2, // Skull
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+            materialIds = listOf(UUID.randomUUID()),
+        )
+        val unriggedEar = SimObject(
+            localId = 302L,
+            fullId = UUID.randomUUID(),
+            parentId = 300L,
+            attachmentPoint = 13, // Left Ear
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                FaceAppearance(AvatarTextureSlots.BOM_EYES, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+        )
+        val riggedBodyOnRightHand = SimObject(
+            localId = 303L,
+            fullId = UUID.randomUUID(),
+            parentId = 300L,
+            attachmentPoint = 6, // Right Hand
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(
+                FaceAppearance(AvatarTextureSlots.BOM_UPPER, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(transparentPbrHead)
+        scene.putForTest(unriggedEar)
+        scene.putForTest(riggedBodyOnRightHand)
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        val readyIds = setOf(301L, 302L, 303L)
+        val baseColorResolver: (SimObject, Int) -> UUID? = { obj, faceIdx ->
+            if (obj.localId == 301L && faceIdx == 0) AvatarTextureSlots.BOM_HEAD else null
+        }
+
+        // Transparent PBR head + unrigged ear + not-yet-decoded mesh on Right Hand keep all classic slots visible.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            readyAttachmentIds = readyIds,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 1L,
+            baseColorResolver = baseColorResolver,
+            pbrFaceVisibleResolver = { obj, faceIdx -> !(obj.localId == 301L && faceIdx == 0) },
+            meshDecodeVersion = 1L,
+            isRiggedLookup = { false },
+        )
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.EYES_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.UPPER_BAKED))
+
+        // Once the Right Hand mesh finishes decoding as rigged, UPPER_BAKED hides while HEAD_BAKED and EYES_BAKED remain visible.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            readyAttachmentIds = readyIds,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 1L,
+            baseColorResolver = baseColorResolver,
+            pbrFaceVisibleResolver = { obj, faceIdx -> !(obj.localId == 301L && faceIdx == 0) },
+            meshDecodeVersion = 2L,
+            isRiggedLookup = { it.localId == 303L },
+        )
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.EYES_BAKED))
+        assertTrue(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.UPPER_BAKED))
+
+        // Refreshing when PBR head becomes visible hides HEAD_BAKED too.
+        val changed = coordinator.refreshHiddenClassicSlots(
+            scene = scene,
+            readyAttachmentIds = readyIds,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 2L,
+            baseColorResolver = baseColorResolver,
+            pbrFaceVisibleResolver = { _, _ -> true },
+            isRiggedLookup = { it.localId == 303L },
+        )
+        assertEquals(setOf(300L), changed)
+        assertTrue(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.EYES_BAKED))
+        assertTrue(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.UPPER_BAKED))
+    }
 }

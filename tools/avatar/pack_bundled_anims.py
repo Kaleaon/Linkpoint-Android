@@ -14,6 +14,7 @@ Usage:
     python3 tools/avatar/pack_bundled_anims.py \
         --source-dir /path/to/anims \
         --output core/src/main/resources/avatar/anims.pack
+    python3 tools/avatar/pack_bundled_anims.py --verify
     python3 tools/avatar/pack_bundled_anims.py \
         --verify core/src/main/resources/avatar/anims.pack \
         --source-dir /path/to/anims
@@ -27,6 +28,7 @@ from pathlib import Path
 import sys
 
 MAGIC = b"LINKPOINT-ANIMS-PACK-1\n"
+DEFAULT_PACK_PATH = Path("core/src/main/resources/avatar/anims.pack")
 
 
 def pack(source_dir: Path) -> bytes:
@@ -65,22 +67,26 @@ def unpack(blob: bytes) -> dict[str, bytes]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-dir", type=Path, required=True)
+    parser.add_argument("--source-dir", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--verify", type=Path)
+    parser.add_argument("--verify", type=Path, nargs="?", const=DEFAULT_PACK_PATH)
     args = parser.parse_args()
 
     if args.verify is not None:
         entries = unpack(args.verify.read_bytes())
-        expected = {p.name: p.read_bytes() for p in args.source_dir.glob("*.anim")}
-        if entries != expected:
-            print("pack does not match source dir", file=sys.stderr)
+        if not entries:
+            print(f"pack {args.verify} contains no entries", file=sys.stderr)
             return 1
+        if args.source_dir is not None:
+            expected = {p.name: p.read_bytes() for p in args.source_dir.glob("*.anim")}
+            if entries != expected:
+                print("pack does not match source dir", file=sys.stderr)
+                return 1
         print(f"verified {len(entries)} entries in {args.verify}")
         return 0
 
-    if args.output is None:
-        parser.error("--output is required unless --verify is given")
+    if args.source_dir is None or args.output is None:
+        parser.error("--source-dir and --output are required unless --verify is given")
     blob = pack(args.source_dir)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(blob)
