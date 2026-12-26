@@ -1642,6 +1642,15 @@
     <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
     <string name="world_build_rez_studio_plan_upload_toggle">上传引用的本地纹理</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理提升为网格资产；否则将剥离合成的本地 UUID。</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="other">因有图元仍链接到其他根图元，已跳过 %1$d 个链接集。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="other">无法确认 %1$d 个图元已取消链接。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="other">模拟器未确认 %1$d 个链接集的链接。</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">多选与链接</string>
     <string name="world_build_section_prim_flags">基本体标志</string>
     <string name="world_build_section_prim_type_preset">基本体类型预设</string>

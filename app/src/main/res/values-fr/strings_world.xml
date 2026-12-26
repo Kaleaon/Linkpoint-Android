@@ -1804,6 +1804,21 @@
     <string name="world_build_rez_studio_plan_title">Rezzer le plan studio ici</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Importer les textures locales référencées</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Convertir les textures locales en ressources grille avant le rez ; sinon les UUID locaux synthétiques sont retirés.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">%1$d ensemble lié a été ignoré car un prim est encore lié à une autre racine.</item>
+        <item quantity="many">%1$d ensembles liés ont été ignorés car un prim est encore lié à une autre racine.</item>
+        <item quantity="other">%1$d ensembles liés ont été ignorés car un prim est encore lié à une autre racine.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">La dissociation de %1$d prim n\'a pas pu être confirmée.</item>
+        <item quantity="many">La dissociation de %1$d prims n\'a pas pu être confirmée.</item>
+        <item quantity="other">La dissociation de %1$d prims n\'a pas pu être confirmée.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">La liaison de %1$d ensemble lié n\'a pas été confirmée par le simulateur.</item>
+        <item quantity="many">La liaison de %1$d ensembles liés n\'a pas été confirmée par le simulateur.</item>
+        <item quantity="other">La liaison de %1$d ensembles liés n\'a pas été confirmée par le simulateur.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Sélection multiple et liaison</string>
     <string name="world_build_section_prim_flags">Options de primitive</string>
     <string name="world_build_section_prim_type_preset">Préréglage de type de primitive</string>

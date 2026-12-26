@@ -1885,6 +1885,24 @@
     <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Загрузить используемые локальные текстуры</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Преобразует локальные текстуры в ассеты сети перед созданием; иначе синтетические локальные UUID будут удалены.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">Пропущен %1$d набор связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="few">Пропущены %1$d набора связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="many">Пропущено %1$d наборов связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="other">Пропущено %1$d наборов связей, так как прим всё ещё связан с другим корнем.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">Не удалось подтвердить разъединение %1$d прима.</item>
+        <item quantity="few">Не удалось подтвердить разъединение %1$d примов.</item>
+        <item quantity="many">Не удалось подтвердить разъединение %1$d примов.</item>
+        <item quantity="other">Не удалось подтвердить разъединение %1$d примов.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">Симулятор не подтвердил связывание %1$d набора связей.</item>
+        <item quantity="few">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+        <item quantity="many">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+        <item quantity="other">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Множественный выбор и связывание</string>
     <string name="world_build_section_prim_flags">Флаги примитива</string>
     <string name="world_build_section_prim_type_preset">Заготовка типа примитива</string>

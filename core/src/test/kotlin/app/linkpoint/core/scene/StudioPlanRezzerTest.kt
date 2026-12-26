@@ -2603,7 +2603,9 @@ class StudioPlanRezzerTest {
         val first = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Completed, got $first", first is StudioPlanRezOutcome.Completed)
         val completed = first as StudioPlanRezOutcome.Completed
-        assertTrue(completed.linked)
+        assertFalse(completed.linked)
+        assertEquals(2, completed.unconfirmedLinksetCount)
+        assertTrue(completed.hasLinksetWarnings)
         assertEquals(
             listOf(
                 listOf(1001L, 1002L),
@@ -2621,6 +2623,7 @@ class StudioPlanRezzerTest {
         val resumedCompleted = resumeUnlinked as StudioPlanRezOutcome.Completed
         assertEquals(0, resumedCompleted.rezzedCount)
         assertTrue("Resume must link unlinked linksets even with 0 newly rezzed prims", resumedCompleted.linked)
+        assertFalse(resumedCompleted.hasLinksetWarnings)
         assertEquals(
             listOf(
                 listOf(1001L, 1002L),
@@ -3932,6 +3935,196 @@ class StudioPlanRezzerTest {
             listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
             replan.items.map { it.kind },
         )
+    }
+
+    @Test
+    fun phase4ReportsUnconfirmedLinksetAndNotLinkedWhenObjectLinkTimesOut() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.autoApplyLinkToScene = false
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 50L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_link_timeout",
+        )
+        val root = testLocalPrim(localId = 1L, name = "Root", parentId = 0L)
+        val child = testLocalPrim(localId = 2L, name = "Child", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-link-timeout", projectName = "Unconfirmed Link"),
+            prims = listOf(root, child),
+        )
+
+        val outcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertFalse("Must not report linked=true when ObjectLink confirmation times out", completed.linked)
+        assertEquals(1, completed.unconfirmedLinksetCount)
+        assertEquals(0, completed.skippedLinksetCount)
+        assertEquals(0, completed.unconfirmedDelinkCount)
+        assertTrue("Expected hasLinksetWarnings=true", completed.hasLinksetWarnings)
+        assertEquals(listOf(listOf(1001L, 1002L)), session.sentLinkCalls)
+    }
+
+    @Test
+    fun phase4ReportsSkippedLinksetAndUnconfirmedDelinkCountsAfterDelinkTimeout() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 50L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_skipped_counts",
+        )
+        val rootA = testLocalPrim(localId = 1L, name = "Root A", parentId = 0L)
+        val lamp = testLocalPrim(localId = 2L, name = "Lamp", parentId = 1L)
+        val rootB = testLocalPrim(localId = 3L, name = "Root B", parentId = 0L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-skipped-counts", projectName = "Skipped Linkset"),
+            prims = listOf(rootA, lamp, rootB),
+        )
+        val firstOutcome = coordinator.rezOrReconcileProject(initialProject)
+        assertTrue(firstOutcome is StudioPlanRezOutcome.Completed)
+        assertTrue((firstOutcome as StudioPlanRezOutcome.Completed).linked)
+        assertFalse(firstOutcome.hasLinksetWarnings)
+
+        session.autoUpdateSceneOnDelink = false
+        session.autoApplyLinkToScene = false
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+
+        val updatedProject = initialProject.copy(
+            prims = listOf(rootA, lamp.copy(parentId = 3L), rootB),
+        )
+        val outcome = coordinator.rezOrReconcileProject(updatedProject)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertFalse("Must report linked=false when linkset was skipped", completed.linked)
+        assertEquals(1, completed.unconfirmedDelinkCount)
+        assertEquals(1, completed.skippedLinksetCount)
+        assertEquals(0, completed.unconfirmedLinksetCount)
+        assertTrue("Expected hasLinksetWarnings=true", completed.hasLinksetWarnings)
+        assertTrue("Expected skipped linkset not to invoke linkObjects", session.sentLinkCalls.isEmpty())
+    }
+
+    @Test
+    fun phase4PartialMultiLinksetConfirmationReportsNotLinkedAndRefreshesConfirmedHashes() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 50L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_partial_multi_linkset",
+        )
+        val rootA = testLocalPrim(localId = 1L, name = "Root A", parentId = 0L)
+        val childA = testLocalPrim(localId = 2L, name = "Child A", parentId = 1L)
+        val rootB = testLocalPrim(localId = 3L, name = "Root B", parentId = 0L)
+        val childB = testLocalPrim(localId = 4L, name = "Child B", parentId = 3L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-partial", projectName = "Two Linksets"),
+            prims = listOf(rootA, childA, rootB, childB),
+        )
+
+        // Confirm only the first linkset (rootA + childA) and drop confirmation for the second (rootB + childB).
+        session.autoApplyLinkToScene = false
+        session.onLink = { ids ->
+            if (ids.first() == 1001L) {
+                for (childId in ids.drop(1)) {
+                    session.scene.updateObjectLocal(childId) { obj ->
+                        obj.copy(parentId = 1001L)
+                    }
+                }
+            }
+        }
+
+        val outcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertFalse("Must report linked=false when one of two linksets failed to confirm", completed.linked)
+        assertEquals(1, completed.unconfirmedLinksetCount)
+        assertEquals(0, completed.skippedLinksetCount)
+        assertEquals(0, completed.unconfirmedDelinkCount)
+        assertTrue("Expected hasLinksetWarnings=true", completed.hasLinksetWarnings)
+        assertEquals(2, session.sentLinkCalls.size)
+
+        // Confirmed linkset (rootA + childA) should be linked in scene and recorded in manifest;
+        // unconfirmed linkset (rootB + childB) stays unlinked in scene.
+        val manifest = coordinator.loadManifest(project)!!
+        val liveChildA = session.scene.get(manifest.prims[2L]!!.lastGridLocalId!!)!!
+        val liveChildB = session.scene.get(manifest.prims[4L]!!.lastGridLocalId!!)!!
+        assertEquals(manifest.prims[1L]!!.lastGridLocalId!!, liveChildA.parentId)
+        assertEquals(0L, liveChildB.parentId)
+
+        // Reconciling again should see rootA/childA as SKIP_UNCHANGED because their confirmed hashes were refreshed.
+        val replan = coordinator.planReconciliation(project)!!
+        val kindByPrimId = replan.items.associate { it.prim.localId to it.kind }
+        assertEquals(StudioBuildReconcileActionKind.SKIP_UNCHANGED, kindByPrimId[1L])
+        assertEquals(StudioBuildReconcileActionKind.SKIP_UNCHANGED, kindByPrimId[2L])
+    }
+
+    @Test
+    fun buildLinksetGroupsSortsChildrenByLinkOrderWithStableTiesAndRootFirst() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 500L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_link_order",
+        )
+        val root = testLocalPrim(localId = 10L, name = "Root", parentId = 0L).copy(linkOrder = 99)
+        val childOrder3 = testLocalPrim(localId = 11L, name = "Child Order 3", parentId = 10L).copy(linkOrder = 3)
+        val childOrder2First = testLocalPrim(localId = 12L, name = "Child Order 2 First", parentId = 10L).copy(linkOrder = 2)
+        val childOrder1 = testLocalPrim(localId = 13L, name = "Child Order 1", parentId = 10L).copy(linkOrder = 1)
+        val childOrder2Second = testLocalPrim(localId = 14L, name = "Child Order 2 Second", parentId = 10L).copy(linkOrder = 2)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-link-order", projectName = "Ordered Linkset"),
+            prims = listOf(root, childOrder3, childOrder2First, childOrder1, childOrder2Second),
+        )
+
+        val outcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertFalse(completed.hasLinksetWarnings)
+
+        val manifest = coordinator.loadManifest(project)!!
+        val rootLive = manifest.prims[10L]!!.lastGridLocalId!!
+        val order1Live = manifest.prims[13L]!!.lastGridLocalId!!
+        val order2FirstLive = manifest.prims[12L]!!.lastGridLocalId!!
+        val order2SecondLive = manifest.prims[14L]!!.lastGridLocalId!!
+        val order3Live = manifest.prims[11L]!!.lastGridLocalId!!
+        assertEquals(
+            listOf(listOf(rootLive, order1Live, order2FirstLive, order2SecondLive, order3Live)),
+            session.sentLinkCalls,
+        )
+    }
+
+    @Test
+    fun buildLinksetGroupsPreservesInputOrderWhenAllLinkOrdersAreZero() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 500L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_link_order_legacy",
+        )
+        val root = testLocalPrim(localId = 20L, name = "Root", parentId = 0L)
+        val childA = testLocalPrim(localId = 21L, name = "Child A", parentId = 20L)
+        val childB = testLocalPrim(localId = 22L, name = "Child B", parentId = 20L)
+        val childC = testLocalPrim(localId = 23L, name = "Child C", parentId = 20L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-link-order-legacy", projectName = "Legacy Order"),
+            prims = listOf(root, childA, childB, childC),
+        )
+
+        val outcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val manifest = coordinator.loadManifest(project)!!
+        val expectedIds = listOf(20L, 21L, 22L, 23L).map { manifest.prims[it]!!.lastGridLocalId!! }
+        assertEquals(listOf(expectedIds), session.sentLinkCalls)
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {

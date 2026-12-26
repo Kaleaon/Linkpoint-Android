@@ -1731,6 +1731,18 @@
     <string name="world_build_rez_studio_plan_unknown_value" translatable="false">—</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Upload referenced local textures</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
+        <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">%1$d prim could not be confirmed delinked.</item>
+        <item quantity="other">%1$d prims could not be confirmed delinked.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">%1$d linkset was not confirmed linked by the simulator.</item>
+        <item quantity="other">%1$d linksets were not confirmed linked by the simulator.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Multi-Select &amp; Linking</string>
     <string name="world_build_section_prim_flags">Prim Flags</string>
     <string name="world_build_section_prim_type_preset">Prim Type Preset</string>
