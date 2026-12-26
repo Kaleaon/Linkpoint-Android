@@ -93,6 +93,9 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT = "overlay_desktop_workspace_mac_aqua_light.png"
     const val SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT = "overlay_themed_dialog_mac_aqua_light.png"
     const val SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT = "overlay_themed_sheet_bottom_sheet_mac_aqua_light.png"
+    const val SNAPSHOT_DESKTOP_MAC_AQUA_DARK = "overlay_desktop_workspace_mac_aqua_dark.png"
+    const val SNAPSHOT_THEMED_DIALOG_MAC_AQUA_DARK = "overlay_themed_dialog_mac_aqua_dark.png"
+    const val SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_DARK = "overlay_themed_sheet_bottom_sheet_mac_aqua_dark.png"
 
     const val SNAPSHOT_DESKTOP_STARGATE = "overlay_desktop_workspace_stargate.png"
     const val SNAPSHOT_THEMED_DIALOG_STARGATE = "overlay_themed_dialog_stargate.png"
@@ -122,6 +125,9 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
         SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT,
         SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
+        SNAPSHOT_DESKTOP_MAC_AQUA_DARK,
+        SNAPSHOT_THEMED_DIALOG_MAC_AQUA_DARK,
+        SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_DARK,
         SNAPSHOT_DESKTOP_STARGATE,
         SNAPSHOT_THEMED_DIALOG_STARGATE,
         SNAPSHOT_SHEET_BOTTOM_STARGATE,
@@ -1027,6 +1033,92 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopWorkspaceShellMacAquaDarkSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DesktopChromeSnapshotHost(
+                palette = darkPalette,
+                app = app,
+                layout = LayoutPacks.MAC_AQUA,
+            )
+        }
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_DARK,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogMacAquaDarkSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.MAC_AQUA) {
+                    ThemedDialog(
+                        title = "Parcel Permissions",
+                        subtitle = "Ahern Welcome Plaza",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Apply")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Allow group members to rez objects and run scripts on this parcel.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_MAC_AQUA_DARK,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedBottomSheetMacAquaDarkSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "World HUD Drawer",
+                subtitle = "Mac Aqua Bottom Sheet",
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                palette = darkPalette,
+                layout = LayoutPacks.MAC_AQUA,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_DARK,
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             settleTimeMs = 1000L,

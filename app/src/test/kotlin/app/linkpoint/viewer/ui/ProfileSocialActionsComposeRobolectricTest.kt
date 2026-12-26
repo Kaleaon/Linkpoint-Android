@@ -27,7 +27,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Packet
-import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -36,7 +35,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -168,35 +166,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         setConnectionState(session, connectionState)
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun drainQueuedPackets(): List<Packet> {
-        val circuit = activeCircuit ?: return emptyList()
-        val queueField = Circuit::class.java.getDeclaredField("sendQueue")
-        queueField.isAccessible = true
-        // Circuit.sendQueue now carries private SendItem (Packet(bytes) /
-        // FlushBarrier(ack)) instead of raw ByteArray; unwrap reflectively and
-        // ack any barrier so flushPendingSends() waiters cannot hang.
-        val queue = queueField.get(circuit) as Channel<Any>
-        val packets = mutableListOf<Packet>()
-        while (true) {
-            val item = queue.tryReceive().getOrNull() ?: break
-            when (item.javaClass.simpleName) {
-                "Packet" -> {
-                    val bytesField = item.javaClass.getDeclaredField("bytes")
-                    bytesField.isAccessible = true
-                    val raw = bytesField.get(item) as ByteArray
-                    packets += PacketCodec.decode(raw, raw.size)
-                }
-
-                "FlushBarrier" -> {
-                    val ackField = item.javaClass.getDeclaredField("ack")
-                    ackField.isAccessible = true
-                    val _ = (ackField.get(item) as kotlinx.coroutines.CompletableDeferred<Unit>).complete(Unit)
-                }
-            }
-        }
-        return packets
-    }
+    private fun drainQueuedPackets(): List<Packet> = activeCircuit?.let(::drainProfileTestPackets).orEmpty()
 
     @Test
     fun nonFriendResidentProfileExposesRequestTpInviteToGroupAndGroupsTabInvite() {

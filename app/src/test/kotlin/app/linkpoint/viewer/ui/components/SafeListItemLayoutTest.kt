@@ -291,10 +291,7 @@ class SafeListItemLayoutTest {
         ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertFalse("MoreScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(moreSrc))
         assertTrue("MoreScreens.kt must use SafeListItem", moreSrc.contains("SafeListItem("))
-        assertTrue(
-            "ContactsScreen.kt must preserve the nil-safe contact_open_profile tag",
-            moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"),
-        )
+        assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"))
         assertTrue("MoreScreens.kt must preserve blocked_unblock_ tag", moreSrc.contains("blocked_unblock_"))
 
         val infoSrc = listOf(

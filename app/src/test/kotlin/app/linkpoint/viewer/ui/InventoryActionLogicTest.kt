@@ -2693,8 +2693,8 @@ class InventoryActionLogicTest {
             .substringBefore("InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR")
         assertTrue("OPEN_LINKED_FOLDER must clear active filters", openLinkedBlock.contains("clearSearchAndFilters()"))
         assertTrue(
-            "OPEN_LINKED_FOLDER must route tab+path jump through host.inventoryNavigation.navigateToLocation",
-            openLinkedBlock.contains("host.inventoryNavigation.navigateToLocation(") &&
+            "OPEN_LINKED_FOLDER must pass the resolved navigation location to the screen callback",
+            openLinkedBlock.contains("onNavigateToLocation(") &&
                 openLinkedBlock.contains("InventoryTab.ALL"),
         )
         val sheetFolderLinkBlock = infoSrc.substringAfter("InventoryActionLogic.ASSET_LINK_FOLDER -> {")
@@ -7292,5 +7292,156 @@ class InventoryActionLogicTest {
         val trashCmd = batch.commands[1] as InventoryUndoCommand.Trash
         assertEquals(setOf(childFolderId, childItem.id), moveCmd.entries.map { it.id }.toSet())
         assertEquals(listOf(wrapperId), trashCmd.entries.map { it.id })
+    }
+
+    @Test
+    fun linkFilterEvaluatesShowHideAndOnlyLinksAcrossAllAndRecentTabs() {
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000dd")
+        val targetJacket = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000091"),
+            parentId = customFolderId,
+            name = "Leather Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "Original jacket",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000091"),
+            creationDate = 2_000,
+        )
+        val jacketLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000092"),
+            parentId = outfitFolderId,
+            name = "Leather Jacket",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "Wardrobe link",
+            assetId = targetJacket.id,
+            creationDate = 3_000,
+        )
+        val folderLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000093"),
+            parentId = outfitFolderId,
+            name = "Outfit Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "Folder link",
+            assetId = customFolderId,
+            creationDate = 4_000,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                customFolderId to InventoryFolder(customFolderId, rootId, "Clothing", -1, 1),
+                outfitFolderId to InventoryFolder(outfitFolderId, rootId, "Outfits", -1, 1),
+            ),
+            items = mapOf(
+                customFolderId to listOf(targetJacket),
+                outfitFolderId to listOf(jacketLink, folderLink),
+            ),
+            loaded = setOf(rootId, customFolderId, outfitFolderId),
+        )
+
+        // ALL tab defaults to SHOW_LINKS.
+        val allDefault = InventoryFilterState(tab = InventoryTab.ALL)
+        assertEquals(InventoryLinkFilter.SHOW_LINKS, allDefault.effectiveLinkFilter)
+        assertFalse(allDefault.hasActiveLinkFilter)
+        assertTrue(InventoryActionLogic.matchesFilters(state, targetJacket, "", allDefault))
+        assertTrue(InventoryActionLogic.matchesFilters(state, jacketLink, "", allDefault))
+        assertTrue(InventoryActionLogic.matchesFilters(state, folderLink, "", allDefault))
+
+        // ALL tab with HIDE_LINKS excludes both AT_LINK and AT_LINK_FOLDER (with blank or search query).
+        val allHideLinks = allDefault.copy(linkFilter = InventoryLinkFilter.HIDE_LINKS)
+        assertTrue(allHideLinks.hasActiveLinkFilter)
+        assertTrue(allHideLinks.hasActiveItemFilter)
+        assertEquals(
+            listOf(targetJacket.id),
+            InventoryActionLogic.resolveVisibleEntries(state, rootId, "", allHideLinks).items.map { it.id },
+        )
+        assertEquals(
+            listOf(targetJacket.id),
+            InventoryActionLogic.resolveVisibleEntries(state, rootId, "Leather", allHideLinks).items.map { it.id },
+        )
+
+        // ALL tab with ONLY_LINKS isolates links (with blank or search query).
+        val allOnlyLinks = allDefault.copy(linkFilter = InventoryLinkFilter.ONLY_LINKS)
+        assertTrue(allOnlyLinks.hasActiveLinkFilter)
+        assertEquals(
+            setOf(jacketLink.id, folderLink.id),
+            InventoryActionLogic.resolveVisibleEntries(state, rootId, "", allOnlyLinks).items.map { it.id }.toSet(),
+        )
+        assertEquals(
+            listOf(jacketLink.id),
+            InventoryActionLogic.resolveVisibleEntries(state, rootId, "Leather", allOnlyLinks).items.map { it.id },
+        )
+
+        // RECENT tab defaults to HIDE_LINKS (matching legacy !it.isLink behavior).
+        val recentDefault = InventoryFilterState(tab = InventoryTab.RECENT)
+        assertEquals(InventoryLinkFilter.HIDE_LINKS, recentDefault.effectiveLinkFilter)
+        assertFalse(recentDefault.hasActiveLinkFilter)
+        assertEquals(
+            listOf(targetJacket.id),
+            InventoryActionLogic.resolveVisibleEntries(state, rootId, "", recentDefault).items.map { it.id },
+        )
+
+        // RECENT tab with explicit SHOW_LINKS includes links alongside regular items.
+        val recentShowLinks = recentDefault.copy(linkFilter = InventoryLinkFilter.SHOW_LINKS)
+        assertTrue(recentShowLinks.hasActiveLinkFilter)
+        assertEquals(
+            listOf(folderLink.id, jacketLink.id, targetJacket.id),
+            InventoryActionLogic.resolveVisibleEntries(state, rootId, "", recentShowLinks).items.map { it.id },
+        )
+
+        // RECENT tab with explicit ONLY_LINKS isolates links only.
+        val recentOnlyLinks = recentDefault.copy(linkFilter = InventoryLinkFilter.ONLY_LINKS)
+        assertTrue(recentOnlyLinks.hasActiveLinkFilter)
+        assertEquals(
+            listOf(folderLink.id, jacketLink.id),
+            InventoryActionLogic.resolveVisibleEntries(state, rootId, "", recentOnlyLinks).items.map { it.id },
+        )
+    }
+
+    @Test
+    fun chipFilterSelectionCountsNonDefaultLinkFilterAndResetsToTabDefault() {
+        // ALL tab: default SHOW_LINKS -> 0 active filters.
+        val allSelection = InventoryChipFilterSelection(InventoryFilterState(tab = InventoryTab.ALL))
+        assertEquals(0, allSelection.activeFilterCount)
+        assertFalse(allSelection.hasActiveFilters)
+
+        val allHide = allSelection.selectLinkFilter(InventoryLinkFilter.HIDE_LINKS)
+        assertEquals(InventoryLinkFilter.HIDE_LINKS, allHide.filterState.linkFilter)
+        assertEquals(1, allHide.activeFilterCount)
+        assertTrue(allHide.hasActiveFilters)
+
+        val allOnly = allHide.selectLinkFilter(InventoryLinkFilter.ONLY_LINKS)
+        assertEquals(InventoryLinkFilter.ONLY_LINKS, allOnly.filterState.linkFilter)
+        assertEquals(1, allOnly.activeFilterCount)
+
+        // Selecting ALL's default (SHOW_LINKS) normalizes linkFilter to null and clears badge count.
+        val allBackToDefault = allOnly.selectLinkFilter(InventoryLinkFilter.SHOW_LINKS)
+        assertNull(allBackToDefault.filterState.linkFilter)
+        assertEquals(0, allBackToDefault.activeFilterCount)
+
+        // RECENT tab: default HIDE_LINKS -> 0 active filters.
+        val recentSelection = InventoryChipFilterSelection(InventoryFilterState(tab = InventoryTab.RECENT))
+        assertEquals(0, recentSelection.activeFilterCount)
+        assertEquals(InventoryLinkFilter.HIDE_LINKS, recentSelection.filterState.effectiveLinkFilter)
+
+        val recentShow = recentSelection.selectLinkFilter(InventoryLinkFilter.SHOW_LINKS)
+        assertEquals(InventoryLinkFilter.SHOW_LINKS, recentShow.filterState.linkFilter)
+        assertEquals(1, recentShow.activeFilterCount)
+
+        val recentOnly = recentShow.selectLinkFilter(InventoryLinkFilter.ONLY_LINKS)
+        assertEquals(1, recentOnly.activeFilterCount)
+
+        // Selecting RECENT's default (HIDE_LINKS) normalizes linkFilter to null and clears badge count.
+        val recentBackToDefault = recentOnly.selectLinkFilter(InventoryLinkFilter.HIDE_LINKS)
+        assertNull(recentBackToDefault.filterState.linkFilter)
+        assertEquals(0, recentBackToDefault.activeFilterCount)
+
+        // Reset restores default tab-aware state.
+        val resetRecent = InventoryChipFilterSelection(InventoryFilterState(tab = recentShow.filterState.tab))
+        assertNull(resetRecent.filterState.linkFilter)
+        assertEquals(InventoryLinkFilter.HIDE_LINKS, resetRecent.filterState.effectiveLinkFilter)
+        assertEquals(0, resetRecent.activeFilterCount)
     }
 }

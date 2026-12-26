@@ -5,7 +5,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * Bitflags for each cell byte in a Second Life / OpenSim `ParcelOverlay` (High 24) 64x64 grid
+ * Bitflags for each cell byte in a Second Life / OpenSim `ParcelOverlay` (Low 196) 64x64 grid
  * (`llparcel.h`). Each cell covers a 4m x 4m square in a 256m x 256m region.
  */
 object ParcelOverlayFlags {
@@ -163,7 +163,7 @@ data class ParcelSelectionBounds(
 }
 
 /**
- * Assembled 64x64 (4096-cell) region parcel overlay built from 4 inbound `ParcelOverlay` (High 24)
+ * Assembled 64x64 (4096-cell) region parcel overlay built from 4 inbound `ParcelOverlay` (Low 196)
  * quadrants (`SequenceID` 0..3, 1024 bytes each, 16 rows x 64 columns per quadrant, south-to-north).
  */
 class ParcelOverlayGrid(

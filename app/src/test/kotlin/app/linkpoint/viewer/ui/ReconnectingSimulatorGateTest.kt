@@ -383,6 +383,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun chatScreenGatesActionsShowsBannerAndPreservesDraftsWhenDisconnected() {
         val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt") +
+            "\n" + readAppSource("app/linkpoint/viewer/ui/ChatScreenTopBanners.kt") +
             "\n" + readAppSource("app/linkpoint/viewer/ui/GroupsChat.kt") +
             "\n" + readAppSource("app/linkpoint/viewer/ui/GroupChatPanels.kt")
 

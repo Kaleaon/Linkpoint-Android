@@ -187,54 +187,6 @@ enum class InventoryPermissionFilter {
     MODIFIABLE,
 }
 
-enum class InventoryDateDirection {
-    NEWER_THAN,
-    OLDER_THAN,
-}
-
-data class InventoryDateFilter(
-    val sinceLogoff: Boolean = false,
-    val direction: InventoryDateDirection = InventoryDateDirection.NEWER_THAN,
-    val hoursAgo: Int = 0,
-    val daysAgo: Int = 0,
-) {
-    val sanitizedHoursAgo: Int
-        get() = hoursAgo.coerceAtLeast(0)
-
-    val sanitizedDaysAgo: Int
-        get() = daysAgo.coerceAtLeast(0)
-
-    val totalAgeSeconds: Long
-        get() = sanitizedHoursAgo.toLong() * 3_600L + sanitizedDaysAgo.toLong() * 86_400L
-
-    val isActive: Boolean
-        get() = sinceLogoff || sanitizedHoursAgo > 0 || sanitizedDaysAgo > 0
-
-    fun matches(
-        creationDateSec: Int,
-        nowEpochSec: Long,
-        lastLogoffEpochSec: Long?,
-        loginEpochSec: Long?,
-    ): Boolean {
-        if (!isActive) return true
-        if (sinceLogoff) {
-            val anchor = (lastLogoffEpochSec ?: loginEpochSec ?: 0L).coerceAtLeast(0L)
-            return creationDateSec.toLong() >= anchor
-        }
-        val cutoff = (nowEpochSec - totalAgeSeconds).coerceAtLeast(0L)
-        return when (direction) {
-            InventoryDateDirection.NEWER_THAN -> creationDateSec.toLong() >= cutoff
-            InventoryDateDirection.OLDER_THAN -> creationDateSec.toLong() <= cutoff
-        }
-    }
-
-    companion object {
-        const val MAX_AGE_UNITS = 99_999
-
-        fun parseAgeInput(raw: String): Int = raw.trim().toLongOrNull()?.coerceIn(0L, MAX_AGE_UNITS.toLong())?.toInt() ?: 0
-    }
-}
-
 data class InventoryFilterState(
     val tab: InventoryTab = InventoryTab.ALL,
     val assetFilter: InventoryAssetFilter = InventoryAssetFilter.ALL,
@@ -242,12 +194,20 @@ data class InventoryFilterState(
     val includeTrash: Boolean = false,
     val demosOnly: Boolean = false,
     val dateFilter: InventoryDateFilter = InventoryDateFilter(),
+    val linkFilter: InventoryLinkFilter? = null,
 ) {
+    val effectiveLinkFilter: InventoryLinkFilter
+        get() = linkFilter ?: InventoryLinkFilter.defaultFor(tab)
+
+    val hasActiveLinkFilter: Boolean
+        get() = effectiveLinkFilter != InventoryLinkFilter.defaultFor(tab)
+
     val hasActiveItemFilter: Boolean
         get() = assetFilter != InventoryAssetFilter.ALL ||
             permissionFilters.isNotEmpty() ||
             demosOnly ||
-            dateFilter.isActive
+            dateFilter.isActive ||
+            hasActiveLinkFilter
 }
 
 /**
@@ -261,7 +221,8 @@ data class InventoryChipFilterSelection(
     /**
      * Counts all active filter rules across category (`assetFilter` excluding [InventoryAssetFilter.ALL]),
      * additive extra asset types (`selectedAssetTypes`), permission toggles (`permissionFilters`),
-     * Trash inclusion (`includeTrash`), Demo-only filtering (`demosOnly`), and creation-date filtering (`dateFilter`).
+     * Trash inclusion (`includeTrash`), Demo-only filtering (`demosOnly`), creation-date filtering (`dateFilter`),
+     * and non-default link visibility filtering (`linkFilter`).
      */
     val activeFilterCount: Int
         get() = (if (filterState.assetFilter != InventoryAssetFilter.ALL) 1 else 0) +
@@ -269,7 +230,8 @@ data class InventoryChipFilterSelection(
             filterState.permissionFilters.size +
             (if (filterState.includeTrash) 1 else 0) +
             (if (filterState.demosOnly) 1 else 0) +
-            (if (filterState.dateFilter.isActive) 1 else 0)
+            (if (filterState.dateFilter.isActive) 1 else 0) +
+            (if (filterState.hasActiveLinkFilter) 1 else 0)
 
     /** True when at least one inventory filter rule is active. */
     val hasActiveFilters: Boolean
@@ -284,6 +246,13 @@ data class InventoryChipFilterSelection(
     /** Toggles the deterministic Demo-only filter rule. */
     fun toggleDemosOnly(): InventoryChipFilterSelection = copy(
         filterState = filterState.copy(demosOnly = !filterState.demosOnly),
+    )
+
+    /** Selects a link visibility filter, normalizing the active tab's default to `null`. */
+    fun selectLinkFilter(linkFilter: InventoryLinkFilter): InventoryChipFilterSelection = copy(
+        filterState = filterState.copy(
+            linkFilter = linkFilter.takeUnless { it == InventoryLinkFilter.defaultFor(filterState.tab) },
+        ),
     )
 
     /**
@@ -1839,6 +1808,9 @@ object InventoryActionLogic {
         lastLogoffEpochSec: Long? = null,
         loginEpochSec: Long? = null,
     ): Boolean {
+        if (!filter.effectiveLinkFilter.matches(item.isLink)) {
+            return false
+        }
         val resolved = state.resolveItem(item)
         if (filter.demosOnly && !matchesDemoFilter(state, item, resolved)) {
             return false
@@ -2166,7 +2138,8 @@ object InventoryActionLogic {
                         filter.assetFilter != InventoryAssetFilter.ALL ||
                             selectedAssetTypes.isNotEmpty() ||
                             filter.permissionFilters.isNotEmpty() ||
-                            filter.dateFilter.isActive
+                            filter.dateFilter.isActive ||
+                            filter.hasActiveLinkFilter
                     val matchedFolders =
                         if (filter.demosOnly && !hasNonDemoItemFilter) {
                             collectDemoFolders(
@@ -2206,10 +2179,18 @@ object InventoryActionLogic {
                                     sortOrder = activeSortOrder,
                                     knownNames = knownNames,
                                 )
-                                val filteredSearched = if (filter.permissionFilters.isEmpty() && !filter.demosOnly && !filter.dateFilter.isActive) {
+                                val filteredSearched = if (
+                                    filter.permissionFilters.isEmpty() &&
+                                    !filter.demosOnly &&
+                                    !filter.dateFilter.isActive &&
+                                    filter.effectiveLinkFilter == InventoryLinkFilter.SHOW_LINKS
+                                ) {
                                     searched
                                 } else {
                                     searched.filter { item ->
+                                        if (!filter.effectiveLinkFilter.matches(item.isLink)) {
+                                            return@filter false
+                                        }
                                         val resolved = state.resolveItem(item)
                                         matchesPermissionFilters(resolved, filter.permissionFilters) &&
                                             (!filter.demosOnly || matchesDemoFilter(state, item, resolved)) &&
@@ -2259,8 +2240,7 @@ object InventoryActionLogic {
                     state
                         .allLoadedItems(excludeTrash = !filter.includeTrash)
                         .filter {
-                            !it.isLink &&
-                                (minCreationDateSec <= 0 || it.creationDate >= minCreationDateSec) &&
+                            (minCreationDateSec <= 0 || it.creationDate >= minCreationDateSec) &&
                                 matchesFilters(
                                     state = state,
                                     item = it,
@@ -2353,7 +2333,8 @@ object InventoryActionLogic {
                         filter.assetFilter != InventoryAssetFilter.ALL ||
                             selectedAssetTypes.isNotEmpty() ||
                             filter.permissionFilters.isNotEmpty() ||
-                            filter.dateFilter.isActive
+                            filter.dateFilter.isActive ||
+                            filter.hasActiveLinkFilter
                     val inboxFolders =
                         if (!hasNonDemoItemFilter) {
                             directChildren(

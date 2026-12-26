@@ -6,12 +6,13 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.NavMeshStatus
 import app.linkpoint.core.model.NavMeshStatusState
 import app.linkpoint.core.model.PathfindingCharacter
+import app.linkpoint.core.model.PathfindingError
+import app.linkpoint.core.model.PathfindingException
 import app.linkpoint.core.model.PathfindingLinkset
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingState
 import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
@@ -246,7 +247,10 @@ internal class ViewerSessionPathfindingHandler(
             maxResponseBytes = maxResponseBytes,
         )
         if (!response.ok) {
-            throw HttpStatusException(response.status, "$label answered HTTP ${response.status}")
+            throw PathfindingException(
+                error = PathfindingError.HttpError(capabilityName = label, statusCode = response.status),
+                message = "$label answered HTTP ${response.status}",
+            )
         }
         if (response.body.isEmpty()) return emptyMap()
         return Llsd.parseXml(response.body).asLlsdMap()
@@ -267,14 +271,16 @@ internal class ViewerSessionPathfindingHandler(
             val map = getLlsdMap(capUrl, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_AGENT_STATE)
             val canModify = map?.let(PathfindingLlsdCodec::parseAgentState) ?: false
             session._pathfindingState.update {
-                it.copy(isAvailable = true, canModifyNavMesh = canModify, lastError = null)
+                it.copy(isAvailable = true, canModifyNavMesh = canModify, lastError = null, lastErrorReason = null)
             }
             canModify
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
+            val reason = (t as? PathfindingException)?.error ?: PathfindingError.AgentStateLoadFailed
+            val msg = t.message ?: "Failed to load Pathfinding agent state"
             session._pathfindingState.update {
-                it.copy(isAvailable = true, lastError = t.message ?: "Failed to load Pathfinding agent state")
+                it.copy(isAvailable = true, lastError = msg, lastErrorReason = reason)
             }
             false
         }
@@ -296,14 +302,17 @@ internal class ViewerSessionPathfindingHandler(
                     navMeshStatus = status,
                     rebaking = status.state == NavMeshStatusState.BUILDING,
                     lastError = null,
+                    lastErrorReason = null,
                 )
             }
             status
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
+            val reason = (t as? PathfindingException)?.error ?: PathfindingError.NavMeshStatusLoadFailed
+            val msg = t.message ?: "Failed to load navmesh status"
             session._pathfindingState.update {
-                it.copy(isAvailable = true, lastError = t.message ?: "Failed to load navmesh status")
+                it.copy(isAvailable = true, lastError = msg, lastErrorReason = reason)
             }
             null
         }
@@ -316,7 +325,9 @@ internal class ViewerSessionPathfindingHandler(
             session._pathfindingState.value = unavailable
             return Result.success(unavailable)
         }
-        session._pathfindingState.update { it.copy(isAvailable = true, loading = true, lastError = null) }
+        session._pathfindingState.update {
+            it.copy(isAvailable = true, loading = true, lastError = null, lastErrorReason = null)
+        }
         return try {
             val canModify = caps[Caps.CAP_AGENT_STATE]?.takeIf { it.isNotBlank() }?.let { url ->
                 getLlsdMap(url, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_AGENT_STATE)
@@ -359,6 +370,7 @@ internal class ViewerSessionPathfindingHandler(
                 loading = false,
                 rebaking = navStatus.state == NavMeshStatusState.BUILDING,
                 lastError = null,
+                lastErrorReason = null,
                 loaded = true,
             )
             session._pathfindingState.value = next
@@ -366,16 +378,27 @@ internal class ViewerSessionPathfindingHandler(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            val msg = t.message ?: "Failed to refresh Pathfinding state"
-            session._pathfindingState.update { it.copy(loading = false, lastError = msg) }
-            Result.failure(t)
+            val ex = t as? PathfindingException ?: PathfindingException(
+                error = PathfindingError.RefreshFailed,
+                message = t.message ?: "Failed to refresh Pathfinding state",
+                cause = t,
+            )
+            session._pathfindingState.update {
+                it.copy(loading = false, lastError = ex.message, lastErrorReason = ex.error)
+            }
+            Result.failure(ex)
         }
     }
 
     suspend fun requestRebakeNavMesh(): Result<NavMeshStatus> {
         val caps = currentCaps()
         if (!hasRetrieveNavMeshSrc(caps)) {
-            return Result.failure(IllegalStateException("Pathfinding is not available in this region"))
+            val ex = PathfindingException(
+                error = PathfindingError.UnavailableInRegion,
+                message = "Pathfinding is not available in this region",
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            return Result.failure(ex)
         }
         val state = session._pathfindingState.value
         val canModify = if (state.canModifyNavMesh) {
@@ -386,12 +409,24 @@ internal class ViewerSessionPathfindingHandler(
             false
         }
         if (!canModify) {
-            return Result.failure(IllegalStateException("You do not have permission to modify the region navmesh"))
+            val ex = PathfindingException(
+                error = PathfindingError.PermissionDeniedNavMesh,
+                message = "You do not have permission to modify the region navmesh",
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            return Result.failure(ex)
         }
         val capUrl = caps[Caps.CAP_NAV_MESH_GENERATION_STATUS]?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalStateException("NavMeshGenerationStatus capability is unavailable"))
+            ?: run {
+                val ex = PathfindingException(
+                    error = PathfindingError.CapabilityUnavailable(Caps.CAP_NAV_MESH_GENERATION_STATUS),
+                    message = "NavMeshGenerationStatus capability is unavailable",
+                )
+                session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+                return Result.failure(ex)
+            }
 
-        session._pathfindingState.update { it.copy(rebaking = true, lastError = null) }
+        session._pathfindingState.update { it.copy(rebaking = true, lastError = null, lastErrorReason = null) }
         return try {
             val body = Llsd.toXml(PathfindingLlsdCodec.encodeRebakeRequest()).toByteArray(Charsets.UTF_8)
             val response = session.http.post(
@@ -403,7 +438,13 @@ internal class ViewerSessionPathfindingHandler(
                 maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
             )
             if (!response.ok) {
-                throw HttpStatusException(response.status, "NavMeshGenerationStatus answered HTTP ${response.status}")
+                throw PathfindingException(
+                    error = PathfindingError.HttpError(
+                        capabilityName = Caps.CAP_NAV_MESH_GENERATION_STATUS,
+                        statusCode = response.status,
+                    ),
+                    message = "NavMeshGenerationStatus answered HTTP ${response.status}",
+                )
             }
             val parsed = response.body.takeIf { it.isNotEmpty() }
                 ?.let { Llsd.parseXml(it).asLlsdMap() }
@@ -419,15 +460,22 @@ internal class ViewerSessionPathfindingHandler(
                     navMeshStatus = nextStatus,
                     rebaking = nextStatus.state == NavMeshStatusState.BUILDING,
                     lastError = null,
+                    lastErrorReason = null,
                 )
             }
             Result.success(nextStatus)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            val msg = t.message ?: "Failed to trigger navmesh rebake"
-            session._pathfindingState.update { it.copy(rebaking = false, lastError = msg) }
-            Result.failure(t)
+            val ex = t as? PathfindingException ?: PathfindingException(
+                error = PathfindingError.RebakeFailed,
+                message = t.message ?: "Failed to trigger navmesh rebake",
+                cause = t,
+            )
+            session._pathfindingState.update {
+                it.copy(rebaking = false, lastError = ex.message, lastErrorReason = ex.error)
+            }
+            Result.failure(ex)
         }
     }
 
@@ -474,7 +522,12 @@ internal class ViewerSessionPathfindingHandler(
     ): Result<Unit> {
         val caps = currentCaps()
         if (!hasRetrieveNavMeshSrc(caps)) {
-            return Result.failure(IllegalStateException("Pathfinding is not available in this region"))
+            val ex = PathfindingException(
+                error = PathfindingError.UnavailableInRegion,
+                message = "Pathfinding is not available in this region",
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            return Result.failure(ex)
         }
         val state = session._pathfindingState.value
         val canModify = if (state.canModifyNavMesh) {
@@ -485,12 +538,29 @@ internal class ViewerSessionPathfindingHandler(
             false
         }
         if (!canModify) {
-            return Result.failure(IllegalStateException("You do not have permission to modify navmesh properties"))
+            val ex = PathfindingException(
+                error = PathfindingError.PermissionDeniedNavMesh,
+                message = "You do not have permission to modify navmesh properties",
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            return Result.failure(ex)
         }
         val capUrl = caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES]?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalStateException("ObjectNavMeshProperties capability is unavailable"))
+            ?: run {
+                val ex = PathfindingException(
+                    error = PathfindingError.CapabilityUnavailable(Caps.CAP_OBJECT_NAV_MESH_PROPERTIES),
+                    message = "ObjectNavMeshProperties capability is unavailable",
+                )
+                session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+                return Result.failure(ex)
+            }
         if (useType == PathfindingLinksetUseType.UNKNOWN) {
-            return Result.failure(IllegalArgumentException("Cannot save UNKNOWN Pathfinding linkset type"))
+            val ex = PathfindingException(
+                error = PathfindingError.InvalidLinksetUseType,
+                message = "Cannot save UNKNOWN Pathfinding linkset type",
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            return Result.failure(ex)
         }
 
         return try {
@@ -508,7 +578,13 @@ internal class ViewerSessionPathfindingHandler(
                 maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
             )
             if (!response.ok) {
-                throw HttpStatusException(response.status, "ObjectNavMeshProperties answered HTTP ${response.status}")
+                throw PathfindingException(
+                    error = PathfindingError.HttpError(
+                        capabilityName = Caps.CAP_OBJECT_NAV_MESH_PROPERTIES,
+                        statusCode = response.status,
+                    ),
+                    message = "ObjectNavMeshProperties answered HTTP ${response.status}",
+                )
             }
             val nextWalkability = walkability?.clamped()
             session._pathfindingState.update { current ->
@@ -542,22 +618,32 @@ internal class ViewerSessionPathfindingHandler(
                     linksets = updatedLinksets,
                     navMeshStatus = updatedStatus,
                     lastError = null,
+                    lastErrorReason = null,
                 )
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            val msg = t.message ?: "Failed to update Pathfinding linkset properties"
-            session._pathfindingState.update { it.copy(lastError = msg) }
-            Result.failure(t)
+            val ex = t as? PathfindingException ?: PathfindingException(
+                error = PathfindingError.LinksetUpdateFailed,
+                message = t.message ?: "Failed to update Pathfinding linkset properties",
+                cause = t,
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            Result.failure(ex)
         }
     }
 
     suspend fun updateTerrainWalkability(walkability: PathfindingWalkability): Result<Unit> {
         val caps = currentCaps()
         if (!hasRetrieveNavMeshSrc(caps)) {
-            return Result.failure(IllegalStateException("Pathfinding is not available in this region"))
+            val ex = PathfindingException(
+                error = PathfindingError.UnavailableInRegion,
+                message = "Pathfinding is not available in this region",
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            return Result.failure(ex)
         }
         val state = session._pathfindingState.value
         val canModify = if (state.canModifyNavMesh) {
@@ -568,10 +654,22 @@ internal class ViewerSessionPathfindingHandler(
             false
         }
         if (!canModify) {
-            return Result.failure(IllegalStateException("You do not have permission to modify terrain walkability"))
+            val ex = PathfindingException(
+                error = PathfindingError.PermissionDeniedTerrain,
+                message = "You do not have permission to modify terrain walkability",
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            return Result.failure(ex)
         }
         val capUrl = caps[Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES]?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalStateException("TerrainNavMeshProperties capability is unavailable"))
+            ?: run {
+                val ex = PathfindingException(
+                    error = PathfindingError.CapabilityUnavailable(Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES),
+                    message = "TerrainNavMeshProperties capability is unavailable",
+                )
+                session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+                return Result.failure(ex)
+            }
 
         val clamped = walkability.clamped()
         return try {
@@ -584,7 +682,13 @@ internal class ViewerSessionPathfindingHandler(
                 maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
             )
             if (!response.ok) {
-                throw HttpStatusException(response.status, "TerrainNavMeshProperties answered HTTP ${response.status}")
+                throw PathfindingException(
+                    error = PathfindingError.HttpError(
+                        capabilityName = Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES,
+                        statusCode = response.status,
+                    ),
+                    message = "TerrainNavMeshProperties answered HTTP ${response.status}",
+                )
             }
             session._pathfindingState.update { current ->
                 val updatedStatus = if (current.navMeshStatus.state == NavMeshStatusState.COMPLETE ||
@@ -599,15 +703,20 @@ internal class ViewerSessionPathfindingHandler(
                     terrainWalkability = clamped,
                     navMeshStatus = updatedStatus,
                     lastError = null,
+                    lastErrorReason = null,
                 )
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            val msg = t.message ?: "Failed to update terrain walkability"
-            session._pathfindingState.update { it.copy(lastError = msg) }
-            Result.failure(t)
+            val ex = t as? PathfindingException ?: PathfindingException(
+                error = PathfindingError.TerrainWalkabilityUpdateFailed,
+                message = t.message ?: "Failed to update terrain walkability",
+                cause = t,
+            )
+            session._pathfindingState.update { it.copy(lastError = ex.message, lastErrorReason = ex.error) }
+            Result.failure(ex)
         }
     }
 }
