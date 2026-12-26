@@ -236,8 +236,8 @@ object UiInteractionAudioScanner {
     private fun isAllowedAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_AUDIO_PRIMITIVE_FILES ||
         (normalizedPath.startsWith("ui/") && normalizedPath.removePrefix("ui/") in ALLOWED_AUDIO_PRIMITIVE_FILES)
 
-    private fun isAllowedWearAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES ||
-        (normalizedPath.startsWith("ui/") && normalizedPath.removePrefix("ui/") in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES)
+    // scanWearDirectory paths are relative to the Wear ui root; no nested alias is valid.
+    private fun isAllowedWearAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES
 
     fun scanDirectory(root: File): List<Violation> {
         val violations = mutableListOf<Violation>()

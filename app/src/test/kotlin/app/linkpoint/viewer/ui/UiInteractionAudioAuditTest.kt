@@ -462,10 +462,12 @@ class UiInteractionAudioAuditTest {
             listOf(3, 5, 9),
             UiInteractionAudioScanner.scanWearSource("WearUiAudio.kt", primitive).map { it.lineNumber },
         )
-        assertEquals(
-            listOf(3, 5, 7, 8, 9),
-            UiInteractionAudioScanner.scanWearSource("nested/WearUiAudio.kt", primitive).map { it.lineNumber },
-        )
+        for (nested in listOf("nested/WearUiAudio.kt", "ui/WearUiAudio.kt")) {
+            assertEquals(
+                listOf(3, 5, 7, 8, 9),
+                UiInteractionAudioScanner.scanWearSource(nested, primitive).map { it.lineNumber },
+            )
+        }
     }
 
     @Test
