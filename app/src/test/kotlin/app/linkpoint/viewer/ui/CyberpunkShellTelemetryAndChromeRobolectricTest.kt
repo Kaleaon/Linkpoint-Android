@@ -1535,4 +1535,48 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun cyberpunkShellHighContrastOverrideExposesElevatedFloorsAndRendersTelemetryStrip() {
+        var observedHighContrast = false
+        var observedTextFloor = 0.0
+        var observedChromeFloor = 0.0
+        var observedHudBorderWidth = 0.dp
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("vaporwave"),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = true,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedHighContrast = look.highContrast
+                observedTextFloor = look.textFloor
+                observedChromeFloor = look.chromeFloor
+                observedHudBorderWidth = look.hudOverlayBorderWidth
+                Box(modifier = Modifier.size(1024.dp, 768.dp)) {
+                    CyberpunkShell(
+                        state = makeState(
+                            isWide = true,
+                            telemetry = ShellTelemetrySummary(
+                                fps = 60,
+                                simStatus = "SIM OK",
+                                regionName = "Ahern",
+                                connectionState = ConnectionState.CONNECTED,
+                            ),
+                        ),
+                    ) {
+                        Text("World")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("LocalLinkpointLook.highContrast must be true", observedHighContrast)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_TEXT, observedTextFloor, 0.0)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_CHROME, observedChromeFloor, 0.0)
+        assertEquals(2.dp, observedHudBorderWidth)
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
+    }
 }

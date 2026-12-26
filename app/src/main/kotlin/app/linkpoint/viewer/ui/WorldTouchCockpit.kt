@@ -230,6 +230,7 @@ fun WorldTouchCockpit(
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
@@ -256,6 +257,7 @@ fun WorldTouchCockpit(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = cs.background,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -648,6 +650,7 @@ private fun TouchCockpitHeader(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
+            highContrast = look.highContrast,
         )
     } else {
         null

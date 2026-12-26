@@ -4828,6 +4828,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
                 colorScheme = cs,
                 cutSize = effectiveCornerRadius,
                 cornerRadii = asymmetricCornerRadii,
+                highContrast = LocalLinkpointLook.current.highContrast,
             )
         }
 

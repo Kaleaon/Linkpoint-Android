@@ -3228,7 +3228,7 @@ private fun RadarPlotCanvas(
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
     }
-    val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor) {
+    val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor, highContrast) {
         if (navChrome == NavChrome.CYBERPUNK) {
             resolveCyberpunkRadarColors(
                 primary = primary,
@@ -3236,6 +3236,7 @@ private fun RadarPlotCanvas(
                 tertiary = tertiary,
                 okColor = okColor,
                 radarSurfaceColor = radarSurfaceColor,
+                highContrast = highContrast,
             )
         } else {
             null

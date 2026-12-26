@@ -131,7 +131,13 @@ internal fun modalChromeTokens(
         resolvedLook = resolved,
         glassEnabled = glassEnabled,
     )
-    val (headerFg, headerBgRef) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
+    val (headerFg, headerBgRef) = LookResolver.headerColorsFor(
+        layout = pack,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        extra = extra,
+        highContrast = resolved.highContrast,
+    )
 
     val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED

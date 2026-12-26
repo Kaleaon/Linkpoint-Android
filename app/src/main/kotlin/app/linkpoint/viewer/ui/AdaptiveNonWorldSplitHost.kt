@@ -464,6 +464,7 @@ internal fun NonWorldSplitHost(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -523,6 +524,7 @@ internal fun NonWorldSplitHost(
                 colorScheme = cs,
                 cutSize = 5.dp,
                 showTopEdgeTicks = false,
+                highContrast = look.highContrast,
             )
 
             else -> Modifier
@@ -593,6 +595,7 @@ internal fun NonWorldSplitHost(
                 colorScheme = cs,
                 cutSize = 5.dp,
                 showTopEdgeTicks = false,
+                highContrast = look.highContrast,
             )
 
             else -> Modifier
@@ -663,6 +666,7 @@ internal fun NonWorldSplitHost(
             colorScheme = cs,
             cutSize = 4.dp,
             showTopEdgeTicks = false,
+            highContrast = look.highContrast,
         )
 
         else -> Modifier

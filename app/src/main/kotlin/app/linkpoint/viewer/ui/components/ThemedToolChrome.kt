@@ -205,9 +205,10 @@ internal fun panelHeaderColors(
     accentColor: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
+    highContrast: Boolean = false,
 ): Pair<Color, Color> {
     val pack = LayoutPacks.ALL.firstOrNull { it.navChrome == navChrome } ?: LayoutPacks.DEFAULT
-    return LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
+    return LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra, highContrast = highContrast)
 }
 
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
@@ -330,7 +331,13 @@ internal fun panelChromeStyle(
     val look = pack.look
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
     val chromeProfile = resolved.chromeProfile
-    val (headerFg, _) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
+    val (headerFg, _) = LookResolver.headerColorsFor(
+        layout = pack,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        extra = extra,
+        highContrast = resolved.highContrast,
+    )
 
     val shape: Shape = resolved.panelShape
     val containerColor = resolveChromeSurfaceContainerColor(
@@ -360,9 +367,9 @@ internal fun panelChromeStyle(
             color = ColorContrast.ensureMinContrast(
                 accentColor,
                 if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
-                ColorContrast.WCAG_AA_CHROME,
+                resolved.chromeFloor,
             ),
-            width = 1.25.dp,
+            width = if (resolved.highContrast) resolved.controlBorderWidth else 1.25.dp,
         )
 
         look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
@@ -426,7 +433,11 @@ internal fun panelChromeStyle(
         (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
             look.head == HeadStyle.TITLEBAR -> accentColor
 
-        look.card == CardStyle.CHAMFER -> accentColor.copy(alpha = 0.14f)
+        look.card == CardStyle.CHAMFER -> if (resolved.highContrast) {
+            Color.Transparent
+        } else {
+            accentColor.copy(alpha = 0.14f)
+        }
 
         chromeProfile == ChromeProfile.TERMINAL_CRT -> accentColor.copy(alpha = 0.14f)
 
@@ -591,7 +602,7 @@ internal fun panelChromeStyle(
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
             subtitleColor,
             effectiveHeaderBackground,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         else -> subtitleColor
@@ -1187,38 +1198,41 @@ internal fun cyberpunkTacticalColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean = false,
 ): CyberpunkTacticalColors {
     val bg = surfaceBackground.copy(alpha = 1f)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     val border = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val tick = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val telemetryActive = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val telemetryIdle = ColorContrast.ensureMinContrast(
         fg = colorScheme.secondary,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val divider = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val labelColor = ColorContrast.bestOnColor(
         container = bg,
         preferred = accentColor,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return CyberpunkTacticalColors(
         border = border,
@@ -1308,11 +1322,13 @@ internal fun Modifier.cyberpunkTacticalFrameForSurface(
     strokeWidth: Dp = 2.dp,
     showTopEdgeTicks: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    highContrast: Boolean = false,
 ): Modifier {
     val tacticalColors = cyberpunkTacticalColors(
         colorScheme = colorScheme,
         accentColor = accentColor,
         surfaceBackground = containerColor,
+        highContrast = highContrast,
     )
     return cyberpunkTacticalFrame(
         borderColor = tacticalColors.border,
@@ -1364,10 +1380,12 @@ fun CyberpunkTelemetryHeaderRule(
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalLinkpointLook.current.highContrast
     val tactical = cyberpunkTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
     )
     Canvas(modifier = modifier.clipToBounds()) {
         if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
@@ -2149,6 +2167,7 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
     )
+    val highContrast = LocalLinkpointLook.current.highContrast
     return themedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
@@ -2163,6 +2182,7 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         glassEnabled = glassEnabled,
         cornerRadii = cornerRadii,
         artDecoMetallicStyle = artDecoMetallicStyle,
+        highContrast = highContrast,
     )
 }
 
@@ -2180,6 +2200,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
     artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
+    highContrast: Boolean = false,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -2269,6 +2290,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 colorScheme = colorScheme,
                 accentColor = accentColor,
                 surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+                highContrast = highContrast,
             )
             treatmentModifier.cyberpunkCornerTicks(
                 color = tactical.tick,

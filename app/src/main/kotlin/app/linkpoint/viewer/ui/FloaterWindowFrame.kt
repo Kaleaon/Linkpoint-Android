@@ -253,7 +253,9 @@ internal fun resolveCyberpunkFloaterTickColors(
     titleBarBackground: Color,
     isFocused: Boolean,
     shaded: Boolean = false,
+    highContrast: Boolean = false,
 ): CyberpunkFloaterTickColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val accent = if (isFocused) colorScheme.primary else colorScheme.outlineVariant
     val opaqueWindowSurface = windowSurface.copy(alpha = 1f)
     val opaqueTitleBarBackground = ColorContrast.compositeOver(
@@ -265,12 +267,12 @@ internal fun resolveCyberpunkFloaterTickColors(
         topColor = ColorContrast.ensureMinContrast(
             fg = accent,
             bg = opaqueTitleBarBackground,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
         bottomColor = ColorContrast.ensureMinContrast(
             fg = accent,
             bg = bottomSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
     )
 }
@@ -690,6 +692,7 @@ internal fun FloaterWindowFrame(
                                 titleBarBackground = titleBarBackground,
                                 isFocused = isFocused,
                                 shaded = shaded,
+                                highContrast = LocalLinkpointLook.current.highContrast,
                             )
                             Modifier
                                 .cyberpunkCornerTicks(
