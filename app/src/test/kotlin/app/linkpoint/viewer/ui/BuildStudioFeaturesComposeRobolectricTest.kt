@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -472,6 +475,88 @@ class BuildStudioFeaturesComposeRobolectricTest {
     fun numericFieldRowsStackVerticallyWhenNarrow() {
         setEditableFeaturesTab(containerWidth = 300.dp)
 
+        assertVerticalColumn(
+            listOf(
+                "features_flexible_force_x",
+                "features_flexible_force_y",
+                "features_flexible_force_z",
+            ),
+        )
+        assertVerticalColumn(
+            listOf(
+                "features_physics_density",
+                "features_physics_friction",
+            ),
+        )
+        assertVerticalColumn(
+            listOf(
+                "features_physics_restitution",
+                "features_physics_gravity",
+            ),
+        )
+    }
+
+    @Test
+    fun numericFieldRowsAndReflectionProbeNearClipStackAtLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val objId = UUID.randomUUID()
+        val selected = SimObject(
+            localId = 89L,
+            fullId = objId,
+            hasFlexible = true,
+            flexible = FlexibleParams(),
+            reflectionProbe = ReflectionProbeParams(
+                ambiance = 0.35f,
+                clipDistance = 0.25f,
+                isBox = true,
+                isDynamic = true,
+                isMirror = false,
+            ),
+        )
+        val modifiableInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = UUID.randomUUID(),
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+            everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(420.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        BuildStudioFeaturesTab(
+                            backend = LiveSessionBuildBackend(
+                                session = app.host.session,
+                                disconnectedMessage = "Disconnected",
+                            ),
+                            selectedObject = selected,
+                            inspectInfo = modifiableInfo,
+                            inventoryState = InventoryState(),
+                            capabilities = emptyMap(),
+                            isConnected = true,
+                            host = app.host,
+                            onOpenAssetPicker = { _, _, _ -> },
+                            onStatus = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertVerticalColumn(
+            listOf(
+                "features_reflection_probe_near_clip",
+                "features_reflection_probe_apply",
+            ),
+        )
         assertVerticalColumn(
             listOf(
                 "features_flexible_force_x",

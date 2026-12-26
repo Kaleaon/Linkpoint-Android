@@ -1090,6 +1090,17 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
+    /** Claim the exact pending lure once, including against stale callbacks from prior sessions. */
+    private fun claimPendingLure(lure: PendingOffer.Lure): Boolean {
+        with(session) {
+            while (true) {
+                val current = _offers.value
+                if (lure !in current) return false
+                if (_offers.compareAndSet(current, current.filterNot { it == lure })) return true
+            }
+        }
+    }
+
     fun acceptOffer(offer: PendingOffer) {
         with(session) {
             requireConnected()
@@ -1100,12 +1111,19 @@ internal class ViewerSessionMapLandmarkHandler(
                         _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
                         return
                     }
+                    val acceptedAgent = agentIdBacking ?: return
+                    val acceptedSession = sessionIdBacking ?: return
+                    if (!claimPendingLure(offer)) return
                     val lure = offer.id
                     recordDepartureForHistory()
-                    startTeleportSession(offer.fromName.ifBlank { "Destination" })
+                    val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
                     scope.launch {
                         settleChildren()
-                        sendTeleportRequest(Messages.teleportLureRequest(agentId, sessionId, lure))
+                        if (_state.value != ConnectionState.CONNECTED ||
+                            agentIdBacking != acceptedAgent || sessionIdBacking != acceptedSession ||
+                            _teleportSession.value?.attemptId != attempt
+                        ) return@launch
+                        sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
                     }
                 }
 
@@ -1196,7 +1214,9 @@ internal class ViewerSessionMapLandmarkHandler(
                     return
                 }
             }
-            _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer !is PendingOffer.Lure) {
+                _offers.update { list -> list.filterNot { it.id == offer.id } }
+            }
             if (offer is PendingOffer.Lure) {
                 recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
             }
@@ -1209,7 +1229,8 @@ internal class ViewerSessionMapLandmarkHandler(
             requireConnected()
             when (offer) {
                 is PendingOffer.Lure -> {
-                    // Lure refusal requires no TeleportLureRequest; remove from banner cleanly.
+                    // Lure refusal requires no TeleportLureRequest; claim the pending offer once.
+                    if (!claimPendingLure(offer)) return
                 }
 
                 is PendingOffer.Friend -> {
@@ -1278,7 +1299,9 @@ internal class ViewerSessionMapLandmarkHandler(
                     return
                 }
             }
-            _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer !is PendingOffer.Lure) {
+                _offers.update { list -> list.filterNot { it.id == offer.id } }
+            }
             if (offer is PendingOffer.Lure) {
                 recordResolvedLure(offer, LureResponseStatus.DECLINED)
             }

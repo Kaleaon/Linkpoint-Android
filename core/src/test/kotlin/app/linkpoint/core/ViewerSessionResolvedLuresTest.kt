@@ -63,6 +63,15 @@ class ViewerSessionResolvedLuresTest {
                 assertEquals(declinedLure, session.resolvedLures.value[1].lure)
                 assertEquals(LureResponseStatus.DECLINED, session.resolvedLures.value[1].status)
 
+                // Captured callbacks must not rewrite a resolved lure or initiate a stale teleport.
+                val resolved = session.resolvedLures.value
+                val activeAttempt = session.teleportSession.value?.attemptId
+                session.declineOffer(acceptedLure)
+                session.acceptOffer(declinedLure)
+                assertEquals(resolved, session.resolvedLures.value)
+                assertEquals(activeAttempt, session.teleportSession.value?.attemptId)
+                assertTrue(session.offers.value.isEmpty())
+
                 session.logout()
                 assertTrue(session.offers.value.isEmpty())
                 assertTrue(session.resolvedLures.value.isEmpty())

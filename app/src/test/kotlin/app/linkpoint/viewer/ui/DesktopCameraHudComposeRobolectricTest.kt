@@ -30,6 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,6 +42,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -56,9 +61,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -1782,23 +1787,35 @@ class DesktopCameraHudComposeRobolectricTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun desktopCameraHudExposesOverlayPaneSemanticsAndDismissesOnEscape() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedPaneTitle = app.getString(R.string.desktop_camera_hud_title)
+    fun desktopCameraHudExposesOverlayPaneTraversalAndDismissesOnEscape() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedTitle = context.getString(R.string.desktop_camera_hud_title)
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var hudVisible by mutableStateOf(true)
         var closeCount = 0
+        var parentEscapeCount = 0
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
-                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
-                    Box(Modifier.fillMaxSize()) {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                                    parentEscapeCount++
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                    ) {
                         if (hudVisible) {
                             DesktopCameraHud(
                                 camMode = CameraMode.ORBIT,
                                 onAction = {},
                                 onClose = {
-                                    closeCount += 1
+                                    closeCount++
                                     hudVisible = false
                                 },
                                 modifier = Modifier.align(Alignment.BottomEnd),
@@ -1812,47 +1829,46 @@ class DesktopCameraHudComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("desktop_camera_hud")
             .assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, expectedPaneTitle))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.IsTraversalGroup, true))
+            .assert(
+                SemanticsMatcher("paneTitle == '$expectedTitle' and isTraversalGroup == true") { node ->
+                    node.config.getOrNull(SemanticsProperties.PaneTitle) == expectedTitle &&
+                        node.config.getOrNull(SemanticsProperties.IsTraversalGroup) == true
+                },
+            )
 
         val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
-            .requestFocus()
+            .performSemanticsAction(SemanticsActions.RequestFocus)
             .assertIsFocused()
             .performKeyInput {
                 pressKey(Key.Escape)
             }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
         assertEquals(1, closeCount)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
-        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        assertEquals(0, parentEscapeCount)
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun desktopCameraHudIgnoresNonEscapeKeysAndKeyUpEvents() {
+    fun desktopCameraHudIgnoresNonEscapeKeysAndEscapeKeyUp() {
         val capturedSounds = mutableListOf<UiInteractionSound>()
-        var hudVisible by mutableStateOf(true)
         var closeCount = 0
         var hostView: View? = null
 
         composeRule.setContent {
             hostView = LocalView.current
-            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
-                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
                     Box(Modifier.fillMaxSize()) {
-                        if (hudVisible) {
-                            DesktopCameraHud(
-                                camMode = CameraMode.ORBIT,
-                                onAction = {},
-                                onClose = {
-                                    closeCount += 1
-                                    hudVisible = false
-                                },
-                                modifier = Modifier.align(Alignment.BottomEnd),
-                            )
-                        }
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = { closeCount++ },
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        )
                     }
                 }
             }
@@ -1860,23 +1876,33 @@ class DesktopCameraHudComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
-            .requestFocus()
+            .performSemanticsAction(SemanticsActions.RequestFocus)
             .assertIsFocused()
             .performKeyInput {
-                pressKey(Key.DirectionUp)
-                pressKey(Key.DirectionLeft)
-                pressKey(Key.A)
+                pressKey(Key.DirectionRight)
+                pressKey(Key.Tab)
+                pressKey(Key.Back)
             }
-        val _ = composeRule.runOnIdle {
-            checkNotNull(hostView).dispatchKeyEvent(
+        composeRule.runOnIdle {
+            val _ = requireNotNull(hostView).dispatchKeyEvent(
                 AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_ESCAPE),
             )
         }
         composeRule.waitForIdle()
 
-        assertEquals(0, closeCount)
-        assertTrue("Non-Escape keys and KeyUp must not play DRAWER_CLOSE audio", capturedSounds.isEmpty())
         val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        assertEquals(0, closeCount)
+        assertTrue("Expected no audio feedback for non-Escape keys or Escape KeyUp, got $capturedSounds", capturedSounds.isEmpty())
+
+        // Verify a full Escape KeyDown + KeyUp press while still mounted only fires onClose once (ignoring KeyUp).
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performKeyInput {
+                pressKey(Key.Escape)
+            }
+        composeRule.waitForIdle()
+
+        assertEquals(1, closeCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
