@@ -56,7 +56,6 @@ FIXTURE_FILES = (
     "docs/android-kotlin-README.md",
     "gradle.properties",
     "gradle/libs.versions.toml",
-    "gradle/signing.gradle.kts",
     "gradle/verification-metadata.xml",
     "gradlew",
     "macrobenchmark/build.gradle.kts",
@@ -522,13 +521,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, app-build]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, core-and-mockgrid, app-checks]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, core-and-mockgrid, app-compile-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
@@ -1715,6 +1714,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_pub.returncode, 0)
         self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
 
+    def test_fails_when_core_workflows_drop_scoped_label_concurrency_or_job_guards(self) -> None:
+        cases = (
+            (
+                "ci_noop_concurrency",
+                ".github/workflows/ci.yml",
+                "format('ci-noop-{0}', github.run_id)",
+                "format('ci-shared-{0}', github.event.pull_request.number)",
+                "ci.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+            (
+                "ci_verify_label_guard",
+                ".github/workflows/ci.yml",
+                " && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
+                "",
+                "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+            (
+                "opensim_noop_concurrency",
+                ".github/workflows/opensim-live.yml",
+                "format('opensim-live-noop-{0}', github.run_id)",
+                "format('opensim-live-shared-{0}', github.event.pull_request.number)",
+                "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events",
+            ),
+            (
+                "sensitive_noop_concurrency",
+                ".github/workflows/sensitive-path-gate.yml",
+                "format('sensitive-path-gate-noop-{0}', github.run_id)",
+                "format('sensitive-path-gate-shared-{0}', github.event.pull_request.number)",
+                "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+        )
+        for case_name, rel_path, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_path
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_msg, result.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
@@ -1864,7 +1906,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "gradlew",
             "gradlew.bat",
             "gradle/wrapper/",
-            "gradle/signing.gradle.kts",
+            "build-logic/",
             "app/build.gradle.kts",
             "world/build.gradle.kts",
             "core/build.gradle.kts",
@@ -2399,7 +2441,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, app-checks]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, app-build]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 90\n"

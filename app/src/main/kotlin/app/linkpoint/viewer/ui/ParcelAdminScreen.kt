@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -465,6 +464,7 @@ private class ParcelAdminScreenState(
                 } else {
                     liveParcel.snapshotId ?: Messages.NULL_UUID
                 },
+                seeAvatars = if (action == ParcelSaveAction.FLAGS) currentDraft.seeAvatars else liveParcel.seeAvatars,
             )
         if (!sent) {
             retryAction = null
@@ -618,12 +618,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
             hasLandResourcesCap = hasLandResourcesCap,
         )
 
-        DisposableEffect(host.worldInput) {
-            onDispose {
-                host.worldInput.textInputFocused = false
-            }
-        }
-
         LaunchedEffect(activeTab, p?.localId) {
             if (p != null && p.localId >= 0) {
                 when (activeTab) {
@@ -693,9 +687,19 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+        val contentWidthPolicy = if (
+            p != null &&
+            activeDraft != null &&
+            activeTab == ParcelAdminTab.TERRAFORM &&
+            landToolMode == ParcelLandToolMode.PARCEL_BOUNDS
+        ) {
+            PanelContentWidthPolicy.FULL_WORKSPACE
+        } else {
+            PanelContentWidthPolicy.READING
+        }
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
-            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            widthPolicy = contentWidthPolicy,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
             } else {
@@ -722,7 +726,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     }
                 },
                 fillHeight = true,
-                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+                widthPolicy = contentWidthPolicy,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -1066,6 +1070,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 p = p,
                                 activeDraft = activeDraft,
                                 canManage = canManage,
+                                hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
                                 isConnected = isConnected,
                             )
                         }
@@ -1745,6 +1750,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     p: ParcelInfo,
     activeDraft: ParcelEditDraft,
     canManage: Boolean,
+    hasParcelPropertiesUpdateCap: Boolean,
     isConnected: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1909,6 +1915,80 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
         onDraftChange = { draft = it },
         onChooseSnapshot = { activeTexturePickerTarget = ParcelTexturePickerTarget.PLACE_SNAPSHOT },
     )
+
+    val seeAvatarsSupported = hasParcelPropertiesUpdateCap && p.haveNewParcelLimitData
+    val seeAvatarsEnabled = canManage && seeAvatarsSupported
+    val seeAvatarsChecked = if (seeAvatarsSupported) activeDraft.seeAvatars else true
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_avatar_privacy_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(LocalLinkpointDensity.current.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.VisibilityOff,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_avatar_privacy_title))
+            }
+            if (!seeAvatarsSupported) {
+                Text(
+                    text = stringResource(R.string.settings_parcel_admin_see_avatars_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_see_avatars_unsupported_note"),
+                )
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_see_avatars_title),
+                summary = stringResource(R.string.settings_parcel_admin_see_avatars_summary),
+                checked = seeAvatarsChecked,
+                onCheckedChange = { on ->
+                    if (seeAvatarsEnabled) {
+                        draft = activeDraft.withSeeAvatars(on)
+                    }
+                },
+                enabled = seeAvatarsEnabled,
+                modifier = Modifier.testTag("parcel_see_avatars_switch"),
+            )
+            if (seeAvatarsSupported && !seeAvatarsChecked) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    modifier = Modifier.testTag("parcel_see_avatars_private_caption"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_parcel_admin_see_avatars_private_caption),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                    )
+                }
+            }
+        }
+    }
 
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
     val flagDefs =

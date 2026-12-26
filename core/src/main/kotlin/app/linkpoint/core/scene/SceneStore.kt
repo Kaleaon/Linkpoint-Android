@@ -1721,6 +1721,26 @@ class SceneStore(
         }
     }
 
+    /** Current timestamp from this store's monotonic clock (nanoseconds). */
+    fun currentTimeNanos(): Long = clockNanos()
+
+    /** True when [o] has non-zero local angular velocity eligible for client-side rotation. */
+    fun hasActiveAngularVelocity(o: SimObject): Boolean = hasActiveLocalAngularKinematics(o)
+
+    /**
+     * True when [o] or any ancestor up to and including [root] has active local angular velocity.
+     */
+    fun hasActiveRelativeKinematics(o: SimObject, root: SimObject): Boolean {
+        var cur = o
+        var depth = 0
+        while (true) {
+            if (hasActiveLocalAngularKinematics(cur)) return true
+            if (cur.localId == root.localId) return false
+            cur = objects[cur.parentId] ?: return false
+            if (++depth > 8) return false
+        }
+    }
+
     private fun hasActiveLocalLinearKinematics(o: SimObject): Boolean = o.parentId == 0L && (
         o.velocity.dot(o.velocity) > KINEMATICS_EPS_SQ ||
             o.acceleration.dot(o.acceleration) > KINEMATICS_EPS_SQ
@@ -1739,22 +1759,25 @@ class SceneStore(
             return o.position to o.rotation
         }
         val ts = st?.timestampNanos ?: o.motionTimestampNanos
-        val rawDt = if (ts > 0L) ((nowNanos - ts) * 1e-9).toFloat().coerceAtLeast(0f) else 0f
-        val dt = rawDt.coerceAtMost(MAX_EXTRAPOLATION_SECONDS)
-        val extrapPos = if (hasLinear && dt > 0f) {
-            o.position + o.velocity * dt + o.acceleration * (0.5f * dt * dt)
+        val rawDtSeconds = if (ts > 0L) ((nowNanos - ts) * 1e-9).coerceAtLeast(0.0) else 0.0
+        val clampedDt = rawDtSeconds.coerceAtMost(MAX_EXTRAPOLATION_SECONDS.toDouble())
+        val linearDt = clampedDt.toFloat()
+        val clampAngular = o.isAvatar || (o.updateFlags and FLAGS_USE_PHYSICS) != 0L || hasLinear
+        val angularDt = if (clampAngular) clampedDt else rawDtSeconds
+        val extrapPos = if (hasLinear && linearDt > 0f) {
+            o.position + o.velocity * linearDt + o.acceleration * (0.5f * linearDt * linearDt)
         } else {
             o.position
         }
-        val extrapRot = if (hasAngular && dt > 0f) {
-            o.rotation.stepAngularVelocity(o.angularVelocity, dt)
+        val extrapRot = if (hasAngular && angularDt > 0.0) {
+            o.rotation.stepAngularVelocity(o.angularVelocity, angularDt)
         } else {
             o.rotation
         }
-        if (st == null || !st.hasError || rawDt >= ERROR_SETTLE_SECONDS) {
+        if (st == null || !st.hasError || rawDtSeconds >= ERROR_SETTLE_SECONDS.toDouble()) {
             return extrapPos to extrapRot
         }
-        val decay = exp((-rawDt / ERROR_DECAY_TAU_SECONDS).toDouble()).toFloat()
+        val decay = exp(-rawDtSeconds / ERROR_DECAY_TAU_SECONDS.toDouble()).toFloat()
         val finalPos = if (st.hasPosError) extrapPos + st.posError * decay else extrapPos
         val finalRot = if (st.hasRotError) {
             (Quat.slerp(Quat.IDENTITY, st.rotError, decay) * extrapRot).normalized()
@@ -1980,6 +2003,189 @@ class SceneStore(
             if (++depth > 8) return null
         }
         return pos to rot
+    }
+
+    /**
+     * Evaluates [o]'s local rotation at [nowNanos] by integrating active angular velocity
+     * (clamping to [MAX_EXTRAPOLATION_SECONDS] for avatars, physical objects, or linear-moving
+     * objects, and integrating unclamped in double precision for non-physical `llTargetOmega`
+     * prims).
+     */
+    private fun interpolatedLocalRotation(o: SimObject, nowNanos: Long): Quat {
+        if (!hasActiveLocalAngularKinematics(o)) return o.rotation
+        val ts = motionStates[o.localId]?.timestampNanos ?: o.motionTimestampNanos
+        val rawDtSeconds = if (ts > 0L) ((nowNanos - ts) * 1e-9).coerceAtLeast(0.0) else 0.0
+        if (rawDtSeconds <= 0.0) return o.rotation
+        val clampAngular = o.isAvatar || (o.updateFlags and FLAGS_USE_PHYSICS) != 0L || hasActiveLocalLinearKinematics(o)
+        val angularDt = if (clampAngular) rawDtSeconds.coerceAtMost(MAX_EXTRAPOLATION_SECONDS.toDouble()) else rawDtSeconds
+        return if (angularDt > 0.0) o.rotation.stepAngularVelocity(o.angularVelocity, angularDt) else o.rotation
+    }
+
+    /**
+     * Allocation-free scalar equivalent of [interpolatedLocalRotation], writing
+     * `(rx, ry, rz, rw)` into [out] starting at [offset].
+     */
+    private fun interpolatedLocalRotationInto(
+        o: SimObject,
+        nowNanos: Long,
+        out: FloatArray,
+        offset: Int,
+    ) {
+        var rx = o.rotation.x
+        var ry = o.rotation.y
+        var rz = o.rotation.z
+        var rw = o.rotation.w
+        if (hasActiveLocalAngularKinematics(o)) {
+            val ts = motionStates[o.localId]?.timestampNanos ?: o.motionTimestampNanos
+            val rawDtSeconds = if (ts > 0L) ((nowNanos - ts) * 1e-9).coerceAtLeast(0.0) else 0.0
+            val clampAngular = o.isAvatar || (o.updateFlags and FLAGS_USE_PHYSICS) != 0L || hasActiveLocalLinearKinematics(o)
+            val angularDt = if (clampAngular) rawDtSeconds.coerceAtMost(MAX_EXTRAPOLATION_SECONDS.toDouble()) else rawDtSeconds
+            if (angularDt > 0.0) {
+                val ox = o.angularVelocity.x.toDouble()
+                val oy = o.angularVelocity.y.toDouble()
+                val oz = o.angularVelocity.z.toDouble()
+                val speed = kotlin.math.sqrt(ox * ox + oy * oy + oz * oz)
+                val totalAngle = speed * angularDt
+                if (speed.isFinite() && speed >= 1e-6 && totalAngle.isFinite()) {
+                    val twoPi = 2.0 * kotlin.math.PI
+                    var wrapped = totalAngle % twoPi
+                    if (wrapped < 0.0) wrapped += twoPi
+                    if (wrapped >= 1e-6 && (twoPi - wrapped) >= 1e-6) {
+                        val invSpeed = 1.0 / speed
+                        val half = wrapped * 0.5
+                        val s = kotlin.math.sin(half)
+                        val dx = (ox * invSpeed * s).toFloat()
+                        val dy = (oy * invSpeed * s).toFloat()
+                        val dz = (oz * invSpeed * s).toFloat()
+                        val dw = kotlin.math.cos(half).toFloat()
+                        val nrx = dw * rx + dx * rw + dy * rz - dz * ry
+                        val nry = dw * ry - dx * rz + dy * rw + dz * rx
+                        val nrz = dw * rz + dx * ry - dy * rx + dz * rw
+                        val nrw = dw * rw - dx * rx - dy * ry - dz * rz
+                        rx = nrx
+                        ry = nry
+                        rz = nrz
+                        rw = nrw
+                    }
+                }
+                val len = kotlin.math.sqrt(rx * rx + ry * ry + rz * rz + rw * rw)
+                if (len > 1e-6f) {
+                    val inv = 1f / len
+                    rx *= inv
+                    ry *= inv
+                    rz *= inv
+                    rw *= inv
+                } else {
+                    rx = 0f
+                    ry = 0f
+                    rz = 0f
+                    rw = 1f
+                }
+            }
+        }
+        out[offset] = rx
+        out[offset + 1] = ry
+        out[offset + 2] = rz
+        out[offset + 3] = rw
+    }
+
+    /**
+     * Interpolated equivalent of [relativeTransform] at [nowNanos], composing interpolated local
+     * rotations (including continuous non-physical `angularVelocity`) from [o] up to and including
+     * [root]. Returns null when the parent chain is broken or [o] is not under [root] within 8 hops.
+     */
+    fun interpolatedRelativeTransform(
+        o: SimObject,
+        root: SimObject,
+        nowNanos: Long = clockNanos(),
+    ): Pair<Vec3, Quat>? {
+        var pos = o.position
+        var rot = interpolatedLocalRotation(o, nowNanos)
+        var cur = o
+        var depth = 0
+        while (cur.localId != root.localId) {
+            val p = objects[cur.parentId] ?: return null
+            val pRot = interpolatedLocalRotation(p, nowNanos)
+            pos = p.position + pRot.rotate(pos)
+            rot = (pRot * rot).normalized()
+            cur = p
+            if (++depth > 8) return null
+        }
+        return pos to rot
+    }
+
+    /**
+     * Allocation-free equivalent of [interpolatedRelativeTransform], writing
+     * `(px, py, pz, rx, ry, rz, rw)` into [out] starting at [offset].
+     * Returns `true` when [o] reaches [root] within 8 hops, or `false` without mutating [out]
+     * if the parent chain is broken or cyclic.
+     */
+    fun interpolatedRelativeTransformInto(
+        o: SimObject,
+        root: SimObject,
+        out: FloatArray,
+        offset: Int = 0,
+        nowNanos: Long = clockNanos(),
+    ): Boolean {
+        var check = o
+        var checkDepth = 0
+        while (check.localId != root.localId) {
+            check = objects[check.parentId] ?: return false
+            if (++checkDepth > 8) return false
+        }
+        var px = o.position.x
+        var py = o.position.y
+        var pz = o.position.z
+        interpolatedLocalRotationInto(o, nowNanos, out, offset + 3)
+        var rx = out[offset + 3]
+        var ry = out[offset + 4]
+        var rz = out[offset + 5]
+        var rw = out[offset + 6]
+        var cur = o
+        var depth = 0
+        while (cur.localId != root.localId) {
+            val p = objects[cur.parentId] ?: return false
+            interpolatedLocalRotationInto(p, nowNanos, out, offset + 3)
+            val pqx = out[offset + 3]
+            val pqy = out[offset + 4]
+            val pqz = out[offset + 5]
+            val pqw = out[offset + 6]
+
+            val tx = 2f * (pqy * pz - pqz * py)
+            val ty = 2f * (pqz * px - pqx * pz)
+            val tz = 2f * (pqx * py - pqy * px)
+            px = p.position.x + px + pqw * tx + (pqy * tz - pqz * ty)
+            py = p.position.y + py + pqw * ty + (pqz * tx - pqx * tz)
+            pz = p.position.z + pz + pqw * tz + (pqx * ty - pqy * tx)
+
+            val nrx = pqw * rx + pqx * rw + pqy * rz - pqz * ry
+            val nry = pqw * ry - pqx * rz + pqy * rw + pqz * rx
+            val nrz = pqw * rz + pqx * ry - pqy * rx + pqz * rw
+            val nrw = pqw * rw - pqx * rx - pqy * ry - pqz * rz
+            val len = kotlin.math.sqrt(nrx * nrx + nry * nry + nrz * nrz + nrw * nrw)
+            if (len > 1e-6f) {
+                val inv = 1f / len
+                rx = nrx * inv
+                ry = nry * inv
+                rz = nrz * inv
+                rw = nrw * inv
+            } else {
+                rx = 0f
+                ry = 0f
+                rz = 0f
+                rw = 1f
+            }
+            cur = p
+            if (++depth > 8) return false
+        }
+        out[offset] = px
+        out[offset + 1] = py
+        out[offset + 2] = pz
+        out[offset + 3] = rx
+        out[offset + 4] = ry
+        out[offset + 5] = rz
+        out[offset + 6] = rw
+        return true
     }
 
     /** The root of the linkset an object belongs to (itself if unlinked), or null if the chain is broken. */
@@ -2730,6 +2936,9 @@ class SceneStore(
         const val MAX_DIRTY_MOTION_IDS = 2_048
         private const val MAX_ATTACHMENT_LIFECYCLE_EVENTS = 512
         const val MAX_EXTRAPOLATION_SECONDS = 0.5f
+
+        /** Bit `0x00000001` in ObjectUpdate `UpdateFlags` (`FLAGS_USE_PHYSICS`). */
+        const val FLAGS_USE_PHYSICS: Long = 0x00000001L
         const val ERROR_DECAY_TAU_SECONDS = 0.10f
         const val ERROR_SETTLE_SECONDS = 0.8f
         const val MAX_SMOOTH_ERROR_METERS = 5.0f
