@@ -23,7 +23,8 @@ class ChatLinkRenderingTest {
         val chatSrc = listOf("ui/ChatScreen.kt", "ui/ConferenceConversation.kt")
             .joinToString("\n") { File(viewerDir(), it).readText() }
         val worldChatSrc = File(viewerDir(), "ui/WorldChatBar.kt").readText()
-        val rootSrc = File(viewerDir(), "ui/Root.kt").readText()
+        val rootSrc = listOf("ui/Root.kt", "ui/RootHeaderActions.kt")
+            .joinToString("\n") { File(viewerDir(), it).readText() }
         val hostSrc = listOf(
             File(viewerDir(), "ViewerHost.kt"),
             File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),

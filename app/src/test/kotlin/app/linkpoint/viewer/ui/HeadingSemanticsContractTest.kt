@@ -173,7 +173,7 @@ class HeadingSemanticsContractTest {
             regionRestartFn.contains(".linkpointHeading()"),
         )
 
-        val rootSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt")
         val accountHubSection = rootSource
             .substringAfter("if (showAccountHub)")
             .substringBefore("// Presence Quick-Switch Strip")

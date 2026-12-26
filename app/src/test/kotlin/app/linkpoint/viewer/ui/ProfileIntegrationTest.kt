@@ -134,7 +134,8 @@ class ProfileIntegrationTest {
 
     @Test
     fun myProfileAndResidentEntryPointsAreWiredAcrossShellsAndScreens() {
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val rootSrc = listOf("Root.kt", "RootHeaderActions.kt")
+            .joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertFalse("Root must not mount legacy modal ProfileDialog", rootSrc.contains("ProfileDialog("))
         assertTrue("HeaderActionIcons must expose topbar_my_profile_button", rootSrc.contains("topbar_my_profile_button"))
         assertTrue(
@@ -146,7 +147,8 @@ class ProfileIntegrationTest {
             rootSrc.contains("trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) }"),
         )
         val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*(?:state|if\s*\()|HeaderActionIcons\(\s*state\s*\))""")
-        val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
+        val rootShellsSrc = listOf("RootNavChromeShells.kt", "RootLcarsShell.kt", "RootOrbitalShell.kt")
+            .joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertEquals(
             "All Root Layout Pack shell branches (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
             12,

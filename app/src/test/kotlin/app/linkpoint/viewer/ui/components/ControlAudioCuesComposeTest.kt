@@ -206,7 +206,7 @@ class ControlAudioCuesComposeTest {
 
     @Test
     fun lcarsSpineSubViewsDispatchTabSwitchOnlyWhenSelectingDifferentSubView() {
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt")
         val lcarsBlock = rootSrc
             .substringAfter("lcars_subview_group_")
             .substringBefore("Decorative LCARS lower spine")

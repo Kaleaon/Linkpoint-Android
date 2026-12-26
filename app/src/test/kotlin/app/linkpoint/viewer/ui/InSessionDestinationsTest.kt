@@ -181,7 +181,7 @@ class InSessionDestinationsTest {
         assertFalse(moreSrc.contains("DestinationsGuideScreen"))
 
         val dialogFn = rootSrc.substringAfter("internal fun ExternalTeleportConfirmDialog(")
-            .substringBefore("internal fun shouldCollapseHeaderActions(")
+            .substringBefore("internal fun rememberImeVisible(")
         assertTrue(dialogFn.contains("external_teleport_open_map"))
         assertTrue(dialogFn.contains("external_teleport_save_recent"))
         assertTrue(dialogFn.contains("external_teleport_blocked_reason"))

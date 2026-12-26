@@ -216,7 +216,14 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun allAppShellFiles_useCanonicalNavDestinationAndScrollableRails() {
-        listOf("Root.kt", "DesignPackShells.kt", "ClassicAppShells.kt", "CanonicalPackShells.kt").forEach { fileName ->
+        listOf(
+            "RootNavChromeShells.kt",
+            "RootLcarsShell.kt",
+            "RootOrbitalShell.kt",
+            "DesignPackShells.kt",
+            "ClassicAppShells.kt",
+            "CanonicalPackShells.kt",
+        ).forEach { fileName ->
             val src = uiSource(fileName)
             assertTrue("$fileName must iterate state.navLayout.wideItems", src.contains("state.navLayout.wideItems"))
             assertTrue("$fileName must project compact bars with state.navLayout.compactItems", src.contains("state.navLayout.compactItems"))

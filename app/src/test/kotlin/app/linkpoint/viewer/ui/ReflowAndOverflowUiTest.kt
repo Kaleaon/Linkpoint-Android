@@ -96,7 +96,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun rootHeaderOverflowAndLcarsIntrinsicHeightContractsHold() {
-        val src = uiFile("Root.kt")
+        val src = listOf("RootHeaderActions.kt", "RootLcarsShell.kt").joinToString("\n", transform = ::uiFile)
         val lcarsPrimitivesSrc = uiFile("components/LcarsPrimitives.kt")
         assertTrue(src.contains("shouldCollapseHeaderActions("))
         assertTrue(src.contains("topbar_more_actions_button"))

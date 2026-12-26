@@ -1752,7 +1752,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
             )
         for (relPath in groupFiles) {
@@ -2176,7 +2177,7 @@ class AccessibleControlsTest {
 
     @Test
     fun globalAudioMuteControlsAndMediaUsageContractsAreWiredAcrossScreens() {
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt").readText()
         val headerFn = root.substringAfter("fun HeaderActionIcons(").substringBefore("Surface(")
         assertTrue(
             "MasterAudioMuteButton must appear first in HeaderActionIcons",

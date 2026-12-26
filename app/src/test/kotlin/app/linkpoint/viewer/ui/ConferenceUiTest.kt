@@ -140,7 +140,10 @@ class ConferenceUiTest {
         val dialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
         val notifCenter = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
         val bgNotif = readAppSource("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val root = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(dialogHost.contains("is PendingOffer.ConferenceInvitation"))
         assertTrue(notifCenter.contains("NotificationOfferSubtype.CONFERENCE_INVITATION"))

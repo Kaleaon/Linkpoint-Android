@@ -71,7 +71,7 @@ class DeclutterUiContractTest {
 
     @Test
     fun topBarConsolidatesAccountActionsIntoAccountHubSheet() {
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt")
         val headerFn = root.substringAfter("fun HeaderActionIcons(")
             .substringBefore("@Composable\nprivate fun")
 

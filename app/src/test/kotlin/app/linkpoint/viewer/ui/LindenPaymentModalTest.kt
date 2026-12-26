@@ -245,7 +245,8 @@ class LindenPaymentModalTest {
         val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()
         assertTrue("AreaSearchPanel must offer Pay L$ action", areaSearchSrc.contains("host.openPaymentModal("))
 
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val rootSrc = listOf("Root.kt", "RootHeaderActions.kt")
+            .joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue("Top bar balance pill must be tappable", rootSrc.contains("topbar_balance_pill"))
         assertTrue("Root must mount BalanceAndPaymentsDialog", rootSrc.contains("BalanceAndPaymentsDialog("))
         assertTrue("Root must mount LindenPaymentModal", rootSrc.contains("LindenPaymentModal("))
@@ -253,7 +254,8 @@ class LindenPaymentModalTest {
             "HeaderActionIcons(ShellChromeState) must forward state.onOpenBalance",
             rootSrc.contains("onOpenBalance = state.onOpenBalance"),
         )
-        val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
+        val rootShellsSrc = listOf("RootNavChromeShells.kt", "RootLcarsShell.kt", "RootOrbitalShell.kt")
+            .joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertEquals(
             "All 8 Root Layout Pack shells (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
             12,

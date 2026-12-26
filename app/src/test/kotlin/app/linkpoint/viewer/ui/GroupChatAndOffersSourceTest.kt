@@ -21,7 +21,7 @@ class GroupChatAndOffersSourceTest {
 
     @Test
     fun chatScreenIncludesGroupsTabLazySessionJoinAndSessionNoticeList() {
-        val rootSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val rootSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt").readText()
         val chatSource = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
             .joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(rootSource.contains("chat_tab_local"))

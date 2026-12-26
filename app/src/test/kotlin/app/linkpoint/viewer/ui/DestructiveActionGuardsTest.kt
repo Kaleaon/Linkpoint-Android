@@ -85,7 +85,10 @@ class DestructiveActionGuardsTest {
 
     @Test
     fun irreversibleServerSessionAndCacheActionsUseConfirmDestructiveDialog() {
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val root = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue(
             "Root.kt must provide LocalSnackbarHostState",
             root.contains("LocalSnackbarHostState provides snack"),
