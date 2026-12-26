@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,11 +44,13 @@ import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
@@ -403,12 +403,11 @@ internal fun TerrainSculptDockedPanel(
             TerraformAction.NOISE,
             TerraformAction.REVERT,
         )
-        Row(
+        LinkpointHorizontalScrollStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .selectableGroup()
                 .testTag("terrain_sculpt_action_strip"),
         ) {
@@ -473,12 +472,10 @@ internal fun TerrainSculptDockedPanel(
             baseColor = cs.outlineVariant,
             surfaceBackground = segmentTrackBg,
         )
-        Row(
+        LinkpointHorizontalScrollStrip(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             // Segmented Toggle: Sculpt | Camera
             Row(
@@ -563,6 +560,7 @@ internal fun TerrainSculptDockedPanel(
                         color = sampleBorderColor,
                         shape = look.buttonShape,
                     )
+                    .linkpointBringIntoViewOnFocus()
                     .clickable(
                         role = Role.Button,
                         onClick = {
@@ -638,6 +636,7 @@ internal fun TerrainSculptDockedPanel(
                                     Modifier
                                 },
                             )
+                            .linkpointBringIntoViewOnFocus()
                             .clickable(
                                 role = Role.Tab,
                                 onClick = {
@@ -751,6 +750,7 @@ private fun TerrainSegmentButton(
                     Modifier
                 },
             )
+            .linkpointBringIntoViewOnFocus()
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp)
             .semantics { this.selected = selected }
