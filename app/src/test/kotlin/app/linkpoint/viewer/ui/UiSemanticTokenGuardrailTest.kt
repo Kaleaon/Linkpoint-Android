@@ -3895,6 +3895,95 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(violations[4].startsWith("SampleScreen.kt:9: raw disabled"))
     }
 
+    private val directDisabledAlphaExemptFiles = setOf(
+        "components/ThemedControlStateTokens.kt",
+    )
+    private val directDisabledAlphaRefRegex = Regex("""\bThemedControlStateTokens\.DISABLED_ALPHA\b""")
+    private val highContrastDisabledAlphaRefRegex = Regex("""\bHIGH_CONTRAST_DISABLED_ALPHA\b""")
+    private val inlineDisabledAlphaExemptionRegex = Regex("""//\s*guardrail-allow-disabled-alpha:\s*\S+""")
+
+    private fun findDirectDisabledAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                return@forEachIndexed
+            }
+            val codeLine = inlineCommentStripRegex.replace(rawLine, "")
+            if (directDisabledAlphaRefRegex.find(codeLine) == null) {
+                return@forEachIndexed
+            }
+            if (inlineDisabledAlphaExemptionRegex.find(rawLine) != null) {
+                return@forEachIndexed
+            }
+            val windowStart = maxOf(0, idx - 5)
+            val windowEnd = minOf(lines.lastIndex, idx + 5)
+            val hasHighContrastPairing = (windowStart..windowEnd).any { neighborIdx ->
+                val neighborRaw = lines[neighborIdx]
+                val neighborTrimmed = neighborRaw.trim()
+                if (neighborTrimmed.startsWith("//") || neighborTrimmed.startsWith("*")) {
+                    false
+                } else {
+                    val neighborCode = inlineCommentStripRegex.replace(neighborRaw, "")
+                    highContrastDisabledAlphaRefRegex.find(neighborCode) != null
+                }
+            }
+            if (!hasHighContrastPairing) {
+                violations += "$relPath:${idx + 1}: direct ThemedControlStateTokens.DISABLED_ALPHA without HIGH_CONTRAST_DISABLED_ALPHA -> $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noDirectDisabledAlphaWithoutHighContrastHandling() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in directDisabledAlphaExemptFiles) continue
+            violations += findDirectDisabledAlphaViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Direct ThemedControlStateTokens.DISABLED_ALPHA reads found outside ThemedControlStateTokens.kt " +
+                "without paired HIGH_CONTRAST_DISABLED_ALPHA handling. Use stateTokens.disabledAlpha, " +
+                "Modifier.themedEnabledState(enabled), or pair with HIGH_CONTRAST_DISABLED_ALPHA " +
+                "(or annotate intentional exceptions with `// guardrail-allow-disabled-alpha: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun directDisabledAlphaGuardrailFlagsUnpairedReadsAndAllowsHighContrastOrExemptions() {
+        val sampleLines = listOf(
+            "fun sample(enabled: Boolean, highContrast: Boolean) {",
+            "    val bad = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA",
+            "    val allowed = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA // guardrail-allow-disabled-alpha: intentional fallback",
+            "    // ThemedControlStateTokens.DISABLED_ALPHA in comment",
+            "    val spacer1 = 1",
+            "    val spacer2 = 2",
+            "    val spacer3 = 3",
+            "    val spacer4 = 4",
+            "    val spacer5 = 5",
+            "    val good = if (highContrast) {",
+            "        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA",
+            "    } else {",
+            "        ThemedControlStateTokens.DISABLED_ALPHA",
+            "    }",
+            "}",
+        )
+        val violations = findDirectDisabledAlphaViolations("SampleControl.kt", sampleLines)
+        assertEquals(
+            "Expected only line 2 to be flagged, got: $violations",
+            1,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("SampleControl.kt:2: direct ThemedControlStateTokens.DISABLED_ALPHA"))
+    }
+
     private val onContainerCopyCallStartRegex = Regex(
         """\bon(?:Primary|Secondary|Tertiary|Error)Container\.copy\s*\(""",
     )

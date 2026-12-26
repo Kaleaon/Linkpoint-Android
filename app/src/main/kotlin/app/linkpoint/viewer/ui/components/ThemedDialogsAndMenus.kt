@@ -315,6 +315,8 @@ internal fun resolveThemedDropdownSurfacePolicy(
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation ?: style.shadowElevation,
         isSharpBevel = LookResolver.isSharpBevel(look),
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     return style to policy
 }

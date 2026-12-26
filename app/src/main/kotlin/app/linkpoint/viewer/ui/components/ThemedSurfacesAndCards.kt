@@ -587,6 +587,8 @@ internal fun FrostedBackdropScope(
         overlayBlendMode = look.paletteOverlayBlendMode,
         alpha = glassAlpha,
         refractionStrength = refractionStrength,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     FrostedSurfaceContentTheme(frostedSpec = frostedSpec, colorScheme = cs) {
         CompositionLocalProvider(
@@ -763,6 +765,8 @@ fun ThemedSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -1264,6 +1268,8 @@ fun ThemedCard(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -1475,6 +1481,8 @@ fun ThemedClickableSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null

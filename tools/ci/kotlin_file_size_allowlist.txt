@@ -6,7 +6,6 @@
 #
 # Format: <repo-relative-path> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
-app/src/main/kotlin/app/linkpoint/viewer/theme/LayoutPacks.kt 2087
 app/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt 5237
 app/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt 2340
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 3346
@@ -19,7 +18,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 2685
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt 2678
 app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt 2404
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt 2629
-app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopChrome.kt 2211
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 2995
 app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 2612
 app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt 2054
@@ -67,7 +65,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 454
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt 5136
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt 4130
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateTokens.kt 2114
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2109
+app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2110
 core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 6550
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2439
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2521
