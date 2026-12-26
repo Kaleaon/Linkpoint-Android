@@ -2186,6 +2186,7 @@
     <string name="world_build_studio_copy_face">نسخ الوجه</string>
     <string name="world_build_studio_copy_position_cd">نسخ الموضع</string>
     <string name="world_build_studio_copy_rotation_cd">نسخ الدوران</string>
+    <string name="world_build_studio_copy_shape">نسخ الشكل</string>
     <string name="world_build_studio_copy_size_cd">نسخ الحجم</string>
     <string name="world_build_studio_copy_to_inventory_failed">تعذر نسخ %1$s إلى المخزون.</string>
     <string name="world_build_studio_copying_and_moving_items">جارٍ نسخ %1$s ونقل %2$s إلى المخزون…</string>
@@ -2491,6 +2492,7 @@
     <string name="world_build_studio_paste_face">لصق الوجه</string>
     <string name="world_build_studio_paste_position_cd">لصق الموضع</string>
     <string name="world_build_studio_paste_rotation_cd">لصق الدوران</string>
+    <string name="world_build_studio_paste_shape">لصق الشكل</string>
     <string name="world_build_studio_paste_size_cd">لصق الحجم</string>
     <string name="world_build_studio_path_cut_begin">بداية قص المسار</string>
     <string name="world_build_studio_path_cut_end">نهاية قص المسار</string>
@@ -2779,7 +2781,11 @@
         <item quantity="other">تم تحديد %1$d مجسم · الجذر #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">مجموعة البيع</string>
+    <string name="world_build_studio_shape_copied_status">تم نسخ معلمات الشكل</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">أدخل معرف خريطة نحت صالحًا قبل نسخ الشكل المنحوت</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">لا يمكن نسخ معلمات الشكل من كائنات الشبكة المرفوعة</string>
     <string name="world_build_studio_shape_mesh_read_only">هندسة شكل الكائنات الشبكية المرفوعة للقراءة فقط ولا يمكن تعديلها هنا.</string>
+    <string name="world_build_studio_shape_pasted_status">تم لصق معلمات الشكل</string>
     <string name="world_build_studio_shininess">اللمعان</string>
     <string name="world_build_studio_shininess_high">مرتفع</string>
     <string name="world_build_studio_shininess_low">منخفض</string>

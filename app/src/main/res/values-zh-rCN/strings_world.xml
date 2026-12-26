@@ -1751,6 +1751,7 @@
     <string name="world_build_studio_copy_face">复制面</string>
     <string name="world_build_studio_copy_position_cd">复制位置</string>
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
+    <string name="world_build_studio_copy_shape">复制形状</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
     <string name="world_build_studio_copying_and_moving_items">正在复制 %1$s 并移动 %2$s 到库存…</string>
@@ -2031,6 +2032,7 @@
     <string name="world_build_studio_paste_face">粘贴面</string>
     <string name="world_build_studio_paste_position_cd">粘贴位置</string>
     <string name="world_build_studio_paste_rotation_cd">粘贴旋转</string>
+    <string name="world_build_studio_paste_shape">粘贴形状</string>
     <string name="world_build_studio_paste_size_cd">粘贴尺寸</string>
     <string name="world_build_studio_path_cut_begin">路径切割起点</string>
     <string name="world_build_studio_path_cut_end">路径切割终点</string>
@@ -2259,7 +2261,11 @@
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">套装销售</string>
+    <string name="world_build_studio_shape_copied_status">已复制形状参数</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">复制雕塑形状前请输入有效的雕塑贴图 UUID</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">无法从上传的网格对象复制形状参数</string>
     <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象的形状几何体为只读，无法在此修改。</string>
+    <string name="world_build_studio_shape_pasted_status">已粘贴形状参数</string>
     <string name="world_build_studio_shininess">光泽度</string>
     <string name="world_build_studio_shininess_high">高</string>
     <string name="world_build_studio_shininess_low">低</string>

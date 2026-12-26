@@ -1925,6 +1925,7 @@
     <string name="world_build_studio_copy_face">Copier la face</string>
     <string name="world_build_studio_copy_position_cd">Copier la position</string>
     <string name="world_build_studio_copy_rotation_cd">Copier la rotation</string>
+    <string name="world_build_studio_copy_shape">Copier la forme</string>
     <string name="world_build_studio_copy_size_cd">Copier la taille</string>
     <string name="world_build_studio_copy_to_inventory_failed">Impossible de copier %1$s dans l\'inventaire.</string>
     <string name="world_build_studio_copying_and_moving_items">Copie de %1$s et déplacement de %2$s vers l\'inventaire…</string>
@@ -2215,6 +2216,7 @@
     <string name="world_build_studio_paste_face">Coller la face</string>
     <string name="world_build_studio_paste_position_cd">Coller la position</string>
     <string name="world_build_studio_paste_rotation_cd">Coller la rotation</string>
+    <string name="world_build_studio_paste_shape">Coller la forme</string>
     <string name="world_build_studio_paste_size_cd">Coller la taille</string>
     <string name="world_build_studio_path_cut_begin">Début coupe de trajet</string>
     <string name="world_build_studio_path_cut_end">Fin coupe de trajet</string>
@@ -2467,7 +2469,11 @@
         <item quantity="other">Prims %1$d sélectionnés · Racine #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Ensemble de ventes</string>
+    <string name="world_build_studio_shape_copied_status">Paramètres de forme copiés</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Saisissez un UUID de carte de sculpture valide avant de copier la forme sculptée</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Impossible de copier les paramètres de forme d\'objets maillés importés</string>
     <string name="world_build_studio_shape_mesh_read_only">La géométrie des objets maillés importés est en lecture seule et ne peut pas être modifiée ici.</string>
+    <string name="world_build_studio_shape_pasted_status">Paramètres de forme collés</string>
     <string name="world_build_studio_shininess">Brillance</string>
     <string name="world_build_studio_shininess_high">Élevée</string>
     <string name="world_build_studio_shininess_low">Faible</string>
