@@ -741,11 +741,16 @@
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
     <string name="roleplay_ooc_placeholder">Mensagem OOC…</string>
     <string name="roleplay_persona_active_badge">Ativa</string>
+    <string name="roleplay_persona_ao_picker_title">Escolher conjunto AO</string>
     <string name="roleplay_persona_ao_section">Conjunto AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>
     <string name="roleplay_persona_chip_ao">Conjunto AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Visual: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Limpar seleção de %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Excluir permanentemente a persona ativa \"%1$s\"? Sua persona ativa será limpa.</string>
+    <string name="roleplay_persona_confirm_delete_message">Excluir permanentemente a persona \"%1$s\"?</string>
+    <string name="roleplay_persona_confirm_delete_title">Excluir persona?</string>
     <string name="roleplay_persona_delete_cd">Excluir persona %1$s</string>
     <string name="roleplay_persona_edit_cd">Editar persona %1$s</string>
     <string name="roleplay_persona_empty_summary">Crie uma persona para trocar visual, conjunto AO, comando de titler e alcance do chat com um toque.</string>
@@ -757,7 +762,10 @@
     <string name="roleplay_persona_new_action">Novo</string>
     <string name="roleplay_persona_none_option">Nenhum</string>
     <string name="roleplay_persona_ooc_style_section">Estilo de parênteses OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Escolher pasta de visual</string>
     <string name="roleplay_persona_outfit_section">Pasta de visual</string>
+    <string name="roleplay_persona_picker_empty_search">Nenhum item correspondente encontrado.</string>
+    <string name="roleplay_persona_picker_search_hint">Pesquisar por nome…</string>
     <string name="roleplay_persona_pill_cd">Persona ativa: %1$s. Abrir Estúdio de Personas</string>
     <string name="roleplay_persona_range_section">Alcance padrão do chat</string>
     <string name="roleplay_persona_save_action">Salvar persona</string>
@@ -3074,6 +3082,7 @@
     <string name="world_inspector_card_ownership">Propriedade e criação</string>
     <string name="world_inspector_card_permissions">Matriz de permissões</string>
     <string name="world_inspector_card_scripts">Motor de scripts e execução</string>
+    <string name="world_inspector_copy_uuid_cd">Copiar UUID do objeto %1$s</string>
     <string name="world_inspector_linkset_created_value">Criado em: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Criador: %1$s</string>
     <string name="world_inspector_linkset_empty">Nenhum prim secundário no linkset</string>
@@ -3102,6 +3111,7 @@
         <item quantity="many">%1$d scripts redefinidos</item>
         <item quantity="other">%1$d scripts redefinidos</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID do objeto %1$s copiado</string>
     <string name="world_inspector_uuid_label">UUID do objeto</string>
     <string name="world_inventory_restore_no_copy_blocked">Restaurar o item sem cópia \"%1$s\" para a última posição é bloqueado no Second Life para evitar perda permanente. Use Materializar no mundo.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3703,6 +3713,7 @@
     <string name="world_object_detail_not_for_sale">Não está à venda</string>
     <string name="world_object_detail_owner">Proprietário</string>
     <string name="world_object_detail_position">Posição</string>
+    <string name="world_object_detail_rotation">Rotação</string>
     <string name="world_object_detail_sale">Venda</string>
     <string name="world_object_detail_traits">Características</string>
     <string name="world_object_detail_your_perms">Suas permissões</string>
