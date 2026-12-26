@@ -1374,11 +1374,17 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(end_sep, msg="Expected heredoc terminator for shader verification snippet")
         return textwrap.dedent(script_body)
 
-    def _write_apk_with_entries(self, apk_path: Path, entries: tuple[str, ...]) -> None:
+    def _write_apk_with_entries(
+        self,
+        apk_path: Path,
+        entries: tuple[str, ...],
+        payloads: dict[str, bytes] | None = None,
+    ) -> None:
         apk_path.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(apk_path, "w") as zf:
             for entry in entries:
-                zf.writestr(entry, b"stub")
+                data = payloads.get(entry, b"stub") if payloads is not None else b"stub"
+                zf.writestr(entry, data)
 
     def test_verify_import_build_shader_step_handles_unsigned_and_signed_release_apks(self) -> None:
         script = self._extract_verify_import_build_shader_script()
@@ -1452,6 +1458,46 @@ class ExportSyncBranchesTest(unittest.TestCase):
             check=False,
         )
         self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("assets/materials/prim.filamat", proc.stderr)
+
+        # 5. Debug APK with zero-byte compiled shader -> fails clearly.
+        ws_empty_debug_shader = setup_workspace()
+        self._write_apk_with_entries(
+            ws_empty_debug_shader / "app/build/outputs/apk/debug/app-debug.apk",
+            ("assets/materials/prim.filamat",),
+            payloads={"assets/materials/prim.filamat": b""},
+        )
+        self._write_apk_with_entries(
+            ws_empty_debug_shader / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/materials/prim.filamat",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_empty_debug_shader,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("app-debug.apk", proc.stderr)
+        self.assertIn("assets/materials/prim.filamat", proc.stderr)
+
+        # 6. Release APK with zero-byte compiled shader -> fails clearly.
+        ws_empty_release_shader = setup_workspace()
+        self._write_apk_with_entries(
+            ws_empty_release_shader / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/materials/prim.filamat",),
+            payloads={"assets/materials/prim.filamat": b""},
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_empty_release_shader,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("app-release-unsigned.apk", proc.stderr)
         self.assertIn("assets/materials/prim.filamat", proc.stderr)
 
     def test_import_build_tunes_gradle_xmx_while_main_keeps_5120m(self) -> None:
