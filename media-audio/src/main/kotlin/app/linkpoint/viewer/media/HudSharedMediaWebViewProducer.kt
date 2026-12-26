@@ -54,8 +54,8 @@ interface HudSharedMediaSurface {
 
     fun loadUrl(url: String)
 
-    /** Applies mute state to the underlying media surface (no-op by default for headless fakes). */
-    fun setMuted(muted: Boolean) {}
+    /** Keeps the texture-only surface silent; no audio-focus ownership is available offscreen. */
+    fun ensureMuted() {}
 
     /**
      * Captures the current surface contents as top-left-origin row-major RGBA8 bytes
@@ -83,13 +83,11 @@ class AndroidOffscreenWebViewSurface(
     private val onInterceptNavigation: (String) -> Boolean = DEFAULT_INTERCEPT_NAVIGATION,
     private val onRenderProcessGone: () -> Unit = {},
     private val webViewFactory: (Context) -> WebView = MediaAudioHostBridge::createGuardedWebView,
-    initialMuted: Boolean = true,
 ) : HudSharedMediaSurface {
     private var _width: Int = initialWidth.coerceAtLeast(1)
     private var _height: Int = initialHeight.coerceAtLeast(1)
     private var _loadedUrl: String? = null
     private var _destroyed: Boolean = false
-    private var _muted: Boolean = initialMuted
 
     private var webView: WebView? = null
     var reusableBitmap: Bitmap? = null
@@ -109,13 +107,13 @@ class AndroidOffscreenWebViewSurface(
         get() = _destroyed
 
     val isMuted: Boolean
-        get() = _muted
+        get() = true
 
     init {
         val created = webViewFactory(context).apply {
             val _ = webViewStorage?.attachWebView(this, gridCacheKey)
             MediaAudioHostBridge.configureSharedMediaWebView(this)
-            MediaAudioHostBridge.applySharedMediaWebViewMute(this, muted = _muted)
+            MediaAudioHostBridge.applySharedMediaWebViewMute(this, muted = true)
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             isFocusable = false
@@ -134,7 +132,7 @@ class AndroidOffscreenWebViewSurface(
                     }
                 }
             webViewClient = MediaAudioHostBridge.createSharedMediaWebViewClient(
-                isMutedProvider = { _muted },
+                isMutedProvider = { true },
                 onRenderProcessGoneCallback = { crashedView ->
                     if (crashedView === webView) {
                         destroy()
@@ -153,14 +151,6 @@ class AndroidOffscreenWebViewSurface(
         hostContainer?.addView(created, initialParams)
         val _ = runCatching { created.onResume() }
         layoutWebView(created, _width, _height)
-    }
-
-    override fun setMuted(muted: Boolean) {
-        if (_destroyed || _muted == muted) return
-        _muted = muted
-        webView?.let { wv ->
-            MediaAudioHostBridge.applySharedMediaWebViewMute(wv, muted = muted)
-        }
     }
 
     override fun resize(width: Int, height: Int) {
@@ -316,7 +306,6 @@ class HudSharedMediaWebViewProducer(
     distanceHysteresisMeters: Float = DEFAULT_DISTANCE_HYSTERESIS_METERS,
     lowPriorityCaptureIntervalMs: Long = DEFAULT_LOW_PRIORITY_CAPTURE_INTERVAL_MS,
     private val mediaEnabledProvider: () -> Boolean = { true },
-    private val isMutedProvider: () -> Boolean = { true },
 ) {
     private class SlotGeneration {
         @Volatile var active: Boolean = false
@@ -425,7 +414,6 @@ class HudSharedMediaWebViewProducer(
         var submittedCount = 0
         var submittedBytesThisTick = 0L
         val queueBudget = queueByteBudgetProvider(tier).coerceAtLeast(1L)
-        val globallyMuted = isMutedProvider()
         for (candidate in selected) {
             val (targetWidth, targetHeight) = resolveCappedDimensions(
                 impl = candidate.impl,
@@ -434,10 +422,9 @@ class HudSharedMediaWebViewProducer(
             )
             val slot = getOrCreateSlot(candidate.key, targetWidth, targetHeight) ?: continue
 
-            // Unfocused offscreen faces stay muted to prevent unsolicited multi-source audio;
-            // focused faces follow the viewer's mute state.
-            val effectiveMuted = globallyMuted || !candidate.impl.focused
-            slot.surface.setMuted(effectiveMuted)
+            // Focus here controls texture priority, not Android audio-focus ownership.
+            // Only the user-visible Shared Media overlay may acquire audio focus and play audio.
+            slot.surface.ensureMuted()
 
             if (slot.surface.width != targetWidth || slot.surface.height != targetHeight) {
                 slot.surface.resize(targetWidth, targetHeight)
@@ -492,6 +479,8 @@ class HudSharedMediaWebViewProducer(
         slots.clear()
         for (slot in toDestroy) {
             slot.generation.active = false
+        }
+        for (slot in toDestroy) {
             slot.surface.destroy()
         }
     }
@@ -748,7 +737,6 @@ class HudSharedMediaWebViewProducer(
             distanceHysteresisMeters: Float = DEFAULT_DISTANCE_HYSTERESIS_METERS,
             lowPriorityCaptureIntervalMs: Long = DEFAULT_LOW_PRIORITY_CAPTURE_INTERVAL_MS,
             mediaEnabledProvider: () -> Boolean = { true },
-            isMutedProvider: () -> Boolean = { true },
         ): HudSharedMediaWebViewProducer = HudSharedMediaWebViewProducer(
             session = session,
             deviceTierProvider = deviceTierProvider,
@@ -779,7 +767,6 @@ class HudSharedMediaWebViewProducer(
             distanceHysteresisMeters = distanceHysteresisMeters,
             lowPriorityCaptureIntervalMs = lowPriorityCaptureIntervalMs,
             mediaEnabledProvider = mediaEnabledProvider,
-            isMutedProvider = isMutedProvider,
         )
     }
 }

@@ -65,9 +65,9 @@ class HudSharedMediaWebViewProducerTest {
             loadedUrls += url
         }
 
-        override fun setMuted(muted: Boolean) {
-            isMuted = muted
-            muteHistory += muted
+        override fun ensureMuted() {
+            isMuted = true
+            muteHistory += true
         }
 
         override fun captureRgba(backgroundColorArgb: Int): ByteArray? {
@@ -1289,7 +1289,6 @@ class HudSharedMediaWebViewProducerTest {
                 ),
             )
             var mediaEnabled = true
-            var globalMuted = false
             val createdSurfaces = mutableListOf<FakeSurface>()
             var nowMs = 4_000L
             val producer = HudSharedMediaWebViewProducer(
@@ -1302,10 +1301,9 @@ class HudSharedMediaWebViewProducerTest {
                 domainFilterCheck = { url -> filterStore.evaluateUrl(url, filterEnabled = true) },
                 referencePositionProvider = { cameraPos },
                 mediaEnabledProvider = { mediaEnabled },
-                isMutedProvider = { globalMuted },
             )
 
-            // Only allowedId passes whitelist + domain filter; unfocused face stays muted despite globalMuted = false.
+            // Only allowedId passes whitelist + domain filter; offscreen texture producer stays muted.
             assertEquals(1, producer.pollAndProduce())
             assertEquals(setOf(HudSharedMediaFaceKey(allowedId, 0)), producer.activeFaceKeys)
             assertFalse(HudSharedMediaFaceKey(blockedWhitelistId, 0) in producer.activeFaceKeys)
@@ -1313,17 +1311,17 @@ class HudSharedMediaWebViewProducerTest {
             assertTrue(createdSurfaces.single().isMuted)
             val _ = session.drainMediaFrames()
 
-            // Focusing allowedId unmutes it while globalMuted == false, then globalMuted == true mutes it again.
+            // Focusing upgrades texture priority, but cannot grant Android audio focus.
             session.focusObjectMedia(allowedId, 0)
             nowMs += 200L
             assertEquals(1, producer.pollAndProduce())
-            assertFalse(createdSurfaces.single().isMuted)
+            assertTrue(createdSurfaces.single().isMuted)
             val _ = session.drainMediaFrames()
 
-            globalMuted = true
             nowMs += 200L
             assertEquals(1, producer.pollAndProduce())
             assertTrue(createdSurfaces.single().isMuted)
+            assertTrue(createdSurfaces.single().muteHistory.all { it })
             val _ = session.drainMediaFrames()
 
             // Disabling the global media toggle immediately clears and destroys all active in-world slots.
