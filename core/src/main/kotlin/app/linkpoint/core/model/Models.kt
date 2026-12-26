@@ -4776,6 +4776,10 @@ data class ParcelInfo(
     val category: Int = 0,
     /** Place snapshot texture UUID shown in search and About Land (`ParcelProperties.SnapshotID`). */
     val snapshotId: UUID? = null,
+    /** When true, avatars on other parcels can see and chat with avatars on this parcel (`ParcelData.SeeAVs`). */
+    val seeAvatars: Boolean = true,
+    /** True when the simulator provided `ParcelData.SeeAVs` (modern parcel limit data support). */
+    val haveNewParcelLimitData: Boolean = false,
 )
 
 /** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */
