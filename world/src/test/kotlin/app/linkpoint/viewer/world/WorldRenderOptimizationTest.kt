@@ -5141,6 +5141,299 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `shouldRebindForBomSkinSssTierChange and hasRefreshFaceShaderTierChange handle opaque and masked BoM skin transitions`() {
+        // Resident opaque BoM skin face upgrades from prim_lit -> avatar_skin_sss when material warms up.
+        val opaqueUpgrade = shouldRebindForBomSkinSssTierChange(
+            bomSkinSssEligible = true,
+            appliedShaderPath = "prim_lit",
+            allowOpaqueSubsurface = true,
+            allowMaskedSubsurface = false,
+        )
+        assertTrue("Opaque BoM skin should upgrade from prim_lit when avatar_skin_sss becomes allowed", opaqueUpgrade)
+        assertTrue(
+            "Second-guard predicate must not skip rebind when bomSkinSssTierChanged is true",
+            hasRefreshFaceShaderTierChange(
+                gateStateChanged = false,
+                mirrorTierChanged = false,
+                refractTierChanged = false,
+                bomSkinSssTierChanged = opaqueUpgrade,
+                coreLitMaterialChanged = false,
+                localProbeBucketChanged = false,
+                extProbeUpgradePending = false,
+                blendTierChanged = false,
+            ),
+        )
+
+        // Once bound to avatar_skin_sss, steady-state pass takes the fast continue path.
+        val opaqueSteady = shouldRebindForBomSkinSssTierChange(
+            bomSkinSssEligible = true,
+            appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            allowOpaqueSubsurface = true,
+            allowMaskedSubsurface = true,
+        )
+        assertFalse("Steady-state avatar_skin_sss face should not rebind", opaqueSteady)
+        assertFalse(
+            "Steady-state face with no tier changes should stay on fast continue path",
+            hasRefreshFaceShaderTierChange(
+                gateStateChanged = false,
+                mirrorTierChanged = false,
+                refractTierChanged = false,
+                bomSkinSssTierChanged = opaqueSteady,
+                coreLitMaterialChanged = false,
+                localProbeBucketChanged = false,
+                extProbeUpgradePending = false,
+                blendTierChanged = false,
+            ),
+        )
+
+        // Thermal/tier downgrade forces avatar_skin_sss -> prim_lit rebind.
+        assertTrue(
+            "Opaque BoM skin should downgrade from avatar_skin_sss when disallowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = false,
+            ),
+        )
+        assertFalse(
+            "Downgraded prim_lit face should stay steady while subsurface remains disallowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = "prim_lit",
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = false,
+            ),
+        )
+
+        // Masked BoM skin face upgrades prim_lit_mask -> avatar_skin_sss_mask and downgrades back.
+        assertTrue(
+            "Masked BoM skin should upgrade from prim_lit_mask when avatar_skin_sss_mask becomes allowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = "prim_lit_mask",
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = true,
+            ),
+        )
+        assertFalse(
+            "Steady-state avatar_skin_sss_mask face should not rebind",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+                allowOpaqueSubsurface = true,
+                allowMaskedSubsurface = true,
+            ),
+        )
+        assertTrue(
+            "Masked BoM skin should downgrade from avatar_skin_sss_mask under thermal/tier limits",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+                allowOpaqueSubsurface = true,
+                allowMaskedSubsurface = false,
+            ),
+        )
+
+        // Ineligible faces (HUD, fullbright, non-skin slots) never trigger repeated rebinds,
+        // while an already-bound SSS face exits SSS once if it becomes ineligible.
+        for (ineligiblePath in listOf("prim", "prim_mask", "prim_lit", "prim_lit_mask", "prim_lit_blend", "hidden")) {
+            assertFalse(
+                "Ineligible face on $ineligiblePath must not rebind",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = false,
+                    appliedShaderPath = ineligiblePath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+        for (sssPath in listOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)) {
+            assertTrue(
+                "Face on $sssPath must exit SSS when eligibility flips to false",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = false,
+                    appliedShaderPath = sssPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+
+        // Blended/hidden/highlighted BoM skin faces do not thrash even when eligible.
+        for (nonSssPath in listOf("prim_lit_blend", "prim_blend", "prim_blend_highlight", "hidden")) {
+            assertFalse(
+                "Eligible BoM skin on $nonSssPath must not trigger SSS rebind",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = true,
+                    appliedShaderPath = nonSssPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `shouldRebindForRefractTierChange and hasRefreshFaceShaderTierChange handle transmissive PBR transitions and ineligible faces`() {
+        // Resident opaque and blended transmissive PBR faces upgrade to prim_lit_refract when allowed.
+        for (basePath in listOf("prim_lit", "prim_lit_ext", "prim_lit_blend", "prim_blend")) {
+            val refractUpgrade = shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = basePath,
+                allowLitRefraction = true,
+            )
+            assertTrue("Transmissive face on $basePath should upgrade to prim_lit_refract", refractUpgrade)
+            assertTrue(
+                "Second-guard predicate must not skip rebind when refractTierChanged is true",
+                hasRefreshFaceShaderTierChange(
+                    gateStateChanged = false,
+                    mirrorTierChanged = false,
+                    refractTierChanged = refractUpgrade,
+                    bomSkinSssTierChanged = false,
+                    coreLitMaterialChanged = false,
+                    localProbeBucketChanged = false,
+                    extProbeUpgradePending = false,
+                    blendTierChanged = false,
+                ),
+            )
+        }
+
+        // Steady-state prim_lit_refract stays on fast path; thermal/power downgrade forces rebind.
+        assertFalse(
+            "Steady-state prim_lit_refract face should not rebind while allowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = true,
+            ),
+        )
+        assertTrue(
+            "prim_lit_refract face must downgrade when refraction becomes disallowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = false,
+            ),
+        )
+        assertFalse(
+            "Downgraded prim_lit face stays steady while refraction remains disallowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = "prim_lit",
+                allowLitRefraction = false,
+            ),
+        )
+
+        // Ineligible faces (HUD, fullbright, unlit, unlit-only renderer, zero/NaN transmission)
+        // never trigger repeated rebinds when not on prim_lit_refract.
+        assertFalse(
+            "HUD transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = true,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Fullbright transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = true,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "KHR_materials_unlit transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = true,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Non-lit renderer transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = false,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Zero-transmission face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0f,
+                appliedShaderPath = "prim_lit",
+                allowLitRefraction = true,
+            ),
+        )
+        // Non-refractable alpha/hidden/highlight paths do not thrash even with transmission > 0.
+        for (excludedPath in listOf("prim_lit_mask", "prim_mask", "prim_lit_ext_mask", "hidden", "prim_blend_highlight")) {
+            assertFalse(
+                "Transmissive face on $excludedPath must not trigger refraction rebind",
+                shouldRebindForRefractTierChange(
+                    hud = false,
+                    fullbright = false,
+                    isUnlit = false,
+                    allowLit = true,
+                    transmissionFactor = 0.8f,
+                    appliedShaderPath = excludedPath,
+                    allowLitRefraction = true,
+                ),
+            )
+        }
+        // If a face currently bound to prim_lit_refract becomes fullbright, it exits refraction once.
+        assertTrue(
+            "Fullbright toggle on prim_lit_refract face must trigger one exit rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = true,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = true,
+            ),
+        )
+    }
+
+    @Test
     fun `resolveQualityPostOptions and resolveWorldViewAntiAliasing propagate shared TAA quality policy with FSR mutual exclusion and equality guard`() {
         // HIGH (4): preventFlickering + AABB_VARIANCE + calibrated varianceGamma, depthDisocclusion off.
         val highProfile = WorldRenderOptimization.resolveQualityPostOptions(

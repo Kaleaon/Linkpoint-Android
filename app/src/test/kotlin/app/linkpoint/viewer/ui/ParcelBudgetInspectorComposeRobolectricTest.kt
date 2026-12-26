@@ -3,19 +3,25 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PCode
@@ -271,6 +277,67 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         composeRule.onNodeWithTag("world_object_budget_xray_off_button").assertIsDisplayed().performClick()
         assertTrue(disabled)
+    }
+
+    @Test
+    fun inspectorStacksXRayAndRefreshFullWidthAtLargeFontScale() {
+        val snapshot = sampleSnapshot()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("amber")) {
+                    Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        ParcelBudgetInspectorContent(
+                            snapshot = snapshot,
+                            parcelName = "Builder Sandbox",
+                            parcelMaxPrims = 500,
+                            parcelTotalPrims = 51,
+                            activeMetric = ParcelBudgetMetric.LAND_IMPACT,
+                            onSelectMetric = {},
+                            xrayEnabled = false,
+                            onToggleXRay = {},
+                            isConnected = true,
+                            canManage = true,
+                            scanProgress = null,
+                            getObjectCostAvailable = true,
+                            landResourcesAvailable = true,
+                            activeBeacon = null,
+                            highlightedLocalId = null,
+                            onRefresh = {},
+                            onFocusObject = null,
+                            onToggleBeacon = {},
+                            onInspectObject = null,
+                            onRequestReturn = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val xrayBounds = composeRule.onNodeWithTag("parcel_budget_xray_toggle")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val refreshBounds = composeRule.onNodeWithTag("parcel_budget_refresh_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Refresh button (${refreshBounds.top}) to stack below X-Ray button (${xrayBounds.bottom})",
+            refreshBounds.top >= xrayBounds.bottom,
+        )
+        val widthDelta = if (xrayBounds.right >= refreshBounds.right) {
+            xrayBounds.right - refreshBounds.right
+        } else {
+            refreshBounds.right - xrayBounds.right
+        }
+        assertTrue(
+            "Expected X-Ray and Refresh buttons to share full width (widthDelta=$widthDelta)",
+            widthDelta <= 2.dp,
+        )
     }
 
     @Test

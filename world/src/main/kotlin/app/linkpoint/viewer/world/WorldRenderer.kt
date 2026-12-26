@@ -936,6 +936,7 @@ class WorldRenderer(
     internal val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
+    internal val projectorGoboAtlasPass = ProjectorGoboAtlasPass(engine, { materials.ensureProjectorGoboBlitMaterial() }, textureDestroyer)
     internal val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
         engine = engine,
         materialProvider = { materials.probeGgxPrefilter },
@@ -2774,7 +2775,9 @@ class WorldRenderer(
 
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
-            if (width <= 0 || height <= 0) {
+            // A positive resize can follow a failed native creation or deferred hot-unplug.
+            // It must not resurrect readiness when this target has no active/queued SwapChain.
+            if (!swapChainCoordinator.canAcceptExternalViewport(holder.surface?.isValid == true, width, height)) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
                 onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
@@ -4075,6 +4078,7 @@ class WorldRenderer(
                 planarMirrorPass.destroy()
                 waterPlanarReflectionPass.destroy()
                 projectorShadowPass.destroy()
+                projectorGoboAtlasPass.destroy()
                 gpuTextures.destroy()
                 pendingHdrCapture.getAndSet(null)?.let { req ->
                     req.cancelled.set(true)

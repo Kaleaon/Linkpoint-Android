@@ -2695,7 +2695,13 @@ class InventoryActionLogicTest {
         assertTrue(
             "OPEN_LINKED_FOLDER must pass the resolved navigation location to the screen callback",
             openLinkedBlock.contains("onNavigateToLocation(") &&
+                openLinkedBlock.contains("InventoryNavigationLocation(") &&
                 openLinkedBlock.contains("InventoryTab.ALL"),
+        )
+        assertTrue(
+            "InventoryScreen must bind primary-pane navigateToLocation to host.inventoryNavigation.navigateToLocation",
+            infoSrc.contains("onNavigateToLocation = ::navigateToLocation") &&
+                infoSrc.contains("host.inventoryNavigation.navigateToLocation("),
         )
         val sheetFolderLinkBlock = infoSrc.substringAfter("InventoryActionLogic.ASSET_LINK_FOLDER -> {")
             .substringBefore("InventoryActionLogic.ASSET_ANIMATION -> {")
