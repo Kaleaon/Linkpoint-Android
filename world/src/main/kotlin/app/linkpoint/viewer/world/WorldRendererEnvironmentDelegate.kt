@@ -1349,6 +1349,7 @@ internal class WorldRendererEnvironmentDelegate(
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
+                conserveMode = powerPolicy.conserveMode,
                 cubemapCaptureActive = cubemapCaptureActive,
             )
             val viewBufferDitheringBaseline = FilamentRenderPolicy.resolveViewBufferAndDithering(
@@ -1378,11 +1379,20 @@ internal class WorldRendererEnvironmentDelegate(
                 }
                 return
             }
+            val previousQualityPostOptions = appliedQualityPostOptions
             qualityPostDirty = false
             appliedViewQualityPlan = viewQuality
             appliedQualityPostOptions = profile
             appliedViewDithering = resolvedDithering
             appliedUsesLowTierLitMaterials = materials.usesLowTierLitMaterials
+
+            view.isScreenSpaceRefractionEnabled = profile.screenSpaceRefractionEnabled
+            if (
+                previousQualityPostOptions != null &&
+                previousQualityPostOptions.screenSpaceRefractionEnabled != profile.screenSpaceRefractionEnabled
+            ) {
+                forceSync = true
+            }
 
             // Publish #651: with post-processing off there is no HDR chain to
             // feed, and a float color buffer is per-pixel software conversion
