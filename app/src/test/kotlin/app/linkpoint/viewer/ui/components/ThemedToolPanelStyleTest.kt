@@ -1256,7 +1256,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and resolves flat 0.dp CRT chrome
+        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and resolves flat 0.dp CRT chrome (ShadowPolicy.NONE)
         val pipBoyPack = LayoutPacks.PIP_BOY
         val pipBoyCs = buildLinkpointColorScheme(inkPalette, pipBoyPack)
         val pipBoyExtra = buildLinkpointExtraColors(inkPalette, pipBoyPack)
