@@ -9,6 +9,9 @@ import app.linkpoint.viewer.ui.FormattedOutfitActionOutcome
 import app.linkpoint.viewer.ui.LocalChatRange
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -68,7 +71,18 @@ class RoleplaySessionControllerTest {
         assertEquals(LocalChatRange.SHOUT, controller.localChatRange.value)
 
         val syncCallsBeforeReset = syncCalls
+        val clearedListObserver = launch(UnconfinedTestDispatcher(testScheduler)) {
+            val _ = controller.roleplayPersonas.first { it.isEmpty() }
+            // Observe the transition itself, not merely the state after the reset has returned.
+            assertNull(controller.activeRoleplayPersonaId.value)
+            assertFalse(controller.roleplayOocMode.value)
+            assertEquals(OocBracketStyle.DOUBLE_PAREN, controller.roleplayOocStyle.value)
+            assertEquals(LocalChatRange.SAY, controller.localChatRange.value)
+            assertNull(controller.roleplaySwitchStatus.value)
+            assertEquals(syncCallsBeforeReset + 1, syncCalls)
+        }
         controller.resetSessionState()
+        clearedListObserver.join()
         advanceUntilIdle()
 
         assertTrue("Pending switch job must be cancelled on reset", pendingJob.isCancelled)
