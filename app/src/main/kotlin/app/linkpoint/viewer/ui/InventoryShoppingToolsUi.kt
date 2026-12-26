@@ -512,6 +512,7 @@ fun InventoryTexturePreviewDialog(
     host: ViewerHost,
     item: InventoryItem,
     onDismiss: () -> Unit,
+    bitmapDispatcher: CoroutineDispatcher = Dispatchers.Default,
     loadTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
 ) {
     val cs = MaterialTheme.colorScheme
@@ -653,7 +654,7 @@ fun InventoryTexturePreviewDialog(
             if (decoded == null) {
                 error = downloadFailedError
             } else {
-                val bmp = withContext(Dispatchers.Default) { textureDataToAndroidBitmap(decoded) }
+                val bmp = withContext(bitmapDispatcher) { textureDataToAndroidBitmap(decoded) }
                 if (bmp == null) {
                     error = bufferEmptyError
                 } else {
