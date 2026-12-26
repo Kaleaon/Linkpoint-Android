@@ -79,12 +79,18 @@ class SystemHighContrastComposeRobolectricTest {
         var observedGlass = false
         var observedBlur = false
         var observedLook: ResolvedLook? = null
+        var observedExtra: LinkpointColors? = null
         var observedTokens: ThemedControlStateTokens? = null
+
+        val aeroPalette = Palettes.byKey("aero")
+        val liquidGlassLayout = LayoutPacks.byKey("liquid_glass")
+        val expectedStandardExtra = buildLinkpointExtraColors(aeroPalette, liquidGlassLayout, highContrast = false)
+        val expectedHighContrastExtra = buildLinkpointExtraColors(aeroPalette, liquidGlassLayout, highContrast = true)
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("aero"),
-                layout = LayoutPacks.byKey("liquid_glass"),
+                palette = aeroPalette,
+                layout = liquidGlassLayout,
                 crtEffectsEnabled = true,
                 glassEffectsEnabled = true,
                 uiEffectsState = effectsAllowingGlass,
@@ -95,6 +101,7 @@ class SystemHighContrastComposeRobolectricTest {
                 observedGlass = LocalGlassEffectsEnabled.current
                 observedBlur = LocalBackdropBlurEnabled.current
                 observedLook = LocalLinkpointLook.current
+                observedExtra = LocalLinkpoint.current
                 observedTokens = rememberThemedControlStateTokens()
             }
         }
@@ -104,6 +111,10 @@ class SystemHighContrastComposeRobolectricTest {
         assertTrue("CRT effects must stay enabled when high contrast is off", observedCrt)
         assertTrue("Glass effects must stay enabled when high contrast is off", observedGlass)
         assertTrue("Backdrop blur must stay enabled when high contrast is off", observedBlur)
+        val initialExtra = requireNotNull(observedExtra)
+        assertEquals("LocalLinkpoint.mutedOnSurface must match standard when high contrast is off", expectedStandardExtra.mutedOnSurface, initialExtra.mutedOnSurface)
+        assertEquals("LocalLinkpoint.trackOutline must match standard when high contrast is off", expectedStandardExtra.trackOutline, initialExtra.trackOutline)
+        assertEquals("LocalLinkpoint.ok must match standard when high contrast is off", expectedStandardExtra.ok, initialExtra.ok)
         assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, observedTokens?.disabledAlpha ?: 0f, 0.0001f)
 
         highContrastOverride = true
@@ -112,6 +123,13 @@ class SystemHighContrastComposeRobolectricTest {
         assertFalse("CRT effects must be disabled when high contrast is active", observedCrt)
         assertFalse("Glass effects must be disabled when high contrast is active", observedGlass)
         assertFalse("Backdrop blur must be disabled when high contrast is active", observedBlur)
+        val hcExtra = requireNotNull(observedExtra)
+        assertEquals("LocalLinkpoint.mutedOnSurface must recompose to high contrast", expectedHighContrastExtra.mutedOnSurface, hcExtra.mutedOnSurface)
+        assertEquals("LocalLinkpoint.mutedTabOnBackground must recompose to high contrast", expectedHighContrastExtra.mutedTabOnBackground, hcExtra.mutedTabOnBackground)
+        assertEquals("LocalLinkpoint.trackOutline must recompose to high contrast", expectedHighContrastExtra.trackOutline, hcExtra.trackOutline)
+        assertEquals("LocalLinkpoint.ok must recompose to high contrast", expectedHighContrastExtra.ok, hcExtra.ok)
+        assertEquals("LocalLinkpoint.warn must recompose to high contrast", expectedHighContrastExtra.warn, hcExtra.warn)
+        assertEquals("LocalLinkpoint.info must recompose to high contrast", expectedHighContrastExtra.info, hcExtra.info)
         val hcLook = requireNotNull(observedLook)
         assertEquals(1.0f, hcLook.cardSurface.alpha, 0.0001f)
         assertEquals(1.0f, hcLook.panelSurface.alpha, 0.0001f)
@@ -128,6 +146,10 @@ class SystemHighContrastComposeRobolectricTest {
         assertTrue("CRT effects must re-enable when high contrast turns off", observedCrt)
         assertTrue("Glass effects must re-enable when high contrast turns off", observedGlass)
         assertTrue("Backdrop blur must re-enable when high contrast turns off", observedBlur)
+        val restoredExtra = requireNotNull(observedExtra)
+        assertEquals("LocalLinkpoint.mutedOnSurface must restore standard when high contrast turns off", expectedStandardExtra.mutedOnSurface, restoredExtra.mutedOnSurface)
+        assertEquals("LocalLinkpoint.trackOutline must restore standard when high contrast turns off", expectedStandardExtra.trackOutline, restoredExtra.trackOutline)
+        assertEquals("LocalLinkpoint.ok must restore standard when high contrast turns off", expectedStandardExtra.ok, restoredExtra.ok)
         assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, observedTokens.disabledAlpha, 0.0001f)
     }
 
