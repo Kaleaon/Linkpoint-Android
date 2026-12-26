@@ -6316,46 +6316,75 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_distinct_jobs_share_unallowlisted_config_cache_scope(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        target = fixture / ".github/workflows/baseline-profile-refresh.yml"
+        target = fixture / ".github/workflows/reusable-verify.yml"
         original = target.read_text(encoding="utf-8")
-        needle = "scope: baseline-profile-refresh"
-        replacement = "scope: app-macrobenchmark-full"
+        needle = "scope: app-lint-debug"
+        replacement = "scope: app-lint-release"
         self.assertIn(needle, original)
-        target.write_text(original.replace(needle, replacement), encoding="utf-8")
+        target.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", result.stderr)
-        self.assertIn("baseline-profile-refresh.yml", result.stderr)
-        self.assertIn("macrobenchmark-baseline-refresh.yml", result.stderr)
+        self.assertIn("app-lint-debug", result.stderr)
+        self.assertIn("app-lint-release", result.stderr)
 
-    def test_fails_when_baseline_refresh_collides_with_app_instrumentation_scope(self) -> None:
-        for wf_name, current_scope in (
-            ("pss-soak-baseline-refresh.yml", "pss-soak"),
-            ("thermal-stability-baseline-refresh.yml", "thermal-stability"),
+    def test_fails_when_gmd_workflow_omits_no_configuration_cache(self) -> None:
+        for wf_name, anchor in (
+            ("pss-soak-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
+            ("thermal-stability-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
+            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
+            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n"),
+            ("reusable-verify.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("reusable-verify.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
         ):
-            with self.subTest(workflow=wf_name):
+            with self.subTest(workflow=wf_name, anchor=anchor.strip()):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 target = fixture / ".github/workflows" / wf_name
                 original = target.read_text(encoding="utf-8")
-                needle = f"scope: {current_scope}"
-                self.assertIn(needle, original)
-                target.write_text(
-                    original.replace(
-                        needle,
-                        "scope: app-instrumentation",
-                    ),
-                    encoding="utf-8",
-                )
+                if wf_name == "reusable-verify.yml":
+                    anchor_idx = original.index(anchor)
+                    flag_needle = "            --no-configuration-cache \\\n"
+                    flag_idx = original.index(flag_needle, anchor_idx)
+                    mutated = original[:flag_idx] + original[flag_idx + len(flag_needle):]
+                else:
+                    self.assertIn(anchor, original)
+                    mutated = original.replace(anchor, "", 1)
+                target.write_text(mutated, encoding="utf-8")
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(
-                    "gradle configuration-cache: duplicate (key-version, scope)",
+                    "Gradle Managed Device invocation must pass --no-configuration-cache",
                     result.stderr,
                 )
                 self.assertIn(wf_name, result.stderr)
-                self.assertIn("reusable-verify.yml", result.stderr)
+
+    def test_fails_when_gmd_job_uses_config_cache_steps(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        target = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
+        original = target.read_text(encoding="utf-8")
+        anchor = "      - name: Set up and restore ccache (app-instrumentation)\n"
+        self.assertIn(anchor, original)
+        injected = (
+            "      - name: Restore Gradle configuration cache (pss-soak)\n"
+            "        id: restore-config-cache\n"
+            "        uses: ./.github/actions/setup-gradle-config-cache\n"
+            "        with:\n"
+            "          scope: pss-soak\n"
+            "          key-version: v3\n"
+            "          path: .gradle/configuration-cache\n\n"
+            + anchor
+        )
+        target.write_text(original.replace(anchor, injected, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Gradle Managed Device job must not restore or save .gradle/configuration-cache",
+            result.stderr,
+        )
+        self.assertIn("pss-soak-baseline-refresh.yml", result.stderr)
 
     def test_allows_explicitly_allowlisted_shared_config_cache_scope_pair(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -6385,19 +6414,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
         # Adding an unallowlisted job to the same shared scope must still fail.
-        baseline_profile = fixture / ".github/workflows/baseline-profile-refresh.yml"
-        bp_original = baseline_profile.read_text(encoding="utf-8")
-        bp_needle = "scope: baseline-profile-refresh"
-        self.assertIn(bp_needle, bp_original)
-        baseline_profile.write_text(
-            bp_original.replace(bp_needle, shared_scope),
+        reusable_mutated = reusable.read_text(encoding="utf-8")
+        extra_needle = "scope: app-build"
+        self.assertIn(extra_needle, reusable_mutated)
+        reusable.write_text(
+            reusable_mutated.replace(extra_needle, shared_scope, 1),
             encoding="utf-8",
         )
 
         rejected_result = self._run_guardrails(fixture)
         self.assertNotEqual(rejected_result.returncode, 0)
         self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", rejected_result.stderr)
-        self.assertIn("baseline-profile-refresh.yml", rejected_result.stderr)
+        self.assertIn("app-build", rejected_result.stderr)
 
     def test_physical_device_lab_guardrails_pass_on_hardened_workflow(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))

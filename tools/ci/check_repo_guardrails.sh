@@ -3458,10 +3458,6 @@ allowed_shared_config_cache_job_groups = [
     ".github/workflows/reusable-verify.yml:benchmarks",
     ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
   ],
-  [
-    ".github/workflows/reusable-verify.yml:app-macrobenchmark",
-    ".github/workflows/macrobenchmark-baseline-refresh.yml:refresh-macrobenchmark-baseline",
-  ],
 ]
 config_cache_scopes_by_pair = Hash.new { |h, k| h[k] = [] }
 config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
@@ -3541,6 +3537,67 @@ config_cache_saves_by_key.each do |cache_key, entries|
 
   locs = entries.map { |entry| entry[:loc] }.join(", ")
   errors << "gradle configuration-cache: duplicate static save key #{cache_key.inspect} shared across unallowlisted distinct jobs (#{locs})"
+end
+
+# 8b-gmd. Enforce --no-configuration-cache on all Gradle Managed Device (GMD) invocations
+#         and reject unused .gradle/configuration-cache restore/snapshot/save steps in GMD jobs.
+gmd_task_re = /:[A-Za-z0-9_-]+:pixel6Api34Atd[A-Za-z0-9_]*AndroidTest\b/
+workflow_paths.each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash) && doc["jobs"].is_a?(Hash)
+
+  doc["jobs"].each do |job_id, job|
+    next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+    job_has_gmd = false
+    job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      run_script = step["run"].to_s
+      next unless run_script.include?("./gradlew") && run_script.match?(gmd_task_re)
+
+      job_has_gmd = true
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      unfolded = run_script.gsub(/\\\r?\n\s*/, " ")
+      gradle_cmds = unfolded.lines.map(&:strip).select do |line|
+        !line.empty? && !line.start_with?("#") && line.include?("./gradlew") && !line.match?(/^\.\/gradlew\s+--stop(?:\s|$)/)
+      end
+      gmd_cmds = gradle_cmds.select { |cmd| cmd.match?(gmd_task_re) || cmd.include?("GRADLE_ARGS") }
+      gmd_cmds = gradle_cmds if gmd_cmds.empty?
+      gmd_cmds.each do |cmd|
+        unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
+          errors << "#{loc}: Gradle Managed Device invocation must pass --no-configuration-cache"
+        end
+      end
+    end
+
+    next unless job_has_gmd
+
+    job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_paths = with_cfg["path"].to_s.lines.map(&:strip).reject(&:empty?)
+      targets_config_cache = cache_paths.any? do |p|
+        p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
+      end
+
+      if uses == "./.github/actions/setup-gradle-config-cache" ||
+         ((uses.start_with?("actions/cache/restore@") || uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")) && targets_config_cache)
+        errors << "#{loc}: Gradle Managed Device job must not restore or save .gradle/configuration-cache"
+      end
+
+      run_script = step["run"].to_s
+      if run_script.include?("snapshot_config_cache") || run_script.include?("save_config_cache=")
+        errors << "#{loc}: Gradle Managed Device job must not snapshot .gradle/configuration-cache"
+      end
+    end
+  end
 end
 
 # 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions,
