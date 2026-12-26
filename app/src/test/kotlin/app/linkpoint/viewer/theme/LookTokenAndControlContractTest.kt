@@ -7479,8 +7479,216 @@ class LookTokenAndControlContractTest {
                     "onSurface contrast < 4.5:1 over white ($label)",
                     ColorContrast.contrastRatio(scheme.onSurface, overWhite) >= ColorContrast.WCAG_AA_TEXT,
                 )
+                val overlayBorder = scheme.hudOverlayBorderColor(look)
+                assertTrue(
+                    "hudOverlayBorderColor alpha ${overlayBorder.alpha} must stay in [${look.hudOverlayBorderAlpha}, 1.0f] ($label)",
+                    overlayBorder.alpha in (look.hudOverlayBorderAlpha - 0.0001f)..1.0f,
+                )
+                assertTrue(
+                    "hudOverlayBorderColor composited contrast < 3.0:1 over black ($label)",
+                    ColorContrast.compositedContrastRatio(overlayBorder, overBlack) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "hudOverlayBorderColor composited contrast < 3.0:1 over white ($label)",
+                    ColorContrast.compositedContrastRatio(overlayBorder, overWhite) >= ColorContrast.WCAG_AA_CHROME,
+                )
             }
         }
+    }
+
+    @Test
+    fun allPalettesAndLayoutsMeetHudOverlayCompositedContrastInStandardAndHighContrastModes() {
+        val opaqueBorderPackKeys = setOf(
+            LayoutPacks.BRUTALIST.key,
+            LayoutPacks.CYBERPUNK.key,
+            LayoutPacks.TERMINAL.key,
+        )
+        val lowContrastCustomBase = Color(0xFF777777)
+        var checkedStandardPairs = 0
+        var checkedHighContrastPairs = 0
+        var preservedTranslucentBorderPairs = 0
+        val failures = mutableListOf<String>()
+
+        fun worstCaseBackgrounds(surface: Color): List<Pair<String, Color>> = if (surface.alpha >= 1f) {
+            listOf("opaque" to surface.copy(alpha = 1f))
+        } else {
+            listOf(
+                "black" to ColorContrast.compositeOver(surface, Color.Black),
+                "white" to ColorContrast.compositeOver(surface, Color.White),
+            )
+        }
+
+        for (pack in LayoutPacks.ALL) {
+            for (palette in Palettes.ALL) {
+                val label = "${pack.key}/${palette.key}"
+
+                // --- Standard mode (highContrast = false) ---
+                val scheme = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme)
+                val look = LookResolver.resolve(pack, scheme, extra, highContrast = false)
+                checkedStandardPairs++
+
+                val overlaySurface = scheme.hudOverlaySurface(look)
+                val overlayBgs = worstCaseBackgrounds(overlaySurface)
+                val overlayBorder = scheme.hudOverlayBorderColor(look)
+                if (overlayBorder.alpha < look.hudOverlayBorderAlpha - 0.0001f || overlayBorder.alpha > 1.0f) {
+                    failures += "$label [std]: hudOverlayBorderColor alpha ${overlayBorder.alpha} outside [${look.hudOverlayBorderAlpha}, 1.0]"
+                }
+                if (pack.key in opaqueBorderPackKeys && overlayBorder.alpha < 1.0f - 0.0001f) {
+                    failures += "$label [std]: opaque pack hudOverlayBorderColor alpha ${overlayBorder.alpha} != 1.0"
+                }
+                if (pack.key !in opaqueBorderPackKeys && overlayBorder.alpha < 1.0f - 0.0001f) {
+                    preservedTranslucentBorderPairs++
+                }
+                val noGlassBorder = scheme.hudOverlayBorderColor(look, glassEnabled = false)
+                if (noGlassBorder.alpha < 1.0f - 0.0001f) {
+                    failures += "$label [std]: glassEnabled=false hudOverlayBorderColor alpha ${noGlassBorder.alpha} != 1.0"
+                }
+                for ((bgName, bg) in overlayBgs) {
+                    val ratio = ColorContrast.compositedContrastRatio(overlayBorder, bg)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$label [std]: hudOverlayBorderColor over $bgName ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                val customSurface = scheme.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)
+                val customBgs = worstCaseBackgrounds(customSurface)
+                val customOverlayBorder = scheme.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = scheme.primary,
+                    surfaceBackground = customSurface,
+                )
+                for ((bgName, bg) in customBgs) {
+                    val ratio = ColorContrast.compositedContrastRatio(customOverlayBorder, bg)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$label [std]: custom hudOverlayBorderColor over $bgName ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                val recessedSurface = scheme.hudRecessedOverlaySurface(look)
+                val recessedBgs = worstCaseBackgrounds(recessedSurface)
+                val recessedBorder = scheme.hudRecessedOverlayBorderColor(look)
+                val recessedContent = scheme.hudRecessedOverlayContentColor(look)
+                val customRecessedBorder = scheme.hudRecessedOverlayBorderColor(
+                    look = look,
+                    baseColor = lowContrastCustomBase,
+                    surfaceBackground = customSurface,
+                )
+                val customRecessedContent = scheme.hudRecessedOverlayContentColor(
+                    look = look,
+                    baseColor = lowContrastCustomBase,
+                    surfaceBackground = customSurface,
+                )
+                for ((bgName, bg) in recessedBgs) {
+                    val borderRatio = ColorContrast.compositedContrastRatio(recessedBorder, bg)
+                    if (borderRatio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$label [std]: hudRecessedOverlayBorderColor over $bgName ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                    }
+                    val contentRatio = ColorContrast.contrastRatio(recessedContent, bg)
+                    if (contentRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$label [std]: hudRecessedOverlayContentColor over $bgName ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                    }
+                }
+                for ((bgName, bg) in customBgs) {
+                    val borderRatio = ColorContrast.compositedContrastRatio(customRecessedBorder, bg)
+                    if (borderRatio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$label [std]: custom hudRecessedOverlayBorderColor over $bgName ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                    }
+                    val contentRatio = ColorContrast.contrastRatio(customRecessedContent, bg)
+                    if (contentRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$label [std]: custom hudRecessedOverlayContentColor over $bgName ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                    }
+                }
+
+                // --- High-contrast mode (highContrast = true) ---
+                val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcScheme)
+                val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+                checkedHighContrastPairs++
+
+                val hcOverlaySurface = hcScheme.hudOverlaySurface(hcLook)
+                val hcOverlayBgs = worstCaseBackgrounds(hcOverlaySurface)
+                val hcOverlayBorder = hcScheme.hudOverlayBorderColor(hcLook)
+                if (hcOverlayBorder.alpha < 1.0f - 0.0001f) {
+                    failures += "$label [hc]: hudOverlayBorderColor alpha ${hcOverlayBorder.alpha} != 1.0"
+                }
+                for ((bgName, bg) in hcOverlayBgs) {
+                    val ratio = ColorContrast.compositedContrastRatio(hcOverlayBorder, bg)
+                    if (ratio < LookResolver.HIGH_CONTRAST_CHROME_FLOOR) {
+                        failures += "$label [hc]: hudOverlayBorderColor over $bgName ${"%.2f".format(ratio)}:1 < 4.5:1"
+                    }
+                }
+
+                val hcRecessedSurface = hcScheme.hudRecessedOverlaySurface(hcLook)
+                val hcRecessedBgs = worstCaseBackgrounds(hcRecessedSurface)
+                val hcRecessedBorder = hcScheme.hudRecessedOverlayBorderColor(hcLook)
+                val hcRecessedContent = hcScheme.hudRecessedOverlayContentColor(hcLook)
+                if (hcRecessedBorder.alpha < 1.0f - 0.0001f) {
+                    failures += "$label [hc]: hudRecessedOverlayBorderColor alpha ${hcRecessedBorder.alpha} != 1.0"
+                }
+                for ((bgName, bg) in hcRecessedBgs) {
+                    val borderRatio = ColorContrast.compositedContrastRatio(hcRecessedBorder, bg)
+                    if (borderRatio < LookResolver.HIGH_CONTRAST_CHROME_FLOOR) {
+                        failures += "$label [hc]: hudRecessedOverlayBorderColor over $bgName ${"%.2f".format(borderRatio)}:1 < 4.5:1"
+                    }
+                    val contentRatio = ColorContrast.contrastRatio(hcRecessedContent, bg)
+                    if (contentRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                        failures += "$label [hc]: hudRecessedOverlayContentColor over $bgName ${"%.2f".format(contentRatio)}:1 < 7.0:1"
+                    }
+                }
+
+                val hcCustomSurface = hcScheme.surfaceContainerHigh.copy(alpha = hcLook.hudOverlaySurfaceAlpha)
+                val hcCustomBgs = worstCaseBackgrounds(hcCustomSurface)
+                val hcCustomOverlayBorder = hcScheme.hudOverlayBorderColor(
+                    look = hcLook,
+                    baseColor = lowContrastCustomBase,
+                    surfaceBackground = hcCustomSurface,
+                )
+                val hcCustomRecessedBorder = hcScheme.hudRecessedOverlayBorderColor(
+                    look = hcLook,
+                    baseColor = lowContrastCustomBase,
+                    surfaceBackground = hcCustomSurface,
+                )
+                val hcCustomRecessedContent = hcScheme.hudRecessedOverlayContentColor(
+                    look = hcLook,
+                    baseColor = lowContrastCustomBase,
+                    surfaceBackground = hcCustomSurface,
+                )
+                for ((bgName, bg) in hcCustomBgs) {
+                    val overlayRatio = ColorContrast.compositedContrastRatio(hcCustomOverlayBorder, bg)
+                    if (overlayRatio < LookResolver.HIGH_CONTRAST_CHROME_FLOOR) {
+                        failures += "$label [hc]: custom hudOverlayBorderColor over $bgName ${"%.2f".format(overlayRatio)}:1 < 4.5:1"
+                    }
+                    val recessedBorderRatio = ColorContrast.compositedContrastRatio(hcCustomRecessedBorder, bg)
+                    if (recessedBorderRatio < LookResolver.HIGH_CONTRAST_CHROME_FLOOR) {
+                        failures += "$label [hc]: custom hudRecessedOverlayBorderColor over $bgName ${"%.2f".format(recessedBorderRatio)}:1 < 4.5:1"
+                    }
+                    val recessedContentRatio = ColorContrast.contrastRatio(hcCustomRecessedContent, bg)
+                    if (recessedContentRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                        failures += "$label [hc]: custom hudRecessedOverlayContentColor over $bgName ${"%.2f".format(recessedContentRatio)}:1 < 7.0:1"
+                    }
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected all 64 palettes x 21 layouts checked in standard mode",
+            Palettes.ALL.size * LayoutPacks.ALL.size,
+            checkedStandardPairs,
+        )
+        assertEquals(
+            "Expected all 64 palettes x 21 layouts checked in high-contrast mode",
+            Palettes.ALL.size * LayoutPacks.ALL.size,
+            checkedHighContrastPairs,
+        )
+        assertTrue(
+            "Expected translucent layout packs to preserve alpha < 1.0f whenever composited contrast passes",
+            preservedTranslucentBorderPairs > 0,
+        )
+        assertTrue(
+            "HUD overlay composited contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
