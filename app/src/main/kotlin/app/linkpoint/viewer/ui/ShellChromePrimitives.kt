@@ -173,6 +173,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
@@ -2008,9 +2009,14 @@ internal fun ShellTabBadge(
     )
 
     ThemedSurface(
+        // A functional count must render the calibrated pair, not a decorative glass/card fill.
+        role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
         containerColor = badgeColors.container,
         contentColor = badgeColors.content,
+        applySurfaceTreatment = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .testTag(testTag)
