@@ -297,6 +297,7 @@ fun WorldTouchCockpit(
 
                     isArtDeco -> Modifier.artDecoSteppedFrame(
                         fallbackAccent = cs.primary,
+                        surfaceBackground = cs.background,
                     )
 
                     else -> Modifier
@@ -706,6 +707,7 @@ private fun TouchCockpitHeader(
                         stepOuterLength = 8.dp,
                         stepInnerLength = 4.dp,
                         stepInset = 2.dp,
+                        surfaceBackground = look.viewportOverlaySurface,
                     )
 
                     else -> Modifier
