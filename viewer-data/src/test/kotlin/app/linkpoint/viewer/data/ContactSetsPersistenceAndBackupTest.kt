@@ -187,4 +187,40 @@ class ContactSetsPersistenceAndBackupTest {
         assertTrue(importResult.appliedEntryCount >= 1)
         assertEquals(expected, sourcePrefs.loadContactSets(accountScope))
     }
+
+    @Test
+    fun altGroupsAndNotesOnlyStatePersistsAndRoundTripsThroughBackup() {
+        val sp = ContactSetsTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val accountScope = prefs.canonicalAccountScope("agni", "Jane Resident")
+
+        val stateWithAltAndNoteOnly = ContactSets.setNote(
+            ContactSets.linkAlt(
+                state = ContactSetState.EMPTY,
+                residentId = aliceId,
+                altId = bobId,
+                label = "Maya Alts",
+                id = "group-maya",
+                now = 555L,
+            ),
+            aliceId,
+            "Met at Builder's Brewery",
+        )
+        prefs.saveContactSets(accountScope, stateWithAltAndNoteOnly)
+        assertEquals(stateWithAltAndNoteOnly, prefs.loadContactSets(accountScope))
+
+        val exported = prefs.exportSettingsBackup(appVersion = "2.6.0")
+        val json = SettingsBackupCodec.encode(exported)
+        val parsed = SettingsBackupCodec.decode(json) as SettingsBackupParseResult.Success
+
+        val _ = prefs.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        assertEquals(ContactSetState.EMPTY, prefs.loadContactSets(accountScope))
+
+        val importResult = prefs.importSettingsBackup(
+            document = parsed.document,
+            selectedCategories = setOf(SettingsCategory.SOCIAL_AO),
+        )
+        assertTrue(importResult.appliedEntryCount >= 1)
+        assertEquals(stateWithAltAndNoteOnly, prefs.loadContactSets(accountScope))
+    }
 }
