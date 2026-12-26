@@ -1714,6 +1714,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index] 읽기 및 대입을 표준 LSL 리스트 호출로 변환합니다.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">지연 리스트</string>
     <string name="settings_lsl_preproc_local_folder_not_set">설정 안 됨(인벤토리에서만 확인)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">이 폴더에 대한 액세스 권한이 철회되었습니다. 폴더를 다시 선택하거나 지워 주세요.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">선택한 폴더에 대한 액세스 권한을 유지하지 못했습니다. 이전 폴더 설정이 유지되었습니다.</string>
     <string name="settings_lsl_preproc_local_folder_title">로컬 #include 폴더</string>
     <string name="settings_lsl_preproc_optimizer_summary">업로드 전에 사용하지 않는 전역 변수와 사용자 함수를 제거합니다.</string>
     <string name="settings_lsl_preproc_optimizer_title">사용하지 않는 코드 최적화기</string>

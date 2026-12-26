@@ -1786,6 +1786,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Convertir lecturas y asignaciones list[index] en llamadas estándar de listas LSL.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Listas perezosas</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Sin definir (resolviendo solo desde el inventario)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Se revocó el acceso a esta carpeta. Elige la carpeta de nuevo o límpiala.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">No se pudo conservar el acceso a la carpeta seleccionada. Se mantuvo la configuración de carpeta anterior.</string>
     <string name="settings_lsl_preproc_local_folder_title">Carpeta local de #include</string>
     <string name="settings_lsl_preproc_optimizer_summary">Eliminar variables globales y funciones de usuario sin usar antes de subir.</string>
     <string name="settings_lsl_preproc_optimizer_title">Optimizador de código muerto</string>
