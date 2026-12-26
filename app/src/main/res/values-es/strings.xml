@@ -3593,6 +3593,12 @@
         <item quantity="many">Mover elementos %1$d</item>
         <item quantity="other">Mover elementos %1$d</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Dentro de %1$s · %2$d elemento seleccionado</item>
+        <item quantity="many">Dentro de %1$s · %2$d elementos seleccionados</item>
+        <item quantity="other">Dentro de %1$s · %2$d elementos seleccionados</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nueva carpeta desde la selección</string>
     <string name="inventory_bulk_past_copied">Copiado</string>
     <string name="inventory_bulk_past_deleted">Eliminados permanentemente</string>
     <string name="inventory_bulk_past_detached">Separados</string>
@@ -4147,6 +4153,12 @@
     <string name="inventory_undo_renamed">Renombrado a %1$s</string>
     <string name="inventory_undo_target_missing">No se puede deshacer: el elemento o la carpeta ya no existe.</string>
     <string name="inventory_undo_trashed">Se movió %1$s a la Papelera</string>
+    <string name="inventory_ungroup_folder">Desagrupar carpeta</string>
+    <string name="inventory_ungroup_folder_body">¿Mover el contenido directo de %1$s a %2$s y enviar %1$s a la Papelera?</string>
+    <string name="inventory_ungroup_folder_confirm">Desagrupar</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s está vacía y no tiene nada que desagrupar.</string>
+    <string name="inventory_ungroup_folder_past">Desagrupado</string>
+    <string name="inventory_ungroup_folder_verb">desagrupando</string>
     <string name="inventory_unprotect_folder">Desproteger carpeta</string>
     <string name="inventory_window_numbered_title">Inventario #%1$d</string>
     <string name="land_watchdog_action_calendar">Calendario</string>
@@ -8076,6 +8088,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de devolución automática actualizado (confirmado por el simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Introduce 0 o un número positivo de minutos.</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de devolución automática (0 = desactivado)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Privacidad de avatares</string>
     <string name="settings_parcel_admin_ban_duration_always">Siempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Bloqueo permanente hasta eliminarlo manualmente</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>
@@ -8190,6 +8203,10 @@
     <string name="settings_parcel_admin_search_show_directory">Mostrar lugar en la búsqueda</string>
     <string name="settings_parcel_admin_search_snapshot">Foto del lugar</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Elegir foto del lugar</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Parcela privada: oculta a los vecinos</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Desactiva esta opción para ocultar avatares y el chat local a las parcelas vecinas</string>
+    <string name="settings_parcel_admin_see_avatars_title">Los avatares en otras parcelas pueden ver y chatear con los avatares en esta parcela</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Esta región no admite la privacidad de avatares en parcelas.</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene los sonidos de gestos y objetos dentro de los límites de la parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir el sonido a esta parcela</string>
@@ -9044,9 +9061,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">Error al importar OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">No se pudo abrir el archivo OAR seleccionado</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Importado %1$d prim (%2$d entradas de archivo) desde %3$s.</item>
-        <item quantity="many">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
-        <item quantity="other">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
+        <item quantity="one">Importado %1$d prim (%2$d recursos cargados) desde %3$s.</item>
+        <item quantity="many">Importados %1$d prims (%2$d recursos cargados) desde %3$s.</item>
+        <item quantity="other">Importados %1$d prims (%2$d recursos cargados) desde %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Importado %1$d prim (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
+        <item quantity="many">Importados %1$d prims (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
+        <item quantity="other">Importados %1$d prims (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">El archivo supera el límite de %1$s entradas de este dispositivo.</string>
     <string name="shell_dest_oar_limit_entry_size">Una entrada del archivo supera el límite de tamaño de archivo de %1$s de este dispositivo.</string>
@@ -11922,6 +11944,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_bulk_edit_done">Listo</string>
     <string name="upload_bulk_edit_name_label">Nombre del recurso</string>
     <string name="upload_bulk_empty_queue">No hay recursos en la cola de subida</string>
+    <string name="upload_bulk_error_fee_increased">La tarifa de subida cambió después de que expiró la cotización. Vuelve a cotizar para confirmar la nueva tarifa.</string>
+    <string name="upload_bulk_error_insufficient_balance">Saldo de L$ insuficiente para la tarifa de subida actualizada.</string>
+    <string name="upload_bulk_error_quote_missing">Falta la cotización de subida. Solicita una cotización antes de subir.</string>
     <string name="upload_bulk_error_spool_missing">Faltan los datos en caché para subir. Vuelve a agregar el archivo.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d elemento · Saldo %2$s</item>

@@ -3437,6 +3437,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">移动 %1$d 项</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="other">位于 %1$s · 已选 %2$d 项</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">从所选项新建文件夹</string>
     <string name="inventory_bulk_past_copied">已复制</string>
     <string name="inventory_bulk_past_deleted">已永久删除</string>
     <string name="inventory_bulk_past_detached">已调试</string>
@@ -3929,6 +3933,12 @@
     <string name="inventory_undo_renamed">已重命名为%1$s</string>
     <string name="inventory_undo_target_missing">无法撤销：项目或文件夹已不存在。</string>
     <string name="inventory_undo_trashed">已将%1$s移至回收站</string>
+    <string name="inventory_ungroup_folder">解散文件夹</string>
+    <string name="inventory_ungroup_folder_body">将 %1$s 中的直接内容移至 %2$s，并将 %1$s 移至回收站？</string>
+    <string name="inventory_ungroup_folder_confirm">解散</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s 为空，没有可解散的内容。</string>
+    <string name="inventory_ungroup_folder_past">已解散</string>
+    <string name="inventory_ungroup_folder_verb">正在解散</string>
     <string name="inventory_unprotect_folder">取消保护文件夹</string>
     <string name="inventory_window_numbered_title">物品栏 #%1$d</string>
     <string name="land_watchdog_action_calendar">日历</string>
@@ -7616,6 +7626,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">已更新地块自动退回计时器（模拟器已确认）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">请输入 0 或正整数分钟。</string>
     <string name="settings_parcel_admin_auto_return_label">自动退回分钟数（0 = 关闭）</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">虚拟形象隐私</string>
     <string name="settings_parcel_admin_ban_duration_always">永久</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">永久封禁，直至手动解除</string>
     <string name="settings_parcel_admin_ban_duration_expired">已过期</string>
@@ -7730,6 +7741,10 @@
     <string name="settings_parcel_admin_search_show_directory">在搜索中显示地点</string>
     <string name="settings_parcel_admin_search_snapshot">地点快照</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">选择地点快照</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">私密地块：对相邻地块隐藏</string>
+    <string name="settings_parcel_admin_see_avatars_summary">关闭后可向相邻地块隐藏虚拟形象和本地聊天</string>
+    <string name="settings_parcel_admin_see_avatars_title">其他地块上的虚拟形象可以查看此地块上的虚拟形象并与其聊天</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">此区域不支持地块虚拟形象隐私设置。</string>
     <string name="settings_parcel_admin_selected_resident">选中: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
@@ -8538,7 +8553,10 @@
     <string name="shell_dest_oar_import_failed">OAR 导入失败：%1$s</string>
     <string name="shell_dest_oar_import_open_failed">无法打开所选的 OAR 存档</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">已从 %3$s 导入 %1$d 个图元（%2$d 个归档条目）。</item>
+        <item quantity="other">已从 %3$s 导入 %1$d 个图元（已加载 %2$d 个资产）。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">已从 %4$s 导入 %1$d 个图元（已加载 %2$d 个资产，跳过 %3$d 个）。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">归档超出了此设备的 %1$s 个条目上限。</string>
     <string name="shell_dest_oar_limit_entry_size">归档条目超出了此设备的 %1$s 单文件大小上限。</string>
@@ -11234,6 +11252,9 @@
     <string name="upload_bulk_edit_done">完成</string>
     <string name="upload_bulk_edit_name_label">资源名称</string>
     <string name="upload_bulk_empty_queue">上传队列中没有资源</string>
+    <string name="upload_bulk_error_fee_increased">报价过期后上传费用已变化。请重新获取报价以确认新费用。</string>
+    <string name="upload_bulk_error_insufficient_balance">L$ 余额不足，无法支付更新后的上传费用。</string>
+    <string name="upload_bulk_error_quote_missing">缺少上传报价。请先请求报价再上传。</string>
     <string name="upload_bulk_error_spool_missing">缓存的上传数据缺失。请重新添加文件以继续上传。</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="other">%1$d 项 · 余额 %2$s</item>

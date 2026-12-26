@@ -1293,10 +1293,6 @@ fun NotecardEditorDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedDialog(
         title = if (isCreate) {
             defaultNewTitle

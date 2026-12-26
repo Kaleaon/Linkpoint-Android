@@ -3827,6 +3827,15 @@
         <item quantity="many">نقل %1$d عنصرًا</item>
         <item quantity="other">نقل %1$d عنصر</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="zero">داخل %1$s · %2$d عنصر محدد</item>
+        <item quantity="one">داخل %1$s · عنصر واحد محدد (%2$d)</item>
+        <item quantity="two">داخل %1$s · عنصران محددان (%2$d)</item>
+        <item quantity="few">داخل %1$s · %2$d عناصر محددة</item>
+        <item quantity="many">داخل %1$s · %2$d عنصرًا محددًا</item>
+        <item quantity="other">داخل %1$s · %2$d عنصر محدد</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">مجلد جديد من التحديد</string>
     <string name="inventory_bulk_past_copied">تم النسخ</string>
     <string name="inventory_bulk_past_deleted">تم الحذف نهائياً</string>
     <string name="inventory_bulk_past_detached">تم الفصل</string>
@@ -4474,6 +4483,12 @@
     <string name="inventory_undo_renamed">تمت إعادة التسمية إلى %1$s</string>
     <string name="inventory_undo_target_missing">تعذر التراجع: العنصر أو المجلد لم يعد موجودا.</string>
     <string name="inventory_undo_trashed">تم نقل %1$s إلى المهملات</string>
+    <string name="inventory_ungroup_folder">فك تجميع المجلد</string>
+    <string name="inventory_ungroup_folder_body">نقل المحتويات المباشرة للمجلد %1$s إلى %2$s ونقل %1$s إلى المهملات؟</string>
+    <string name="inventory_ungroup_folder_confirm">فك التجميع</string>
+    <string name="inventory_ungroup_folder_empty_notice">المجلد %1$s فارغ ولا يوجد شيء لفك تجميعه.</string>
+    <string name="inventory_ungroup_folder_past">تم فك التجميع</string>
+    <string name="inventory_ungroup_folder_verb">فك التجميع</string>
     <string name="inventory_unprotect_folder">إلغاء حماية المجلد</string>
     <string name="inventory_window_numbered_title">المخزون #%1$d</string>
     <string name="land_watchdog_action_calendar">التقويم</string>
@@ -8766,6 +8781,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">تم تحديث مؤقت الإرجاع التلقائي للقطعة (بتأكيد المحاكي).</string>
     <string name="settings_parcel_admin_auto_return_invalid">أدخل 0 أو عدداً موجباً من الدقائق.</string>
     <string name="settings_parcel_admin_auto_return_label">دقائق الإرجاع التلقائي (0 = إيقاف)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">خصوصية الصور الرمزية</string>
     <string name="settings_parcel_admin_ban_duration_always">دائماً</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">حظر دائم حتى تتم إزالته يدوياً</string>
     <string name="settings_parcel_admin_ban_duration_expired">منتهي الصلاحية</string>
@@ -8880,6 +8896,10 @@
     <string name="settings_parcel_admin_search_show_directory">إظهار المكان في البحث</string>
     <string name="settings_parcel_admin_search_snapshot">لقطة المكان</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">اختيار لقطة المكان</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">قطعة أرض خاصة: مخفية عن الجيران</string>
+    <string name="settings_parcel_admin_see_avatars_summary">أوقف التشغيل لإخفاء الصور الرمزية والدردشة المحلية عن القطع المجاورة</string>
+    <string name="settings_parcel_admin_see_avatars_title">يمكن للصور الرمزية في القطع الأخرى رؤية الصور الرمزية في هذه القطعة والدردشة معها</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">لا تدعم هذه المنطقة خصوصية الصور الرمزية لقطع الأراضي.</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
@@ -9803,12 +9823,20 @@
     <string name="shell_dest_oar_import_failed">فشل استيراد OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">تعذر فتح أرشيف OAR المحدد</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="zero">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="few">تم استيراد %1$d مجسمات (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="other">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d أصل محمّل) من %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">يتجاوز الأرشيف حد هذا الجهاز البالغ %1$s عنصرًا.</string>
     <string name="shell_dest_oar_limit_entry_size">يتجاوز أحد عناصر الأرشيف حد حجم الملف لهذا الجهاز البالغ %1$s.</string>
@@ -12954,6 +12982,9 @@
     <string name="upload_bulk_edit_done">تم</string>
     <string name="upload_bulk_edit_name_label">اسم الأصل</string>
     <string name="upload_bulk_empty_queue">لا توجد أصول في قائمة انتظار الرفع</string>
+    <string name="upload_bulk_error_fee_increased">تغيّرت رسوم الرفع بعد انتهاء صلاحية العرض. أعد طلب العرض لتأكيد الرسوم الجديدة.</string>
+    <string name="upload_bulk_error_insufficient_balance">رصيد ⁦L$⁩ غير كافٍ لرسوم الرفع المحدّثة.</string>
+    <string name="upload_bulk_error_quote_missing">عرض رسوم الرفع مفقود. اطلب عرضاً قبل الرفع.</string>
     <string name="upload_bulk_error_spool_missing">بيانات الرفع المخزنة مؤقتًا مفقودة. أعد إضافة الملف للرفع.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="zero">%1$d عناصر · الرصيد %2$s</item>

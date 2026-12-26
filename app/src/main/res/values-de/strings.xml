@@ -3515,6 +3515,11 @@
         <item quantity="one">%1$d-Element verschieben</item>
         <item quantity="other">%1$d-Elemente verschieben</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">In %1$s · %2$d ausgewähltes Objekt</item>
+        <item quantity="other">In %1$s · %2$d ausgewählte Objekte</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Neuer Ordner aus Auswahl</string>
     <string name="inventory_bulk_past_copied">Kopiert</string>
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
@@ -4038,6 +4043,12 @@
     <string name="inventory_undo_renamed">Umbenannt in %1$s</string>
     <string name="inventory_undo_target_missing">Rückgängig nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
     <string name="inventory_undo_trashed">%1$s in den Papierkorb verschoben</string>
+    <string name="inventory_ungroup_folder">Ordner auflösen</string>
+    <string name="inventory_ungroup_folder_body">Direkte Inhalte von %1$s nach %2$s verschieben und %1$s in den Papierkorb verschieben?</string>
+    <string name="inventory_ungroup_folder_confirm">Auflösen</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s ist leer und enthält nichts zum Auflösen.</string>
+    <string name="inventory_ungroup_folder_past">Aufgelöst</string>
+    <string name="inventory_ungroup_folder_verb">Auflösen</string>
     <string name="inventory_unprotect_folder">Ordnerschutz aufheben</string>
     <string name="inventory_window_numbered_title">Inventar #%1$d</string>
     <string name="land_watchdog_action_calendar">Kalender</string>
@@ -7846,6 +7857,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer für automatische Rückgabe aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Rückgabe in Minuten (0 = aus)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Avatar-Privatsphäre</string>
     <string name="settings_parcel_admin_ban_duration_always">Immer</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Dauerhafte Sperre bis zur manuellen Aufhebung</string>
     <string name="settings_parcel_admin_ban_duration_expired">Abgelaufen</string>
@@ -7960,6 +7972,10 @@
     <string name="settings_parcel_admin_search_show_directory">Ort in der Suche anzeigen</string>
     <string name="settings_parcel_admin_search_snapshot">Ortsfoto</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Ortsfoto auswählen</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Private Parzelle: vor Nachbarn verborgen</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Deaktivieren, um Avatare und den lokalen Chat vor benachbarten Parzellen zu verbergen</string>
+    <string name="settings_parcel_admin_see_avatars_title">Avatare auf anderen Parzellen können Avatare auf dieser Parzelle sehen und mit ihnen chatten</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Diese Region unterstützt die Avatar-Privatsphäre für Parzellen nicht.</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Hält Gesten- und Objektgeräusche innerhalb der Parzellengrenzen</string>
     <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>
@@ -8791,8 +8807,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">OAR-Import fehlgeschlagen: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Ausgewähltes OAR-Archiv konnte nicht geöffnet werden</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d Prim (%2$d Archiveinträge) aus %3$s importiert.</item>
-        <item quantity="other">%1$d Prims (%2$d Archiveinträge) aus %3$s importiert.</item>
+        <item quantity="one">%1$d Prim (%2$d Assets geladen) aus %3$s importiert.</item>
+        <item quantity="other">%1$d Prims (%2$d Assets geladen) aus %3$s importiert.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d Prim (%2$d Assets geladen, %3$d übersprungen) aus %4$s importiert.</item>
+        <item quantity="other">%1$d Prims (%2$d Assets geladen, %3$d übersprungen) aus %4$s importiert.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Das Archiv überschreitet das Limit dieses Geräts von %1$s Einträgen.</string>
     <string name="shell_dest_oar_limit_entry_size">Ein Archiveintrag überschreitet das Dateigrößenlimit dieses Geräts von %1$s.</string>
@@ -11578,6 +11598,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_bulk_edit_done">Fertig</string>
     <string name="upload_bulk_edit_name_label">Asset-Name</string>
     <string name="upload_bulk_empty_queue">Keine Assets in der Upload-Warteschlange</string>
+    <string name="upload_bulk_error_fee_increased">Die Upload-Gebühr hat sich nach Ablauf des Angebots geändert. Fordere ein neues Angebot an, um die neue Gebühr zu bestätigen.</string>
+    <string name="upload_bulk_error_insufficient_balance">Unzureichendes L$-Guthaben für die aktualisierte Upload-Gebühr.</string>
+    <string name="upload_bulk_error_quote_missing">Upload-Angebot fehlt. Fordere vor dem Hochladen ein Angebot an.</string>
     <string name="upload_bulk_error_spool_missing">Zwischengespeicherte Upload-Daten fehlen. Datei erneut hinzufügen.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d Element · Guthaben %2$s</item>

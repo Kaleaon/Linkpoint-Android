@@ -11,6 +11,7 @@ import java.time.Duration
 
 plugins {
     id("linkpoint.build-logic")
+    id("linkpoint.git-hooks")
     alias(libs.plugins.kotlin.jvm)
 }
 
@@ -23,7 +24,7 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
-tasks.withType<JavaCompile> { options.release.set(17) }
+tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 
 kotlin {
     compilerOptions {

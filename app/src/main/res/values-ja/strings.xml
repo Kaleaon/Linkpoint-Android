@@ -3437,6 +3437,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d アイテムの移動</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="other">%1$s 内 · %2$d 件選択</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">選択項目から新しいフォルダー</string>
     <string name="inventory_bulk_past_copied">コピー済み</string>
     <string name="inventory_bulk_past_deleted">完全に削除しました</string>
     <string name="inventory_bulk_past_detached">デタッチ</string>
@@ -3929,6 +3933,12 @@
     <string name="inventory_undo_renamed">%1$sに名前を変更しました</string>
     <string name="inventory_undo_target_missing">元に戻せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_undo_trashed">%1$sをゴミ箱に移動しました</string>
+    <string name="inventory_ungroup_folder">フォルダーをグループ解除</string>
+    <string name="inventory_ungroup_folder_body">%1$s の直下の内容を %2$s に移動し、%1$s をごみ箱に移動しますか？</string>
+    <string name="inventory_ungroup_folder_confirm">グループ解除</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s は空のためグループ解除する項目がありません。</string>
+    <string name="inventory_ungroup_folder_past">グループ解除済み</string>
+    <string name="inventory_ungroup_folder_verb">グループ解除中</string>
     <string name="inventory_unprotect_folder">フォルダーの保護を解除</string>
     <string name="inventory_window_numbered_title">インベントリ #%1$d</string>
     <string name="land_watchdog_action_calendar">カレンダー</string>
@@ -7616,6 +7626,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">区画の自動返却タイマーを更新しました（シミュレーター確認済み）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 または正の分数を入力してください。</string>
     <string name="settings_parcel_admin_auto_return_label">自動返却時間（分、0 = オフ）</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">アバターのプライバシー</string>
     <string name="settings_parcel_admin_ban_duration_always">無期限</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">手動で解除するまで永久に禁止します</string>
     <string name="settings_parcel_admin_ban_duration_expired">期限切れ</string>
@@ -7730,6 +7741,10 @@
     <string name="settings_parcel_admin_search_show_directory">検索に場所を表示</string>
     <string name="settings_parcel_admin_search_snapshot">場所のスナップショット</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">場所のスナップショットを選択</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">プライベート区画：隣接区画から非表示</string>
+    <string name="settings_parcel_admin_see_avatars_summary">オフにすると、隣接する区画からアバターとローカルチャットが非表示になります</string>
+    <string name="settings_parcel_admin_see_avatars_title">他の区画のアバターがこの区画のアバターを見たりチャットしたりできる</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">このリージョンは区画のアバタープライバシーに対応していません。</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
@@ -8538,7 +8553,10 @@
     <string name="shell_dest_oar_import_failed">OARインポートに失敗しました: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">選択した OAR アーカイブを開けませんでした</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">%3$sから%1$d個のプリム（アーカイブ%2$d件）をインポートしました。</item>
+        <item quantity="other">%3$sから%1$d個のプリム（アセット%2$d件を読み込み）をインポートしました。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">%4$sから%1$d個のプリム（アセット%2$d件を読み込み、%3$d件をスキップ）をインポートしました。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">アーカイブがこの端末の上限（%1$s件のエントリ）を超えています。</string>
     <string name="shell_dest_oar_limit_entry_size">アーカイブ内のエントリがこの端末のファイルサイズ上限（%1$s）を超えています。</string>
@@ -11234,6 +11252,9 @@
     <string name="upload_bulk_edit_done">完了</string>
     <string name="upload_bulk_edit_name_label">アセット名</string>
     <string name="upload_bulk_empty_queue">アップロードキューにアセットがありません</string>
+    <string name="upload_bulk_error_fee_increased">見積りの有効期限切れ後にアップロード手数料が変更されました。再度見積りを取得して新しい手数料を確認してください。</string>
+    <string name="upload_bulk_error_insufficient_balance">更新されたアップロード手数料に対する L$ 残高が不足しています。</string>
+    <string name="upload_bulk_error_quote_missing">アップロード見積りがありません。アップロード前に見積りを取得してください。</string>
     <string name="upload_bulk_error_spool_missing">一時保存されたアップロードデータが見つかりません。ファイルを再追加してください。</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="other">%1$d件 · 残高 %2$s</item>

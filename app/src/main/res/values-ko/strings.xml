@@ -3437,6 +3437,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d 항목 이동</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="other">%1$s 내부 · %2$d개 항목 선택됨</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">선택 항목으로 새 폴더 만들기</string>
     <string name="inventory_bulk_past_copied">복사됨</string>
     <string name="inventory_bulk_past_deleted">영구 삭제됨</string>
     <string name="inventory_bulk_past_detached">(주)디지</string>
@@ -3929,6 +3933,12 @@
     <string name="inventory_undo_renamed">%1$s(으)로 이름 변경됨</string>
     <string name="inventory_undo_target_missing">실행 취소할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
     <string name="inventory_undo_trashed">%1$s을(를) 휴지통으로 이동함</string>
+    <string name="inventory_ungroup_folder">폴더 그룹 해제</string>
+    <string name="inventory_ungroup_folder_body">%1$s의 직속 항목을 %2$s(으)로 이동하고 %1$s을(를) 휴지통으로 보낼까요?</string>
+    <string name="inventory_ungroup_folder_confirm">그룹 해제</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s 폴더가 비어 있어 그룹 해제할 항목이 없습니다.</string>
+    <string name="inventory_ungroup_folder_past">그룹 해제됨</string>
+    <string name="inventory_ungroup_folder_verb">그룹 해제 중</string>
     <string name="inventory_unprotect_folder">폴더 보호 해제</string>
     <string name="inventory_window_numbered_title">인벤토리 #%1$d</string>
     <string name="land_watchdog_action_calendar">캘린더</string>
@@ -7616,6 +7626,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">토지 자동 반환 타이머가 업데이트되었습니다(시뮬레이터 확인 완료).</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 또는 양의 분 수를 입력하세요.</string>
     <string name="settings_parcel_admin_auto_return_label">자동 반환 시간(분, 0 = 끔)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">아바타 개인정보 보호</string>
     <string name="settings_parcel_admin_ban_duration_always">영구</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">수동으로 해제할 때까지 영구 차단</string>
     <string name="settings_parcel_admin_ban_duration_expired">만료됨</string>
@@ -7730,6 +7741,10 @@
     <string name="settings_parcel_admin_search_show_directory">검색에 장소 표시</string>
     <string name="settings_parcel_admin_search_snapshot">장소 스냅샷</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">장소 스냅샷 선택</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">비공개 구획: 이웃 구획에서 숨겨짐</string>
+    <string name="settings_parcel_admin_see_avatars_summary">끄면 인접 구획에서 아바타와 로컬 채팅이 숨겨집니다</string>
+    <string name="settings_parcel_admin_see_avatars_title">다른 구획의 아바타가 이 구획의 아바타를 보고 채팅할 수 있음</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">이 리전은 구획 아바타 개인정보 보호를 지원하지 않습니다.</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
@@ -8538,7 +8553,10 @@
     <string name="shell_dest_oar_import_failed">OAR 가져오기 실패: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">선택한 OAR 아카이브를 열 수 없습니다</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">%3$s에서 프림 %1$d개(아카이브 항목 %2$d개)를 가져왔습니다.</item>
+        <item quantity="other">%3$s에서 프림 %1$d개(에셋 %2$d개 로드됨)를 가져왔습니다.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">%4$s에서 프림 %1$d개(에셋 %2$d개 로드됨, %3$d개 건너뜀)를 가져왔습니다.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">아카이브가 이 기기의 항목 제한(%1$s개)을 초과했습니다.</string>
     <string name="shell_dest_oar_limit_entry_size">아카이브 항목이 이 기기의 파일 크기 제한(%1$s)을 초과했습니다.</string>
@@ -11234,6 +11252,9 @@
     <string name="upload_bulk_edit_done">완료</string>
     <string name="upload_bulk_edit_name_label">에셋 이름</string>
     <string name="upload_bulk_empty_queue">업로드 대기열에 에셋이 없습니다</string>
+    <string name="upload_bulk_error_fee_increased">견적이 만료된 후 업로드 수수료가 변경되었습니다. 새 수수료를 확인하려면 다시 견적을 요청하세요.</string>
+    <string name="upload_bulk_error_insufficient_balance">업데이트된 업로드 수수료에 대한 L$ 잔액이 부족합니다.</string>
+    <string name="upload_bulk_error_quote_missing">업로드 견적이 없습니다. 업로드하기 전에 견적을 요청하세요.</string>
     <string name="upload_bulk_error_spool_missing">임시 저장된 업로드 데이터가 없습니다. 파일을 다시 추가하세요.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="other">%1$d개 · 잔액 %2$s</item>

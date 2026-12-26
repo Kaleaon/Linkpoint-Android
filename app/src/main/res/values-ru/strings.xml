@@ -3671,6 +3671,13 @@
         <item quantity="many">Переместить %1$d предметов</item>
         <item quantity="other">Переместить %1$d предмета</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">В %1$s · выбран %2$d элемент</item>
+        <item quantity="few">В %1$s · выбрано %2$d элемента</item>
+        <item quantity="many">В %1$s · выбрано %2$d элементов</item>
+        <item quantity="other">В %1$s · выбрано %2$d элемента</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Новая папка из выбранного</string>
     <string name="inventory_bulk_past_copied">Скопировано</string>
     <string name="inventory_bulk_past_deleted">Удалено навсегда</string>
     <string name="inventory_bulk_past_detached">Снято</string>
@@ -4256,6 +4263,12 @@
     <string name="inventory_undo_renamed">Переименовано в %1$s</string>
     <string name="inventory_undo_target_missing">Невозможно отменить: объект или папка больше не существуют.</string>
     <string name="inventory_undo_trashed">Перемещено в корзину: %1$s</string>
+    <string name="inventory_ungroup_folder">Разгруппировать папку</string>
+    <string name="inventory_ungroup_folder_body">Переместить содержимое %1$s в %2$s и отправить %1$s в Корзину?</string>
+    <string name="inventory_ungroup_folder_confirm">Разгруппировать</string>
+    <string name="inventory_ungroup_folder_empty_notice">Папка %1$s пуста, разгруппировать нечего.</string>
+    <string name="inventory_ungroup_folder_past">Разгруппировано</string>
+    <string name="inventory_ungroup_folder_verb">разгруппировка</string>
     <string name="inventory_unprotect_folder">Снять защиту с папки</string>
     <string name="inventory_window_numbered_title">Инвентарь #%1$d</string>
     <string name="land_watchdog_action_calendar">Календарь</string>
@@ -8306,6 +8319,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Таймер автовозврата участка обновлён (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Введите 0 или положительное число минут.</string>
     <string name="settings_parcel_admin_auto_return_label">Минуты автовозврата (0 = выкл)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Приватность аватаров</string>
     <string name="settings_parcel_admin_ban_duration_always">Всегда</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Постоянный бан до ручного снятия</string>
     <string name="settings_parcel_admin_ban_duration_expired">Истекло</string>
@@ -8420,6 +8434,10 @@
     <string name="settings_parcel_admin_search_show_directory">Показывать место в поиске</string>
     <string name="settings_parcel_admin_search_snapshot">Снимок места</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Выбрать снимок места</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Приватный участок: скрыт от соседей</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Отключите, чтобы скрыть аватаров и локальный чат от соседних участков</string>
+    <string name="settings_parcel_admin_see_avatars_title">Аватары на других участках могут видеть и общаться с аватарами на этом участке</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Этот регион не поддерживает приватность аватаров на участке.</string>
     <string name="settings_parcel_admin_selected_resident">Выбран: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
     <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>
@@ -9297,10 +9315,16 @@
     <string name="shell_dest_oar_import_failed">Ошибка импорта OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Не удалось открыть выбранный архив OAR</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Импортирован %1$d прим (%2$d записей архива) из %3$s.</item>
-        <item quantity="few">Импортировано %1$d прима (%2$d записей архива) из %3$s.</item>
-        <item quantity="many">Импортировано %1$d примов (%2$d записей архива) из %3$s.</item>
-        <item quantity="other">Импортировано %1$d прима (%2$d записей архива) из %3$s.</item>
+        <item quantity="one">Импортирован %1$d прим (%2$d ресурсов загружено) из %3$s.</item>
+        <item quantity="few">Импортировано %1$d прима (%2$d ресурсов загружено) из %3$s.</item>
+        <item quantity="many">Импортировано %1$d примов (%2$d ресурсов загружено) из %3$s.</item>
+        <item quantity="other">Импортировано %1$d прима (%2$d ресурсов загружено) из %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Импортирован %1$d прим (%2$d ресурсов загружено, %3$d пропущено) из %4$s.</item>
+        <item quantity="few">Импортировано %1$d прима (%2$d ресурсов загружено, %3$d пропущено) из %4$s.</item>
+        <item quantity="many">Импортировано %1$d примов (%2$d ресурсов загружено, %3$d пропущено) из %4$s.</item>
+        <item quantity="other">Импортировано %1$d прима (%2$d ресурсов загружено, %3$d пропущено) из %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Архив превышает лимит этого устройства: %1$s записей.</string>
     <string name="shell_dest_oar_limit_entry_size">Запись архива превышает лимит размера файла для этого устройства: %1$s.</string>
@@ -12266,6 +12290,9 @@
     <string name="upload_bulk_edit_done">Готово</string>
     <string name="upload_bulk_edit_name_label">Имя ресурса</string>
     <string name="upload_bulk_empty_queue">В очереди загрузки нет ресурсов</string>
+    <string name="upload_bulk_error_fee_increased">Плата за загрузку изменилась после истечения срока расчёта. Запросите новый расчёт, чтобы подтвердить новую плату.</string>
+    <string name="upload_bulk_error_insufficient_balance">Недостаточно L$ на балансе для обновлённой платы за загрузку.</string>
+    <string name="upload_bulk_error_quote_missing">Отсутствует расчёт платы за загрузку. Запросите расчёт перед загрузкой.</string>
     <string name="upload_bulk_error_spool_missing">Кэшированные данные загрузки отсутствуют. Добавьте файл снова.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d элемент · Баланс %2$s</item>
