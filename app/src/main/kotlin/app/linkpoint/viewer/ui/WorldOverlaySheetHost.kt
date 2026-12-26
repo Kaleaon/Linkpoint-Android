@@ -660,7 +660,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
                         )
                     },
-                ) { overlayMetrics ->
+                ) {
                     if (showLiveCaptionsOverlay) {
                         DisposableEffect(Unit) {
                             onDispose {
@@ -699,25 +699,10 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 ids
                             }
                         }
-                        val captionHeightDp = with(density) {
-                            liveCaptionHeightPxState.intValue.toDp()
-                        }.takeIf { it > 0.dp } ?: VOICE_CAPTION_FALLBACK_HEIGHT_DP.dp
-                        val topBannerHeightDp = with(density) { topBannerHeightPx.toDp() }
-                        val captionVerticalBounds = resolvePostureVoiceCaptionVerticalBounds(
-                            paneMetrics = overlayMetrics,
-                            viewportHeightDp = maxHeight,
-                            topChromeClearanceDp = hudTopClearance,
-                            topBannerHeightDp = topBannerHeightDp,
-                            bottomChatBarHeightDp = chatBarMinHeight,
-                            captionHeightDp = captionHeightDp,
-                            bottomPaddingDp = 6.dp + extraHudPadBottom,
-                            interItemSpacingDp = 6.dp,
-                        )
                         VoiceLiveCaptionOverlay(
                             host = host,
                             scale = hudOverlayLayout.voiceCaptionsScale,
                             positionedSpeakerIds = positionedSpeakerIds,
-                            verticalBounds = captionVerticalBounds,
                             onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
                             recessed = hudEditLayoutMode,
                             modifier = Modifier
@@ -1321,6 +1306,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
                                         buildFaceDropperActive = false
+                                        buildFaceDropperSwatchSession = null
                                         buildFaceDropperPreviousDetent = null
                                     },
                                     externalBatchPositionHistory = buildBatchPositionHistory,
@@ -1334,6 +1320,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onStartFaceDropper = {
                                         if (!buildFaceDropperActive) {
                                             buildFaceDropperPreviousDetent = dockedDetent
+                                            buildFaceDropperSwatchSession = host.liveBuildStudioSwatches()
                                             buildFaceDropperActive = true
                                             applyDockedDetent(DockedViewportDetent.PEEK)
                                         }

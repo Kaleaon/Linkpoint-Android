@@ -1070,11 +1070,11 @@ class LocalTextureRegistry(
         textureEntry: TextureEntry,
         disallowedIds: Set<UUID> = emptySet(),
     ): TextureEntry = synchronized(lock) {
-        val sanitizedDefault = if (isLocalTextureId(textureEntry.default.textureId) ||
-            textureEntry.default.textureId in disallowedIds
-        ) {
-            val fallback = faceBindings[FaceKey(localId, -1)]?.originalServerTextureId
-                ?: faceBindings[FaceKey(localId, 0)]?.originalServerTextureId
+        fun prohibited(id: UUID): Boolean = isLocalTextureId(id) || id in disallowedIds
+        fun allowedFallback(id: UUID?): UUID? = id?.takeUnless(::prohibited)
+        val sanitizedDefault = if (prohibited(textureEntry.default.textureId)) {
+            val fallback = allowedFallback(faceBindings[FaceKey(localId, -1)]?.originalServerTextureId)
+                ?: allowedFallback(faceBindings[FaceKey(localId, 0)]?.originalServerTextureId)
                 ?: Llsd.NIL_UUID
             textureEntry.default.copy(textureId = fallback)
         } else {
@@ -1085,10 +1085,11 @@ class LocalTextureRegistry(
         val sanitizedFaces = HashMap<Int, FaceAppearance>(explicitKeys.size)
         for (faceIdx in explicitKeys) {
             val face = textureEntry.face(faceIdx)
-            if (isLocalTextureId(face.textureId) || face.textureId in disallowedIds) {
-                val fallback = faceBindings[FaceKey(localId, faceIdx)]?.originalServerTextureId
-                    ?: faceBindings[FaceKey(localId, -1)]?.originalServerTextureId
-                    ?: sanitizedDefault.textureId
+            if (prohibited(face.textureId)) {
+                val fallback = allowedFallback(faceBindings[FaceKey(localId, faceIdx)]?.originalServerTextureId)
+                    ?: allowedFallback(faceBindings[FaceKey(localId, -1)]?.originalServerTextureId)
+                    ?: allowedFallback(sanitizedDefault.textureId)
+                    ?: Llsd.NIL_UUID
                 sanitizedFaces[faceIdx] = face.copy(textureId = fallback)
                 changed = true
             } else {

@@ -706,15 +706,12 @@ internal class ViewerSessionAutopilotMovementHandler(
                 webProfileCookie = null
                 _hasProfileFeedSupport.value = false
                 resetSharedSessionState(uploadCancelReason = null)
-                hoverPreferencesJob?.cancel()
-                hoverPreferencesJob = null
+                hoverHeightSync.onDisconnected()
                 synchronized(agentLanguageLock) {
                     agentLanguagePending = null
                     agentLanguageJob?.cancel()
                     agentLanguageJob = null
                 }
-                clearLocalHoverHeightOverride()
-                _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
                 _isGroundSitting.value = false
                 _isFlying.value = false
@@ -944,7 +941,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             attachmentStateReconciler.clearAll()
             uiAppearanceSaveJob.getAndSet(null)?.cancel()
             appearanceSaveJob.getAndSet(null)?.cancel()
-            appearanceBakeJob.getAndSet(null)?.cancel()
+            legacyBakeTracker.clearAndTakeJob()?.cancel()
             _appearanceSaveActive.value = false
             _appearanceSyncState.value = AppearanceSyncState.Idle
             cachedTextureWaits.values.forEach { it.cancel() }
@@ -1357,6 +1354,9 @@ internal class ViewerSessionAutopilotMovementHandler(
         with(session) {
             synchronized(autoPilotLock) {
                 resetAutoPilotTrackingLocked()
+                // A scene/region handoff must start fresh debounce history, even
+                // when a crossing intentionally preserves the current fly flag.
+                localLocomotionHysteresis.reset()
                 if (_autoPilot.value !is AutoPilotState.Idle) {
                     _autoPilot.value = AutoPilotState.Idle
                 }
@@ -2396,7 +2396,6 @@ internal class ViewerSessionAutopilotMovementHandler(
             }
             val seated = _isSeated.value
             val groundSitting = _isGroundSitting.value
-            val clearPosture = seated || groundSitting
             if (worldPos != null) {
                 val p = _agentPosition.value
                 val x = worldPos.x
@@ -2419,42 +2418,12 @@ internal class ViewerSessionAutopilotMovementHandler(
                 groundSitting = groundSitting,
             )
             _locomotion.update { cur ->
-                val nextFalling = if (clearPosture) false else cur.isFalling
-                val nextPreJumping = if (clearPosture) false else cur.isPreJumping
-                val nextJumping = if (clearPosture) false else cur.isJumping
-                val nextLanding = if (clearPosture) false else cur.isLanding
-                val nextSoftLanding = if (clearPosture) false else cur.isSoftLanding
-                val nextFlyingSlow = if (clearPosture) false else cur.isFlyingSlow
-                val nextCrouching = if (clearPosture) false else cur.isCrouching
-                val nextCrouchWalking = if (clearPosture) false else cur.isCrouchWalking
-                if (cur.isSeated == seated &&
-                    cur.isGroundSitting == groundSitting &&
-                    cur.isFalling == nextFalling &&
-                    cur.isPreJumping == nextPreJumping &&
-                    cur.isJumping == nextJumping &&
-                    cur.isLanding == nextLanding &&
-                    cur.isSoftLanding == nextSoftLanding &&
-                    cur.isFlyingSlow == nextFlyingSlow &&
-                    cur.isCrouching == nextCrouching &&
-                    cur.isCrouchWalking == nextCrouchWalking &&
-                    cur.isSwimming == nextSwimming
-                ) {
-                    cur
-                } else {
-                    cur.copy(
-                        isSeated = seated,
-                        isGroundSitting = groundSitting,
-                        isFalling = nextFalling,
-                        isPreJumping = nextPreJumping,
-                        isJumping = nextJumping,
-                        isLanding = nextLanding,
-                        isSoftLanding = nextSoftLanding,
-                        isFlyingSlow = nextFlyingSlow,
-                        isCrouching = nextCrouching,
-                        isCrouchWalking = nextCrouchWalking,
-                        isSwimming = nextSwimming,
-                    )
-                }
+                reconcileLocomotionPosture(
+                    cur = cur,
+                    seated = seated,
+                    groundSitting = groundSitting,
+                    nextSwimming = nextSwimming,
+                )
             }
         }
     }

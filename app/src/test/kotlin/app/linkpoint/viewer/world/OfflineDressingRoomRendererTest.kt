@@ -28,10 +28,13 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Sculpt
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
@@ -3479,5 +3482,193 @@ class OfflineDressingRoomRendererTest {
         assertTrue(diffuseIdx >= 0)
         assertTrue(normIdx > diffuseIdx)
         assertTrue(specIdx > diffuseIdx)
+    }
+
+    @Test
+    fun assetLoaderAuditsAndDecodesCachedSculptMapsAndPreservesThemAcrossTextureRelease() {
+        val cache = AssetCacheManager(tempFolder.newFolder("sculpt_cache"), initialGridKey = "agni")
+        val cachedSculptId = UUID.randomUUID()
+        val corruptSculptId = UUID.randomUUID()
+        val missingSculptId = UUID.randomUUID()
+        val cachedTexId = UUID.randomUUID()
+
+        val sculptRgb = ByteArray(8 * 8 * 3) { i -> ((i * 29) and 0xFF).toByte() }
+        val sculptJ2k = J2kEncoder.encode(width = 8, height = 8, components = 3, pixels = sculptRgb).bytes
+        val texRgba = ByteArray(4 * 4 * 4) { 0x7F.toByte() }
+        val texJ2k = J2kEncoder.encode(width = 4, height = 4, components = 4, pixels = texRgba).bytes
+
+        cache.textures.put("tex_$cachedSculptId", sculptJ2k)
+        cache.textures.put("tex_$corruptSculptId", "corrupt-j2k-payload".toByteArray())
+        cache.textures.put("tex_$cachedTexId", texJ2k)
+
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            bakedSlotTextures = mapOf(AvatarTextureSlots.HEAD_BAKED to cachedTexId),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 101L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1,
+                    position = SnapshotVec3.ZERO,
+                    rotation = SnapshotQuat.IDENTITY,
+                    scale = SnapshotVec3(0.5f, 0.5f, 0.5f),
+                    sculptAssetId = cachedSculptId,
+                    sculptType = 1,
+                ),
+                SnapshotAttachment(
+                    localId = 102L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 2,
+                    position = SnapshotVec3.ZERO,
+                    rotation = SnapshotQuat.IDENTITY,
+                    scale = SnapshotVec3(0.5f, 0.5f, 0.5f),
+                    sculptAssetId = corruptSculptId,
+                    sculptType = 2,
+                ),
+                SnapshotAttachment(
+                    localId = 103L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 3,
+                    position = SnapshotVec3.ZERO,
+                    rotation = SnapshotQuat.IDENTITY,
+                    scale = SnapshotVec3(0.5f, 0.5f, 0.5f),
+                    sculptAssetId = missingSculptId,
+                    sculptType = 4,
+                ),
+            ),
+        )
+
+        val preAudit = OfflineDressingRoomAssetLoader.auditSnapshot(snapshot, "agni", cache)
+        assertEquals(3, preAudit.totalSculpts)
+        assertEquals(2, preAudit.cachedSculpts)
+        assertEquals(1, preAudit.missingSculpts)
+        assertEquals(1, preAudit.totalTextures)
+        assertEquals(1, preAudit.cachedTextures)
+        assertEquals(4, preAudit.totalReferenced)
+        assertEquals(3, preAudit.totalCached)
+        assertEquals(1, preAudit.totalMissing)
+        assertTrue(preAudit.hasMissingAssets)
+
+        val loaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = snapshot,
+            gridKey = "agni",
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+        )
+        assertEquals(setOf(cachedSculptId), loaded.sculpts.keys)
+        val decodedSculpt = loaded.sculpts[cachedSculptId]
+        assertNotNull(decodedSculpt)
+        assertEquals(8, decodedSculpt!!.width)
+        assertEquals(8, decodedSculpt.height)
+        assertEquals(3, decodedSculpt.components)
+        assertEquals(3, loaded.audit.totalSculpts)
+        assertEquals(1, loaded.audit.cachedSculpts)
+        assertEquals(2, loaded.audit.missingSculpts)
+        assertEquals(4, loaded.audit.totalReferenced)
+        assertEquals(2, loaded.audit.totalCached)
+        assertEquals(2, loaded.audit.totalMissing)
+        assertTrue(loaded.audit.hasMissingAssets)
+
+        val retained = loaded.withoutTextureBuffers()
+        assertTrue("CPU RGBA8 texture buffers must be cleared", retained.textures.isEmpty())
+        assertEquals("Decoded sculpt maps must be kept after texture buffer release", loaded.sculpts, retained.sculpts)
+    }
+
+    @Test
+    fun resolveOfflineStaticAttachmentFacesBuildsSculptGeometryAndFallsBackToPrimWhenMissingOrInvalid() {
+        val cachedSculptId = UUID.randomUUID()
+        val missingSculptId = UUID.randomUUID()
+        val invalidSculptId = UUID.randomUUID()
+
+        val sculptPixels = ByteArray(8 * 8 * 3)
+        for (y in 0 until 8) {
+            for (x in 0 until 8) {
+                val p = (y * 8 + x) * 3
+                sculptPixels[p] = ((x * 255) / 7).toByte()
+                sculptPixels[p + 1] = ((y * 255) / 7).toByte()
+                sculptPixels[p + 2] = (((x + y) * 255) / 14).toByte()
+            }
+        }
+        val sculptImage = J2kImage(width = 8, height = 8, components = 3, data = sculptPixels)
+        val truncatedSculptImage = J2kImage(width = 8, height = 8, components = 3, data = ByteArray(0))
+
+        val loaded = OfflineDecodedOutfitAssets(
+            audit = DressingRoomAssetAudit(totalSculpts = 3, cachedSculpts = 1),
+            meshes = emptyMap(),
+            materials = emptyMap(),
+            textures = emptyMap(),
+            sculpts = mapOf(
+                cachedSculptId to sculptImage,
+                invalidSculptId to truncatedSculptImage,
+            ),
+        )
+
+        val sculptObj = SimObject(
+            localId = 201L,
+            fullId = UUID.randomUUID(),
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = cachedSculptId, type = 1),
+        )
+        val sculptFaces = resolveOfflineStaticAttachmentFaces(sculptObj, loaded)
+        val expectedSculptFace = Sculpt.build(sculptImage, 1)
+        val boxFaces = PrimVolume.build(sculptObj.params).faces
+        assertEquals(1, sculptFaces.size)
+        assertEquals(expectedSculptFace.vertexCount, sculptFaces[0].vertexCount)
+        assertEquals(expectedSculptFace.indices.size, sculptFaces[0].indices.size)
+        assertTrue(expectedSculptFace.positions.contentEquals(sculptFaces[0].positions))
+        assertFalse("Sculpt attachment must not fall back to box prim faces", sculptFaces.size == boxFaces.size)
+
+        val missingSculptObj = SimObject(
+            localId = 202L,
+            fullId = UUID.randomUUID(),
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = missingSculptId, type = 2),
+        )
+        val missingFallbackFaces = resolveOfflineStaticAttachmentFaces(missingSculptObj, loaded)
+        assertEquals(boxFaces.size, missingFallbackFaces.size)
+        assertEquals(boxFaces[0].vertexCount, missingFallbackFaces[0].vertexCount)
+
+        val invalidSculptObj = SimObject(
+            localId = 203L,
+            fullId = UUID.randomUUID(),
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = invalidSculptId, type = 1),
+        )
+        val invalidFallbackFaces = resolveOfflineStaticAttachmentFaces(invalidSculptObj, loaded)
+        assertEquals(boxFaces.size, invalidFallbackFaces.size)
+        assertEquals(boxFaces[0].vertexCount, invalidFallbackFaces[0].vertexCount)
+    }
+
+    @Test
+    fun assetAuditAggregatesSculptCountsInTotals() {
+        val audit = DressingRoomAssetAudit(
+            totalMeshes = 2,
+            cachedMeshes = 1,
+            totalTextures = 3,
+            cachedTextures = 3,
+            totalMaterials = 1,
+            cachedMaterials = 1,
+            totalSculpts = 4,
+            cachedSculpts = 2,
+        )
+        assertEquals(1, audit.missingMeshes)
+        assertEquals(2, audit.missingSculpts)
+        assertEquals(0, audit.missingTextures)
+        assertEquals(0, audit.missingMaterials)
+        assertEquals(10, audit.totalReferenced)
+        assertEquals(7, audit.totalCached)
+        assertEquals(3, audit.totalMissing)
+        assertTrue(audit.hasMissingAssets)
+
+        val sculptOnlyMissing = DressingRoomAssetAudit(totalSculpts = 2, cachedSculpts = 0)
+        assertEquals(2, sculptOnlyMissing.missingSculpts)
+        assertEquals(2, sculptOnlyMissing.totalMissing)
+        assertTrue(sculptOnlyMissing.hasMissingAssets)
     }
 }

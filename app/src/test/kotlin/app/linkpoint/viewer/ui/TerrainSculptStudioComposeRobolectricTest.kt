@@ -752,4 +752,110 @@ class TerrainSculptStudioComposeRobolectricTest {
         val hasRing = modifiers.any { it.modifier.javaClass.simpleName == "LinkpointFocusRingElement" }
         assertTrue("Control '$tag' must attach Modifier.linkpointFocusRingIndicator", hasRing)
     }
+
+    private fun assertTerrainSculptPhoneInvariants(
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScales: List<Float>,
+    ) {
+        var activeFontScale by mutableFloatStateOf(fontScales.first())
+        RuntimeEnvironment.setFontScale(activeFontScale)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = activeFontScale,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        TerrainSculptTopStatusPill(
+                            elevationMeters = 24.5f,
+                            lockedHeightMeters = null,
+                            stylusPressure = 0.75f,
+                            strengthFraction = 0.5f,
+                            canTerraform = true,
+                            regionBlocksTerraform = false,
+                            isConnected = true,
+                            undoFeedback = null,
+                            onUndo = {},
+                            onClose = {},
+                        )
+                        TerrainSculptDockedPanel(
+                            action = TerraformAction.RAISE,
+                            brushSize = 1,
+                            radiusMeters = 4f,
+                            strengthFraction = 0.25f,
+                            cameraMode = false,
+                            sampleMode = false,
+                            lockedHeightMeters = null,
+                            canTerraform = true,
+                            regionBlocksTerraform = false,
+                            onSelectAction = {},
+                            onSelectBrushSize = {},
+                            onRadiusChange = {},
+                            onStrengthChange = {},
+                            onCameraModeChange = {},
+                            onToggleSampleMode = {},
+                            onClearLockedHeight = {},
+                            onHaptic = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in fontScales) {
+            composeRule.runOnUiThread {
+                activeFontScale = scale
+            }
+            composeRule.waitForIdle()
+
+            val violations = LayoutInvariantChecker.collectSurfaceViolations(
+                composeRule = composeRule,
+                surfaceId = "terrain_sculpt_studio",
+                surfaceDisplayName = "Terrain Sculpt Studio",
+                configName = "${configName}_font_${scale}x",
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                fontScale = scale,
+            )
+            assertTrue(
+                "Unexpected layout invariant violations on Terrain Sculpt Studio " +
+                    "(${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, ${scale}x): " +
+                    violations.joinToString("\n") { it.formatMessage() },
+                violations.isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun phone320dpTerrainSculptControlsPassLayoutInvariants() {
+        assertTerrainSculptPhoneInvariants(
+            configName = "terrain_sculpt_phone_320dp",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            fontScales = listOf(1.0f),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun phone360dpScaledFontTerrainSculptControlsPassLayoutInvariants() {
+        assertTerrainSculptPhoneInvariants(
+            configName = "terrain_sculpt_phone_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScales = listOf(1.0f, 1.5f, 2.0f),
+        )
+    }
 }

@@ -24,7 +24,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -264,14 +263,6 @@ class PersonalSystemFolderLookupTest {
             val trashBody = sim.awaitPacket(Msg.DeRezObject)
             assertEquals(personalTrashId, readDeRezDestFolderId(trashBody))
 
-            // buyObject (Copy) -> personal Received Items
-            sim.packets.clear()
-            sim.received.clear()
-            @Suppress("DEPRECATION")
-            val buyResult = session.buyObject(localId = objLocalId, saleType = 2, salePrice = 0, objectName = "Box")
-            assertEquals(personalReceivedId, (buyResult as BuyObjectResult.Sent).destinationFolderId)
-            assertEquals(personalReceivedId, readObjectBuyCategoryId(sim.awaitPacket(Msg.ObjectBuy)))
-
             // buyObjectAsync (Copy) -> personal Received Items
             sim.packets.clear()
             sim.received.clear()
@@ -332,11 +323,10 @@ class PersonalSystemFolderLookupTest {
             session.trashObject(objLocalId)
             assertEquals(Messages.NULL_UUID, readDeRezDestFolderId(sim.awaitPacket(Msg.DeRezObject)))
 
-            // buyObject / buyObjectAsync fall back to personal rootId, never Library Objects/Received Items.
+            // buyObjectAsync falls back to personal rootId, never Library Objects/Received Items.
             sim.packets.clear()
             sim.received.clear()
-            @Suppress("DEPRECATION")
-            val buyFallback = session.buyObject(localId = objLocalId, saleType = 2, salePrice = 0, objectName = "Box")
+            val buyFallback = session.buyObjectAsync(localId = objLocalId, saleType = 2, salePrice = 0, objectName = "Box")
             assertEquals(rootId, (buyFallback as BuyObjectResult.Sent).destinationFolderId)
             assertNotEquals(libObjectsId, buyFallback.destinationFolderId)
             assertEquals(rootId, readObjectBuyCategoryId(sim.awaitPacket(Msg.ObjectBuy)))
@@ -464,25 +454,24 @@ class PersonalSystemFolderLookupTest {
             assertEquals(2, asyncPacket.saleType)
             assertEquals(10, asyncPacket.salePrice)
 
-            // buyObject on child prim resolves linkset root, encodes active groupId, routes Original to Objects
+            // buyObjectAsync on child prim resolves linkset root, encodes active groupId, routes Original to Objects
             sim.packets.clear()
             sim.received.clear()
-            @Suppress("DEPRECATION")
-            val syncRes = session.buyObject(
+            val originalRes = session.buyObjectAsync(
                 localId = childLocalId,
                 saleType = 1,
                 salePrice = 25,
                 objectName = "Original Lamp",
                 objectId = childFullId,
             ) as BuyObjectResult.Sent
-            assertEquals(personalObjectsId, syncRes.destinationFolderId)
-            assertEquals(rootFullId, syncRes.notice?.targetId)
-            val syncPacket = readObjectBuyPacket(sim.awaitPacket(Msg.ObjectBuy))
-            assertEquals(activeGroupId, syncPacket.groupId)
-            assertEquals(personalObjectsId, syncPacket.categoryId)
-            assertEquals(rootLocalId, syncPacket.localId)
-            assertEquals(1, syncPacket.saleType)
-            assertEquals(25, syncPacket.salePrice)
+            assertEquals(personalObjectsId, originalRes.destinationFolderId)
+            assertEquals(rootFullId, originalRes.notice?.targetId)
+            val originalPacket = readObjectBuyPacket(sim.awaitPacket(Msg.ObjectBuy))
+            assertEquals(activeGroupId, originalPacket.groupId)
+            assertEquals(personalObjectsId, originalPacket.categoryId)
+            assertEquals(rootLocalId, originalPacket.localId)
+            assertEquals(1, originalPacket.saleType)
+            assertEquals(25, originalPacket.salePrice)
 
             // Missing parent chain in scene falls back to tapped localId and NULL_UUID when activeGroupId is null
             activeGroupFlow.value = null
@@ -507,7 +496,7 @@ class PersonalSystemFolderLookupTest {
     }
 
     @Test
-    fun buyObjectAndBuyObjectAsyncPreserveDisconnectContracts() = runBlocking {
+    fun buyObjectAsyncPreservesDisconnectContracts() = runBlocking {
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
@@ -526,17 +515,13 @@ class PersonalSystemFolderLookupTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            // Disconnected state: buyObjectAsync returns Disconnected while buyObject throws IllegalStateException
+            // Disconnected state: buyObjectAsync returns Disconnected without throwing
             assertEquals(
                 BuyObjectResult.Disconnected,
                 session.buyObjectAsync(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box"),
             )
-            val _ = assertThrows(IllegalStateException::class.java) {
-                @Suppress("DEPRECATION")
-                val _ = session.buyObject(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box")
-            }
 
-            // Connected state with null circuit: both return BuyObjectResult.Disconnected without throwing
+            // Connected state with null circuit: returns BuyObjectResult.Disconnected without throwing
             @Suppress("UNCHECKED_CAST")
             val stateFlow = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
                 .get(session) as MutableStateFlow<ConnectionState>
@@ -544,12 +529,6 @@ class PersonalSystemFolderLookupTest {
             assertEquals(
                 BuyObjectResult.Disconnected,
                 session.buyObjectAsync(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box"),
-            )
-            @Suppress("DEPRECATION")
-            val syncDisconnected = session.buyObject(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box")
-            assertEquals(
-                BuyObjectResult.Disconnected,
-                syncDisconnected,
             )
         } finally {
             scope.cancel()

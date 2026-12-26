@@ -7,6 +7,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -369,6 +372,124 @@ class EstatePathfindingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("pathfinding_linkset_edit_$floorId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn").assertIsNotEnabled()
+    }
+
+    private fun assertEstatePathfindingPhoneInvariants(
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScales: List<Float>,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = true,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 3),
+                linksets = listOf(
+                    PathfindingLinkset(
+                        objectId = floorId,
+                        name = "Courtyard Stone Floor",
+                        ownerId = ownerId,
+                        landImpact = 4,
+                        useType = PathfindingLinksetUseType.WALKABLE,
+                        walkability = PathfindingWalkability(100, 100, 100, 100),
+                    ),
+                ),
+                terrainWalkability = PathfindingWalkability(100, 90, 80, 70),
+                characters = listOf(
+                    PathfindingCharacter(
+                        objectId = highCpuCharId,
+                        name = "Guard NPC",
+                        ownerId = ownerId,
+                        cpuTimeUs = 1850.0,
+                        isHorizontal = false,
+                        length = 1.8f,
+                        radius = 0.4f,
+                        location = Vec3(128f, 128f, 25f),
+                        localId = 202L,
+                    ),
+                ),
+            ),
+            knownNames = mapOf(ownerId to "Aria Vance"),
+        )
+
+        var activeFontScale by mutableFloatStateOf(fontScales.first())
+        RuntimeEnvironment.setFontScale(activeFontScale)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = activeFontScale,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        EstatePathfindingTabContent(
+                            host = app.host,
+                            isConnected = true,
+                            disconnectedMsg = "Disconnected",
+                            onStatus = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in fontScales) {
+            composeRule.runOnUiThread {
+                activeFontScale = scale
+            }
+            composeRule.waitForIdle()
+
+            val violations = LayoutInvariantChecker.collectSurfaceViolations(
+                composeRule = composeRule,
+                surfaceId = "estate_pathfinding_tab",
+                surfaceDisplayName = "Estate Pathfinding Tab",
+                configName = "${configName}_font_${scale}x",
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                fontScale = scale,
+            )
+            assertTrue(
+                "Unexpected layout invariant violations on Estate Pathfinding Tab " +
+                    "(${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, ${scale}x): " +
+                    violations.joinToString("\n") { it.formatMessage() },
+                violations.isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun phone320dpEstatePathfindingTabPassesLayoutInvariants() {
+        assertEstatePathfindingPhoneInvariants(
+            configName = "estate_pathfinding_phone_320dp",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            fontScales = listOf(1.0f),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun phone360dpScaledFontEstatePathfindingTabPassesLayoutInvariants() {
+        assertEstatePathfindingPhoneInvariants(
+            configName = "estate_pathfinding_phone_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScales = listOf(1.0f, 1.5f, 2.0f),
+        )
     }
 
     @Test

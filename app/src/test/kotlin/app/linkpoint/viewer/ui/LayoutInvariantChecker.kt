@@ -94,6 +94,12 @@ object LayoutInvariantChecker {
     private const val WORLD_SPLIT_PRIMARY_PANE_TAG = "world_split_primary_pane"
     private const val WORLD_SPLIT_SECONDARY_PANE_TAG = "world_split_secondary_pane"
 
+    private val HOST_ROOT_TAG_PREFIXES = listOf(
+        OverlayRegistry.HOST_ROOT_TAG_PREFIX,
+        CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX,
+        "overlay_matrix_root_",
+    )
+
     private val OVERLAY_OPT_OUT_SUBSTRINGS = listOf(
         "allow_overlap",
         "allow_sibling_overlap",
@@ -1400,13 +1406,10 @@ object LayoutInvariantChecker {
             visibleBounds.width > 0f && visibleBounds.height > 0f
 
         val tagLower = nodeTag?.lowercase(Locale.US)
-        val isTestHostRootTag = tagLower != null && (
-            tagLower.startsWith(OverlayRegistry.HOST_ROOT_TAG_PREFIX.lowercase(Locale.US)) ||
-                tagLower.startsWith(CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX.lowercase(Locale.US))
-            )
+        val isHostRootNode = tagLower != null && HOST_ROOT_TAG_PREFIXES.any { tagLower.startsWith(it) }
         val contentDescs = nodeConfig.getOrNull(SemanticsProperties.ContentDescription)
         val isModalScrim = contentDescs?.any { it.equals("Close sheet", ignoreCase = true) } == true
-        val isOverlayOptOutNode = !isTestHostRootTag && (
+        val isOverlayOptOutNode = !isHostRootNode && (
             isModalScrim ||
                 (tagLower != null && OVERLAY_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) })
             )

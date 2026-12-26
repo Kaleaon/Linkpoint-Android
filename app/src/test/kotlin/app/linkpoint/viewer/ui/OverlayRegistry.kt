@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -245,7 +244,7 @@ fun OverlayMatrixHost(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (config.imeBottomDp > 0f) Modifier.imePadding() else Modifier),
+                            .let { if (config.imeBottomDp > 0f) it.padding(bottom = config.imeBottomDp.dp) else it },
                     ) {
                         content()
                     }
@@ -255,8 +254,8 @@ fun OverlayMatrixHost(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(config.imeBottomDp.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                                .testTag("test_ime_scrim"),
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))
+                                .testTag("ime_keyboard_scrim"),
                         )
                     }
                 }

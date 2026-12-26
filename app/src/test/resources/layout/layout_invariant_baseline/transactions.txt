@@ -1,0 +1,1 @@
+transactions|font_scale_1.5x_360dp|text_mid_word_wrap|text='Received · Bal: L$ 1,250 · 10:13:20 PM'
