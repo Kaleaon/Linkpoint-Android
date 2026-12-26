@@ -7,6 +7,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.model.SimStatId
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
@@ -14,8 +15,10 @@ import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.FollowCamParam
@@ -138,7 +141,13 @@ class RegionSwitchTest {
                 val notices = s.notices.recordIn(scope)
                 s.connect(login(origin, caps.seed("origin")))
                 val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
-                val firstCircuit = s.currentCircuit
+                val firstCircuit = requireNotNull(s.currentCircuit)
+                assertTrue(
+                    s.onSimStats(
+                        mapOf(SimStatId.SIM_FPS to 45f, SimStatId.AGENTS to 12f, SimStatId.SIM_OBJECTS to 500f),
+                        nowMs = 1_000L,
+                    ),
+                )
 
                 s.teleport("elsewhere") // lookup is case-insensitive
                 val _ = origin.awaitTeleportRequest()
@@ -165,6 +174,14 @@ class RegionSwitchTest {
                 assertTrue(target.received.contains(Msg.UseCircuitCode))
                 assertTrue(target.received.contains(Msg.CompleteAgentMovement))
                 assertNotSame(firstCircuit, s.currentCircuit)
+                assertFalse("Previous region telemetry must not appear live", s.simTelemetry.value.hasLiveSample)
+                val lateStats = Messages.simStats(stats = mapOf(SimStatId.SIM_OBJECTS to 999f))
+                s.dispatchRootCircuitMessage(firstCircuit, Received(lateStats.id, lateStats.body))
+                assertFalse("A stale circuit callback must not republish telemetry", s.simTelemetry.value.hasLiveSample)
+                assertTrue(s.onSimStats(mapOf(SimStatId.SIM_FPS to 30f), nowMs = 1_001L))
+                assertEquals(30f, s.simTelemetry.value.simFps ?: 0f, 0.01f)
+                assertNull("Partial new region sample must not inherit old agent count", s.simTelemetry.value.activeAgents)
+                assertNull("Partial new region sample must not inherit old prim count", s.simTelemetry.value.simObjects)
                 val _ = s.capabilities.awaitStateValue(what = "target EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == caps.eq("target") } }
                 val _ = s.scene.awaitObject(5) // objects streamed by the new region are kept
                 val _ = notices.awaitState(what = "Teleport notice") { list -> list.any { it is ViewerNotice.Teleport } }

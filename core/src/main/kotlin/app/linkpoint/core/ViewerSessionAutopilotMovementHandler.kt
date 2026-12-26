@@ -603,8 +603,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
                 while (watchdogWake.tryReceive().isSuccess) { /* drain stale wakes */ }
                 loginTimestampSecBacking = null
-                lastSimTelemetryEmitAtMs = 0L
-                _simTelemetry.value = SimTelemetry()
+                clearSimTelemetry()
                 stopInventoryCrawl()
                 cancelVoiceRegionEntryJob()
                 voice.onDisconnected(preserveIntent = preserveVoiceIntent)
@@ -658,7 +657,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 movementDone = null
                 releaseActiveTouchGrab()
                 circuit?.close(sendCloseCircuit = true)
-                circuit = null
+                replaceCircuitAndResetTelemetry(null)
                 closeChildren()
                 val currentJob = currentCoroutineContext()[Job]
                 withContext(NonCancellable) {

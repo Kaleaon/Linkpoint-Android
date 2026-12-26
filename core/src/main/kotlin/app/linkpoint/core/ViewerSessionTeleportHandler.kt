@@ -1161,7 +1161,7 @@ internal class ViewerSessionTeleportHandler(
             activeRegionSizeY = RegionInfo.sanitizeSizeMeters(regionSizeY)
                 ?: promoted?.regionSizeY
                 ?: RegionInfo.DEFAULT_SIZE_METERS
-            circuit = fresh
+            replaceCircuitAndResetTelemetry(fresh)
             currentCircuitCode = code
             lastRebindStartedAt = 0L
             seedCapabilityConsumed = false
@@ -1181,7 +1181,7 @@ internal class ViewerSessionTeleportHandler(
                             syncAgentPauseOnConnected()
                             syncSimulatorAlwaysRun()
                         }
-                        onMessage(rx)
+                        dispatchRootCircuitMessage(fresh, rx)
                     }
                 },
             )
@@ -1315,7 +1315,7 @@ internal class ViewerSessionTeleportHandler(
                         )
                     } else {
                         previous?.close(sendCloseCircuit = true)
-                        if (circuit === fresh) circuit = null
+                        clearCircuitAndTelemetryIfCurrent(fresh)
                     }
                 }
                 throw ce
@@ -1463,7 +1463,7 @@ internal class ViewerSessionTeleportHandler(
         previousSeedCapabilityConsumed: Boolean,
     ) {
         with(session) {
-            circuit = previous
+            replaceCircuitAndResetTelemetry(previous)
             lastSentAlwaysRun = previousLastSentAlwaysRun
             currentCircuitCode = previousCircuitCode
             seedCapabilityConsumed = previousSeedCapabilityConsumed
@@ -1481,7 +1481,7 @@ internal class ViewerSessionTeleportHandler(
                                 syncAgentPauseOnConnected()
                                 syncSimulatorAlwaysRun()
                             }
-                            onMessage(rx)
+                            dispatchRootCircuitMessage(previous, rx)
                         }
                     },
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
