@@ -1535,4 +1535,83 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             )
         }
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCyberpunkRail_rendersContrastVerifiedTopAccentBarAcrossRegressionPalettes() {
+        val regressionPaletteKeys = listOf("noir", "cyberv", "vaporwave", "solarpunk", "aero", "liquid_glass")
+        var activePaletteKey by mutableStateOf(regressionPaletteKeys.first())
+        var composeView: View? = null
+
+        composeRule.setContent {
+            composeView = LocalView.current
+            val palette = Palettes.byKey(activePaletteKey)
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            telemetry = null,
+                            viewportWidthDp = 840.dp,
+                        ),
+                    ) {
+                        Text("Cyberpunk Wide Top Accent")
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in regressionPaletteKeys) {
+            composeRule.runOnUiThread {
+                activePaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val expectedAccent = resolveCyberpunkShellChromeColors(cs).railDivider
+
+            val accentNode = composeRule.onNodeWithTag("shell_cyberpunk_rail_top_accent")
+            val _ = accentNode.assertExists()
+
+            val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+            val accentBounds = accentNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$paletteKey: top rail accent bar must stay within rail bounds",
+                accentBounds.left >= railBounds.left && accentBounds.right <= railBounds.right,
+            )
+            assertEquals(
+                "$paletteKey: top rail accent bar height must stay at 3.dp",
+                3f,
+                accentBounds.height.value,
+                0.5f,
+            )
+
+            val hostView = requireNotNull(composeView) { "$paletteKey: compose host view must be attached" }
+            val accentPx = accentNode.fetchSemanticsNode().boundsInRoot
+            val bitmap = Bitmap.createBitmap(hostView.width, hostView.height, Bitmap.Config.ARGB_8888)
+            composeRule.runOnUiThread {
+                hostView.draw(Canvas(bitmap))
+            }
+            val sampleX = ((accentPx.left + accentPx.right) / 2f).toInt().coerceIn(0, bitmap.width - 1)
+            val sampleY = ((accentPx.top + accentPx.bottom) / 2f).toInt().coerceIn(0, bitmap.height - 1)
+            val centerPixel = bitmap.getPixel(sampleX, sampleY)
+            bitmap.recycle()
+
+            assertEquals(
+                "$paletteKey: top rail accent bar must render cyberpunkChrome.railDivider",
+                expectedAccent.toArgb(),
+                centerPixel,
+            )
+            val renderedContrast = ColorContrast.contrastRatio(Color(centerPixel), cs.surfaceContainerLowest.copy(alpha = 1f))
+            assertTrue(
+                "$paletteKey: rendered top rail accent bar contrast ${"%.2f".format(renderedContrast)}:1 must be >= 3.0:1",
+                renderedContrast >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
 }

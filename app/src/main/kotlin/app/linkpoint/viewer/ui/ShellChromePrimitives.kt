@@ -2611,12 +2611,20 @@ private fun AdaptiveRailOverflowButton(
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
     val stepPx = with(LocalDensity.current) { 144.dp.toPx() }
-    val chevronTint = cs.primary.copy(alpha = 0.88f)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val resolvedFadeBase = if (isFrosted) cs.surfaceContainerHigh else fadeColor
+    val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+        colorScheme = cs,
+        look = look,
+        surfaceTreatment = surfaceTreatment,
+        fadeColor = resolvedFadeBase,
+        glassEnabled = glassEnabled,
+    )
     val edgeAlpha = when {
         !isFrosted -> 0.94f
         glassEnabled -> 0.32f
@@ -2650,7 +2658,15 @@ private fun AdaptiveRailOverflowButton(
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) {
+            .linkpointFocusRingIndicator(
+                interactionSource = interactionSource,
+                shape = look.navIndicatorShape,
+            )
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+            ) {
                 val _ = scope.launch { scrollState.animateScrollBy(scrollDelta) }
             }
             .testTag(tag),
@@ -2938,6 +2954,7 @@ internal fun ScrollableShellRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight()
+                        .focusGroup()
                         .then(frostedFadeMaskModifier)
                         .verticalScroll(scrollState)
                         .padding(resolvedContentPadding)

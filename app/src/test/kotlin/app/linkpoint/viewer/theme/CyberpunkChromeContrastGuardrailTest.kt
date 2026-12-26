@@ -16,6 +16,7 @@ import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.resolveAdaptiveNavOverflowChevronTint
 import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveCyberpunkFloaterTickColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
@@ -1165,6 +1166,89 @@ class CyberpunkChromeContrastGuardrailTest {
             border = gradientBorder,
         )
         assertEquals(gradientBorder, gradientCardPolicy.surfaceBorder)
+    }
+
+    @Test
+    fun adaptiveRailOverflowChevronAndCyberpunkTopAccentMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val frostedLayout = LayoutPacks.LIQUID_GLASS
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra)
+            val shellChrome = resolveCyberpunkShellChromeColors(cs)
+            val tag = palette.key
+
+            // CyberpunkShell 3dp top rail accent bar uses cyberpunkChrome.railDivider on surfaceContainerLowest.
+            checkContrast(
+                failures,
+                "$tag cyberpunk rail top accent bar",
+                shellChrome.railDivider,
+                cs.surfaceContainerLowest,
+            )
+
+            // AdaptiveRailOverflowButton opaque rail surfaces enforce >= 3.0:1 chevron contrast.
+            val opaqueRailSurfaces = listOf(
+                "surfaceContainer" to cs.surfaceContainer,
+                "surfaceContainerLowest" to cs.surfaceContainerLowest,
+                "surfaceContainerHigh" to cs.surfaceContainerHigh,
+            )
+            for ((surfaceName, surfaceColor) in opaqueRailSurfaces) {
+                val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = cs,
+                    look = resolved,
+                    surfaceTreatment = SurfaceTreatment.STANDARD,
+                    fadeColor = surfaceColor,
+                    glassEnabled = true,
+                )
+                checkContrast(
+                    failures,
+                    "$tag rail overflow chevron ($surfaceName)",
+                    chevronTint,
+                    surfaceColor,
+                )
+            }
+
+            // Frosted rail overflow button uses liquidGlassForeground when glass is active,
+            // and falls back to >= 3.0:1 contrast on surfaceContainerHigh when glass is disabled.
+            val frostedCs = buildLinkpointColorScheme(palette, frostedLayout)
+            val frostedExtra = buildLinkpointExtraColors(palette, frostedLayout)
+            val frostedLook = LookResolver.resolve(frostedLayout, frostedCs, frostedExtra)
+            val glassChevron = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = frostedCs,
+                look = frostedLook,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                fadeColor = frostedCs.surfaceContainerHigh,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "$tag frosted rail overflow chevron must use liquidGlassForeground when glass is enabled",
+                frostedLook.liquidGlassForeground,
+                glassChevron,
+            )
+            val fallbackChevron = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = frostedCs,
+                look = frostedLook,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                fadeColor = frostedCs.surfaceContainerHigh,
+                glassEnabled = false,
+            )
+            checkContrast(
+                failures,
+                "$tag frosted rail overflow chevron (glass disabled)",
+                fallbackChevron,
+                frostedCs.surfaceContainerHigh,
+            )
+        }
+
+        assertTrue(
+            "Rail overflow chevron or Cyberpunk top accent bar failed WCAG 2.2 AA contrast (3.0:1) across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     private fun checkContrast(
