@@ -1271,7 +1271,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             end = hopItineraryEndPadding,
                         ),
                     ) {
-                        if (showHopItineraryContent && activeHopItinerary != null) {
+                        if (showHopItineraryContent) {
                             HopItineraryHudPill(
                                 itinerary = activeHopItinerary,
                                 paused = hopItineraryState.activePaused,
@@ -1364,7 +1364,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                         avatarYawRadians = host.session.bodyYawRadians,
                                     )
                                 },
-                                onClose = { onDismissDesktopCameraHud() },
+                                onClose = {
+                                    onDismissDesktopCameraHud()
+                                    if (isActive && !anyOverlayOpen && !desktopFloaterFocused && !host.worldInput.textInputFocused && !imeVisible) {
+                                        requestViewportFocus(clearComposeFocus = true)
+                                    }
+                                },
                                 maxWidthDp = desktopCameraHudPlacement.maxPanelWidthDp,
                                 hudScale = hudOverlayLayout.desktopCameraHudScale,
                                 onSizeMeasured = { widthPx, heightPx ->
