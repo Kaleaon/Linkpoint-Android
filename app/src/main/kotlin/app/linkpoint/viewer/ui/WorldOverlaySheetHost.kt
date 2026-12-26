@@ -1349,6 +1349,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectMode = false
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
+                                        buildFaceDropperActive = false
+                                        buildFaceDropperPreviousDetent = null
                                     },
                                     externalBatchPositionHistory = buildBatchPositionHistory,
                                     externalTransformSyncRevision = buildExternalTransformSyncRevision,
@@ -1358,6 +1360,14 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onCaptureViewportBitmap = {
                                         surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
                                     },
+                                    onStartFaceDropper = {
+                                        if (!buildFaceDropperActive) {
+                                            buildFaceDropperPreviousDetent = dockedDetent
+                                            buildFaceDropperActive = true
+                                            applyDockedDetent(DockedViewportDetent.PEEK)
+                                        }
+                                    },
+                                    externalStatusBanner = buildFaceDropperStatus,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -1733,6 +1743,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
                         ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                        ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
                         ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
@@ -1784,6 +1795,11 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     onToggleComplexityXRay = {
                                         performHaptic(HapticEffect.CHIP_TAP)
                                         host.setComplexityXRayEnabled(!complexityXRayEnabled)
+                                    },
+                                    objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+                                    onToggleObjectBudgetXRay = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.setObjectBudgetXRayEnabled(!objectBudgetXRayEnabled)
                                     },
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
                                     griefPanicShieldActive = griefPanicShield.active,
@@ -1935,6 +1951,37 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,
                                         onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.PARCEL_BUDGET -> ParcelBudgetInspectorSheet(
+                                        host = host,
+                                        onFocusObject = { row ->
+                                            row.worldPos?.let { pos ->
+                                                renderer.cameraRig.focusOn(pos)
+                                            }
+                                        },
+                                        onInspectObject = { row ->
+                                            val sceneObj = host.session.scene.get(row.localId)
+                                                ?: row.fullId?.let { host.session.scene.findByFullId(it) }
+                                            if (sceneObj != null) {
+                                                val pos = host.session.scene.worldTransform(sceneObj)?.first ?: sceneObj.position
+                                                openPick(
+                                                    app.linkpoint.core.scene.PickHit(
+                                                        obj = sceneObj,
+                                                        distance = 0f,
+                                                        worldPoint = pos,
+                                                        localPoint = app.linkpoint.core.scene.Vec3.ZERO,
+                                                        faceIndex = -1,
+                                                        uv = app.linkpoint.core.scene.Vec3.ZERO,
+                                                        isAvatar = false,
+                                                        fullId = sceneObj.fullId ?: row.fullId,
+                                                    ),
+                                                    preferRadial = false,
+                                                )
+                                            }
+                                        },
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 

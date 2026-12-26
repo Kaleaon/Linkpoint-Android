@@ -1164,6 +1164,7 @@
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_backup_object_chip">نسخ احتياطي للكائن</string>
+    <string name="world_action_block_particle_owner">حظر مالك الجسيمات</string>
     <string name="world_action_build_chip">بناء</string>
     <string name="world_action_buy_linden">شراء &#x2066;L$%1$d&#x2069;</string>
     <string name="world_action_buy_linden_price">شراء بـ &#x2066;L$%1$d&#x2069;</string>
@@ -1177,6 +1178,8 @@
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_owner_fallback">المالك</string>
+    <string name="world_action_particle_owner_blocked">سيتم إخفاء الجسيمات من %1$s</string>
+    <string name="world_action_particle_owner_unblocked">تم السماح بالجسيمات من %1$s</string>
     <string name="world_action_render_override_always_render">عرض دائمًا</string>
     <string name="world_action_render_override_auto">تلقائي</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1233,6 +1236,7 @@
     <string name="world_action_texture_refresh">تحديث الخامات</string>
     <string name="world_action_touch_fallback">لمس</string>
     <string name="world_action_touched_object">تم لمس الكائن</string>
+    <string name="world_action_unblock_particle_owner">إلغاء حظر مالك الجسيمات</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
     <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
@@ -1800,6 +1804,7 @@
     <string name="world_build_edit_kind_legacy_material">المادة</string>
     <string name="world_build_edit_kind_object_flags">علامات الكائن</string>
     <string name="world_build_edit_kind_object_sale">إعدادات البيع</string>
+    <string name="world_build_edit_kind_pbr_material">مادة PBR</string>
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
@@ -2403,6 +2408,15 @@
     <string name="world_build_studio_max_select_distance_label">أقصى مسافة للتحديد (م)</string>
     <string name="world_build_studio_max_select_distance_range_error">أدخل قيمة بين 1 و256</string>
     <string name="world_build_studio_max_select_distance_range_hint">النطاق: من 1 إلى 256 م من الأفاتار</string>
+    <string name="world_build_studio_measure_avatar_height_cd">ارتفاع خلوص الأفاتار الواقف</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">خلوص منخفض: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">أفاتار</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">قياس</string>
+    <string name="world_build_studio_measure_pin_a_hint">تم تثبيت النقطة A — انقر على النقطة B</string>
+    <string name="world_build_studio_measure_reset">إعادة تعيين</string>
+    <string name="world_build_studio_measure_swap">تبديل</string>
     <string name="world_build_studio_media_active_title">وسائط نشطة · %1$d × %2$d بكسل</string>
     <string name="world_build_studio_media_active_title_auto">وسائط نشطة · حجم تلقائي</string>
     <string name="world_build_studio_media_align_uv">محاذاة UV</string>
@@ -3617,6 +3631,7 @@
     <string name="world_lag_meter_hidden_state">مقياس التأخير مخفي</string>
     <string name="world_lag_meter_network_chip">الشبكة %1$s</string>
     <string name="world_lag_meter_network_chip_simple">الاتصال %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">الاتصال: %1$s</string>
     <string name="world_lag_meter_network_summary">الاستجابة %1$s · فقدان الحزم %2$s</string>
     <string name="world_lag_meter_region_fallback">هذه المنطقة</string>
     <string name="world_lag_meter_section_causes">سبب التأخير</string>
@@ -3630,6 +3645,8 @@
     <string name="world_lag_meter_severity_unknown">غير معروف</string>
     <string name="world_lag_meter_severity_warning">تحذير</string>
     <string name="world_lag_meter_sim_counts">العملاء %1$s · السكربتات %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">سبب البطء الرئيسي: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">حالة المنطقة: %1$s</string>
     <string name="world_lag_meter_sim_summary">إطارات المحاكي %1$s · التمدد %2$s · الفيزياء %3$s</string>
     <string name="world_lag_meter_status_healthy">جميع الأنظمة طبيعية.</string>
     <string name="world_lag_meter_status_live_label">مباشر (%1$s)</string>
@@ -4623,6 +4640,13 @@
     <string name="world_phototools_vignette_title">تظليل حواف العدسة</string>
     <string name="world_phototools_white_balance">توازن اللون الأبيض</string>
     <string name="world_phototools_wind_strength">قوة الرياح</string>
+    <string name="world_physics_legend_convex_hull">غلاف محدب</string>
+    <string name="world_physics_legend_none">بلا</string>
+    <string name="world_physics_legend_prim">مجسم أساسي</string>
+    <string name="world_physics_opacity_label">عتامة الفيزياء</string>
+    <string name="world_physics_range_label">نطاق الفيزياء</string>
+    <string name="world_physics_shapes_summary">تحميل وعرض أغلفة التصادم الدقيقة ضمن النطاق</string>
+    <string name="world_physics_shapes_title">الأشكال الفيزيائية</string>
     <string name="world_places_action_copy_slurl">نسخ SLurl</string>
     <string name="world_places_action_delete">حذف</string>
     <string name="world_places_action_edit">تعديل</string>
@@ -5160,6 +5184,17 @@
     <string name="world_sound_bookmark_stream">حفظ البث</string>
     <string name="world_sound_bookmarks_empty">لا توجد بثوث محفوظة بعد. احفظ بث الأرض الحالي أو رابطاً مخصصاً لتشغيله في أي وقت.</string>
     <string name="world_sound_bookmarks_title">البثوث المحفوظة</string>
+    <string name="world_sound_cast_casting_to">جارٍ البث إلى %1$s</string>
+    <string name="world_sound_cast_connected_cd">تم الاتصال بالبث</string>
+    <string name="world_sound_cast_default_device">جهاز البث</string>
+    <string name="world_sound_cast_disconnect">قطع الاتصال</string>
+    <string name="world_sound_cast_open_routes_cd">البث إلى جهاز</string>
+    <string name="world_sound_cast_pause_cd">إيقاف التشغيل عن بُعد مؤقتاً</string>
+    <string name="world_sound_cast_play_cd">استئناف التشغيل عن بُعد</string>
+    <string name="world_sound_cast_stop_cd">إيقاف التشغيل عن بُعد</string>
+    <string name="world_sound_cast_video_button">بث الفيديو</string>
+    <string name="world_sound_cast_voice_stays_on_phone">يبقى الصوت على الهاتف</string>
+    <string name="world_sound_cast_volume_label">مستوى صوت البث</string>
     <string name="world_sound_clear_sounds">يبدو واضحا</string>
     <string name="world_sound_clear_streams">مراحل واضحة</string>
     <string name="world_sound_close_player">اغلق اللاعب</string>
@@ -5490,6 +5525,8 @@
     <string name="world_video_error_storage_record">لا توجد مساحة تخزين حرة كافية لتسجيل الفيديو (يلزم %1$d ميغابايت حرة على الأقل)</string>
     <string name="world_video_error_storage_save_replay">لا توجد مساحة تخزين حرة كافية لحفظ الإعادة (يلزم %1$d ميغابايت حرة على الأقل)</string>
     <string name="world_viewport_3d_cd">منفذ عرض العالم ثلاثي الأبعاد</string>
+    <string name="world_wireframe_mode_summary">رسم حواف المثلثات للشبكات والمجسمات الأساسية</string>
+    <string name="world_wireframe_mode_title">وضع الإطار السلكي</string>
     <string name="world_world_action_beacon">منارة</string>
     <string name="world_world_action_cancel">إلغاء</string>
     <string name="world_world_action_creator_profile">موجز للمبتكرين</string>

@@ -94,6 +94,7 @@ private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.LOVENSE_CONTROL,
     ActiveWorldTool.LSL_BRIDGE,
     ActiveWorldTool.AVATAR_HEALTH,
+    ActiveWorldTool.PARCEL_BUDGET,
     ActiveWorldTool.GESTURES,
     ActiveWorldTool.ANIMATION_EXPLORER,
     ActiveWorldTool.SCRIPT_DEBUG,
@@ -145,7 +146,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     val cs = MaterialTheme.colorScheme
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
-            complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+            complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         val effectiveFontScale = currentEffectiveFontScale()
         val densityProfile = LocalLinkpointDensity.current.densityProfile
         val singleRowTopEssentials = shouldUseSingleRowTopEssentials(
@@ -316,6 +317,20 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     onToggle = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         host.setComplexityXRayEnabled(false)
+                    },
+                )
+            }
+            if (objectBudgetXRayEnabled) {
+                WorldObjectBudgetXRayHudChip(
+                    metric = objectBudgetMetric,
+                    minHeight = topEssentialsChipMinHeight,
+                    onCycleMetric = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        host.cycleObjectBudgetMetric()
+                    },
+                    onDisable = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        host.setObjectBudgetXRayEnabled(false)
                     },
                 )
             }
@@ -858,6 +873,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         liveFaceActive = liveFaceState.isStreaming || liveFaceState.userRequested,
                         hasActiveBeacon = activeBeacon != null,
                         hasDiagnosticOverlays = renderDebugFilter.hasActiveDiagnosticOverlays,
+                        objectBudgetXRayEnabled = objectBudgetXRayEnabled,
                     )
                     val oneHandedToolsActive = secondaryToolActive || demotedToolActive
                     val railButtonSize = topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)

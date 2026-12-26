@@ -1048,7 +1048,7 @@ internal fun resolveOrbitalLoginBeaconColor(
 }
 
 @Composable
-private fun ColumnScope.LoginBrandHeader(
+internal fun ColumnScope.LoginBrandHeader(
     brandHeader: String,
 ) {
     val crtEnabled = LocalCrtEffectsEnabled.current
@@ -1437,11 +1437,14 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.DOCK_PILL -> {
+            val isFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+                LocalGlassEffectsEnabled.current
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = look.headerBackground,
-                borderColor = look.headerDividerColor,
+                contentColor = if (isFrostedGlass) null else look.headerForeground,
+                borderColor = if (isFrostedGlass) null else look.headerDividerColor,
                 modifier = Modifier.testTag("login_header_polished"),
             ) {
                 Row(
@@ -1459,7 +1462,7 @@ private fun ColumnScope.LoginBrandHeader(
                         text = "${layout.localizedName()} · ${stringResource(R.string.shell_login_tab_sign_in)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = look.headerForeground,
+                        color = LocalContentColor.current,
                     )
                 }
             }

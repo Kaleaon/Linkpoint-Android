@@ -784,6 +784,20 @@ class GlesWorldRenderer(
             projectedLabels.showComplexityXRay = value
         }
 
+    override var showObjectBudgetXRay: Boolean
+        get() = projectedLabels.showObjectBudgetXRay
+        set(value) {
+            projectedLabels.showObjectBudgetXRay = value
+        }
+
+    override var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = projectedLabels.objectBudgetBadges
+        set(value) {
+            projectedLabels.objectBudgetBadges = value
+        }
+
+    override fun residentBytesForTexture(id: UUID): Long? = textures?.residentBytesForTexture(id)
+
     override var showLookAtCrosshairs: Boolean
         get() = projectedLabels.showLookAtCrosshairs
         set(value) {
@@ -4884,6 +4898,16 @@ class GlesWorldRenderer(
     }
 
     private val particleBatches = ParticleBatchSet()
+    private var cachedMuteEntries: List<app.linkpoint.core.model.MuteEntry>? = null
+    private var cachedMutedParticleIds: Set<UUID> = emptySet()
+
+    private fun resolveMutedParticleIds(entries: List<app.linkpoint.core.model.MuteEntry>): Set<UUID> {
+        if (entries === cachedMuteEntries) return cachedMutedParticleIds
+        val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
+        cachedMuteEntries = entries
+        cachedMutedParticleIds = resolved
+        return resolved
+    }
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
@@ -4941,6 +4965,7 @@ class GlesWorldRenderer(
             },
             griefGuard = griefGuard,
             wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
+            mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
         )
         if (particleBatches.isNotEmpty) {
             sharedPool.pumpAsyncStreams(textureFetcher)

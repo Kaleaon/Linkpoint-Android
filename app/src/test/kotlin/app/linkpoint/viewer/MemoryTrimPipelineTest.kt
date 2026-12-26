@@ -161,21 +161,28 @@ class MemoryTrimPipelineTest {
             val trimSignalBefore = host.mapTileCacheTrimSignal.value
             val poserTrimSeqBefore = host.poserCaptureTrimEvent.value.sequence
             val snapshotPreviewTrimSeqBefore = host.snapshotPreviewTrimEvent.value.sequence
+            val creativeToolTrimSeqBefore = host.creativeToolTrimEvent.value.sequence
             host.trimMemory(MemoryTrimTier.MODERATE)
             assertEquals(poserTrimSeqBefore + 1L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.MODERATE, host.poserCaptureTrimEvent.value.tier)
             assertEquals(snapshotPreviewTrimSeqBefore + 1L, host.snapshotPreviewTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.MODERATE, host.snapshotPreviewTrimEvent.value.tier)
+            assertEquals(creativeToolTrimSeqBefore + 1L, host.creativeToolTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.MODERATE, host.creativeToolTrimEvent.value.tier)
             host.trimMemory(MemoryTrimTier.NORMAL)
             assertEquals(poserTrimSeqBefore + 2L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.NORMAL, host.poserCaptureTrimEvent.value.tier)
             assertEquals(snapshotPreviewTrimSeqBefore + 2L, host.snapshotPreviewTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.NORMAL, host.snapshotPreviewTrimEvent.value.tier)
+            assertEquals(creativeToolTrimSeqBefore + 2L, host.creativeToolTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.NORMAL, host.creativeToolTrimEvent.value.tier)
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
             assertEquals(poserTrimSeqBefore + 3L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.AGGRESSIVE, host.poserCaptureTrimEvent.value.tier)
             assertEquals(snapshotPreviewTrimSeqBefore + 3L, host.snapshotPreviewTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.AGGRESSIVE, host.snapshotPreviewTrimEvent.value.tier)
+            assertEquals(creativeToolTrimSeqBefore + 3L, host.creativeToolTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.AGGRESSIVE, host.creativeToolTrimEvent.value.tier)
 
             assertEquals(
                 "ViewerHost.trimMemory must signal map tile bitmap cache clears on each trim",

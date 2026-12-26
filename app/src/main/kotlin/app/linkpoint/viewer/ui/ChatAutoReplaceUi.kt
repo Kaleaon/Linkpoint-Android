@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.AutoReplaceEdit
 import app.linkpoint.core.chat.AutoReplaceSuppression
 import app.linkpoint.core.chat.ChatAutoReplaceEngine
+import app.linkpoint.core.chat.ChatEmojiShortcodeMatcher
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -122,36 +123,61 @@ internal fun rememberChatAutoReplaceController(
         }
 
         // Never mutate text while an Android IME composing span is active.
-        if (incoming.composition != null || !autoReplaceEnabled || autoReplaceLists.isEmpty()) {
+        if (incoming.composition != null) {
             fieldValue = incoming
             if (incoming.text != text) {
                 onTextChange(incoming.text)
             }
         } else {
-            val edit = ChatAutoReplaceEngine.tryLiveReplace(
+            // Intercept exact :shortcode: completion before ChatAutoReplaceEngine runs so the closing
+            // colon (in TRAILING_BOUNDARY_PUNCTUATION) never triggers conflicting word replacements
+            // or auto-replace undo banners.
+            val emojiCommit = ChatEmojiShortcodeMatcher.tryCommitExactShortcode(
                 previousText = previousText,
                 currentText = incoming.text,
                 cursorPosition = incoming.selection.end,
-                lists = autoReplaceLists,
-                isLocalChat = isLocalChat,
-                commandLineEnabled = commandLineEnabled,
-                isViewerCommandInput = isViewerCommand,
-                suppressed = currentSuppression,
+                selectionStart = incoming.selection.start,
             )
-            if (edit != null) {
+            if (emojiCommit != null) {
                 fieldValue = TextFieldValue(
-                    text = edit.text,
-                    selection = TextRange(edit.cursorPosition),
+                    text = emojiCommit.text,
+                    selection = TextRange(emojiCommit.cursorPosition),
+                    composition = null,
                 )
-                pendingUndo = edit
-                onTextChange(edit.text)
-            } else {
+                pendingUndo = null
+                host.recordRecentEmoji(emojiCommit.entry.shortcode)
+                onTextChange(emojiCommit.text)
+            } else if (!autoReplaceEnabled || autoReplaceLists.isEmpty()) {
                 fieldValue = incoming
                 if (incoming.text != text) {
-                    if (pendingUndo != null && incoming.text.length < previousText.length) {
-                        pendingUndo = null
-                    }
                     onTextChange(incoming.text)
+                }
+            } else {
+                val edit = ChatAutoReplaceEngine.tryLiveReplace(
+                    previousText = previousText,
+                    currentText = incoming.text,
+                    cursorPosition = incoming.selection.end,
+                    lists = autoReplaceLists,
+                    isLocalChat = isLocalChat,
+                    commandLineEnabled = commandLineEnabled,
+                    isViewerCommandInput = isViewerCommand,
+                    suppressed = currentSuppression,
+                )
+                if (edit != null) {
+                    fieldValue = TextFieldValue(
+                        text = edit.text,
+                        selection = TextRange(edit.cursorPosition),
+                    )
+                    pendingUndo = edit
+                    onTextChange(edit.text)
+                } else {
+                    fieldValue = incoming
+                    if (incoming.text != text) {
+                        if (pendingUndo != null && incoming.text.length < previousText.length) {
+                            pendingUndo = null
+                        }
+                        onTextChange(incoming.text)
+                    }
                 }
             }
         }
