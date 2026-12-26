@@ -470,7 +470,7 @@
     <string name="hud_layout_padding_top_label">Margem superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margem H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensione globalmente os HUDs vestidos e ajuste as margens das bordas da tela para manter as sobreposições longe de entalhes, bordas curvas e controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, %2$d/6 visíveis) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
+    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, %2$d/%7$d visíveis) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
     <string name="hud_layout_reset_button">Redefinir todas as escalas, margens e posições</string>
     <string name="hud_layout_reset_undo">Todas as escalas, margens e posições retrato e paisagem do HUD redefinidas para o padrão</string>
     <string name="hud_layout_section_title">Sobreposições de HUD e margens</string>
@@ -739,13 +739,18 @@
     <string name="roleplay_dice_roll_action">Rolar</string>
     <string name="roleplay_dice_tray_toggle_cd">Alternar bandeja de dados personalizada</string>
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Mensagem OOC...</string>
+    <string name="roleplay_ooc_placeholder">Mensagem OOC…</string>
     <string name="roleplay_persona_active_badge">Ativa</string>
+    <string name="roleplay_persona_ao_picker_title">Escolher conjunto AO</string>
     <string name="roleplay_persona_ao_section">Conjunto AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>
     <string name="roleplay_persona_chip_ao">Conjunto AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Visual: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Limpar seleção de %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Excluir permanentemente a persona ativa \"%1$s\"? Sua persona ativa será limpa.</string>
+    <string name="roleplay_persona_confirm_delete_message">Excluir permanentemente a persona \"%1$s\"?</string>
+    <string name="roleplay_persona_confirm_delete_title">Excluir persona?</string>
     <string name="roleplay_persona_delete_cd">Excluir persona %1$s</string>
     <string name="roleplay_persona_edit_cd">Editar persona %1$s</string>
     <string name="roleplay_persona_empty_summary">Crie uma persona para trocar visual, conjunto AO, comando de titler e alcance do chat com um toque.</string>
@@ -757,7 +762,10 @@
     <string name="roleplay_persona_new_action">Novo</string>
     <string name="roleplay_persona_none_option">Nenhum</string>
     <string name="roleplay_persona_ooc_style_section">Estilo de parênteses OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Escolher pasta de visual</string>
     <string name="roleplay_persona_outfit_section">Pasta de visual</string>
+    <string name="roleplay_persona_picker_empty_search">Nenhum item correspondente encontrado.</string>
+    <string name="roleplay_persona_picker_search_hint">Pesquisar por nome…</string>
     <string name="roleplay_persona_pill_cd">Persona ativa: %1$s. Abrir Estúdio de Personas</string>
     <string name="roleplay_persona_range_section">Alcance padrão do chat</string>
     <string name="roleplay_persona_save_action">Salvar persona</string>
@@ -1593,6 +1601,24 @@
     <string name="world_build_axis_increase_cd">Aumentar %1$s em %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamanho do passo</string>
     <string name="world_build_copy_to_inventory_cd">Copiar item para o inventário</string>
+    <string name="world_build_default_perms_category_gestures">Gestos</string>
+    <string name="world_build_default_perms_category_notecards">Cartões de notas</string>
+    <string name="world_build_default_perms_category_objects">Objetos</string>
+    <string name="world_build_default_perms_category_scripts">Roteiros</string>
+    <string name="world_build_default_perms_category_uploads">Envios</string>
+    <string name="world_build_default_perms_category_wearables">Vestuário</string>
+    <string name="world_build_default_perms_chip">Permissões padrão</string>
+    <string name="world_build_default_perms_copy">Copiar</string>
+    <string name="world_build_default_perms_everyone_copy">Permitir que todos copiem</string>
+    <string name="world_build_default_perms_modify">Modificar</string>
+    <string name="world_build_default_perms_next_owner_rule">O próximo proprietário deve manter pelo menos Copiar ou Transferir.</string>
+    <string name="world_build_default_perms_reset">Redefinir</string>
+    <string name="world_build_default_perms_saved_status">Permissões de criação padrão salvas</string>
+    <string name="world_build_default_perms_section_next_owner">Próximo proprietário</string>
+    <string name="world_build_default_perms_section_sharing">Compartilhamento</string>
+    <string name="world_build_default_perms_share_group">Compartilhar com o grupo</string>
+    <string name="world_build_default_perms_title">Permissões de criação padrão</string>
+    <string name="world_build_default_perms_transfer">Transferir</string>
     <string name="world_build_edit_kind_features">Recursos</string>
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Opções do objeto</string>
@@ -1728,6 +1754,7 @@
         <item quantity="many">%1$d texturas locais referenciadas</item>
         <item quantity="other">%1$d texturas locais referenciadas</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">O plano de estúdio carregado foi limpo para liberar memória. Selecione o arquivo .pfs novamente para continuar.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Terreno: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">O arquivo do plano de estúdio está vazio.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Arquivo de projeto de estúdio .pfs inválido ou ilegível.</string>
@@ -2562,6 +2589,7 @@
     <string name="world_command_palette_category_routines">Rotinas</string>
     <string name="world_command_palette_category_settings">Configurações</string>
     <string name="world_command_palette_category_social">Social</string>
+    <string name="world_command_palette_chip_cd">Abrir paleta de comandos</string>
     <string name="world_command_palette_chip_label">Comandos</string>
     <string name="world_command_palette_clear_cd">Limpar busca</string>
     <string name="world_command_palette_confirm_title">Confirmação necessária: %1$s</string>
@@ -3055,13 +3083,18 @@
     <string name="world_inspector_card_ownership">Propriedade e criação</string>
     <string name="world_inspector_card_permissions">Matriz de permissões</string>
     <string name="world_inspector_card_scripts">Motor de scripts e execução</string>
+    <string name="world_inspector_copy_uuid_cd">Copiar UUID do objeto %1$s</string>
     <string name="world_inspector_linkset_created_value">Criado em: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Criador: %1$s</string>
     <string name="world_inspector_linkset_empty">Nenhum prim secundário no linkset</string>
     <string name="world_inspector_linkset_owner_value">Proprietário: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Raiz</string>
-    <string name="world_inspector_linkset_show_more">Mostrar mais (%1$d restantes)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mostrar mais (%1$d restante)</item>
+        <item quantity="many">Mostrar mais (%1$d restantes)</item>
+        <item quantity="other">Mostrar mais (%1$d restantes)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Recolher peças do linkset</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Expandir peças do linkset</string>
     <string name="world_inspector_perm_copy_short">COPIAR</string>
@@ -3079,6 +3112,7 @@
         <item quantity="many">%1$d scripts redefinidos</item>
         <item quantity="other">%1$d scripts redefinidos</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID do objeto %1$s copiado</string>
     <string name="world_inspector_uuid_label">UUID do objeto</string>
     <string name="world_inventory_restore_no_copy_blocked">Restaurar o item sem cópia \"%1$s\" para a última posição é bloqueado no Second Life para evitar perda permanente. Use Materializar no mundo.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3451,7 +3485,6 @@
     <string name="world_map_legend_reset">Redefinir</string>
     <string name="world_map_legend_title">Legenda e camadas do mapa</string>
     <string name="world_map_mini_bookmark">Marcador</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teletransporte para casa</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Mais recente.</string>
@@ -3681,6 +3714,7 @@
     <string name="world_object_detail_not_for_sale">Não está à venda</string>
     <string name="world_object_detail_owner">Proprietário</string>
     <string name="world_object_detail_position">Posição</string>
+    <string name="world_object_detail_rotation">Rotação</string>
     <string name="world_object_detail_sale">Venda</string>
     <string name="world_object_detail_traits">Características</string>
     <string name="world_object_detail_your_perms">Suas permissões</string>

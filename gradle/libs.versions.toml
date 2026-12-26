@@ -13,6 +13,7 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 composeBom = "2025.06.01"  # dependabot-hold: dependency="androidx.compose:compose-bom" max="2025.06.01" sdk="compileSdk 37.1" reason="2026.12.00 requires compileSdk 37.1 (AAR metadata); bump together with compileSdk"
 activityCompose = "1.10.1"
+androidxAnnotation = "1.10.0"
 androidxCore = "1.20.0"
 androidxTracing = "1.2.0"
 androidxAppsearch = "1.1.0"
@@ -24,7 +25,7 @@ glance = "1.1.1"
 lifecycle = "2.11.1"
 webkit = "1.18.0"
 window = "1.5.1"
-androidxWork = "2.12.0"
+androidxWork = "2.7.1"  # dependabot-hold: dependency="androidx.work:work-runtime" max="2.7.1" reason="androidTest-only; must equal work-runtime resolved in debugRuntimeClasspath via glance-appwidget 1.1.1 under consistent resolution; bump together with glance"
 coil = "3.2.0"  # dependabot-hold: dependency="io.coil-kt.coil3:*" max="3.2.0" sdk="compileSdk 37.1" reason="3.7.0 requires compileSdk 37.1 (AAR metadata); bump together with compileSdk"
 junit = "4.13.2"
 robolectric = "4.18.1"
@@ -73,11 +74,11 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidxAnnotation" }
 androidx-core = { module = "androidx.core:core", version.ref = "androidxCore" }
 androidx-tracing = { module = "androidx.tracing:tracing", version.ref = "androidxTracing" }
 androidx-appsearch = { module = "androidx.appsearch:appsearch", version.ref = "androidxAppsearch" }
 androidx-appsearch-platform-storage = { module = "androidx.appsearch:appsearch-platform-storage", version.ref = "androidxAppsearch" }
-androidx-appsearch-local-storage = { module = "androidx.appsearch:appsearch-local-storage", version.ref = "androidxAppsearch" }
 androidx-appsearch-compiler = { module = "androidx.appsearch:appsearch-compiler", version.ref = "androidxAppsearch" }
 androidx-core-telecom = { module = "androidx.core:core-telecom", version.ref = "coreTelecom" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
@@ -92,7 +93,6 @@ androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", vers
 androidx-window = { module = "androidx.window:window", version.ref = "window" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "androidxWork" }
 coil = { module = "io.coil-kt.coil3:coil", version.ref = "coil" }
-coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 filament-android = { module = "com.google.android.filament:filament-android", version.ref = "filament" }
 stream-webrtc-android = { module = "io.getstream:stream-webrtc-android", version.ref = "webrtc" }
@@ -132,6 +132,7 @@ play-services-code-scanner = { module = "com.google.android.gms:play-services-co
 play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
 wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
 wear-compose-material3 = { module = "androidx.wear.compose:compose-material3", version.ref = "wearCompose" }
+wear-compose-navigation = { module = "androidx.wear.compose:compose-navigation", version.ref = "wearCompose" }
 wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "wearTiles" }
 wear-protolayout = { module = "androidx.wear.protolayout:protolayout", version.ref = "wearProtolayout" }
 wear-protolayout-material3 = { module = "androidx.wear.protolayout:protolayout-material3", version.ref = "wearProtolayout" }

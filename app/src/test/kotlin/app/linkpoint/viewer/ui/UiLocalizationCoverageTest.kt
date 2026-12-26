@@ -60,6 +60,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.isExplicitSlimExport
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CanonicalPalettes
 import app.linkpoint.viewer.theme.CornerProfile
@@ -138,18 +139,13 @@ class UiLocalizationCoverageTest {
             File("app/$relativePath"),
             File("../world/$relativePath"),
             File("world/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
-
-    private fun resolveLocaleCatalogFile(resDir: File, localeDirName: String, catalogFileName: String): File {
-        val candidate = File(File(resDir, localeDirName), catalogFileName)
-        if (candidate.isFile || !isExplicitSlimExport(resDir)) return candidate
-        val merged = File(File(resDir, localeDirName), "strings.xml")
-        return if (merged.isFile) merged else candidate
-    }
 
     private val exemptExactTokens = setOf(
         "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
@@ -857,7 +853,6 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -3538,7 +3533,6 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
-            "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
             "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
@@ -4875,7 +4869,7 @@ class UiLocalizationCoverageTest {
         )
         assertEquals("Frutiger Aero (Localized)", localizedTile.formattedTitle)
 
-        // 4. Verify all 186 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
+        // 4. Verify all 190 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
         val localeDirs = listOf(
             "values",
             "values-ar",
@@ -4907,7 +4901,7 @@ class UiLocalizationCoverageTest {
                 add(key)
             }
         }
-        assertEquals("Expected 187 canonical theme catalog keys", 187, requiredCatalogKeys.size)
+        assertEquals("Expected 190 canonical theme catalog keys", 190, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml"))
@@ -5340,7 +5334,7 @@ class UiLocalizationCoverageTest {
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+\$d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
+            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(

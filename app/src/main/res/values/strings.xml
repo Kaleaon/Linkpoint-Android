@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Reset surface anchor and re-place subject</string>
     <string name="ar_inspector_action_reset_view">Reset View</string>
     <string name="ar_inspector_action_reset_view_cd">Reset 3D orbit camera view</string>
+    <string name="ar_inspector_action_retry_camera">Enable Camera</string>
+    <string name="ar_inspector_action_retry_camera_cd">Request camera permission to enable AR mode</string>
     <string name="ar_inspector_close_cd">Close Spatial Inspector</string>
     <string name="ar_inspector_dimensions_format">%1$s x %2$s x %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s x %2$s x %3$s m · Land Impact %4$d</string>
@@ -1845,8 +1847,10 @@
     <string name="offline_grid_stop_grid_btn">STOP GRID</string>
     <string name="offline_hub_field_notes_empty">No saved spatial pins yet. Drop a 3D pin in-world or import a pin SLURL to see it here.</string>
     <string name="offline_hub_field_notes_empty_search">No field notes match your search.</string>
-    <string name="offline_hub_field_notes_pin_count_format">%1$d pins</string>
-    <string name="offline_hub_field_notes_pin_count_single">1 pin</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
+        <item quantity="one">%1$d pin</item>
+        <item quantity="other">%1$d pins</item>
+    </plurals>
     <string name="offline_hub_inventory_badge_cached">Cached</string>
     <string name="offline_hub_inventory_badge_metadata_only">Metadata only</string>
     <string name="offline_hub_inventory_clear_search_cd">Clear inventory search</string>
@@ -2215,8 +2219,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s unread IM</string>
     <string name="presence_widget_unread_im_cd_other">%1$s unread IMs</string>
     <string name="profile_classifieds_load_failed">Could not load classifieds from the grid.</string>
+    <string name="profile_im_disconnected_feedback">Connect to a grid before sending an instant message.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s is offline. Your message will be queued for delivery.</string>
     <string name="profile_load_failed">The grid did not answer.</string>
     <string name="profile_notes_load_failed">Could not load notes from the grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Connect to a grid before sending a teleport offer.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s is offline. Cannot send teleport offer.</string>
+    <string name="profile_offer_tp_unavailable_state">Unavailable while offline</string>
     <string name="profile_open_editor">Open Full Profile Editor</string>
     <string name="profile_picks_empty">No picks loaded for this resident yet.</string>
     <string name="profile_picks_load_failed">Could not load picks from the grid.</string>
@@ -2487,7 +2496,6 @@
     <string name="spatial_pin_category_build">Build</string>
     <string name="spatial_pin_category_explore">Explore</string>
     <string name="spatial_pin_category_label">Category</string>
-    <string name="spatial_pin_category_meet">Meetup</string>
     <string name="spatial_pin_category_note">Note</string>
     <string name="spatial_pin_category_photo">Photo</string>
     <string name="spatial_pin_color_amber">Amber</string>
@@ -2502,7 +2510,6 @@
     <string name="spatial_pin_delete_cd">Delete pin</string>
     <string name="spatial_pin_delete_confirm_body">Remove \"%1$s\" from your local field notes?</string>
     <string name="spatial_pin_delete_confirm_title">Delete spatial pin?</string>
-    <string name="spatial_pin_drop_cd">Drop spatial pin here</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Edit pin</string>
     <string name="spatial_pin_edit_title">Edit Spatial Pin</string>
@@ -2514,7 +2521,10 @@
         <item quantity="one">Imported %1$d spatial pin</item>
         <item quantity="other">Imported %1$d spatial pins</item>
     </plurals>
-    <string name="spatial_pin_import_title_pack">Import %1$d Spatial Pins</string>
+    <plurals name="spatial_pin_import_title_pack">
+        <item quantity="one">Import %1$d Spatial Pin</item>
+        <item quantity="other">Import %1$d Spatial Pins</item>
+    </plurals>
     <string name="spatial_pin_import_title_single">Import Spatial Pin</string>
     <string name="spatial_pin_minimap_drop_here">Drop Pin Here</string>
     <string name="spatial_pin_minimap_teleport_here">Teleport Here</string>
@@ -2963,6 +2973,10 @@
     <string name="world_hud_loupe_toggle">4x Loupe</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Delete HUD macro</string>
+    <string name="world_hud_macro_delete_confirm_action">Delete</string>
+    <string name="world_hud_macro_delete_confirm_body">Delete the HUD macro \"%1$s\"? You will need to record it again if you want to restore it.</string>
+    <string name="world_hud_macro_delete_confirm_title">Delete HUD macro?</string>
+    <string name="world_hud_macro_deleted_status">Deleted HUD macro: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Target HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Move macro down</string>
     <string name="world_hud_macro_move_up_cd">Move macro up</string>

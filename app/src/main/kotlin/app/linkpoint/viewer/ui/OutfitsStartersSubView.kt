@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,7 +77,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
@@ -132,13 +133,13 @@ internal fun filterStarterOutfits(
     query: String,
     selectedCategory: StarterAvatarCategory?,
 ): List<StarterOutfitEntry> {
-    val trimmed = query.trim().lowercase(Locale.US)
+    val trimmed = query.trim().lowercase()
     return entries.filter { entry ->
         val matchesCategory = selectedCategory == null || entry.category == selectedCategory
         val matchesQuery =
             trimmed.isEmpty() ||
-                entry.folder.name.lowercase(Locale.US).contains(trimmed) ||
-                entry.categoryLabel.lowercase(Locale.US).contains(trimmed)
+                entry.folder.name.lowercase().contains(trimmed) ||
+                entry.categoryLabel.lowercase().contains(trimmed)
         matchesCategory && matchesQuery
     }
 }
@@ -338,13 +339,19 @@ internal fun OutfitsStartersSubView(
         }
     }
 
+    val isUltraCompact = rememberIsUltraCompactWidth()
+    val headerExtraBottomSpace = if (gridViewMode) {
+        0.dp
+    } else {
+        (densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    }
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = 156.dp),
+            columns = if (isUltraCompact) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 180.dp),
             modifier = Modifier
                 .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
                 .fillMaxWidth()
@@ -352,7 +359,7 @@ internal fun OutfitsStartersSubView(
                 .testTag("starters_content_grid"),
             contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(if (gridViewMode) densityTokens.listSpacing else look.cardStackSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
 
@@ -361,6 +368,7 @@ internal fun OutfitsStartersSubView(
                     ThemedCard(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = headerExtraBottomSpace)
                             .testTag("starters_status_banner"),
                         accentBarColor = if (status.isError) cs.error else cs.primary,
                     ) {
@@ -413,6 +421,7 @@ internal fun OutfitsStartersSubView(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace)
                         .worldTextInputFocus(host.worldInput)
                         .testTag("starters_search_field"),
                 )
@@ -422,6 +431,7 @@ internal fun OutfitsStartersSubView(
                 LinkpointHorizontalScrollStrip(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace)
                         .testTag("starters_category_chips_row"),
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -436,11 +446,18 @@ internal fun OutfitsStartersSubView(
                         }
                     }
                     for ((cat, labelRes) in categories) {
-                        val chipKey = cat?.name?.lowercase(Locale.US) ?: "all"
+                        val chipKey = when (cat) {
+                            StarterAvatarCategory.MESH -> "mesh"
+                            StarterAvatarCategory.CLASSIC -> "classic"
+                            StarterAvatarCategory.FANTASY -> "fantasy"
+                            StarterAvatarCategory.OTHER -> "other"
+                            null -> "all"
+                        }
                         val isSelected = effectiveCategory == cat
                         ThemedHudChip(
                             label = stringResource(labelRes),
                             active = isSelected,
+                            selected = isSelected,
                             onClick = { selectedCategoryName = cat?.name },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -452,7 +469,9 @@ internal fun OutfitsStartersSubView(
 
             item(key = "starters_section_header", span = { GridItemSpan(maxLineSpan) }) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                 ) {
                     Row(
@@ -676,7 +695,7 @@ private fun StarterAvatarCard(
             null
         },
         accentBarColor = if (isThisStarterBusy) cs.primary else null,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed starter avatar portrait preview
+        contentPadding = if (gridMode) PaddingValues(0.dp) else null, // guardrail-allow-zero-padding: full-bleed starter avatar portrait preview
     ) {
         if (gridMode) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -724,49 +743,50 @@ private fun StarterAvatarCard(
                 }
             }
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                StarterAvatarThumbnailBox(
-                    folder = folder,
-                    categoryDisplay = categoryDisplay,
-                    imageBitmap = imageBitmap,
-                    modifier = Modifier.size(64.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("starter_name_${folder.id}"),
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.listSpacing,
+                leading = {
+                    StarterAvatarThumbnailBox(
+                        folder = folder,
+                        categoryDisplay = categoryDisplay,
+                        imageBitmap = imageBitmap,
+                        modifier = Modifier.size(64.dp),
                     )
-                    Text(
-                        text = metadataText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("starter_meta_${folder.id}"),
+                },
+                title = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("starter_name_${folder.id}"),
+                        )
+                        Text(
+                            text = metadataText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("starter_meta_${folder.id}"),
+                        )
+                    }
+                },
+                trailing = {
+                    StarterAvatarWearButton(
+                        folderId = folder.id,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        isThisStarterBusy = isThisStarterBusy,
+                        onWear = onWear,
                     )
-                }
-                StarterAvatarWearButton(
-                    folderId = folder.id,
-                    isConnected = isConnected,
-                    isOutfitMutationBusy = isOutfitMutationBusy,
-                    isThisStarterBusy = isThisStarterBusy,
-                    onWear = onWear,
-                )
-            }
+                },
+            )
         }
     }
 }
@@ -838,12 +858,16 @@ private fun StarterAvatarWearButton(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val wearStateDescription = stringResource(
+        if (isThisStarterBusy) R.string.outfits_starters_equipping else R.string.outfits_starters_wear,
+    )
     ThemedButton(
         onClick = onWear,
         enabled = isConnected && !isOutfitMutationBusy && !isThisStarterBusy,
         variant = if (isThisStarterBusy) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
+            .semantics { stateDescription = wearStateDescription }
             .testTag("starter_wear_$folderId"),
     ) {
         if (isThisStarterBusy) {

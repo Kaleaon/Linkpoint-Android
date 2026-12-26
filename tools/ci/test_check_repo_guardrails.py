@@ -522,13 +522,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, app-build]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, core-and-mockgrid, app-checks]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, core-and-mockgrid, app-compile-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
@@ -2399,7 +2399,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, app-checks]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, app-build]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 90\n"
@@ -5800,10 +5800,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-checks",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-checks, step app-checks): must pass --continue",
@@ -5811,10 +5813,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-unit-tests",
                 "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass --continue",
@@ -5822,10 +5828,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-roborazzi",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-roborazzi, step app-roborazzi): must pass --continue",
@@ -5862,8 +5870,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ),
             (
                 "unit-tests missing excludeRoborazzi flag",
-                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
             ),
             (

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
@@ -19,6 +20,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -59,7 +61,7 @@ class LureCardComposeRobolectricTest {
         var declineClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 LureCard(
                     lure = lure,
                     onAccept = { acceptClicks++ },
@@ -100,7 +102,7 @@ class LureCardComposeRobolectricTest {
         var declineClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 LureCard(
                     lure = lure,
                     onAccept = { acceptClicks++ },
@@ -140,7 +142,7 @@ class LureCardComposeRobolectricTest {
         )
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 androidx.compose.foundation.layout.Column {
                     LureCard(
                         lure = acceptedLure,
@@ -253,11 +255,11 @@ class LureCardComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("lure_card_offline_hint_${pendingLure.id}").assertIsDisplayed()
 
         // Switch to peerB and back to peerA; resolved lure remains visible in peerA's thread.
-        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerB").performClick()
+        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerB").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_lure_card_${acceptedLure.id}").assertDoesNotExist()
 
-        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerA").performClick()
+        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerA").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_lure_card_${acceptedLure.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("lure_card_status_${acceptedLure.id}").assertIsDisplayed()

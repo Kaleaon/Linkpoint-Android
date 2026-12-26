@@ -445,31 +445,11 @@ internal class CapabilityAssetCache<T>(
     }
 
     /**
-     * Drop the RAM entry and any disk-cached raw bytes for [id]. Called when
-     * decoding cached/downloaded bytes fails: poisoned bytes must not be
-     * served again on the next request (official viewer deletes the cache
-     * entry and retries the network).
+     * Drop the RAM entry, failure/cooldown state, and any disk-cached raw bytes for [id].
+     * Called when decoding cached/downloaded bytes fails or when refreshing an entity's materials.
      */
     fun evict(id: UUID, expectedDirGeneration: Long? = null) {
-        val d = cache[id]
-        if (d != null && d.isCompletedSuccess() && cache.remove(id, d)) {
-            bumpCompletionVersion()
-        }
-        synchronized(lruLock) {
-            lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
-        }
-        val dc = diskCache?.takeIf { it.enabled } ?: return
-        val targetDirGen = expectedDirGeneration ?: dc.dirGeneration()
-        // DiskByteCache.removeKeys is a bounded file delete; run it off the
-        // caller's thread via the cache scope so render/decode paths never stall.
-        scope.launch(ioDispatcher) {
-            val _ = runCatching {
-                dc.removeKeys(
-                    listOf("${cacheKeyPrefix}_$id"),
-                    expectedDirGeneration = targetDirGen,
-                )
-            }
-        }
+        val _ = evict(listOf(id), expectedDirGeneration = expectedDirGeneration)
     }
 
     /**

@@ -102,7 +102,11 @@ object ResponsiveLayoutsVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "tabletPortrait800dpSettingsScreen",
         "tabletPortrait840dpNoticesScreen",
         "tabletPortrait840dpWideSplitHost",
-    ),
+    ) + ModalSheetVisualSnapshotSpec.REQUIRED_PHONE_BUCKETS.flatMap { bucket ->
+        ModalSheetVisualSnapshotSpec.REQUIRED_SHEETS.map { sheetId ->
+            "${bucket}_$sheetId"
+        }
+    },
 )
 
 /**

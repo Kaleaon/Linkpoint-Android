@@ -270,9 +270,11 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
                         isHighlighted = f.id == highlightedEntryId,
+                        isFocused = f.id == focusedEntryId,
                         busy = mutationBusy,
                         onOpen = {
                             clearActiveSelection()
@@ -322,6 +324,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = i.id in selectionState.selectedIds,
                         isHighlighted = i.id == highlightedEntryId,
+                        isFocused = i.id == focusedEntryId,
                         busy = mutationBusy,
                         enableCrossPaneDrag = enableCrossPaneDrag,
                         onPrimaryTap = { handlePrimaryItemTap(i) },
@@ -577,6 +580,7 @@ private fun InventoryTargetFolderBanner(
 internal fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
+    modifier: Modifier = Modifier,
     outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
@@ -598,7 +602,6 @@ internal fun InventoryBulkActionBar(
     onMoveToOtherPane: (() -> Unit)? = null,
     onCopyToOtherPane: (() -> Unit)? = null,
     onLinkToOtherPane: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,

@@ -3,8 +3,13 @@ package app.linkpoint.viewer.theme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -313,6 +318,217 @@ class SystemHighContrastPropagationTest {
                     "$id sliderUnfilledSegmentBorder/surface",
                     hcTokens.sliderUnfilledSegmentBorderColor,
                     hcScheme.surface,
+                    HIGH_CONTRAST_CHROME_FLOOR,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun radialAndHairlineDefaultTokensHonourHighContrast() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+                val hcTokens = ThemedControlStateTokens.resolve(
+                    look = hcLook,
+                    colorScheme = hcScheme,
+                    trackFill = hcExtra.trackFill,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "$id radial highContrast default tokens must match explicit HC tokens",
+                    resolveRadialPieSliceColors(
+                        colorScheme = hcScheme,
+                        extra = hcExtra,
+                        look = hcLook,
+                        glassEnabled = false,
+                        stateTokens = hcTokens,
+                    ),
+                    resolveRadialPieSliceColors(
+                        colorScheme = hcScheme,
+                        extra = hcExtra,
+                        look = hcLook,
+                        glassEnabled = false,
+                        highContrast = true,
+                    ),
+                )
+                assertEquals(
+                    "$id hairline highContrast default tokens must match explicit HC tokens",
+                    resolveHairlineChipTabTokens(
+                        selected = true,
+                        enabled = false,
+                        look = hcLook,
+                        colorScheme = hcScheme,
+                        stateTokens = ThemedControlStateTokens.resolve(
+                            look = hcLook,
+                            colorScheme = hcScheme,
+                            highContrast = true,
+                        ),
+                    ),
+                    resolveHairlineChipTabTokens(
+                        selected = true,
+                        enabled = false,
+                        look = hcLook,
+                        colorScheme = hcScheme,
+                        highContrast = true,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun floaterChromeStatesMeetHighContrastFloorsAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val baseScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val defaultChrome = LookResolver.resolveFloaterChrome(
+                    layout = layout,
+                    colorScheme = baseScheme,
+                    isActive = true,
+                    isShaded = false,
+                )
+                val explicitFalseChrome = LookResolver.resolveFloaterChrome(
+                    layout = layout,
+                    colorScheme = baseScheme,
+                    isActive = true,
+                    isShaded = false,
+                    highContrast = false,
+                )
+                assertEquals("$id highContrast=false must match default resolveFloaterChrome", defaultChrome, explicitFalseChrome)
+
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+
+                val states = listOf(
+                    "activeExpanded" to hcLook.resolveFloaterChrome(isActive = true, isShaded = false),
+                    "activeShaded" to hcLook.resolveFloaterChrome(isActive = true, isShaded = true),
+                    "inactiveExpanded" to hcLook.resolveFloaterChrome(isActive = false, isShaded = false),
+                    "inactiveShaded" to hcLook.resolveFloaterChrome(isActive = false, isShaded = true),
+                )
+                for ((stateName, chrome) in states) {
+                    val ctx = "$id[$stateName]"
+                    val opaqueTitleBarBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+
+                    val borderColor = (chrome.border?.brush as? SolidColor)?.value
+                    if (borderColor != null) {
+                        assertContrast("$ctx border/windowSurface", borderColor, chrome.windowSurface, HIGH_CONTRAST_CHROME_FLOOR)
+                    }
+                    assertContrast(
+                        "$ctx headerAccentRuleColor/titleBarBg",
+                        chrome.headerAccentRuleColor,
+                        opaqueTitleBarBg,
+                        HIGH_CONTRAST_CHROME_FLOOR,
+                    )
+                    assertContrast(
+                        "$ctx headerSecondaryRuleColor/titleBarBg",
+                        chrome.headerSecondaryRuleColor,
+                        opaqueTitleBarBg,
+                        HIGH_CONTRAST_CHROME_FLOOR,
+                    )
+                    assertContrast(
+                        "$ctx titleBarForeground/titleBarBg",
+                        chrome.titleBarForeground,
+                        opaqueTitleBarBg,
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                    )
+                    assertContrast(
+                        "$ctx elbowBadgeForeground/elbowBadgeBackground",
+                        chrome.elbowBadge.foreground,
+                        chrome.elbowBadge.background,
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                    )
+                    val actionBg = if (chrome.isTitlebarChrome) chrome.windowSurface else opaqueTitleBarBg
+                    assertContrast(
+                        "$ctx actionButtonForeground/actionBg",
+                        chrome.actionButtonForeground,
+                        actionBg,
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                    )
+                    val compositedActionFg = ColorContrast.compositeOver(
+                        chrome.actionButtonForeground.copy(alpha = chrome.actionButtonAlpha),
+                        actionBg,
+                    )
+                    assertContrast(
+                        "$ctx compositedActionButton/actionBg",
+                        compositedActionFg,
+                        actionBg,
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveThemedDividerStyleMeetsHighContrastFloorAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.PRESS
+
+        for (palette in Palettes.ALL) {
+            val baseScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+            val baseExtra = buildLinkpointExtraColors(palette, layout, baseScheme)
+            val baseLook = LookResolver.resolve(
+                layout = layout,
+                colorScheme = baseScheme,
+                extra = baseExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = false,
+            )
+
+            val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+            val hcLook = LookResolver.resolve(
+                layout = layout,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+
+            for (style in ThemedDividerStyle.entries) {
+                val ctx = "${palette.key}[${style.name}]"
+                val defaultStyle = resolveThemedDividerStyle(baseLook, style = style)
+                val explicitFalseStyle = resolveThemedDividerStyle(baseLook, style = style, highContrast = false)
+                assertEquals("$ctx highContrast=false must match default", defaultStyle, explicitFalseStyle)
+                assertContrast("$ctx standard color/cardContrastSurface", defaultStyle.color, baseLook.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+                assertContrast(
+                    "$ctx standard secondaryColor/cardContrastSurface",
+                    defaultStyle.secondaryColor,
+                    baseLook.cardContrastSurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val hcStyle = resolveThemedDividerStyle(hcLook, style = style, highContrast = true)
+                assertContrast("$ctx hc color/cardContrastSurface", hcStyle.color, hcLook.cardContrastSurface, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast(
+                    "$ctx hc secondaryColor/cardContrastSurface",
+                    hcStyle.secondaryColor,
+                    hcLook.cardContrastSurface,
                     HIGH_CONTRAST_CHROME_FLOOR,
                 )
             }

@@ -8,6 +8,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
@@ -271,6 +273,115 @@ class HudOverlayContrastAndSafeAreaTest {
 
         assertTrue(
             "ViewportOverlayScrimColors failed WCAG 2.1 AA across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun viewportOverlayCapturingShutterUsesHighContrastDisabledAlpha() {
+        val palette = Palettes.ALL.first()
+        val layout = LayoutPacks.DEFAULT
+        val cs = buildLinkpointColorScheme(palette, layout)
+        val extra = buildLinkpointExtraColors(palette, layout)
+        val look = LookResolver.resolve(layout, cs, extra)
+
+        val standard = resolveViewportOverlayScrimColors(
+            colorScheme = cs,
+            extra = extra,
+            look = look,
+        )
+        // Packed sRGB Color alpha quantizes to 8 bits (0.45f -> 115/255), so
+        // tolerance is half an alpha step, still far from the 0.65f HC token.
+        assertEquals(
+            ThemedControlStateTokens.DISABLED_ALPHA,
+            standard.shutterPhotoCapturingFill.alpha,
+            0.002f,
+        )
+
+        val highContrast = resolveViewportOverlayScrimColors(
+            colorScheme = cs,
+            extra = extra,
+            look = look,
+            highContrast = true,
+        )
+        assertEquals(
+            ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
+            highContrast.shutterPhotoCapturingFill.alpha,
+            0.002f,
+        )
+    }
+
+    @Test
+    fun viewportOverlayScrimHighContrastRaisesTextAndChromeFloorsAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val brightSky = Color(red = 184f / 255f, green = 220f / 255f, blue = 1f, alpha = 1f)
+        val backdrops = listOf(Color.White, brightSky, Color.Black)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (layout in listOf(LayoutPacks.DEFAULT, LayoutPacks.LCARS)) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra, highContrast = true)
+                val tokens = resolveViewportOverlayScrimColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    highContrast = true,
+                )
+                val tag = "${palette.key}+${layout.key}"
+                val topBgs = backdrops.flatMap { backdrop ->
+                    listOf(
+                        compositeOver(tokens.topScrimStrong, backdrop),
+                        compositeOver(tokens.topScrimControl, backdrop),
+                    )
+                }
+                val bottomBgs = backdrops.flatMap { backdrop ->
+                    listOf(
+                        compositeOver(tokens.bottomScrimControl, backdrop),
+                        compositeOver(tokens.bottomScrimStrong, backdrop),
+                    )
+                }
+                val glassBgs = backdrops.flatMap { backdrop ->
+                    listOf(
+                        compositeOver(tokens.glassPillContainer, backdrop),
+                        compositeOver(
+                            tokens.glassPillContainer,
+                            compositeOver(tokens.bottomScrimControl, backdrop),
+                        ),
+                    )
+                }
+                val textChecks = listOf(
+                    "onScrimText" to (tokens.onScrimText to (topBgs + bottomBgs)),
+                    "onScrimAccent" to (tokens.onScrimAccent to topBgs),
+                    "glassPillContent" to (tokens.glassPillContent to glassBgs),
+                )
+                for ((name, fgAndBgs) in textChecks) {
+                    val (fg, bgs) = fgAndBgs
+                    val minRatio = bgs.minOf { ColorContrast.contrastRatio(fg, it) }
+                    if (minRatio < 7.0) {
+                        failures += "$tag: $name ${"%.2f".format(minRatio)}:1 < 7.0:1 high-contrast text floor"
+                    }
+                }
+                val chromeChecks = listOf(
+                    "glassPillBorder" to (tokens.glassPillBorder to glassBgs),
+                    "glassPillInactiveDot" to (tokens.glassPillInactiveDot to glassBgs),
+                    "shutterRingColor" to (tokens.shutterRingColor to bottomBgs),
+                    "recordIndicatorColor" to (tokens.recordIndicatorColor to bottomBgs),
+                )
+                for ((name, fgAndBgs) in chromeChecks) {
+                    val (fg, bgs) = fgAndBgs
+                    val minRatio = bgs.minOf { ColorContrast.contrastRatio(fg, it) }
+                    if (minRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag: $name ${"%.2f".format(minRatio)}:1 < 4.5:1 high-contrast chrome floor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "ViewportOverlayScrimColors high-contrast floors failed:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
@@ -1085,48 +1196,112 @@ class HudOverlayContrastAndSafeAreaTest {
     fun minimapRadarLayersMaintainChromeContrastAcrossAll128PaletteModes() {
         assertEquals(64, Palettes.ALL.size)
         val modes = listOf(
-            "standard" to LayoutPacks.DEFAULT,
-            "void" to LayoutPacks.LCARS,
+            Triple("standard", LayoutPacks.DEFAULT, false),
+            Triple("void", LayoutPacks.LCARS, false),
+            Triple("high_contrast", LayoutPacks.DEFAULT, true),
+            Triple("void_high_contrast", LayoutPacks.LCARS, true),
         )
         for (palette in Palettes.ALL) {
-            for ((modeName, layout) in modes) {
-                val cs = buildLinkpointColorScheme(palette, layout)
-                val extra = buildLinkpointExtraColors(palette, layout)
+            for ((modeName, layout, highContrast) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, layout, scheme = cs)
                 val mapPalette = extra.mapCartographicPalette()
-                val radar = resolveMinimapRadarContrastColors(cs, extra, mapPalette)
+                val radar = resolveMinimapRadarContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    mapPalette = mapPalette,
+                    highContrast = highContrast,
+                )
+                val minRatio = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
                 val washFill = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)
                 val tag = "${palette.key}+$modeName"
+
+                assertEquals(
+                    "$tag minimap FOV cone fill alpha must remain translucent",
+                    0.22f,
+                    radar.fovConeFillColor.alpha,
+                    0.005f,
+                )
 
                 assertDualLayerSceneContrast(
                     "$tag minimap property line",
                     radar.propertyLineColor,
                     radar.propertyLineHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap object dot",
                     radar.objectDotColor,
                     radar.objectDotHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap shout ring",
                     radar.shoutRingColor,
                     radar.shoutRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap chat ring",
                     radar.chatRingColor,
                     radar.chatRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap whisper ring",
                     radar.whisperRingColor,
                     radar.whisperRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
+                assertDualLayerSceneContrast(
+                    "$tag minimap FOV cone outline",
+                    radar.fovConeOutlineColor,
+                    radar.fovConeOutlineHalo,
+                    baseFill = washFill,
+                    minRatio = minRatio,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag minimap waypoint line",
+                    radar.waypointLineColor,
+                    radar.waypointLineHalo,
+                    baseFill = washFill,
+                    minRatio = minRatio,
+                )
+
+                val surfaceBackdrop = cs.surfaceContainerLow.copy(alpha = 1f)
+                val surfacePairs = listOf(
+                    "FOV cone outline" to (radar.fovConeOutlineColor to radar.fovConeOutlineHalo),
+                    "waypoint line" to (radar.waypointLineColor to radar.waypointLineHalo),
+                )
+                for ((layerName, pair) in surfacePairs) {
+                    val (fg, halo) = pair
+                    val fgVsSurface = ColorContrast.contrastRatio(fg, surfaceBackdrop)
+                    assertTrue(
+                        "$tag minimap $layerName vs surfaceContainerLow contrast $fgVsSurface < $minRatio",
+                        fgVsSurface >= minRatio,
+                    )
+                    val underHalo = compositeOver(washFill, surfaceBackdrop)
+                    val renderedHalo = compositeOver(halo, underHalo)
+                    val renderedFg = compositeOver(fg, renderedHalo)
+                    val fgVsHalo = ColorContrast.contrastRatio(renderedFg, renderedHalo)
+                    assertTrue(
+                        "$tag minimap $layerName over surfaceContainerLow: fg vs halo contrast $fgVsHalo < $minRatio",
+                        fgVsHalo >= minRatio,
+                    )
+                    val bestOverSurface = maxOf(
+                        ColorContrast.contrastRatio(renderedFg, surfaceBackdrop),
+                        ColorContrast.contrastRatio(renderedHalo, surfaceBackdrop),
+                    )
+                    assertTrue(
+                        "$tag minimap $layerName over surfaceContainerLow: best contrast $bestOverSurface < $minRatio",
+                        bestOverSurface >= minRatio,
+                    )
+                }
             }
         }
     }
@@ -1557,6 +1732,142 @@ class HudOverlayContrastAndSafeAreaTest {
         assertTrue(
             "Parameterless ColorScheme.hudOverlaySurface() must not exist; all overlays must pass ResolvedLook",
             methods.none { it.parameterCount <= 1 },
+        )
+    }
+
+    @Test
+    fun brutalistAndNonBrutalistHudViewportAndMapOverlayAlphasMaintainWcagAaAcrossAll128Modes() {
+        assertEquals(64, Palettes.ALL.size)
+        val brightSky = Color(red = 184f / 255f, green = 220f / 255f, blue = 1f, alpha = 1f)
+        val backdrops = listOf(
+            "#000000" to Color.Black,
+            "#B8DCFF" to brightSky,
+            "#FFFFFF" to Color.White,
+        )
+        val modes = listOf(
+            "brutalist" to LayoutPacks.BRUTALIST,
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra)
+                val isBrutalist = layout == LayoutPacks.BRUTALIST
+                val alphaTolerance = if (isBrutalist) 0.0001f else 0.005f
+                val tag = "${palette.key}+$modeName"
+
+                // 1. Floating MasterAudioMuteColors
+                val expectedMuteAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+                for (muted in listOf(false, true)) {
+                    val mute = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                        muted = muted,
+                        surface = cs.surface,
+                        surfaceContainer = cs.surfaceContainerHigh,
+                        primary = cs.primary,
+                        primaryContainer = cs.primaryContainer,
+                        onPrimaryContainer = cs.onPrimaryContainer,
+                        onSurfaceVariant = cs.onSurfaceVariant,
+                        error = cs.error,
+                        outlineVariant = cs.outlineVariant,
+                        tonalFloating = true,
+                        overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
+                    )
+                    if (kotlin.math.abs(mute.containerColor.alpha - expectedMuteAlpha) > alphaTolerance) {
+                        failures += "$tag/MasterAudioMute(muted=$muted): alpha ${mute.containerColor.alpha} != $expectedMuteAlpha"
+                    }
+                    for ((backdropName, backdrop) in backdrops) {
+                        val bg = compositeOver(mute.containerColor, backdrop)
+                        val iconRatio = ColorContrast.contrastRatio(mute.iconTint, bg)
+                        if (iconRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag/MasterAudioMute(muted=$muted over $backdropName): icon ${"%.2f".format(iconRatio)}:1 < 4.5:1"
+                        }
+                        val borderRatio = ColorContrast.contrastRatio(mute.borderColor, bg)
+                        if (borderRatio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$tag/MasterAudioMute(muted=$muted over $backdropName): border ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+
+                // 2. ViewportOverlayScrimColors
+                val scrims = resolveViewportOverlayScrimColors(cs, extra, look)
+                if (scrims.scrimFeather.alpha != 0f) {
+                    failures += "$tag/ViewportScrim: scrimFeather alpha ${scrims.scrimFeather.alpha} != 0f"
+                }
+                val expectedTopStrong = if (isBrutalist) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA
+                val expectedTopControl = if (isBrutalist) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA
+                val expectedBottomControl = if (isBrutalist) 1f else VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA
+                val expectedBottomStrong = if (isBrutalist) 1f else VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA
+                val expectedPill = if (isBrutalist) 1f else VIEWPORT_OVERLAY_GLASS_PILL_ALPHA
+                if (kotlin.math.abs(scrims.topScrimStrong.alpha - expectedTopStrong) > alphaTolerance) {
+                    failures += "$tag/ViewportScrim: topScrimStrong alpha ${scrims.topScrimStrong.alpha} != $expectedTopStrong"
+                }
+                if (kotlin.math.abs(scrims.topScrimControl.alpha - expectedTopControl) > alphaTolerance) {
+                    failures += "$tag/ViewportScrim: topScrimControl alpha ${scrims.topScrimControl.alpha} != $expectedTopControl"
+                }
+                if (kotlin.math.abs(scrims.bottomScrimControl.alpha - expectedBottomControl) > alphaTolerance) {
+                    failures += "$tag/ViewportScrim: bottomScrimControl alpha ${scrims.bottomScrimControl.alpha} != $expectedBottomControl"
+                }
+                if (kotlin.math.abs(scrims.bottomScrimStrong.alpha - expectedBottomStrong) > alphaTolerance) {
+                    failures += "$tag/ViewportScrim: bottomScrimStrong alpha ${scrims.bottomScrimStrong.alpha} != $expectedBottomStrong"
+                }
+                if (kotlin.math.abs(scrims.glassPillContainer.alpha - expectedPill) > alphaTolerance) {
+                    failures += "$tag/ViewportScrim: glassPillContainer alpha ${scrims.glassPillContainer.alpha} != $expectedPill"
+                }
+                for ((backdropName, backdrop) in backdrops) {
+                    val topBg = compositeOver(scrims.topScrimStrong, backdrop)
+                    if (ColorContrast.contrastRatio(scrims.onScrimText, topBg) < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag/ViewportScrim(top over $backdropName): onScrimText < 4.5:1"
+                    }
+                    val pillBg = compositeOver(scrims.glassPillContainer, backdrop)
+                    if (ColorContrast.contrastRatio(scrims.glassPillContent, pillBg) < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag/ViewportScrim(pill over $backdropName): glassPillContent < 4.5:1"
+                    }
+                    if (ColorContrast.contrastRatio(scrims.glassPillBorder, pillBg) < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag/ViewportScrim(pill over $backdropName): glassPillBorder < 3.0:1"
+                    }
+                }
+
+                // 3. MapScreen badges (World Map tile region labels & Mini-Map North badge)
+                val mapPalette = extra.mapCartographicPalette()
+                val mapBadgeColor = resolveMapBadgeScrimColor(mapPalette.overlayScrim, look)
+                val expectedMapAlpha = if (isBrutalist) 1f else MAP_LABEL_SCRIM_ALPHA
+                if (kotlin.math.abs(mapBadgeColor.alpha - expectedMapAlpha) > alphaTolerance) {
+                    failures += "$tag/MapBadge: alpha ${mapBadgeColor.alpha} != $expectedMapAlpha"
+                }
+                for ((backdropName, backdrop) in backdrops) {
+                    val mapBg = compositeOver(mapBadgeColor, backdrop)
+                    val mapRatio = ColorContrast.contrastRatio(mapPalette.overlayInk, mapBg)
+                    if (mapRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag/MapBadge(over $backdropName): overlayInk ${"%.2f".format(mapRatio)}:1 < 4.5:1"
+                    }
+                }
+
+                // 4. ParcelAdminScreen North badge
+                val parcelBadge = resolveParcelNorthBadgeStyle(cs, look)
+                val expectedParcelAlpha = if (isBrutalist) 1f else PARCEL_NORTH_BADGE_TRANSLUCENT_ALPHA
+                if (kotlin.math.abs(parcelBadge.containerColor.alpha - expectedParcelAlpha) > alphaTolerance) {
+                    failures += "$tag/ParcelNorthBadge: alpha ${parcelBadge.containerColor.alpha} != $expectedParcelAlpha"
+                }
+                if (parcelBadge.useDefaultBorder != isBrutalist) {
+                    failures += "$tag/ParcelNorthBadge: useDefaultBorder ${parcelBadge.useDefaultBorder} != $isBrutalist"
+                }
+                if (isBrutalist) {
+                    val parcelRatio = ColorContrast.contrastRatio(cs.inverseOnSurface, parcelBadge.containerColor)
+                    if (parcelRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag/ParcelNorthBadge(brutalist): inverseOnSurface ${"%.2f".format(parcelRatio)}:1 < 4.5:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Brutalist/non-Brutalist overlay alpha & WCAG AA contract failures:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
         )
     }
 }

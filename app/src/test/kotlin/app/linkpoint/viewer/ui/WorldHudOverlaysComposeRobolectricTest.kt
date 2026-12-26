@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -215,7 +215,7 @@ class WorldHudOverlaysComposeRobolectricTest {
 
     @Test
     fun minimapOverlaySkipsTerrainSubscriptionWhenCollapsedToPillOrBackedByHttpMapServer() {
-        val terrainFlow = MutableStateFlow<ImageBitmap?>(null)
+        val terrainFlow = MutableStateFlow<Bitmap?>(null)
         val regionHandle = ((1000L * 256L) shl 32) or (1000L * 256L)
         val region = RegionInfo(name = "Sandbox", access = 13, handle = regionHandle, waterHeight = 20f)
         var collapsed by mutableStateOf(true)
@@ -2358,7 +2358,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.GLOSS, glassEnabled = true))
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.AQUA_PORCELAIN, glassEnabled = true))
-        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FLAT, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.STANDARD, glassEnabled = true))
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -2367,7 +2367,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         var movementPadRevealed by mutableStateOf(false)
         val movementControlStyle = MovementControlStyle.JOYSTICK
         val horizontalMode = JoystickHorizontalMode.TURN
-        var camMode by mutableStateOf(CameraMode.THIRD_PERSON)
+        var camMode by mutableStateOf(CameraMode.ORBIT)
         val alwaysRun = false
         var rlvaCanAlwaysRun by mutableStateOf(true)
         val fwdInteraction = MutableInteractionSource()
@@ -2409,6 +2409,7 @@ class WorldHudOverlaysComposeRobolectricTest {
                             hapticsEnabled = false,
                             joystickHorizontalMode = horizontalMode,
                             isNarrowActionStack = false,
+                            isTabletViewport = true,
                             joystickDiameter = 128.dp,
                             dpadButtonSize = 48.dp,
                             movementButtonSize = 48.dp,
@@ -2440,7 +2441,7 @@ class WorldHudOverlaysComposeRobolectricTest {
                 activePack = pack
                 glassEnabled = glass
                 movementPadRevealed = false
-                camMode = CameraMode.THIRD_PERSON
+                camMode = CameraMode.ORBIT
                 rlvaCanAlwaysRun = true
             }
             composeRule.waitForIdle()

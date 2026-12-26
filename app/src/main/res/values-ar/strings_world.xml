@@ -473,7 +473,7 @@
     <string name="hud_layout_padding_top_label">الهامش العلوي</string>
     <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهامش أفقي %2$d%% · علوي %3$d%% · سفلي %4$d%%</string>
     <string name="hud_layout_panel_summary">غيّر حجم واجهات HUD المرتداة بشكل عام واضبط هوامش حواف العرض حتى تبقى التراكبات بعيدة عن النتوءات والحواف المنحنية وأزرار التحكم السفلية.</string>
-    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/6 مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/%7$d مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
     <string name="hud_layout_reset_button">إعادة تعيين كل المقاييس والهوامش والمواضع</string>
     <string name="hud_layout_reset_undo">تمت إعادة تعيين جميع مقاييس HUD والهوامش والمواضع العمودية والأفقية إلى الافتراضيات</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
@@ -754,13 +754,18 @@
     <string name="roleplay_dice_roll_action">رمي</string>
     <string name="roleplay_dice_tray_toggle_cd">تبديل درج النرد المخصص</string>
     <string name="roleplay_export_ic_log_cd">تصدير سجل دردشة IC</string>
-    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية...</string>
+    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية…</string>
     <string name="roleplay_persona_active_badge">نشط</string>
+    <string name="roleplay_persona_ao_picker_title">اختر مجموعة AO</string>
     <string name="roleplay_persona_ao_section">مجموعة AO</string>
     <string name="roleplay_persona_cancel_action">إلغاء</string>
     <string name="roleplay_persona_chip_ao">مجموعة AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">الزي: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">مسح تحديد %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">حذف الشخصية النشطة \"%1$s\" نهائياً؟ سيتم مسح شخصيتك النشطة.</string>
+    <string name="roleplay_persona_confirm_delete_message">حذف الشخصية \"%1$s\" نهائياً؟</string>
+    <string name="roleplay_persona_confirm_delete_title">حذف الشخصية؟</string>
     <string name="roleplay_persona_delete_cd">حذف الشخصية %1$s</string>
     <string name="roleplay_persona_edit_cd">تعديل الشخصية %1$s</string>
     <string name="roleplay_persona_empty_summary">أنشئ شخصية لتبديل الزي ومجموعة AO وأمر اللقب ونطاق الدردشة بنقرة واحدة.</string>
@@ -772,7 +777,10 @@
     <string name="roleplay_persona_new_action">جديد</string>
     <string name="roleplay_persona_none_option">بلا</string>
     <string name="roleplay_persona_ooc_style_section">نمط أقواس OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">اختر مجلد الزي</string>
     <string name="roleplay_persona_outfit_section">مجلد الزي</string>
+    <string name="roleplay_persona_picker_empty_search">لم يتم العثور على عناصر مطابقة.</string>
+    <string name="roleplay_persona_picker_search_hint">ابحث بالاسم…</string>
     <string name="roleplay_persona_pill_cd">الشخصية النشطة: %1$s. فتح استوديو الشخصيات</string>
     <string name="roleplay_persona_range_section">نطاق الدردشة الافتراضي</string>
     <string name="roleplay_persona_save_action">حفظ الشخصية</string>
@@ -781,7 +789,7 @@
     <string name="roleplay_persona_switch_done">تم التبديل إلى الشخصية %1$s</string>
     <string name="roleplay_persona_switch_partial">تم التبديل إلى %1$s مع تحذيرات: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">قناة اللقب</string>
-    <string name="roleplay_persona_titler_command_hint">مثال: title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">مثال: title الكابتن ليرا</string>
     <string name="roleplay_persona_titler_command_label">أمر اللقب</string>
     <string name="roleplay_strip_toggle_cd">تبديل أدوات تقمص الأدوار</string>
     <string name="sketchpad_brush_size_label">حجم الفرشاة</string>
@@ -1770,6 +1778,24 @@
     <string name="world_build_axis_increase_cd">زيادة %1$s بمقدار %2$s</string>
     <string name="world_build_axis_step_group_cd">حجم الخطوة</string>
     <string name="world_build_copy_to_inventory_cd">نسخ العنصر إلى المخزون</string>
+    <string name="world_build_default_perms_category_gestures">الإيماءات</string>
+    <string name="world_build_default_perms_category_notecards">البطاقات النصية</string>
+    <string name="world_build_default_perms_category_objects">الكائنات</string>
+    <string name="world_build_default_perms_category_scripts">النصوص البرمجية</string>
+    <string name="world_build_default_perms_category_uploads">عمليات الرفع</string>
+    <string name="world_build_default_perms_category_wearables">الملابس</string>
+    <string name="world_build_default_perms_chip">الأذونات الافتراضية</string>
+    <string name="world_build_default_perms_copy">نسخ</string>
+    <string name="world_build_default_perms_everyone_copy">السماح للجميع بالنسخ</string>
+    <string name="world_build_default_perms_modify">تعديل</string>
+    <string name="world_build_default_perms_next_owner_rule">يجب أن يحتفظ المالك التالي على الأقل بإذن النسخ أو النقل.</string>
+    <string name="world_build_default_perms_reset">إعادة تعيين</string>
+    <string name="world_build_default_perms_saved_status">تم حفظ أذونات الإنشاء الافتراضية</string>
+    <string name="world_build_default_perms_section_next_owner">المالك التالي</string>
+    <string name="world_build_default_perms_section_sharing">المشاركة</string>
+    <string name="world_build_default_perms_share_group">المشاركة مع المجموعة</string>
+    <string name="world_build_default_perms_title">أذونات الإنشاء الافتراضية</string>
+    <string name="world_build_default_perms_transfer">نقل</string>
     <string name="world_build_edit_kind_features">الميزات</string>
     <string name="world_build_edit_kind_legacy_material">المادة</string>
     <string name="world_build_edit_kind_object_flags">علامات الكائن</string>
@@ -1956,6 +1982,7 @@
         <item quantity="many">%1$d نسيجًا محليًا مشار إليها</item>
         <item quantity="other">%1$d نسيج محلي مشار إليه</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">تم مسح خطة الاستوديو المحمّلة لتحرير الذاكرة. اختر ملف .pfs مرة أخرى للمتابعة.</string>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">أرشيف مشروع الاستوديو ‎.pfs غير صالح أو غير قابل للقراءة.</string>
@@ -2856,6 +2883,7 @@
     <string name="world_command_palette_category_routines">الإجراءات</string>
     <string name="world_command_palette_category_settings">الإعدادات</string>
     <string name="world_command_palette_category_social">اجتماعي</string>
+    <string name="world_command_palette_chip_cd">فتح لوحة الأوامر</string>
     <string name="world_command_palette_chip_label">الأوامر</string>
     <string name="world_command_palette_clear_cd">مسح البحث</string>
     <string name="world_command_palette_confirm_title">التأكيد مطلوب: %1$s</string>
@@ -3394,13 +3422,21 @@
     <string name="world_inspector_card_ownership">الملكية والإنشاء</string>
     <string name="world_inspector_card_permissions">مصفوفة الصلاحيات</string>
     <string name="world_inspector_card_scripts">محرك السكربت والتشغيل</string>
+    <string name="world_inspector_copy_uuid_cd">نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_linkset_created_value">تاريخ الإنشاء: %1$s</string>
     <string name="world_inspector_linkset_creator_value">المنشئ: %1$s</string>
     <string name="world_inspector_linkset_empty">لا توجد أجزاء فرعية في المجموعة المرتبطة</string>
     <string name="world_inspector_linkset_owner_value">المالك: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">الجذر</string>
-    <string name="world_inspector_linkset_show_more">عرض المزيد (يتبقى %1$d)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="zero">عرض المزيد (لا يتبقى أي عنصر، %1$d)</item>
+        <item quantity="one">عرض المزيد (يتبقى عنصر واحد، %1$d)</item>
+        <item quantity="two">عرض المزيد (يتبقى عنصران، %1$d)</item>
+        <item quantity="few">عرض المزيد (يتبقى %1$d عناصر)</item>
+        <item quantity="many">عرض المزيد (يتبقى %1$d عنصرًا)</item>
+        <item quantity="other">عرض المزيد (يتبقى %1$d عنصر)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">طي أجزاء المجموعة المرتبطة</string>
     <string name="world_inspector_linkset_toggle_expand_cd">توسيع أجزاء المجموعة المرتبطة</string>
     <string name="world_inspector_perm_copy_short">نسخ</string>
@@ -3421,6 +3457,7 @@
         <item quantity="many">تمت إعادة ضبط %1$d سكربتًا</item>
         <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">تم نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_uuid_label">معرف الكائن</string>
     <string name="world_inventory_restore_no_copy_blocked">تم حظر استعادة العنصر غير القابل للنسخ \"%1$s\" إلى آخر موقع له في Second Life لمنع فقدانه الدائم. استخدم الإظهار في العالم بدلاً من ذلك.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3826,7 +3863,6 @@
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">انتقال فوري للمنزل</string>
     <string name="world_map_mini_north">ش</string>
     <string name="world_map_mini_recenter">أحدث</string>
@@ -4080,6 +4116,7 @@
     <string name="world_object_detail_not_for_sale">ليس للبيع</string>
     <string name="world_object_detail_owner">المالك</string>
     <string name="world_object_detail_position">الموضع</string>
+    <string name="world_object_detail_rotation">الدوران</string>
     <string name="world_object_detail_sale">البيع</string>
     <string name="world_object_detail_traits">السمات</string>
     <string name="world_object_detail_your_perms">صلاحياتك</string>

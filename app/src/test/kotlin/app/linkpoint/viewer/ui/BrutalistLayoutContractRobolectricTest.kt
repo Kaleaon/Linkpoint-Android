@@ -81,6 +81,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadioControlStyle
@@ -95,6 +96,9 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
@@ -1224,6 +1228,145 @@ class BrutalistLayoutContractRobolectricTest {
         }
     }
 
+    @Test
+    fun brutalistHudViewportAndMapOverlaysResolveOpaqueAlphaAndBorders() {
+        val palette = Palettes.ALL.first()
+
+        // Brutalist look tokens
+        val brutalistScheme = buildLinkpointColorScheme(palette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(palette, brutalistPack)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistScheme, brutalistExtra)
+        val brutalistMapPalette = brutalistExtra.mapCartographicPalette()
+
+        // 1. Floating MasterAudioMuteColors: 1.0f alpha in Brutalist, 0.95f in non-Brutalist
+        for (muted in listOf(false, true)) {
+            val brutalistMute = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                muted = muted,
+                surface = brutalistScheme.surface,
+                surfaceContainer = brutalistScheme.surfaceContainerHigh,
+                primary = brutalistScheme.primary,
+                primaryContainer = brutalistScheme.primaryContainer,
+                onPrimaryContainer = brutalistScheme.onPrimaryContainer,
+                onSurfaceVariant = brutalistScheme.onSurfaceVariant,
+                error = brutalistScheme.error,
+                outlineVariant = brutalistScheme.outlineVariant,
+                tonalFloating = true,
+                overlaySurfaceAlpha = brutalistLook.hudOverlaySurfaceAlpha,
+            )
+            assertEquals(
+                "Brutalist floating MasterAudioMuteColors (muted=$muted) must be opaque",
+                1.0f,
+                brutalistMute.containerColor.alpha,
+                0.0001f,
+            )
+
+            // Backwards-compatible default parameter keeps HUD_OVERLAY_SURFACE_ALPHA (0.95f)
+            val defaultMute = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                muted = muted,
+                surface = brutalistScheme.surface,
+                surfaceContainer = brutalistScheme.surfaceContainerHigh,
+                primary = brutalistScheme.primary,
+                primaryContainer = brutalistScheme.primaryContainer,
+                onPrimaryContainer = brutalistScheme.onPrimaryContainer,
+                onSurfaceVariant = brutalistScheme.onSurfaceVariant,
+                error = brutalistScheme.error,
+                outlineVariant = brutalistScheme.outlineVariant,
+                tonalFloating = true,
+            )
+            assertEquals(
+                "Default overlaySurfaceAlpha must preserve HUD_OVERLAY_SURFACE_ALPHA (muted=$muted)",
+                HUD_OVERLAY_SURFACE_ALPHA,
+                defaultMute.containerColor.alpha,
+                0.005f,
+            )
+        }
+
+        // 2. ViewportOverlayScrimColors: 1.0f for all scrim/pill tokens in Brutalist, 0.0f feather
+        val brutalistScrims = resolveViewportOverlayScrimColors(
+            colorScheme = brutalistScheme,
+            extra = brutalistExtra,
+            look = brutalistLook,
+        )
+        assertEquals(1.0f, brutalistScrims.topScrimStrong.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.topScrimControl.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.bottomScrimControl.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.bottomScrimStrong.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.glassPillContainer.alpha, 0.0001f)
+        assertEquals(0.0f, brutalistScrims.scrimFeather.alpha, 0.0001f)
+
+        // 3. MapScreen badges (World Map tile region labels and Mini-Map North badge): 1.0f in Brutalist
+        val brutalistMapBadge = resolveMapBadgeScrimColor(brutalistMapPalette.overlayScrim, brutalistLook)
+        assertEquals(1.0f, brutalistMapBadge.alpha, 0.0001f)
+
+        // 4. ParcelAdminScreen North badge: 1.0f alpha, sharp look.chipShape, 1dp default Brutalist border
+        val brutalistParcelBadge = resolveParcelNorthBadgeStyle(brutalistScheme, brutalistLook)
+        assertEquals(1.0f, brutalistParcelBadge.containerColor.alpha, 0.0001f)
+        assertEquals(RectangleShape, brutalistParcelBadge.shape)
+        assertEquals(brutalistLook.chipShape, brutalistParcelBadge.shape)
+        assertTrue("Brutalist Parcel Admin North badge must enable default border", brutalistParcelBadge.useDefaultBorder)
+        assertEquals(1.dp, requireNotNull(brutalistLook.cardBorder).width)
+
+        // Non-Brutalist parity: Liquid Glass retains existing translucent overlay alphas and borderless Parcel badge
+        val lgPack = LayoutPacks.LIQUID_GLASS
+        val lgScheme = buildLinkpointColorScheme(palette, lgPack)
+        val lgExtra = buildLinkpointExtraColors(palette, lgPack)
+        val lgLook = LookResolver.resolve(lgPack, lgScheme, lgExtra)
+        val lgMapPalette = lgExtra.mapCartographicPalette()
+
+        for (muted in listOf(false, true)) {
+            val lgMute = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                muted = muted,
+                surface = lgScheme.surface,
+                surfaceContainer = lgScheme.surfaceContainerHigh,
+                primary = lgScheme.primary,
+                primaryContainer = lgScheme.primaryContainer,
+                onPrimaryContainer = lgScheme.onPrimaryContainer,
+                onSurfaceVariant = lgScheme.onSurfaceVariant,
+                error = lgScheme.error,
+                outlineVariant = lgScheme.outlineVariant,
+                tonalFloating = true,
+                overlaySurfaceAlpha = lgLook.hudOverlaySurfaceAlpha,
+            )
+            assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgMute.containerColor.alpha, 0.005f)
+        }
+
+        val lgScrims = resolveViewportOverlayScrimColors(lgScheme, lgExtra, lgLook)
+        assertEquals(VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA, lgScrims.topScrimStrong.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA, lgScrims.topScrimControl.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA, lgScrims.bottomScrimControl.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA, lgScrims.bottomScrimStrong.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_GLASS_PILL_ALPHA, lgScrims.glassPillContainer.alpha, 0.005f)
+        assertEquals(0.0f, lgScrims.scrimFeather.alpha, 0.0001f)
+
+        val lgMapBadge = resolveMapBadgeScrimColor(lgMapPalette.overlayScrim, lgLook)
+        assertEquals(MAP_LABEL_SCRIM_ALPHA, lgMapBadge.alpha, 0.005f)
+
+        val lgParcelBadge = resolveParcelNorthBadgeStyle(lgScheme, lgLook)
+        assertEquals(PARCEL_NORTH_BADGE_TRANSLUCENT_ALPHA, lgParcelBadge.containerColor.alpha, 0.005f)
+        assertEquals(lgLook.chipShape, lgParcelBadge.shape)
+        assertFalse("Non-Brutalist Parcel Admin North badge keeps borderless default", lgParcelBadge.useDefaultBorder)
+
+        // Compose runtime verification: floating MasterAudioMuteButton renders and toggles in Brutalist mode
+        var mutedState by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = brutalistPack) {
+                MasterAudioMuteButton(
+                    muted = mutedState,
+                    onToggle = { mutedState = !mutedState },
+                    tonalFloating = true,
+                    modifier = Modifier.testTag("brutalist_floating_mute"),
+                )
+            }
+        }
+        val muteNode = composeRule.onNodeWithTag("brutalist_floating_mute")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = muteNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected Brutalist floating MasterAudioMuteButton click to toggle muted state", mutedState)
+    }
+
     private fun extractSubtreeBorderWidthsDp(rootLayoutInfo: LayoutInfo): List<Dp> {
         val widths = mutableListOf<Dp>()
         val queue = ArrayDeque<LayoutInfo>()
@@ -1456,6 +1599,7 @@ class BrutalistLayoutContractRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun roleplayActivePersonaCard_locksTo1dpInBrutalistAndPreserves15dpInLiquidGlass() {
         val host = testHost()
         val persona = RoleplayPersona(

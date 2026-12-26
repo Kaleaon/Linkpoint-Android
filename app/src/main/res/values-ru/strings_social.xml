@@ -42,6 +42,8 @@
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
     <string name="alt_monitor_you_label">Вы</string>
+    <string name="camera_permission_recovery_ar_inspector_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы размещать и осматривать объекты в AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Доступ к камере для пространственного AR-инспектора</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы выбирать цвета в реальном времени пипеткой камеры.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Доступ к камере для пипетки цвета</string>
     <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
@@ -201,10 +203,8 @@
     <string name="chat_im_compose_action_pending_cd">Отправка запроса в друзья %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Очистить поиск жителей</string>
     <string name="chat_im_compose_disconnected_add_friend">Подключитесь к сетке, чтобы отправить запрос в друзья.</string>
-    <string name="chat_im_compose_empty">Подходящие жители не найдены. Попробуйте другое имя или вставьте UUID жителя.</string>
     <string name="chat_im_compose_empty_friends">Пока нет друзей. Перейдите на вкладку «Поиск» или «Рядом», чтобы написать жителю.</string>
     <string name="chat_im_compose_empty_friends_filtered">Подходящие друзья не найдены.</string>
-    <string name="chat_im_compose_empty_initial">Пока нет друзей или жителей рядом. Введите имя для поиска в каталоге или вставьте UUID жителя.</string>
     <string name="chat_im_compose_empty_nearby">Сейчас рядом никого нет.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Подходящие жители рядом не найдены.</string>
     <string name="chat_im_compose_empty_search_no_results">Подходящие жители в каталоге сетки не найдены.</string>
@@ -215,7 +215,6 @@
     <string name="chat_im_compose_meta_friend_online">Друг · В сети</string>
     <string name="chat_im_compose_meta_nearby_resident">Житель рядом</string>
     <string name="chat_im_compose_search_people_placeholder">Имя жителя (мин. 2 символа)</string>
-    <string name="chat_im_compose_search_placeholder">Поиск друзей, рядом, в каталоге или по UUID</string>
     <string name="chat_im_compose_searching">Поиск в каталоге сетки…</string>
     <string name="chat_im_compose_subtitle">Выберите друга, жителя рядом или найдите в каталоге сетки</string>
     <string name="chat_im_compose_tab_friends">ДРУЗЬЯ</string>
@@ -1834,10 +1833,8 @@
     <string name="social_voice_captions_copied">Стенограмма скопирована</string>
     <string name="social_voice_captions_copy_action">Копировать стенограмму</string>
     <string name="social_voice_captions_copy_cd">Копировать голосовую стенограмму</string>
-    <string name="social_voice_captions_cycle_position_cd">Переключить положение живых субтитров</string>
     <string name="social_voice_captions_display_bilingual">Двуязычный</string>
     <string name="social_voice_captions_display_translated_only">Только перевод</string>
-    <string name="social_voice_captions_drag_cd">Перетащить окно живых субтитров</string>
     <string name="social_voice_captions_error_audio_interrupted">Аудиопоток голосовых субтитров прерван.</string>
     <string name="social_voice_captions_error_language_unavailable">Языковой пакет распознавания речи на устройстве недоступен.</string>
     <string name="social_voice_captions_error_recognizer_busy">Распознавание речи на устройстве занято.</string>

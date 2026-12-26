@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -63,6 +61,7 @@ import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -76,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -268,7 +268,7 @@ internal fun OfflineTravelJournalTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp)
+                                        .padding(top = LocalLinkpointDensity.current.microSpacing)
                                         .testTag("offline_hub_field_notes_group_${group.regionName}"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -282,11 +282,11 @@ internal fun OfflineTravelJournalTab(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
-                                        text = if (group.pins.size == 1) {
-                                            stringResource(R.string.offline_hub_field_notes_pin_count_single)
-                                        } else {
-                                            stringResource(R.string.offline_hub_field_notes_pin_count_format, group.pins.size)
-                                        },
+                                        text = pluralStringResource(
+                                            R.plurals.offline_hub_field_notes_pin_count_format,
+                                            group.pins.size,
+                                            group.pins.size,
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -544,8 +544,17 @@ private fun OfflineSpatialPinCard(
     onDeletePin: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val accent = Color(pin.color.argb)
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
+    val accent = remember(pin.color, cardSurface, cs, look.surfaceTreatment) {
+        resolveSpatialPinBadgeAccentColor(
+            pinColor = pin.color,
+            containerSurface = cardSurface,
+            colorScheme = cs,
+            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+        )
+    }
+    val density = look.densityTokens
     val slurl = remember(pin) { SlurlParser.buildSpatialPinSlurl(pin) }
 
     ThemedCard(
@@ -562,14 +571,14 @@ private fun OfflineSpatialPinCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.18f))
-                        .border(1.5.dp, accent, CircleShape),
+                        .clip(look.badgeShape)
+                        .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                        .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -642,7 +651,7 @@ private fun OfflineSpatialPinCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (landmarkItem != null) {
@@ -674,8 +683,8 @@ private fun OfflineSpatialPinCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1)
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                        Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

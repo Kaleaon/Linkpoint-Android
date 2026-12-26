@@ -97,7 +97,9 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -434,6 +436,9 @@ internal fun <T> rememberDebouncedValue(
     return debounced
 }
 
+/** Fraction of the sheet width the embedded build studio uses. */
+internal fun areaSearchBuildStudioWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
  * and quick touch actions. Styled via [ThemedToolPanel] to match all 6 Layout Packs.
@@ -765,6 +770,7 @@ fun AreaSearchPanel(
         accentColor = cs.primary,
         onClose = onClose,
         fillHeight = true,
+        widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (showInlineInspect) {
@@ -1562,9 +1568,11 @@ fun AreaSearchPanel(
             onDismissRequest = { editStudioLocalIds = null },
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {
+            val adaptiveSpec = LocalAdaptiveSheetSpec.current
             BuildStudioSheet(
                 host = host,
                 selectedObject = primaryObj,
@@ -1580,7 +1588,9 @@ fun AreaSearchPanel(
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
                 onClose = { editStudioLocalIds = null },
                 embeddedInSheet = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),
             )
         }
     }
@@ -2662,6 +2672,7 @@ private fun AreaSearchInlineInspectContent(
             canOpenOwnerProfile = ownerId != null,
             salePrice = if (props?.isForSale == true && !inspectHit.isAvatar) props.salePrice else null,
             buyEnabled = isConnected,
+            onUuidCopied = onUpdateStatus,
             onTouch = {
                 if (runConnectedSessionAction(session, disconnectedMsg, onUpdateStatus) {
                         val _ = session.touchObject(

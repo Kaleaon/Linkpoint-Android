@@ -1096,6 +1096,7 @@ private fun HudOverlayLayoutPreview(
         settings.horizontalPaddingPercent,
         settings.topPaddingPercent,
         settings.bottomPaddingPercent,
+        Hud2dClusterId.entries.size,
     )
 
     ThemedSurface(
@@ -1103,7 +1104,7 @@ private fun HudOverlayLayoutPreview(
         containerColor = cs.surfaceContainerLowest,
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentDescription = previewCd },
+            .semantics(mergeDescendants = true) { contentDescription = previewCd },
     ) {
         Canvas(
             modifier = Modifier
@@ -1837,18 +1838,18 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     resolvedBoundsOverride: HudRect? = null,
     resolvedSnappedPositionOverride: Hud2dClusterPosition? = null,
     suspendCustomPositions: Boolean = false,
+    layoutOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+    ),
     onContentSizeMeasured: ((widthDp: Float, heightDp: Float) -> Unit)? = null,
     onCommitPosition: (Hud2dClusterId, Hud2dClusterPosition) -> Unit,
     onResetClusterPosition: (Hud2dClusterId) -> Unit,
     onDragGuideChange: (Hud2dActiveDragGuide?) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val orientation = Hud2dLayoutOrientation.fromViewport(
-        viewportWidthDp = viewportWidthDp.value,
-        viewportHeightDp = viewportHeightDp.value,
-    )
-    val customPosition = layoutSettings.clusterPositionFor(clusterId, orientation)
-    val useGridPositioning = editMode || (!suspendCustomPositions && customPosition != null)
+    val customPosition = layoutSettings.clusterPositionFor(clusterId, layoutOrientation)
+    val useGridPositioning = !suspendCustomPositions && (editMode || customPosition != null)
     val density = LocalDensity.current
     val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
 
@@ -2230,6 +2231,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             softWrap = false,
                             modifier = Modifier.testTag("world_hud_2d_drag_handle_coords_${clusterId.key}"),
                         )
