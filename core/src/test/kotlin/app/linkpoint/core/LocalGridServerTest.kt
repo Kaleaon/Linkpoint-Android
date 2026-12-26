@@ -6646,6 +6646,27 @@ class LocalGridServerTest {
             session.connect(login)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
+            // CONNECTED waits for AgentMovementComplete, but the server sends the
+            // RegionHandshake and initial scene afterward. Establish the local-region
+            // routing and scene baseline before issuing the named-region teleport.
+            val _ = session.region.awaitStateValue(what = "initial local region handshake") { region ->
+                region?.takeIf {
+                    it.handle == LocalGridServer.LOCAL_REGION_HANDLE && it.name == LocalGridServer.REGION_NAME
+                }
+            }
+            val _ = session.scene.awaitSceneValue(what = "avatar at spawn and rotated linkset in initial scene") { scene ->
+                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
+                if (
+                    scene.findByFullId(rootPrim.fullId) != null &&
+                    scene.findByFullId(childPrim.fullId) != null &&
+                    hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) <= 0.5f
+                ) {
+                    true
+                } else {
+                    null
+                }
+            }
+
             // Teleport directly into the rotated child wall center at world (130, 131, terrain + 1).
             val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
             val childWorldRot = (rootRot * childRot).normalized()
