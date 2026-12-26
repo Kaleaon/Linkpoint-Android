@@ -764,7 +764,13 @@ class SharedViewportPickCoordinator(
         resolveWorldLabel: (PickHit) -> String,
         postToMainThread: (() -> Unit) -> Unit,
         onHoverTarget: (ViewportHoverTarget?) -> Unit,
+        isHoverSuppressed: () -> Boolean = { false },
     ) {
+        if (isHoverSuppressed()) {
+            clearHover()
+            onHoverTarget(null)
+            return
+        }
         if (viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) {
             onHoverTarget(null)
             return
@@ -773,6 +779,11 @@ class SharedViewportPickCoordinator(
         if (!hudControls.hudEditLayoutMode) {
             val hudHit = hudControls.pickVisibleHudAt(hoverX, hoverY, viewWidth, viewHeight)
             if (hudHit != null) {
+                if (isHoverSuppressed()) {
+                    clearHover()
+                    onHoverTarget(null)
+                    return
+                }
                 val label = resolveHudLabel(hudHit.pick.localId, hudHit.hudRootId)
                 onHoverTarget(
                     ViewportHoverTarget(
@@ -803,7 +814,7 @@ class SharedViewportPickCoordinator(
         val ignoreId = effectiveIgnoreLocalId()
         val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
-            if (isDestroyed() || hoverGeneration.get() != gen) return@execute
+            if (isDestroyed() || isHoverSuppressed() || hoverGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
                 normX = eyeMap.normX,
                 normY = eyeMap.normY,
@@ -828,7 +839,7 @@ class SharedViewportPickCoordinator(
                 mouselookSelfVisibility = selfVisibility,
                 ignoreClickActionIgnore = !buildModeSelectionActive,
             )
-            if (!isDestroyed() && hoverGeneration.get() == gen) {
+            if (!isDestroyed() && !isHoverSuppressed() && hoverGeneration.get() == gen) {
                 val target = hit?.let { rawHit ->
                     val resolvedHit = normalizeWorldPickHit(
                         hit = rawHit,
@@ -844,7 +855,7 @@ class SharedViewportPickCoordinator(
                     )
                 }
                 postToMainThread {
-                    if (!isDestroyed() && hoverGeneration.get() == gen) {
+                    if (!isDestroyed() && !isHoverSuppressed() && hoverGeneration.get() == gen) {
                         onHoverTarget(target)
                     }
                 }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -1205,23 +1204,7 @@ private fun MoreSubscreenContent(
 
         MoreScreen.GESTURES -> GesturesScreen(host)
 
-        MoreScreen.AREA_SEARCH -> {
-            val densityTokens = LocalLinkpointLook.current.densityTokens
-            val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-            ResponsiveScreenContainer(
-                contentPadding = if (hasShellOverlayBottom) {
-                    PaddingValues(
-                        start = densityTokens.screenPadding,
-                        top = densityTokens.screenPadding,
-                        end = densityTokens.screenPadding,
-                    )
-                } else {
-                    null
-                },
-            ) {
-                AreaSearchPanel(host = host)
-            }
-        }
+        MoreScreen.AREA_SEARCH -> AreaSearchWorkspaceHost(host = host, useDefaultPaddingWithoutShellOverlay = true)
 
         MoreScreen.GROUPS -> GroupsScreen(host)
 

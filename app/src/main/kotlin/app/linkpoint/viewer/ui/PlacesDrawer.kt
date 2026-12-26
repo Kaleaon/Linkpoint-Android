@@ -108,7 +108,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -2577,7 +2576,6 @@ private fun PlacesDrawerEmbeddedPanel(
     Box(modifier = modifier.fillMaxWidth()) {
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxWidth(),
-            maxWidth = if (widthPolicy == PanelContentWidthPolicy.WIDE_GRID) 720.dp else DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
             widthPolicy = widthPolicy,
             fillMaxHeight = false,
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedToolPanel applies inner panel padding

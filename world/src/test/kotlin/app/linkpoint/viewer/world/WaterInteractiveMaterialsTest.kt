@@ -207,8 +207,9 @@ class WaterInteractiveMaterialsTest {
                 samplerCount <= 9,
             )
             assertTrue(
-                "${file.name} must inherit Beer-Lambert RGB transmittance",
-                expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"),
+                "${file.name} must inherit Beer-Lambert RGB transmittance and baseColor tint",
+                expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));") &&
+                    expanded.contains("material.baseColor.rgb *= spectralTint;"),
             )
             assertFalse("${file.name} must omit uAmblitLightDir after include expansion", expanded.contains("uAmblitLightDir"))
             assertFalse("${file.name} must omit getWorldNormalVector() after include expansion", expanded.contains("getWorldNormalVector()"))

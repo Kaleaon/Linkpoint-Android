@@ -1593,30 +1593,8 @@ private fun ColumnScope.LoginStatusBanners(
     onShowDisconnectChatSheetChange: (Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val queuedActionLabel: String? = when (val upload = pendingInboundUpload) {
-        is PendingInboundUpload.StagedImage ->
-            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
-
-        is PendingInboundUpload.StagedImageBatch ->
-            pluralStringResource(
-                R.plurals.inbound_share_login_ready_image_batch,
-                upload.items.size,
-                upload.items.size,
-            )
-
-        PendingInboundUpload.OpenTextureMode ->
-            stringResource(R.string.inbound_share_login_ready_texture_mode)
-
-        is PendingInboundUpload.SharedText ->
-            stringResource(R.string.inbound_share_login_ready_text)
-
-        is PendingInboundUpload.LocalTexturePromotion ->
-            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
-
-        is PendingInboundUpload.LocalPbrMaterialPromotion ->
-            stringResource(R.string.upload_pbr_pack_banner, upload.displayName)
-
-        null -> when (val textShare = pendingInboundTextShare) {
+    val queuedActionLabel: String? = pendingInboundUpload?.let { pendingInboundUploadBannerLabel(it) }
+        ?: when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->
                     stringResource(R.string.inbound_share_login_ready_home)
@@ -1645,7 +1623,6 @@ private fun ColumnScope.LoginStatusBanners(
                 stringResource(R.string.inbound_share_login_ready_text_choose)
             }
         }
-    }
     if (queuedActionLabel != null) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,

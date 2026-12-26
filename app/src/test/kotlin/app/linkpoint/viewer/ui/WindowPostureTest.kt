@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Rect
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -1868,6 +1871,208 @@ class WindowPostureTest {
                 layoutDirection = LayoutDirection.Ltr,
             ),
         )
+    }
+
+    @Test
+    fun resolveFoldableSplitOverlayInsets_routesAcrossTabletopPortraitStackedBookWideAndCollapsedStates() {
+        val overlay = PaddingValues(start = 16.dp, top = 24.dp, end = 8.dp, bottom = 92.dp)
+
+        // TABLETOP expanded (default): top primary gets 0.dp bottom, lower secondary gets 92.dp bottom.
+        val tabletopExpanded = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = true,
+            swapPanesInTabletop = false,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(0.dp, tabletopExpanded.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopExpanded.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopExpanded.secondaryOverlayInsets.calculateTopPadding())
+        assertEquals(92.dp, tabletopExpanded.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, tabletopExpanded.trailingTabletopBarBottomPadding)
+
+        // TABLETOP expanded + swapped: secondary is on top (0.dp bottom), primary is on bottom (92.dp bottom).
+        val tabletopSwapped = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = true,
+            swapPanesInTabletop = true,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(0.dp, tabletopSwapped.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(92.dp, tabletopSwapped.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopSwapped.secondaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopSwapped.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, tabletopSwapped.trailingTabletopBarBottomPadding)
+
+        // TABLETOP collapsed with trailing bar: primary gets 0.dp bottom, trailing bar reserves 92.dp.
+        val tabletopCollapsed = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = false,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(0.dp, tabletopCollapsed.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsed.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsed.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, tabletopCollapsed.trailingTabletopBarBottomPadding)
+
+        // TABLETOP expanded with trailing bar: trailing bar reserves 92.dp so neither pane double-pads.
+        val tabletopExpandedWithBar = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(0.dp, tabletopExpandedWithBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, tabletopExpandedWithBar.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, tabletopExpandedWithBar.trailingTabletopBarBottomPadding)
+
+        // PORTRAIT_STACKED expanded and collapsed with trailing bar.
+        val portraitExpanded = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            showSecondary = true,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(0.dp, portraitExpanded.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, portraitExpanded.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, portraitExpanded.trailingTabletopBarBottomPadding)
+
+        val portraitCollapsed = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            showSecondary = false,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(0.dp, portraitCollapsed.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, portraitCollapsed.trailingTabletopBarBottomPadding)
+
+        // BOOK with leading-pane-only bottom dock ON: trailing pane clears bottom padding.
+        val bookLeadingDock = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = true,
+            leadingPaneBottomDockOnly = true,
+        )
+        assertEquals(16.dp, bookLeadingDock.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookLeadingDock.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookLeadingDock.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookLeadingDock.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(8.dp, bookLeadingDock.secondaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookLeadingDock.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookLeadingDock.trailingTabletopBarBottomPadding)
+
+        // BOOK with leading-pane-only bottom dock OFF: both panes keep bottom padding.
+        val bookFullDock = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Rtl,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = true,
+            leadingPaneBottomDockOnly = false,
+        )
+        assertEquals(92.dp, bookFullDock.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, bookFullDock.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(16.dp, bookFullDock.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Rtl))
+        assertEquals(8.dp, bookFullDock.secondaryOverlayInsets.calculateEndPadding(LayoutDirection.Rtl))
+
+        // WIDE_HORIZONTAL keeps bottom on both panes even if leadingPaneBottomDockOnly is passed.
+        val wideHorizontal = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            showSecondary = true,
+            leadingPaneBottomDockOnly = true,
+        )
+        assertEquals(92.dp, wideHorizontal.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, wideHorizontal.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, wideHorizontal.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, wideHorizontal.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+
+        // Single-pane (showSecondary = false without trailing bar): primary keeps all overlay insets.
+        val singlePane = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            showSecondary = false,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(16.dp, singlePane.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(24.dp, singlePane.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(8.dp, singlePane.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, singlePane.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, singlePane.trailingTabletopBarBottomPadding)
+    }
+
+    @Test
+    fun resolveTabletopSplitLayout_accountsForBottomOverlayHeightInHingeAndImeChecks() {
+        val centeredHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        // Pre-IME with 92dp floating dock: live height is still 800dp, hinge stays at 390..410,
+        // usable trailing space above dock is 298dp, and trailing bar remains visible.
+        val floatingPreIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        val preImeGeometry = requireNotNull(floatingPreIme.structuralGeometry)
+        assertEquals(390f, preImeGeometry.leadingSizePx, 0.01f)
+        assertEquals(20f, preImeGeometry.hingeGapPx, 0.01f)
+        assertEquals(298f, preImeGeometry.trailingSizePx, 0.01f)
+        assertTrue(floatingPreIme.showTrailingTabletopBar)
+
+        // IME shrinks container from 800 -> 630 (220dp below hinge). Without bottom overlay,
+        // 220dp >= 169dp would keep the bar; with 92dp bottom overlay, 220dp < 261dp suppresses it.
+        val floatingImeShrunk = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 630f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(preImeGeometry, floatingImeShrunk.structuralGeometry)
+        assertFalse(floatingImeShrunk.showTrailingTabletopBar)
+
+        // Low hinge where raw space below hinge is 180dp (>= 120dp) but subtracting 92dp overlay
+        // leaves 88dp (< 120dp) rejects structural hinge geometry.
+        val lowHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 600, right = 600, bottom = 620),
+            isSeparating = true,
+        )
+        val lowHingeWithDock = resolveTabletopSplitLayout(
+            posture = lowHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertNull(lowHingeWithDock.structuralGeometry)
     }
 
     @Test

@@ -23,7 +23,7 @@
     <string name="commerce_balance_refresh_disconnected">Desconectado do simulador. Reconecte e toque em Atualizar para tentar novamente.</string>
     <string name="commerce_balance_refresh_timeout">Tempo esgotado aguardando resposta do saldo. Toque em Atualizar para tentar novamente.</string>
     <string name="commerce_balance_refreshing">Atualizando…</string>
-    <string name="commerce_buy_land_balance_unavailable">O saldo vivo do L$ está indisponível, mas só para verificar os fundos.</string>
+    <string name="commerce_buy_land_balance_unavailable">O saldo de L$ em tempo real não está disponível no momento. Atualize para verificar os fundos.</string>
     <string name="commerce_buy_land_confirm_price">Confirmar compra · L$ %1$s</string>
     <string name="commerce_buy_land_covenant_accept">Eu aceito o pacto imobiliário.</string>
     <string name="commerce_buy_land_covenant_empty">O cartão do pacto está vazio.</string>
@@ -107,7 +107,7 @@
     <string name="commerce_grid_search_join_with_fee">Entrar (%1$s)</string>
     <string name="commerce_grid_search_joined_group">Você entrou em %1$s</string>
     <string name="commerce_grid_search_joining_group">Entrando…</string>
-    <string name="commerce_grid_search_joining_has_a_membership_fee">Se juntar ao %1$s tem uma taxa de inscrição de L$%2$s.</string>
+    <string name="commerce_grid_search_joining_has_a_membership_fee">Entrar em %1$s tem uma taxa de adesão de L$%2$s. Toque em Confirmar entrada para continuar.</string>
     <string name="commerce_grid_search_land_type">Tipo de terreno</string>
     <string name="commerce_grid_search_land_type_estate">Domínio</string>
     <string name="commerce_grid_search_land_type_mainland">Continente</string>

@@ -13,6 +13,7 @@ data class SoftKeyAction(
     val enabled: Boolean = true,
     val legendOnly: Boolean = false,
     val sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    val allowDuringTextInput: Boolean = true,
     val onInvoke: () -> Unit = {},
 )
 
@@ -39,7 +40,9 @@ class SoftKeyHost(
 ) {
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
+    private val consumedDownKeyCodes = mutableSetOf<Int>()
     private val _activeEntry = MutableStateFlow<SoftKeyEntry?>(null)
+    private val _isTextInputFocused = MutableStateFlow(false)
     private var textInputFocusCount = 0
 
     /** Currently active (top-of-stack) soft-key entry, or `null` when the stack is empty. */
@@ -49,14 +52,14 @@ class SoftKeyHost(
     val depth: Int
         get() = synchronized(lock) { stack.size }
 
-    /** True while one or more Compose text inputs registered with this host currently hold focus. */
-    val isTextInputFocused: Boolean
-        get() = synchronized(lock) { textInputFocusCount > 0 }
+    /** Observable state indicating whether one or more Compose text inputs registered with this host hold focus. */
+    val isTextInputFocused: StateFlow<Boolean> = _isTextInputFocused.asStateFlow()
 
-    /** Increments the active text-input focus reference count to block soft-key interception while typing. */
+    /** Increments the active text-input focus reference count while a Compose text input holds focus. */
     fun acquireTextInputFocus() {
         synchronized(lock) {
             textInputFocusCount += 1
+            _isTextInputFocused.value = textInputFocusCount > 0
         }
     }
 
@@ -64,6 +67,7 @@ class SoftKeyHost(
     fun releaseTextInputFocus() {
         synchronized(lock) {
             textInputFocusCount = (textInputFocusCount - 1).coerceAtLeast(0)
+            _isTextInputFocused.value = textInputFocusCount > 0
         }
     }
 
@@ -120,7 +124,8 @@ class SoftKeyHost(
         return current.label == next.label &&
             current.enabled == next.enabled &&
             current.legendOnly == next.legendOnly &&
-            current.sound == next.sound
+            current.sound == next.sound &&
+            current.allowDuringTextInput == next.allowDuringTextInput
     }
 
     /** Removes the entry with [id] from the stack and restores the previous top entry. */
@@ -138,6 +143,7 @@ class SoftKeyHost(
     fun clear() {
         synchronized(lock) {
             stack.clear()
+            consumedDownKeyCodes.clear()
             publishActiveEntryLocked()
         }
     }
@@ -154,10 +160,18 @@ class SoftKeyHost(
         repeatCount: Int = 0,
         isTextEditorFocused: Boolean = false,
         ignoreTextInputLock: Boolean = false,
+        isImeVisible: Boolean = false,
     ): Boolean {
         if (!isSoftKeyCode(keyCode)) return false
-        val textInputLocked = !ignoreTextInputLock && (isTextInputFocused || isExternalTextInputFocused())
-        if (isInterceptBlocked() || textInputLocked || isTextEditorFocused) return false
+        if (action == KeyEvent.ACTION_UP) {
+            val wasConsumedDown = synchronized(lock) { consumedDownKeyCodes.remove(keyCode) }
+            if (wasConsumedDown) return true
+        }
+        if (action == KeyEvent.ACTION_DOWN && repeatCount > 0) {
+            val wasConsumedDown = synchronized(lock) { keyCode in consumedDownKeyCodes }
+            if (wasConsumedDown) return true
+        }
+        if (isInterceptBlocked() || isImeVisible) return false
         val targetAction = synchronized(lock) {
             val top = stack.lastOrNull() ?: return false
             when (keyCode) {
@@ -171,9 +185,14 @@ class SoftKeyHost(
             }
         } ?: return false
         if (!targetAction.enabled || targetAction.legendOnly) return false
+        val hasTextInputFocus =
+            (!ignoreTextInputLock && (_isTextInputFocused.value || isExternalTextInputFocused())) ||
+                isTextEditorFocused
+        if (hasTextInputFocus && !targetAction.allowDuringTextInput) return false
         return when (action) {
             KeyEvent.ACTION_DOWN -> {
                 if (repeatCount == 0) {
+                    synchronized(lock) { consumedDownKeyCodes.add(keyCode) }
                     targetAction.onInvoke()
                 }
                 true
@@ -192,17 +211,20 @@ fun isSoftKeyCode(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_SOFT_LEFT
     keyCode == KeyEvent.KEYCODE_MENU
 
 /**
- * Pure guard ensuring soft-key interception never steals events from active text fields,
- * IME composition, or key-rebind capture in [WorldInputController].
+ * Pure guard ensuring soft-key interception never steals events from active IME composition,
+ * key-rebind capture in [WorldInputController], or actions that opt out during text-input focus.
  */
 fun shouldInterceptSoftKeyEvent(
     keyCode: Int,
     textInputFocused: Boolean,
     rebindCaptureActive: Boolean,
     isTextEditorFocused: Boolean,
+    isImeVisible: Boolean = false,
+    allowDuringTextInput: Boolean = true,
 ): Boolean {
     if (!isSoftKeyCode(keyCode)) return false
-    if (textInputFocused || rebindCaptureActive || isTextEditorFocused) return false
+    if (rebindCaptureActive || isImeVisible) return false
+    if ((textInputFocused || isTextEditorFocused) && !allowDuringTextInput) return false
     return true
 }
 
@@ -214,17 +236,22 @@ fun dispatchSoftKeyIfEligible(
     softKeyHost: SoftKeyHost,
     worldInput: WorldInputController,
     currentFocus: View?,
+    isImeVisible: Boolean = false,
 ): Boolean {
+    val isTextEditorFocused = currentFocus?.onCheckIsTextEditor() == true
     val eligible = shouldInterceptSoftKeyEvent(
         keyCode = event.keyCode,
         textInputFocused = worldInput.textInputFocused,
         rebindCaptureActive = worldInput.captureListener != null,
-        isTextEditorFocused = currentFocus?.onCheckIsTextEditor() == true,
+        isTextEditorFocused = isTextEditorFocused,
+        isImeVisible = isImeVisible,
     )
     if (!eligible) return false
     return softKeyHost.dispatchKeyEvent(
         keyCode = event.keyCode,
         action = event.action,
         repeatCount = event.repeatCount,
+        isTextEditorFocused = isTextEditorFocused,
+        isImeVisible = isImeVisible,
     )
 }

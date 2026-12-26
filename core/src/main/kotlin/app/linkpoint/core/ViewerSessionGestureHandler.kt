@@ -420,8 +420,8 @@ internal class ViewerSessionGestureHandler(
         for (req in requests) {
             if (isSentinelGestureId(req.assetId)) continue
             if (!session.gestureFetchInFlight.add(req.itemId)) continue
-            // Requests can be queued before a previous batch finishes. Re-check after
-            // taking ownership: its publication may already have loaded this gesture.
+            // A queued batch may start after another batch has hydrated the same asset.
+            // Recheck the live item and asset after acquiring the claim.
             val stillPending = session._activeGestures.value.any {
                 it.itemId == req.itemId && it.assetId == req.assetId && !it.loaded
             }
@@ -429,6 +429,8 @@ internal class ViewerSessionGestureHandler(
                 val _ = claimed.add(req)
             } else {
                 val _ = session.gestureFetchInFlight.remove(req.itemId)
+                // A newer active asset may have encountered this claim; preserve re-drive.
+                redriveGestureFetchIfAssetChanged(req.itemId, req.assetId)
             }
         }
         if (claimed.isEmpty()) return
@@ -459,6 +461,7 @@ internal class ViewerSessionGestureHandler(
         } finally {
             for (req in claimed) {
                 val _ = session.gestureFetchInFlight.remove(req.itemId)
+                redriveGestureFetchIfAssetChanged(req.itemId, req.assetId)
             }
         }
     }
@@ -493,7 +496,10 @@ internal class ViewerSessionGestureHandler(
         }
         if (claimedFetch) {
             launchTrackedGestureFetchJob(
-                onComplete = { val _ = session.gestureFetchInFlight.remove(resolved.id) },
+                onComplete = {
+                    val _ = session.gestureFetchInFlight.remove(resolved.id)
+                    redriveGestureFetchIfAssetChanged(resolved.id, assetId)
+                },
             ) {
                 val _ = loadGestureAsset(resolved.id, assetId, resolved.name)
             }
@@ -566,6 +572,31 @@ internal class ViewerSessionGestureHandler(
             }
         }
         return validEntries.map { it.originalItem }
+    }
+
+    // Fetch claims are keyed by item, but loaded merges require the exact
+    // item+asset: if the gesture was deactivated and reactivated with a
+    // newer asset while an older fetch held the claim, that fetch's result
+    // is dropped by the merge and nothing would ever hydrate the new
+    // entry. When a fetch finishes, re-drive one load for the currently
+    // active asset if it differs from the asset just fetched. Same-asset
+    // completion never re-drives, so a failed fetch cannot loop.
+    private fun redriveGestureFetchIfAssetChanged(itemId: UUID, fetchedAssetId: UUID) {
+        val pending = session._activeGestures.value.firstOrNull { entry ->
+            entry.itemId == itemId &&
+                !entry.loaded &&
+                entry.assetId != fetchedAssetId &&
+                !isSentinelGestureId(entry.assetId)
+        } ?: return
+        if (!session.gestureFetchInFlight.add(itemId)) return
+        launchTrackedGestureFetchJob(
+            onComplete = {
+                val _ = session.gestureFetchInFlight.remove(itemId)
+                redriveGestureFetchIfAssetChanged(itemId, pending.assetId)
+            },
+        ) {
+            val _ = loadGestureAsset(itemId, pending.assetId, pending.name)
+        }
     }
 
     private fun launchTrackedGestureFetchJob(

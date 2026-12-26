@@ -236,7 +236,7 @@ open class ViewerService : Service() {
     var lastCompanionCount: Int = 0
 
     @Volatile
-    var lastPerformanceDeckStatus: String? = null
+    var lastLiveSetNotificationState: LiveSetNotificationState? = null
 
     @Volatile
     var lastPrivacyPolicy: NotificationPrivacyPolicy = NotificationPrivacyPolicy.UNRESTRICTED
@@ -753,7 +753,7 @@ open class ViewerService : Service() {
         eventCountdownState = lastEventCountdownState,
         teleportRallyState = lastTeleportRallyState,
         companionCount = lastCompanionCount,
-        performanceDeckStatus = lastPerformanceDeckStatus,
+        liveSetNotificationState = lastLiveSetNotificationState,
         nowMs = currentTimeMillis(),
         canPostPromoted = canPostPromotedNotifications(),
         privacyPolicy = resolveEffectivePrivacyPolicy(),
@@ -1252,10 +1252,8 @@ open class ViewerService : Service() {
         } else {
             host?.companionSessionManager?.activeSessionCount() ?: lastCompanionCount
         }
-        val performanceDeckStatus = if (safeIntent.hasExtra(EXTRA_PERFORMANCE_DECK_STATUS)) {
-            safeIntent.getStringExtra(EXTRA_PERFORMANCE_DECK_STATUS)?.takeIf { it.isNotBlank() }
-        } else {
-            host?.performanceDeckNotificationSummary() ?: lastPerformanceDeckStatus
+        val liveSetNotificationState = safeIntent.readLiveSetNotificationExtrasOr {
+            host?.performanceDeckNotificationState() ?: lastLiveSetNotificationState
         }
         val privacyPolicy = if (safeIntent.hasExtra(EXTRA_HIDE_NAMES) || safeIntent.hasExtra(EXTRA_HIDE_LOCATION)) {
             NotificationPrivacyPolicy(
@@ -1281,7 +1279,7 @@ open class ViewerService : Service() {
         lastSpokenReadoutActive = spokenReadoutActive
         lastSpokenReadoutMuted = spokenReadoutMuted
         lastCompanionCount = companionCount
-        lastPerformanceDeckStatus = performanceDeckStatus
+        lastLiveSetNotificationState = liveSetNotificationState
         lastPrivacyPolicy = privacyPolicy
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
@@ -1359,7 +1357,6 @@ open class ViewerService : Service() {
         const val EXTRA_SPOKEN_READOUT_ACTIVE = "spoken_readout_active"
         const val EXTRA_SPOKEN_READOUT_MUTED = "spoken_readout_muted"
         const val EXTRA_COMPANION_COUNT = "companion_count"
-        const val EXTRA_PERFORMANCE_DECK_STATUS = "performance_deck_status"
         const val EXTRA_HIDE_NAMES = "privacy_hide_names"
         const val EXTRA_HIDE_LOCATION = "privacy_hide_location"
         const val DEFAULT_STATUS = "Connected"
@@ -1794,7 +1791,7 @@ open class ViewerService : Service() {
             canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
             teleportRallyState: TeleportRallyLiveUpdateState? = null,
             companionCount: Int = 0,
-            performanceDeckStatus: String? = null,
+            liveSetNotificationState: LiveSetNotificationState? = null,
             privacyPolicy: NotificationPrivacyPolicy = NotificationPrivacyPolicy.UNRESTRICTED,
         ): Notification {
             val localized = LocalizedContextProvider.wrap(context)
@@ -1809,6 +1806,7 @@ open class ViewerService : Service() {
             } else {
                 null
             }
+            val liveSetStatusText = formatLiveSetNotificationStatus(localized, liveSetNotificationState)
             val liveUpdateSpec = LiveUpdateNotificationSupport.resolveSpec(
                 context = localized,
                 sdkInt = sdkInt,
@@ -1852,7 +1850,7 @@ open class ViewerService : Service() {
                     speakerActionLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_SPEAKER)),
                     earpieceActionLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_EARPIECE)),
                     companionStatusText = companionStatusText,
-                    performanceDeckStatusText = performanceDeckStatus,
+                    performanceDeckStatusText = liveSetStatusText,
                 )
                 val hangUpPending = VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)
                 val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
@@ -1968,8 +1966,8 @@ open class ViewerService : Service() {
                         teleportState?.formatContentText(localized)
                             ?: info.formatContentText(connStrings)
                     }
-                    val withDeck = if (!performanceDeckStatus.isNullOrBlank()) {
-                        "$base • $performanceDeckStatus"
+                    val withDeck = if (!liveSetStatusText.isNullOrBlank()) {
+                        "$base • $liveSetStatusText"
                     } else {
                         base
                     }
@@ -2120,8 +2118,8 @@ open class ViewerService : Service() {
             clearNowPlaying: Boolean = false,
             clearVoiceCallLabel: Boolean = false,
             companionCount: Int? = null,
-            performanceDeckStatus: String? = null,
-            clearPerformanceDeckStatus: Boolean = false,
+            liveSetNotificationState: LiveSetNotificationState? = null,
+            clearLiveSetNotificationState: Boolean = false,
             privacyPolicy: NotificationPrivacyPolicy? = null,
         ): Boolean {
             if (!isRunning) return false
@@ -2151,10 +2149,10 @@ open class ViewerService : Service() {
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
             val resolvedMasterMuted = masterMuted ?: instance?.lastMasterMuted ?: false
             val resolvedCompanionCount = (companionCount ?: instance?.lastCompanionCount ?: 0).coerceAtLeast(0)
-            val resolvedPerformanceDeckStatus = when {
-                clearPerformanceDeckStatus -> null
-                performanceDeckStatus != null -> performanceDeckStatus.takeIf { it.isNotBlank() }
-                else -> instance?.lastPerformanceDeckStatus
+            val resolvedLiveSetNotificationState = when {
+                clearLiveSetNotificationState -> null
+                liveSetNotificationState != null -> liveSetNotificationState.takeIf { it.active }
+                else -> instance?.lastLiveSetNotificationState
             }
             val resolvedPrivacyPolicy = privacyPolicy
                 ?: instance?.resolveEffectivePrivacyPolicy()
@@ -2202,7 +2200,7 @@ open class ViewerService : Service() {
                 ) {
                     instance.cancelDisconnectFallback()
                 }
-                instance.lastPerformanceDeckStatus = resolvedPerformanceDeckStatus
+                instance.lastLiveSetNotificationState = resolvedLiveSetNotificationState
                 if (privacyPolicy != null) {
                     instance.lastPrivacyPolicy = privacyPolicy
                 }
@@ -2238,6 +2236,7 @@ open class ViewerService : Service() {
                 voiceSpeakerOn = resolvedVoiceSpeakerOn,
                 voiceCallLabel = resolvedVoiceCallLabel,
                 companionCount = resolvedCompanionCount,
+                liveSetNotificationState = resolvedLiveSetNotificationState,
                 privacyPolicy = resolvedPrivacyPolicy,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
