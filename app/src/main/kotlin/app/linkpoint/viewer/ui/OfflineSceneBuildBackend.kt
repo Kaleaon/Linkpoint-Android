@@ -320,7 +320,7 @@ internal class OfflineSceneBuildBackend(
         ) {
             scene.updateObjectLocal(localId) { obj ->
                 obj.copy(
-                    position = position ?: obj.position,
+                    position = position?.let { state.clampPositionForPrim(obj, it) } ?: obj.position,
                     rotation = rotation ?: obj.rotation,
                     scale = scale ?: obj.scale,
                 )
@@ -346,7 +346,7 @@ internal class OfflineSceneBuildBackend(
                 if (scene.get(u.localId) == null) continue
                 scene.updateObjectLocal(u.localId) { obj ->
                     obj.copy(
-                        position = u.position ?: obj.position,
+                        position = u.position?.let { state.clampPositionForPrim(obj, it) } ?: obj.position,
                         rotation = u.rotation ?: obj.rotation,
                         scale = u.scale ?: obj.scale,
                     )

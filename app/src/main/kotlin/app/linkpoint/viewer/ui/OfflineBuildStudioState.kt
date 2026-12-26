@@ -1052,7 +1052,7 @@ internal class OfflineBuildStudioState(
         )
     }
 
-    private fun clampPositionForPrim(prim: SimObject, position: Vec3): Vec3 {
+    internal fun clampPositionForPrim(prim: SimObject, position: Vec3): Vec3 {
         val safeX = sanitizeCoordinate(position.x, prim.position.x)
         val safeY = sanitizeCoordinate(position.y, prim.position.y)
         val safeZ = sanitizeCoordinate(position.z, prim.position.z)

@@ -519,6 +519,13 @@ internal fun BuildStudioObjectTab(
                 scale = targetScale,
             ) { onStatus(it, true) }
             if (transformOk) {
+                // Offline edits commit synchronously and can clamp position to the sandbox bounds.
+                // Live edits remain optimistic until the simulator confirms their transform.
+                val appliedPosition = if (backend.isLiveSession) {
+                    targetPos
+                } else {
+                    backend.getObject(selectedObject.localId)?.position ?: targetPos
+                }
                 if (stretchedTe != null) {
                     val texOk = backend.updateObjectTextureEntry(selectedObject.localId, stretchedTe) {
                         onStatus(it, true)
@@ -527,9 +534,9 @@ internal fun BuildStudioObjectTab(
                         return@ThemedButton
                     }
                 }
-                transformFields.px = LocaleFormatters.formatDecimal(targetPos.x, decimals = posSizeDecimals)
-                transformFields.py = LocaleFormatters.formatDecimal(targetPos.y, decimals = posSizeDecimals)
-                transformFields.pz = LocaleFormatters.formatDecimal(targetPos.z, decimals = posSizeDecimals)
+                transformFields.px = LocaleFormatters.formatDecimal(appliedPosition.x, decimals = posSizeDecimals)
+                transformFields.py = LocaleFormatters.formatDecimal(appliedPosition.y, decimals = posSizeDecimals)
+                transformFields.pz = LocaleFormatters.formatDecimal(appliedPosition.z, decimals = posSizeDecimals)
                 transformFields.sx = LocaleFormatters.formatDecimal(targetScale.x, decimals = posSizeDecimals)
                 transformFields.sy = LocaleFormatters.formatDecimal(targetScale.y, decimals = posSizeDecimals)
                 transformFields.sz = LocaleFormatters.formatDecimal(targetScale.z, decimals = posSizeDecimals)
@@ -542,7 +549,7 @@ internal fun BuildStudioObjectTab(
                 }
                 onRecordEditTransition(BuildEditKind.TRANSFORM, { it }) { base ->
                     base.copy(
-                        position = targetPos,
+                        position = appliedPosition,
                         rotationEulerDeg = snappedEuler,
                         scale = targetScale,
                         texture = nextTexSnapshot ?: base.texture,
