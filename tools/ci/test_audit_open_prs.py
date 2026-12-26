@@ -8162,6 +8162,19 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertIn("Stale PRs skipped (per-run refresh cap)**: **3**", summary)
         self.assertIn("`UNKNOWN` mergeability re-checked**: **4**", summary)
 
+        missing_token_summary = audit.format_step_summary(
+            [],
+            dry_run=False,
+            branch_update_token_configured=False,
+            branch_update_token_source="unset",
+            max_branch_updates=10,
+            stale_skipped_missing_token=5,
+        )
+        self.assertIn("5 eligible stale PR(s) skipped", missing_token_summary)
+        self.assertIn("`PR_AUDIT_APP_ID`", missing_token_summary)
+        self.assertIn("`PR_AUDIT_APP_PRIVATE_KEY`", missing_token_summary)
+        self.assertIn("`BRANCH_UPDATE_TOKEN`", missing_token_summary)
+
     def test_pr_audit_workflow_guardrail_compliance_and_pinned_app_token(self) -> None:
         ruby_extract = subprocess.run(
             [
@@ -8313,18 +8326,21 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 summary_text = summary_file.read_text(encoding="utf-8") if summary_file.is_file() else ""
                 return proc, invocations, summary_text
 
-        # 1. Scheduled run with unset variable defaults to strict (--require-branch-update-token).
-        proc, calls, _ = execute_workflow_script(event_name="schedule", var_require="")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(len(calls), 1)
-        self.assertIn("--require-branch-update-token", calls[0]["argv"])
-
-        # 2. Scheduled run with explicit false opt-out (case-insensitive) omits strict flag.
-        for opt_out in ("false", "FALSE", " false "):
+        # 1. Scheduled run with unset or explicit false variable omits --require-branch-update-token (opt-in).
+        for opt_out in ("", "false", "FALSE", " false "):
             proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=opt_out)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(len(calls), 1)
             self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+            self.assertEqual(calls[0]["branch_token"], "")
+            self.assertEqual(calls[0]["branch_source"], "unset")
+
+        # 2. Scheduled run with explicit true opt-in (case-insensitive) passes --require-branch-update-token.
+        for opt_in in ("true", "TRUE", " true "):
+            proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=opt_in)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(len(calls), 1)
+            self.assertIn("--require-branch-update-token", calls[0]["argv"])
 
         # 3. pull_request_review is non-blocking when unset, blocking when var is true.
         proc, calls, _ = execute_workflow_script(event_name="pull_request_review", var_require="")
@@ -8369,15 +8385,38 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertEqual(calls[0]["branch_source"], "github-app")
         self.assertNotIn("--verify-refresh-token", calls[1]["argv"])
         self.assertEqual(calls[1]["branch_token"], "ghs_app_token_123")
+        self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
+
+        proc, calls, _ = execute_workflow_script(
+            event_name="schedule",
+            var_require="true",
+            app_token="ghs_app_token_123",
+            verify_exit_code=0,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(calls), 2)
         self.assertIn("--require-branch-update-token", calls[1]["argv"])
 
-        # 7. If --verify-refresh-token fails, token is cleared (fail closed) and audit still runs for triage.
+        # 7. If --verify-refresh-token fails, token is cleared (fail closed, never falls back to GH_TOKEN)
+        # and audit still runs for triage, honoring opt-in strict mode.
         proc, calls, _ = execute_workflow_script(
             event_name="schedule", app_token="ghs_expired_token", verify_exit_code=1
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(len(calls), 2)
         self.assertIn("--verify-refresh-token", calls[0]["argv"])
+        self.assertEqual(calls[1]["branch_token"], "")
+        self.assertEqual(calls[1]["branch_source"], "unset")
+        self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
+
+        proc, calls, _ = execute_workflow_script(
+            event_name="schedule",
+            var_require="true",
+            app_token="ghs_expired_token",
+            verify_exit_code=1,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(calls), 2)
         self.assertEqual(calls[1]["branch_token"], "")
         self.assertEqual(calls[1]["branch_source"], "unset")
         self.assertIn("--require-branch-update-token", calls[1]["argv"])

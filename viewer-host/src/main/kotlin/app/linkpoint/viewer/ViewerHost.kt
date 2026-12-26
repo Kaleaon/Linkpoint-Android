@@ -12877,6 +12877,7 @@ class ViewerHost(
         val resolvedKey = ViewerHostBridge.resolveLayoutPackKey(key)
         val changed = resolvedKey != layout.value
         layoutPackController.switchPack(resolvedKey, palette.value)
+        inventoryPaneCoordinator.disposeAllSecondaryPanes()
         prefs.layoutKey = resolvedKey
         layout.value = resolvedKey
         if (changed) {
@@ -12893,10 +12894,7 @@ class ViewerHost(
         heightDp: Int,
         headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ) {
-        layoutPackController.updateViewport(
-            viewport = LpViewport(widthDp = widthDp, heightDp = heightDp),
-            headerHeightDp = headerHeightDp,
-        )
+        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp), headerHeightDp)
     }
 
     fun floatLayoutPanel(
