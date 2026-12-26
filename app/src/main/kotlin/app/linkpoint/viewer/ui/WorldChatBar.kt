@@ -2477,6 +2477,7 @@ fun WorldChatBar(
                 }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val barMaxWidth = maxWidth
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer()
                     val baseTextStyle = LocalTextStyle.current
@@ -2862,7 +2863,7 @@ fun WorldChatBar(
 
                             // Below 680dp the channel badge yields so the input keeps >=160dp;
                             // channel stays in placeholder/content description/range semantics.
-                            chatInputRow(Modifier.weight(1f), false, this@BoxWithConstraints.maxWidth >= 680.dp)
+                            chatInputRow(Modifier.weight(1f), false, barMaxWidth >= 680.dp)
 
                             WorldChatTrailingActions(
                                 compactLayout = false,
@@ -3324,7 +3325,7 @@ internal fun formatNearbyChatToastPreview(
 }
 
 @Composable
-private fun NearbyChatOverlayStrip(
+internal fun NearbyChatOverlayStrip(
     toasts: List<NearbyChatToastItem>,
     translationStates: Map<Long, MessageTranslationState>,
     privacyShieldActive: Boolean,
@@ -3804,21 +3805,3 @@ private fun WorldChatMiniFeed(
     }
 }
 
-@Composable
-internal fun NearbyChatOverlayStripForTest(
-    toasts: List<NearbyChatToastItem>,
-    translationStates: Map<Long, MessageTranslationState>,
-    privacyShieldActive: Boolean,
-    shape: Shape,
-    onTapToast: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NearbyChatOverlayStrip(
-        toasts = toasts,
-        translationStates = translationStates,
-        privacyShieldActive = privacyShieldActive,
-        shape = shape,
-        onTapToast = onTapToast,
-        modifier = modifier,
-    )
-}
