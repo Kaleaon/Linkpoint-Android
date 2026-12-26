@@ -71,6 +71,7 @@ enum class EstateAdminTab(val testTag: String, val labelRes: Int) {
     ESTATE("estate_admin_tab_estate", R.string.settings_estate_admin_tab_estate),
     COVENANT("estate_admin_tab_covenant", R.string.settings_estate_admin_tab_covenant),
     EXPERIENCES("estate_admin_tab_experiences", R.string.settings_estate_admin_tab_experiences),
+    PATHFINDING("estate_admin_tab_pathfinding", R.string.settings_estate_admin_tab_pathfinding),
 }
 
 enum class EstateAccessListKind(
@@ -784,6 +785,13 @@ fun EstateAdminTabs(
             )
 
             EstateAdminTab.EXPERIENCES -> EstateExperiencesTabContent(host, isConnected, canManageEstate)
+
+            EstateAdminTab.PATHFINDING -> EstatePathfindingTabContent(
+                host = host,
+                isConnected = isConnected,
+                disconnectedMsg = disconnectedMsg,
+                onStatus = onStatus,
+            )
         }
 
         ThemedButton(

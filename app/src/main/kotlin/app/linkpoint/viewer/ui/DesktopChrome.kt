@@ -716,6 +716,7 @@ internal fun DesktopMenuBar(
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 applySurfaceTreatment = false,
+                allowNeutralCardFillNormalization = false,
                 content = menuBarContent,
             )
         }
@@ -731,6 +732,7 @@ internal fun DesktopMenuBar(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             applySurfaceTreatment = !isAquaPorcelain && !useFrostedGlass,
+            allowNeutralCardFillNormalization = false,
             content = menuBarContent,
         )
     }
@@ -1650,6 +1652,7 @@ private fun DesktopTaskbarFrame(
                 tonalElevation = 0.dp,
                 shadowElevation = shadowElevation,
                 applySurfaceTreatment = false,
+                allowNeutralCardFillNormalization = false,
                 content = content,
             )
         }
@@ -1664,6 +1667,7 @@ private fun DesktopTaskbarFrame(
             tonalElevation = 0.dp,
             shadowElevation = shadowElevation,
             applySurfaceTreatment = applySurfaceTreatment,
+            allowNeutralCardFillNormalization = false,
             content = content,
         )
     }
