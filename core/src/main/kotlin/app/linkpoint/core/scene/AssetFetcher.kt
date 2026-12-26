@@ -257,7 +257,12 @@ class MeshFetcher(
     )
     private val metadata = ConcurrentHashMap<UUID, MeshMetadata>()
     private val decodedLruLock = Any()
-    private val decodedLru = LinkedHashMap<Pair<UUID, String>, Long>(64, 0.75f, true)
+    private data class TrackedDecode(
+        val owner: Deferred<Result<LlMesh.Decoded>>,
+        val bytes: Long,
+    )
+
+    private val decodedLru = LinkedHashMap<Pair<UUID, String>, TrackedDecode>(64, 0.75f, true)
     private val metadataLru = LinkedHashMap<UUID, MeshMetadata>(64, 0.75f, true)
     private var decodedLruBytes: Long = 0L
     private val generation = AtomicLong(0L)
@@ -420,7 +425,7 @@ class MeshFetcher(
                 val _ = decoded.remove(key, entry)
                 return null
             }
-            if (!trackDecodedKey(key, decodedMesh, reqGen)) {
+            if (!trackDecodedKey(key, entry, decodedMesh, reqGen)) {
                 val _ = decoded.remove(key, entry)
                 return null
             }
@@ -512,7 +517,7 @@ class MeshFetcher(
                     )
                 }
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                if (!trackDecodedKey(key, mesh, reqGen)) {
+                if (!trackDecodedKey(key, job, mesh, reqGen)) {
                     throw CancellationException("MeshFetcher reset for grid switch")
                 }
                 recordDecodedMesh(id, mesh, reqGen)
@@ -537,7 +542,14 @@ class MeshFetcher(
         }
         job.invokeOnCompletion { cause ->
             if (cause != null) {
-                val _ = decoded.remove(key, job)
+                synchronized(decodedLruLock) {
+                    val _ = decoded.remove(key, job)
+                    val tracked = decodedLru[key]
+                    if (tracked?.owner === job) {
+                        val _ = decodedLru.remove(key)
+                        decodedLruBytes = (decodedLruBytes - tracked.bytes).coerceAtLeast(0L)
+                    }
+                }
             }
         }
         job.start()
@@ -707,7 +719,7 @@ class MeshFetcher(
                         val _ = decoded.remove(key, entry)
                         break
                     }
-                    if (!trackDecodedKey(key, dec, reqGen)) {
+                    if (!trackDecodedKey(key, entry, dec, reqGen)) {
                         val _ = decoded.remove(key, entry)
                         break
                     }
@@ -746,31 +758,10 @@ class MeshFetcher(
         val clampedDecodedBytes = maxDecodedCacheBytes.coerceAtLeast(0L)
         this.maxDecodedEntries = clampedDecoded
         this.maxDecodedCacheBytes = clampedDecodedBytes
-        val evicted = ArrayList<Pair<UUID, String>>()
         synchronized(decodedLruLock) {
-            val overEntries = decodedLru.size > clampedDecoded
-            val overBytes = clampedDecodedBytes > 0L && decodedLru.size > 1 && decodedLruBytes > clampedDecodedBytes
-            if (overEntries || overBytes) {
-                val it = decodedLru.entries.iterator()
-                while (it.hasNext() && (
-                        decodedLru.size > clampedDecoded ||
-                            (clampedDecodedBytes > 0L && decodedLru.size > 1 && decodedLruBytes > clampedDecodedBytes)
-                        )
-                ) {
-                    val entry = it.next()
-                    decodedLruBytes = (decodedLruBytes - entry.value).coerceAtLeast(0L)
-                    evicted += entry.key
-                    it.remove()
-                }
-            }
+            evictDecodedToLimitsLocked()
             decodeFailures.clear()
             pruneInactiveMetadataLocked()
-        }
-        for (victim in evicted) {
-            val d = decoded[victim]
-            if (d != null && d.completedValueOrNull() != null) {
-                val _ = decoded.remove(victim, d)
-            }
         }
     }
 
@@ -778,14 +769,21 @@ class MeshFetcher(
     fun trimMemory() {
         downloads.trimMemory()
         clearPhysicsGeometryCache()
-        val snapshot = ArrayList(decoded.entries)
-        for ((key, deferred) in snapshot) {
-            if (deferred.completedValueOrNull() != null) decoded.remove(key, deferred)
-        }
         var clearedMetadata = false
         synchronized(decodedLruLock) {
+            // A job has already allocated its mesh when tracked, but its Deferred may not be
+            // complete until metadata publication returns. Detach that exact cache owner
+            // without cancelling the caller's request or genuinely in-flight untracked decodes.
+            for ((key, tracked) in decodedLru) {
+                val _ = decoded.remove(key, tracked.owner)
+            }
             decodedLru.clear()
             decodedLruBytes = 0L
+            for ((key, deferred) in decoded.entries) {
+                if (deferred.completedValueOrNull() != null) {
+                    val _ = decoded.remove(key, deferred)
+                }
+            }
             decodeFailures.clear()
             if (metadataLru.isNotEmpty() || metadata.isNotEmpty()) {
                 clearedMetadata = true
@@ -798,42 +796,42 @@ class MeshFetcher(
         }
     }
 
-    private fun trackDecodedKey(key: Pair<UUID, String>, mesh: LlMesh.Decoded, reqGen: Long): Boolean {
+    private fun trackDecodedKey(
+        key: Pair<UUID, String>,
+        owner: Deferred<Result<LlMesh.Decoded>>,
+        mesh: LlMesh.Decoded,
+        reqGen: Long,
+    ): Boolean {
         if (maxDecodedEntries <= 0 && maxDecodedCacheBytes <= 0L) return generation.get() == reqGen
         val estimatedBytes = estimateDecodedMeshBytes(mesh)
-        val evicted = ArrayList<Pair<UUID, String>>()
         synchronized(decodedLruLock) {
             if (generation.get() != reqGen) return false
-            decodedLru.remove(key)?.let { previousBytes ->
-                decodedLruBytes = (decodedLruBytes - previousBytes).coerceAtLeast(0L)
+            // A completed synchronous decode can be detached by trim before tracking.
+            // It still supplies valid data to its caller, but must not create phantom accounting.
+            if (decoded[key] !== owner) return true
+            decodedLru.remove(key)?.let { previous ->
+                decodedLruBytes = (decodedLruBytes - previous.bytes).coerceAtLeast(0L)
             }
-            decodedLru[key] = estimatedBytes
+            decodedLru[key] = TrackedDecode(owner, estimatedBytes)
             decodedLruBytes += estimatedBytes
-            val overEntries = maxDecodedEntries > 0 && decodedLru.size > maxDecodedEntries
-            val overBytes = maxDecodedCacheBytes > 0L && decodedLru.size > 1 && decodedLruBytes > maxDecodedCacheBytes
-            if (overEntries || overBytes) {
-                val it = decodedLru.entries.iterator()
-                while (it.hasNext() && (
-                        (maxDecodedEntries > 0 && decodedLru.size > maxDecodedEntries) ||
-                            (maxDecodedCacheBytes > 0L && decodedLru.size > 1 && decodedLruBytes > maxDecodedCacheBytes)
-                        )
-                ) {
-                    val entry = it.next()
-                    if (entry.key == key) continue
-                    decodedLruBytes = (decodedLruBytes - entry.value).coerceAtLeast(0L)
-                    evicted += entry.key
-                    it.remove()
-                }
-            }
+            evictDecodedToLimitsLocked(protectedKey = key)
         }
-        if (generation.get() != reqGen) return false
-        for (victim in evicted) {
-            val d = decoded[victim]
-            if (d != null && d.completedValueOrNull() != null) {
-                val _ = decoded.remove(victim, d)
-            }
+        return generation.get() == reqGen
+    }
+
+    private fun evictDecodedToLimitsLocked(protectedKey: Pair<UUID, String>? = null) {
+        val it = decodedLru.entries.iterator()
+        while (it.hasNext() && (
+                (maxDecodedEntries > 0 && decodedLru.size > maxDecodedEntries) ||
+                    (maxDecodedCacheBytes > 0L && decodedLru.size > 1 && decodedLruBytes > maxDecodedCacheBytes)
+                )
+        ) {
+            val entry = it.next()
+            if (entry.key == protectedKey) continue
+            decodedLruBytes = (decodedLruBytes - entry.value.bytes).coerceAtLeast(0L)
+            val _ = decoded.remove(entry.key, entry.value.owner)
+            it.remove()
         }
-        return true
     }
 
     private fun recordDecodeFailure(
