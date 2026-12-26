@@ -594,6 +594,7 @@ class SharedAvatarPoseCoordinator(
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean = false,
+        animeshCullRadiusLookup: ((Long) -> Float?)? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -693,6 +694,7 @@ class SharedAvatarPoseCoordinator(
                 governorTier = governorTier,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
+                animeshCullRadiusLookup = animeshCullRadiusLookup,
             )
         }
 
@@ -730,6 +732,7 @@ class SharedAvatarPoseCoordinator(
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean = false,
+        animeshCullRadiusLookup: ((Long) -> Float?)? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -816,6 +819,7 @@ class SharedAvatarPoseCoordinator(
                 governorTier = governorTier,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
+                animeshCullRadiusLookup = animeshCullRadiusLookup,
             )
         }
 
@@ -1065,6 +1069,7 @@ class SharedAvatarPoseCoordinator(
         governorTier: AdaptiveFrameGovernor.BudgetTier,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         crowdFrozen: Boolean = false,
+        animeshCullRadiusLookup: ((Long) -> Float?)? = null,
     ) {
         val attachRoot = scene.attachmentRoot(o)
         val ownerAvatar = attachRoot?.let { scene.get(it.parentId) }?.takeIf { it.isAvatar }
@@ -1077,7 +1082,13 @@ class SharedAvatarPoseCoordinator(
         val camDistSq = distanceSquared(pos, cameraPos)
         val beyondSkinDistance = cameraPos != null && camDistSq > maxSkinDistSq
         val inFrustum = if (frustumCuller != null) {
-            val radius = (maxOf(o.scale.x, o.scale.y, o.scale.z) * 0.87f).coerceAtLeast(1.5f)
+            val primRadius = (maxOf(o.scale.x, o.scale.y, o.scale.z) * 0.87f).coerceAtLeast(1.5f)
+            val posedRadius = animeshCullRadiusLookup?.invoke(o.localId)
+            val radius = if (posedRadius != null && posedRadius.isFinite() && posedRadius > 0f) {
+                maxOf(primRadius, posedRadius)
+            } else {
+                primRadius
+            }
             frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, radius)
         } else {
             true
@@ -2693,5 +2704,55 @@ class SharedAvatarPoseCoordinator(
             compareBy<CrowdRankEntry> { it.priorityTier }
                 .thenBy { it.effectiveDistanceMeters }
                 .thenBy { it.localId }
+
+        /**
+         * Computes a conservative local bounding sphere radius around the origin from a posed AABB
+         * `[cx, cy, cz, hx, hy, hz]` as `sqrt(cx*cx + cy*cy + cz*cz) + sqrt(hx*hx + hy*hy + hz*hz)`.
+         * Returns `0f` when any input or computed radius is non-finite or non-positive.
+         */
+        fun conservativeBoundingSphereRadius(
+            cx: Float,
+            cy: Float,
+            cz: Float,
+            hx: Float,
+            hy: Float,
+            hz: Float,
+        ): Float {
+            if (!cx.isFinite() || !cy.isFinite() || !cz.isFinite() ||
+                !hx.isFinite() || !hy.isFinite() || !hz.isFinite()
+            ) {
+                return 0f
+            }
+            val centerDist = sqrt(cx * cx + cy * cy + cz * cz)
+            val halfDiag = sqrt(hx * hx + hy * hy + hz * hz)
+            val radius = centerDist + halfDiag
+            return if (radius.isFinite() && radius > 0f) radius else 0f
+        }
+
+        /**
+         * Rebuilds [outRadii] with the maximum finite positive posed cull radius per Animesh root
+         * across [animatedIds], clearing any stale entries from removed parts.
+         */
+        inline fun <T> populateAnimeshCullRadii(
+            animatedIds: Iterable<Long>,
+            outRadii: MutableMap<Long, Float>,
+            lookupDrawn: (Long) -> T?,
+            isRiggedAnimesh: (T) -> Boolean,
+            animeshRootIdOf: (T, Long) -> Long,
+            posedCullRadiusOf: (T) -> Float,
+        ) {
+            outRadii.clear()
+            for (localId in animatedIds) {
+                val drawn = lookupDrawn(localId) ?: continue
+                if (!isRiggedAnimesh(drawn)) continue
+                val radius = posedCullRadiusOf(drawn)
+                if (!radius.isFinite() || radius <= 0f) continue
+                val rootId = animeshRootIdOf(drawn, localId)
+                val prev = outRadii[rootId]
+                if (prev == null || radius > prev) {
+                    outRadii[rootId] = radius
+                }
+            }
+        }
     }
 }
