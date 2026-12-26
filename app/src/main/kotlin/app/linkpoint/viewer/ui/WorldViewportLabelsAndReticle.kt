@@ -169,7 +169,11 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(top = hudTopClearance, start = 16.dp, end = 16.dp)
+                    .padding(
+                        top = hudTopClearance,
+                        start = LocalLinkpointDensity.current.screenPadding,
+                        end = LocalLinkpointDensity.current.screenPadding,
+                    )
                     .widthIn(max = 420.dp),
             )
         }

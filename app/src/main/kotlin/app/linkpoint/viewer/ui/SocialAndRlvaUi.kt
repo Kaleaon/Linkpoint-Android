@@ -37,7 +37,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -471,11 +470,14 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                             val rawCode = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
                             val plainDesc = rlvaRestrictionDescription(r.behaviour)
                             ThemedCard(
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = look.densityTokens.itemSpacing,
+                                    vertical = look.densityTokens.microSpacing,
+                                ),
                                 containerColor = cs.surfaceContainer,
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -485,7 +487,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                                     )
                                     Text(
                                         text = "($rawCode)",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
                                         color = cs.secondary,
                                     )
                                 }
@@ -672,7 +674,7 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                     ) {
                         Text(
                             text = entry.rawCommand,
-                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = look.monoFontFamily),
                             color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

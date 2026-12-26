@@ -335,7 +335,7 @@ internal fun BuildStudioShapeTab(
             )
             Text(
                 text = stringResource(R.string.world_build_studio_copy_shape),
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = density.compactSpacing),
             )
         }
         ThemedButton(
@@ -400,7 +400,7 @@ internal fun BuildStudioShapeTab(
             )
             Text(
                 text = stringResource(R.string.world_build_studio_paste_shape),
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = density.compactSpacing),
             )
         }
     }

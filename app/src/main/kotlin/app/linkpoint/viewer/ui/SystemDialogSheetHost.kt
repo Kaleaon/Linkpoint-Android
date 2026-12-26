@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -88,6 +87,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
@@ -1751,8 +1751,8 @@ private fun ScriptDialogSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("script_dialog_control_bar"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedSurface(
@@ -1760,7 +1760,7 @@ private fun ScriptDialogSheetContent(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
                 contentColor = cs.onSurface,
-                border = look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
+                border = look.borderStroke(color = cs.outlineVariant),
             ) {
                 Row(
                     modifier = Modifier.padding(2.dp),
@@ -1792,13 +1792,13 @@ private fun ScriptDialogSheetContent(
                     shape = look.chipShape,
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (activeRecording != null) {
-                        cs.tertiaryContainer.copy(alpha = 0.28f)
+                        cs.subtleContainerTint(ContainerTone.TERTIARY)
                     } else {
                         cs.surfaceContainerHigh
                     },
                     contentColor = if (activeRecording != null) cs.tertiary else cs.onSurface,
                     border = look.borderStroke(
-                        color = if (activeRecording != null) cs.tertiary else cs.outlineVariant.copy(alpha = 0.6f),
+                        color = if (activeRecording != null) cs.tertiary else cs.outlineVariant,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1820,14 +1820,14 @@ private fun ScriptDialogSheetContent(
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = look.densityTokens.controlHorizontalPadding, vertical = look.densityTokens.controlVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
+                                .clip(look.badgeShape)
                                 .background(cs.tertiary),
                         )
                         Text(
@@ -1850,14 +1850,14 @@ private fun ScriptDialogSheetContent(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
                 contentColor = cs.onSurface,
-                border = look.borderStroke(color = cs.tertiary.copy(alpha = 0.55f)),
+                border = look.borderStroke(color = cs.tertiary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("script_dialog_recording_panel"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(look.densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                 ) {
                     Text(
                         text = stringResource(
@@ -1897,7 +1897,7 @@ private fun ScriptDialogSheetContent(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing, Alignment.End),
                         ) {
                             ThemedButton(
                                 onClick = {
@@ -2107,7 +2107,7 @@ private fun ScriptDialogTabPill(
     ThemedSurface(
         shape = look.chipShape,
         role = ThemedSurfaceRole.CARD,
-        containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
+        containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         contentColor = if (selected) cs.primary else cs.onSurfaceVariant,
         useDefaultBorder = false,
         modifier = Modifier
@@ -2119,7 +2119,7 @@ private fun ScriptDialogTabPill(
         Box(
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = look.densityTokens.controlHorizontalPadding, vertical = look.densityTokens.controlVerticalPadding),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -2163,7 +2163,7 @@ private fun ScriptDialogHistoryList(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = look.densityTokens.listSpacing)
                     .testTag("script_dialog_history_empty"),
             )
         } else {
@@ -2185,14 +2185,14 @@ private fun ScriptDialogHistoryList(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerHigh,
                     contentColor = cs.onSurface,
-                    border = look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = look.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("script_dialog_history_item_$index"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(look.densityTokens.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2207,7 +2207,7 @@ private fun ScriptDialogHistoryList(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(look.densityTokens.itemSpacing))
                             ThemedSurface(
                                 shape = look.badgeShape,
                                 role = ThemedSurfaceRole.BADGE,
@@ -2218,7 +2218,7 @@ private fun ScriptDialogHistoryList(
                                 Text(
                                     text = outcomeLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = look.densityTokens.itemSpacing, vertical = 2.dp),
                                 )
                             }
                         }

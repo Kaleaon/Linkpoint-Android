@@ -5651,7 +5651,16 @@ private fun LcarsSplitFrameShell(
                                                 } else {
                                                     fullLabel
                                                 }
-                                                Row(
+                                                ThemedSurface(
+                                                    role = ThemedSurfaceRole.TILE,
+                                                    shape = navShape,
+                                                    containerColor = segBg,
+                                                    border = if (segColors.borderColor != Color.Unspecified && segColors.borderColor.alpha > 0f) {
+                                                        look.borderStroke(color = segColors.borderColor)
+                                                    } else {
+                                                        null
+                                                    },
+                                                    useDefaultBorder = false,
                                                     modifier =
                                                     with(railScope) {
                                                         Modifier
@@ -5660,15 +5669,6 @@ private fun LcarsSplitFrameShell(
                                                             .railItemModifier(selected = isSubActive, minHeight = solvedSubItemHeight)
                                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                     }
-                                                        .clip(navShape)
-                                                        .background(segBg)
-                                                        .then(
-                                                            if (segColors.borderColor != Color.Unspecified && segColors.borderColor.alpha > 0f) {
-                                                                Modifier.border(width = 1.dp, color = segColors.borderColor, shape = navShape)
-                                                            } else {
-                                                                Modifier
-                                                            },
-                                                        )
                                                         .shellTabSelectable(
                                                             selected = isSubActive,
                                                             shape = navShape,
@@ -5682,60 +5682,65 @@ private fun LcarsSplitFrameShell(
                                                         .semantics(mergeDescendants = true) {
                                                             contentDescription = rowContentDescription
                                                         }
-                                                        .padding(horizontal = subViewHorizontalPadding, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else LocalLinkpointDensity.current.microSpacing)
                                                         .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
-                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                                    verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    if (isSubActive) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .width(if (isSlimRail) 3.dp else 4.dp)
-                                                                .height(18.dp)
-                                                                .clip(look.badgeShape)
-                                                                .background(segFg)
-                                                                .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_active_indicator"),
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = subViewHorizontalPadding, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else LocalLinkpointDensity.current.microSpacing),
+                                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        if (isSubActive) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .width(if (isSlimRail) 3.dp else 4.dp)
+                                                                    .height(18.dp)
+                                                                    .clip(look.badgeShape)
+                                                                    .background(segFg)
+                                                                    .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_active_indicator"),
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = shortLabel.uppercase(activeLocale),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
+                                                            color = segFg,
+                                                            maxLines = 2,
+                                                            softWrap = true,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f),
                                                         )
-                                                    }
-                                                    Text(
-                                                        text = shortLabel.uppercase(activeLocale),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
-                                                        color = segFg,
-                                                        maxLines = 2,
-                                                        softWrap = true,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                    if (badgeLabel != null) {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier
-                                                                .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-                                                                .clip(look.badgeShape)
-                                                                .background(segColors.badgeBackground)
-                                                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
-                                                                .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_badge"),
-                                                        ) {
+                                                        if (badgeLabel != null) {
+                                                            Box(
+                                                                contentAlignment = Alignment.Center,
+                                                                modifier = Modifier
+                                                                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                                                    .clip(look.badgeShape)
+                                                                    .background(segColors.badgeBackground)
+                                                                    .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
+                                                                    .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_badge"),
+                                                            ) {
+                                                                Text(
+                                                                    text = badgeLabel,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = segColors.badgeForeground,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                )
+                                                            }
+                                                        }
+                                                        if (!isSlimRail && entry.code.isNotBlank()) {
                                                             Text(
-                                                                text = badgeLabel,
+                                                                text = entry.code,
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = segColors.badgeForeground,
+                                                                color = segCodeColor,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis,
                                                             )
                                                         }
-                                                    }
-                                                    if (!isSlimRail && entry.code.isNotBlank()) {
-                                                        Text(
-                                                            text = entry.code,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = segCodeColor,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
                                                     }
                                                 }
                                             }
@@ -5943,9 +5948,10 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         borderColor = inactiveSubBorderColor,
     )
 
-    val lowerSpineBackground = ColorContrast.compositeOver(
-        foreground = colorScheme.tertiary.copy(alpha = 0.72f),
-        background = colorScheme.background,
+    val lowerSpineBackground = ColorContrast.blend(
+        a = colorScheme.background,
+        b = colorScheme.tertiary,
+        fraction = 0.72f,
     )
     val lowerSpineForeground = ColorContrast.ensureMinContrast(
         colorScheme.onTertiary,

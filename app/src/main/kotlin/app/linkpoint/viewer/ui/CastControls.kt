@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,13 +28,17 @@ import androidx.mediarouter.media.MediaRouteSelector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.framework.CastContext
 
@@ -100,10 +102,11 @@ internal fun ActiveCastRouteStrip(
     val isVideoCast = castState.activeSource == CastMediaSource.PARCEL_VIDEO ||
         castState.activeSource == CastMediaSource.SHARED_MEDIA_VIDEO
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = cs.primaryContainer.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        border = look.borderStroke(color = cs.primary),
         modifier = modifier
             .fillMaxWidth()
             .testTag(testTagPrefix),
@@ -111,13 +114,13 @@ internal fun ActiveCastRouteStrip(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
                     imageVector = if (isVideoCast) {

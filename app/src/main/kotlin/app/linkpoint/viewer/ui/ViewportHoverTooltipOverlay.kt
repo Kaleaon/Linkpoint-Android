@@ -362,7 +362,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
 
     look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
         val isLight = extraColors?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5)
-        val specularHighlight = extraColors?.specularHighlight ?: Color.White
+        val specularHighlight = extraColors?.specularHighlight ?: look.specularHighlight
         val porcelainHighlight = if (isLight) colorScheme.surfaceContainerLowest else specularHighlight
         val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
         val gel = resolveMacAquaGelStyle(
@@ -492,7 +492,7 @@ internal fun resolveMinimapResidentCalloutChrome(
 
     look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
         val isLight = extraColors?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5)
-        val specularHighlight = extraColors?.specularHighlight ?: Color.White
+        val specularHighlight = extraColors?.specularHighlight ?: look.specularHighlight
         val porcelainHighlight = if (isLight) colorScheme.surfaceContainerLowest else specularHighlight
         val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
         val gel = resolveMacAquaGelStyle(

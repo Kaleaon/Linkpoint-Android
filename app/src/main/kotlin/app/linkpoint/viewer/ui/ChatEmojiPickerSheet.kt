@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.chat.EmojiCategory
 import app.linkpoint.core.chat.EmojiDictionary
 import app.linkpoint.core.chat.EmojiEntry
@@ -198,7 +197,7 @@ internal fun ChatEmojiPickerSheet(
                                     .semantics {
                                         selected = isSelected
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .padding(horizontal = density.itemSpacing, vertical = density.compactSpacing)
                                     .testTag("chat_emoji_tab_${tab.id}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -213,7 +212,7 @@ internal fun ChatEmojiPickerSheet(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .padding(top = 4.dp)
+                                        .padding(top = density.microSpacing)
                                         .width(36.dp)
                                         .height(2.dp)
                                         .background(if (isSelected) cs.primary else cs.surface.copy(alpha = 0f)),
@@ -228,8 +227,8 @@ internal fun ChatEmojiPickerSheet(
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = EMOJI_GRID_CELL_MIN_SIZE),
                     contentPadding = PaddingValues(bottom = density.listSpacing),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                     modifier = Modifier
                         .fillMaxWidth()
                         .adaptiveSheetListHeight(
@@ -248,7 +247,7 @@ internal fun ChatEmojiPickerSheet(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = cs.onSurfaceVariant,
                                     modifier = Modifier
-                                        .padding(vertical = 16.dp)
+                                        .padding(vertical = density.screenPadding)
                                         .testTag("chat_emoji_picker_empty"),
                                 )
                             }
@@ -270,7 +269,7 @@ internal fun ChatEmojiPickerSheet(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = density.microSpacing)
                                     .testTag("chat_emoji_recent_header"),
                             )
                         }
@@ -281,7 +280,7 @@ internal fun ChatEmojiPickerSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     modifier = Modifier
-                                        .padding(vertical = 8.dp)
+                                        .padding(vertical = density.itemSpacing)
                                         .testTag("chat_emoji_recent_empty"),
                                 )
                             }
@@ -301,7 +300,7 @@ internal fun ChatEmojiPickerSheet(
                                 text = stringResource(R.string.social_chat_emoji_category_smileys),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(top = density.itemSpacing, bottom = density.microSpacing),
                             )
                         }
                         items(activeCategoryEntries, key = { "recent_all_${it.shortcode}" }) { entry ->
@@ -353,7 +352,7 @@ private fun EmojiGridCell(
     ) {
         Text(
             text = entry.glyph,
-            fontSize = 22.sp,
+            style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
         )
     }
