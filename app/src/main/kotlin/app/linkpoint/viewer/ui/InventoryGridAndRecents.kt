@@ -92,6 +92,8 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
 
+    InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
+
     else -> null
 }
 

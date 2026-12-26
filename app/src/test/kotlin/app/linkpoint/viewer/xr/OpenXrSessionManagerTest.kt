@@ -281,6 +281,18 @@ class OpenXrSessionManagerTest {
                 File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "GlesWorldRenderer.kt" -> listOf(
+                f,
+                File(f.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(f.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(f.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(f.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(f.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(f.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(f.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(f.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
+            )
+
             else -> listOf(f)
         }
         return files.joinToString("\n") { it.readText() }
