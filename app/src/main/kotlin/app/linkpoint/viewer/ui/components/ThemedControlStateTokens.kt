@@ -2092,21 +2092,9 @@ internal fun resolveThemedDropdownMenuItemColors(
     ),
 ): MenuItemColors {
     val isSelected = selected == true
-    val textColor = if (isSelected) {
-        stateTokens.dropdownSelectedContentColor
-    } else {
-        stateTokens.dropdownUnselectedContentColor
-    }
-    val iconColor = if (isSelected) {
-        stateTokens.dropdownSelectedIconColor
-    } else {
-        stateTokens.dropdownUnselectedContentColor
-    }
-    val disabledColor = if (isSelected) {
-        stateTokens.dropdownSelectedDisabledContentColor
-    } else {
-        stateTokens.dropdownDisabledContentColor
-    }
+    val textColor = if (isSelected) stateTokens.dropdownSelectedContentColor else stateTokens.dropdownUnselectedContentColor
+    val iconColor = if (isSelected) stateTokens.dropdownSelectedIconColor else stateTokens.dropdownUnselectedContentColor
+    val disabledColor = if (isSelected) stateTokens.dropdownSelectedDisabledContentColor else stateTokens.dropdownDisabledContentColor
     return MenuDefaults.itemColors(
         textColor = textColor,
         leadingIconColor = iconColor,

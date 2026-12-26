@@ -2558,10 +2558,7 @@ class CameraRig {
             val coupledDragStarted = coupledYawChanged && autoPilotIdle && !hasMovementInput && !cameraTurnPulseActive
             val continuousYawDue = ((coupledYawChanged && autoPilotIdle) || decoupledYawChanged) && moveRefreshDue
             val shouldDispatch = (stateChanged && (autoPilotIdle || hasMovementInput)) ||
-                (hasMovementInput && moveRefreshDue) ||
-                coupledDragStarted ||
-                continuousYawDue ||
-                turnSettled
+                (hasMovementInput && moveRefreshDue) || coupledDragStarted || continuousYawDue || turnSettled
 
             return CameraMovementStep(
                 shouldDispatch = shouldDispatch,
