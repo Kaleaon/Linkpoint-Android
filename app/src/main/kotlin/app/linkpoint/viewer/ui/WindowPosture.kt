@@ -181,6 +181,10 @@ internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val COMPACT_MIN_CREASE_GAP_DP = 8f
 internal const val DESKTOP_SHEET_MIN_WIDTH_DP = 1024f
 internal const val HEADER_COLLAPSE_FONT_SCALE_THRESHOLD = 1.3f
+internal const val LARGE_FONT_COLLAPSE_SCALE_THRESHOLD = 1.5f
+internal val ADAPTIVE_TWO_COLUMN_MIN_WIDTH: Dp = 340.dp
+internal val COMPACT_AXIS_ROW_MIN_WIDTH: Dp = 360.dp
+internal val EXPANDED_TOOLBAR_HEADER_MIN_WIDTH: Dp = 680.dp
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
 internal const val DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP = 200f
@@ -276,16 +280,20 @@ data class WindowLayoutClass(
      * [containerWidthDp].
      *
      * Returns `false` in [WindowPostureState.isBook] posture so non-hinge-aware internal rows
-     * never span the vertical hinge, and whenever [splitSelection] reports an active
-     * [NonWorldSplitHost] secondary pane so hosted screens fill the 56% primary pane cleanly
-     * instead of nesting a three-pane split. When the host split pane is collapsed or absent
-     * (`false` or `null`) outside `BOOK` posture, delegates to [supportsTwoPaneForContainer].
+     * never span the vertical hinge, whenever [inSplitCockpitPane] is `true` so screens docked
+     * inside an [AdaptiveSplitCockpitPane] or secondary split pane stay single-column, and
+     * whenever [splitSelection] reports an active [NonWorldSplitHost] secondary pane so hosted
+     * screens fill the 56% primary pane cleanly instead of nesting a three-pane split. When the
+     * host split pane is collapsed or absent (`false` or `null`) outside `BOOK` posture and not
+     * inside a split cockpit pane, delegates to [supportsTwoPaneForContainer].
      */
     fun canUseInternalTwoPaneSplit(
         containerWidthDp: Dp,
         splitSelection: NonWorldSplitSelectionState? = null,
+        inSplitCockpitPane: Boolean = false,
     ): Boolean = if (
         posture.isBook ||
+        inSplitCockpitPane ||
         splitSelection?.isSplitSecondaryPaneVisible == true ||
         splitSelection?.isSplitDetailPaneActive == true
     ) {
@@ -577,6 +585,57 @@ internal fun resolveSplitCockpitMode(
         windowClass.isPortraitTablet -> SplitCockpitMode.PORTRAIT_STACKED
 
         else -> SplitCockpitMode.NONE
+    }
+}
+
+internal const val PORTRAIT_STACKED_IME_FOCUSED_WEIGHT = 0.64f
+internal const val PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT = 0.36f
+
+internal data class SplitPaneWeights(
+    val primaryWeight: Float,
+    val secondaryWeight: Float,
+)
+
+/**
+ * Resolves live primary/secondary pane weights for vertical and horizontal split hosts
+ * ([RootSplitCockpitContent] and [NonWorldSplitHost]).
+ *
+ * When [SplitCockpitMode.PORTRAIT_STACKED] and the soft keyboard (IME) are both active, vertical
+ * allocation temporarily shifts in favor of the focused pane (`0.36f / 0.64f` when the secondary
+ * pane has focus or by default, `0.64f / 0.36f` when the primary pane has focus) so text inputs
+ * and action buttons remain unobstructed above the keyboard without altering structural
+ * [LocalWindowLayoutClass]. Other postures (`WIDE_HORIZONTAL`, `BOOK`, `TABLETOP`, `NONE`) and
+ * non-IME states retain `[defaultPrimaryWeight] / [defaultSecondaryWeight]`.
+ */
+internal fun resolveSplitPaneWeights(
+    splitMode: SplitCockpitMode,
+    imeVisible: Boolean,
+    primaryFocused: Boolean,
+    secondaryFocused: Boolean,
+    defaultPrimaryWeight: Float = SPLIT_COCKPIT_WORLD_WEIGHT,
+    defaultSecondaryWeight: Float = SPLIT_COCKPIT_DOCKED_WEIGHT,
+): SplitPaneWeights {
+    if (splitMode != SplitCockpitMode.PORTRAIT_STACKED || !imeVisible) {
+        return SplitPaneWeights(
+            primaryWeight = defaultPrimaryWeight,
+            secondaryWeight = defaultSecondaryWeight,
+        )
+    }
+    return when {
+        secondaryFocused -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+        )
+
+        primaryFocused -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+        )
+
+        else -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+        )
     }
 }
 
@@ -1090,8 +1149,175 @@ internal fun rememberLinkpointWindowClass(
 }
 
 /**
+ * Returns `true` when a two-column component grid should collapse to a single column because
+ * [containerWidth] is below [minTwoColumnWidth] or [effectiveFontScale] reaches
+ * [collapseFontScale] (default `1.5f`).
+ */
+internal fun shouldUseSingleColumnLayout(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth < minTwoColumnWidth.coerceAtLeast(0.dp) || safeScale >= collapseFontScale
+}
+
+/**
+ * Resolves the column count for an adaptive multi-column component grid, collapsing to `1` when
+ * [shouldUseSingleColumnLayout] is `true` or [maxColumns] is at most `1`.
+ */
+internal fun resolveAdaptiveColumnCount(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    maxColumns: Int = 2,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Int {
+    if (maxColumns <= 1) return 1
+    return if (
+        shouldUseSingleColumnLayout(
+            containerWidth = containerWidth,
+            effectiveFontScale = effectiveFontScale,
+            minTwoColumnWidth = minTwoColumnWidth,
+            collapseFontScale = collapseFontScale,
+        )
+    ) {
+        1
+    } else {
+        maxColumns
+    }
+}
+
+/**
+ * Returns `true` when an inline numeric/control row (such as Build Studio axis rows) has enough
+ * horizontal room ([containerWidth] >= [minInlineWidth]) and text scale is below
+ * [collapseFontScale] (default `1.5f`) to stay on a single horizontal line rather than stacking.
+ */
+internal fun shouldUseExpandedInlineRow(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minInlineWidth: Dp = COMPACT_AXIS_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth >= minInlineWidth.coerceAtLeast(0.dp) && safeScale < collapseFontScale
+}
+
+/**
+ * Returns `true` when a dense multi-action toolbar header should wrap into a compact two-row
+ * layout because [containerWidth] is below [minExpandedWidth] or [effectiveFontScale] exceeds
+ * [collapseFontScale] (default [HEADER_COLLAPSE_FONT_SCALE_THRESHOLD]).
+ */
+internal fun shouldUseCompactHeaderLayout(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minExpandedWidth: Dp = EXPANDED_TOOLBAR_HEADER_MIN_WIDTH,
+    collapseFontScale: Float = HEADER_COLLAPSE_FONT_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth < minExpandedWidth.coerceAtLeast(0.dp) || safeScale > collapseFontScale
+}
+
+/**
+ * Composable wrapper around [shouldUseSingleColumnLayout] that reads [currentEffectiveFontScale].
+ */
+@Composable
+internal fun rememberShouldUseSingleColumnLayout(
+    containerWidth: Dp,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val effectiveScale = currentEffectiveFontScale()
+    return shouldUseSingleColumnLayout(
+        containerWidth = containerWidth,
+        effectiveFontScale = effectiveScale,
+        minTwoColumnWidth = minTwoColumnWidth,
+        collapseFontScale = collapseFontScale,
+    )
+}
+
+/**
+ * Composable wrapper around [shouldUseExpandedInlineRow] that reads [currentEffectiveFontScale].
+ */
+@Composable
+internal fun rememberShouldUseExpandedInlineRow(
+    containerWidth: Dp,
+    minInlineWidth: Dp = COMPACT_AXIS_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val effectiveScale = currentEffectiveFontScale()
+    return shouldUseExpandedInlineRow(
+        containerWidth = containerWidth,
+        effectiveFontScale = effectiveScale,
+        minInlineWidth = minInlineWidth,
+        collapseFontScale = collapseFontScale,
+    )
+}
+
+/**
+ * Composable wrapper around [shouldUseCompactHeaderLayout] that reads [currentEffectiveFontScale].
+ */
+@Composable
+internal fun rememberShouldUseCompactHeaderLayout(
+    containerWidth: Dp,
+    minExpandedWidth: Dp = EXPANDED_TOOLBAR_HEADER_MIN_WIDTH,
+    collapseFontScale: Float = HEADER_COLLAPSE_FONT_SCALE_THRESHOLD,
+): Boolean {
+    val effectiveScale = currentEffectiveFontScale()
+    return shouldUseCompactHeaderLayout(
+        containerWidth = containerWidth,
+        effectiveFontScale = effectiveScale,
+        minExpandedWidth = minExpandedWidth,
+        collapseFontScale = collapseFontScale,
+    )
+}
+
+/**
  * Returns the ambient [LocalLinkpointWindowClass] provided by [LinkpointApp], or computes a live
  * [LinkpointWindowClass] when rendered standalone (e.g. in isolated Compose tests or previews).
  */
 @Composable
 internal fun currentLinkpointWindowClass(): LinkpointWindowClass = LocalLinkpointWindowClass.current ?: rememberLinkpointWindowClass()
+
+/**
+ * Composable helper that checks [WindowLayoutClass.canUseInternalTwoPaneSplit] while automatically
+ * suppressing nested splits when hosted inside a docked split-cockpit pane
+ * ([LocalInSplitCockpitPane]).
+ */
+@Composable
+internal fun WindowLayoutClass.canUseInternalTwoPaneSplitInPane(
+    containerWidthDp: Dp,
+    splitSelection: NonWorldSplitSelectionState? = LocalNonWorldSplitSelection.current,
+): Boolean = canUseInternalTwoPaneSplit(
+    containerWidthDp = containerWidthDp,
+    splitSelection = splitSelection,
+    inSplitCockpitPane = LocalInSplitCockpitPane.current,
+)
+
+internal fun resolveOfflineBuildStudioSplitMode(
+    maxWidthDp: Float,
+    posture: WindowPostureState,
+    windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
+    splitSelection: NonWorldSplitSelectionState? = null,
+    inSplitCockpitPane: Boolean = false,
+): SplitCockpitMode = when {
+    inSplitCockpitPane ||
+        splitSelection?.isSplitSecondaryPaneVisible == true ||
+        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+
+    posture.isTabletop -> SplitCockpitMode.TABLETOP
+
+    posture.isBook -> SplitCockpitMode.BOOK
+
+    windowLayoutClass.canUseInternalTwoPaneSplit(
+        containerWidthDp = maxWidthDp.dp,
+        splitSelection = splitSelection,
+        inSplitCockpitPane = inSplitCockpitPane,
+    ) -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    else -> SplitCockpitMode.NONE
+}
