@@ -651,11 +651,13 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                 RlvaAuditOutcome.APPLIED -> stringResource(R.string.social_rlva_log_status_applied)
                 RlvaAuditOutcome.BLOCKED_BY_POLICY -> stringResource(R.string.social_rlva_log_status_blocked_policy)
                 RlvaAuditOutcome.REJECTED_OWNER -> stringResource(R.string.social_rlva_log_status_rejected_owner)
+                RlvaAuditOutcome.UNSUPPORTED -> stringResource(R.string.social_rlva_log_status_unsupported)
             }
             val statusColor = when (entry.outcome) {
                 RlvaAuditOutcome.APPLIED -> cs.primary
                 RlvaAuditOutcome.BLOCKED_BY_POLICY -> cs.secondary
                 RlvaAuditOutcome.REJECTED_OWNER -> cs.error
+                RlvaAuditOutcome.UNSUPPORTED -> cs.onSurfaceVariant
             }
             val canTrustOwner = entry.outcome == RlvaAuditOutcome.REJECTED_OWNER &&
                 entry.ownerId != RlvaEngine.NULL_UUID

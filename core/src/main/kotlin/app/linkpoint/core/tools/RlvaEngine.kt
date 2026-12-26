@@ -138,6 +138,7 @@ enum class RlvaAuditOutcome {
     APPLIED,
     BLOCKED_BY_POLICY,
     REJECTED_OWNER,
+    UNSUPPORTED,
 }
 
 /** One bounded in-memory audit log record for an incoming RLVa `@command` token. */
@@ -393,11 +394,23 @@ class RlvaEngine(
                         byObject.remove(objectId)
                         sphereParamsByObject.remove(objectId)
                     } else {
-                        byObject[objectId]?.removeIf { it.contains(filter, ignoreCase = true) }
+                        val removedKeys = mutableListOf<String>()
+                        byObject[objectId]?.removeIf { key ->
+                            val matches = key.contains(filter, ignoreCase = true)
+                            if (matches) removedKeys += key
+                            matches
+                        }
                         if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
                         // Only clear sphere parameters when the filter matches the actual restriction key.
                         if ("setsphere".contains(filter, ignoreCase = true)) {
                             sphereParamsByObject.remove(objectId)
+                        } else if (removedKeys.isNotEmpty()) {
+                            for (key in removedKeys) {
+                                val removedBehaviour = key.substringBefore(':')
+                                if (isSphereParamBehaviour(removedBehaviour)) {
+                                    resetSphereParam(objectId, removedBehaviour)
+                                }
+                            }
                         }
                     }
                 }
@@ -616,8 +629,31 @@ class RlvaEngine(
                 "setsphere_valuemax",
                 "setsphere_tint",
                 "setsphere_mode",
+                "camdrawmin",
+                "camdrawmax",
+                "camdrawalphamin",
+                "camdrawalphamax",
+                "camdrawcolor",
                 -> {
                     handleSetSphereParam(objectId, behaviour, option, param)
+                }
+
+                "camavdist",
+                "camtextures",
+                "setcam",
+                -> {
+                    appendAuditEntry(
+                        RlvaAuditEntry(
+                            timestampMs = timestampMs,
+                            objectId = objectId,
+                            objectName = resolvedName,
+                            ownerId = resolvedOwner,
+                            rawCommand = "@$token",
+                            category = category,
+                            outcome = RlvaAuditOutcome.UNSUPPORTED,
+                        ),
+                    )
+                    continue
                 }
 
                 else -> applyRestriction(objectId, behaviour, option, param)
@@ -669,22 +705,45 @@ class RlvaEngine(
     }
 
     private fun handleSetSphereParam(objectId: UUID, behaviour: String, option: String, param: String) {
-        val p = param.lowercase()
-        if (p != "force" && p != "n" && p != "add") return
+        when (param.lowercase()) {
+            "y", "rem" -> {
+                val normOption = normalizeOption(option)
+                if (normOption.isEmpty()) {
+                    byObject[objectId]?.removeIf { it == behaviour || it.startsWith("$behaviour:") }
+                } else {
+                    byObject[objectId]?.remove("$behaviour:$normOption")
+                }
+                if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
+                resetSphereParam(objectId, behaviour)
+                return
+            }
+
+            "n", "add" -> {
+                applyRestriction(objectId, behaviour, option, param)
+            }
+
+            "force" -> Unit
+
+            else -> return
+        }
         val cur = sphereParamsByObject[objectId] ?: RlvaVisionSphereState(active = true)
         val updated = when (behaviour) {
-            "setsphere_distmin" -> option.toFloatOrNull()?.let { cur.copy(distMinMeters = it.coerceAtLeast(0f)) } ?: cur
+            "setsphere_distmin", "camdrawmin" ->
+                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(distMinMeters = it.coerceAtLeast(0f)) } ?: cur
 
-            "setsphere_distmax" -> option.toFloatOrNull()?.let { cur.copy(distMaxMeters = it.coerceAtLeast(0f)) } ?: cur
+            "setsphere_distmax", "camdrawmax" ->
+                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(distMaxMeters = it.coerceAtLeast(0f)) } ?: cur
 
-            "setsphere_valuemin" -> option.toFloatOrNull()?.let { cur.copy(valueMin = it.coerceIn(0f, 1f)) } ?: cur
+            "setsphere_valuemin", "camdrawalphamin" ->
+                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(valueMin = it.coerceIn(0f, 1f)) } ?: cur
 
-            "setsphere_valuemax" -> option.toFloatOrNull()?.let { cur.copy(valueMax = it.coerceIn(0f, 1f)) } ?: cur
+            "setsphere_valuemax", "camdrawalphamax" ->
+                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(valueMax = it.coerceIn(0f, 1f)) } ?: cur
 
             "setsphere_mode" -> option.toIntOrNull()?.let { cur.copy(mode = it.coerceIn(0, 2)) } ?: cur
 
-            "setsphere_tint" -> {
-                val rgb = option.split('/').mapNotNull { it.toFloatOrNull() }
+            "setsphere_tint", "camdrawcolor" -> {
+                val rgb = option.split('/', ';').mapNotNull { it.trim().toFloatOrNull()?.takeIf { v -> v.isFinite() } }
                 if (rgb.size >= 3) {
                     cur.copy(
                         tintRed = rgb[0].coerceIn(0f, 1f),
@@ -700,6 +759,39 @@ class RlvaEngine(
         }
         sphereParamsByObject[objectId] = updated
     }
+
+    private fun resetSphereParam(objectId: UUID, behaviour: String) {
+        val cur = sphereParamsByObject[objectId] ?: return
+        val defaults = RlvaVisionSphereState(active = cur.active)
+        sphereParamsByObject[objectId] = when (behaviour) {
+            "setsphere_distmin", "camdrawmin" -> cur.copy(distMinMeters = defaults.distMinMeters)
+
+            "setsphere_distmax", "camdrawmax" -> cur.copy(distMaxMeters = defaults.distMaxMeters)
+
+            "setsphere_valuemin", "camdrawalphamin" -> cur.copy(valueMin = defaults.valueMin)
+
+            "setsphere_valuemax", "camdrawalphamax" -> cur.copy(valueMax = defaults.valueMax)
+
+            "setsphere_mode" -> cur.copy(mode = defaults.mode)
+
+            "setsphere_tint", "camdrawcolor" -> cur.copy(
+                tintRed = defaults.tintRed,
+                tintGreen = defaults.tintGreen,
+                tintBlue = defaults.tintBlue,
+            )
+
+            else -> cur
+        }
+    }
+
+    private fun isSphereParamBehaviour(behaviour: String): Boolean = behaviour in SPHERE_PARAM_BEHAVIOURS
+
+    private fun isVisionSphereActivationKey(key: String): Boolean = key == "setsphere" ||
+        key.startsWith("camdrawmin:") ||
+        key.startsWith("camdrawmax:") ||
+        key.startsWith("camdrawalphamin:") ||
+        key.startsWith("camdrawalphamax:") ||
+        key.startsWith("camdrawcolor:")
 
     private fun applyRestriction(objectId: UUID, behaviour: String, option: String, param: String) {
         val normOption = normalizeOption(option)
@@ -1045,15 +1137,15 @@ class RlvaEngine(
         return out
     }
 
-    /** Maximum allowed camera distance in meters (`@camdistmax:<dist>` / `@camzoommax`), or null if unrestricted. */
+    /** Maximum allowed camera distance in meters (`@camdistmax:<dist>`), or null if unrestricted. */
     fun maxCameraDistanceMeters(): Float? {
         if (!enabled) return null
         var limit: Float? = null
         for (set in byObject.values) {
             for (k in set) {
-                if (k.startsWith("camdistmax:") || k.startsWith("camzoommax:")) {
+                if (k.startsWith("camdistmax:")) {
                     val d = k.substringAfter(':').toFloatOrNull()
-                    if (d != null && d >= 0f) {
+                    if (d != null && d.isFinite() && d >= 0f) {
                         limit = minOf(limit ?: d, d)
                     }
                 }
@@ -1062,15 +1154,15 @@ class RlvaEngine(
         return limit
     }
 
-    /** Minimum allowed camera distance in meters (`@camdistmin:<dist>` / `@camzoommin`), or null if unrestricted. */
+    /** Minimum allowed camera distance in meters (`@camdistmin:<dist>`), or null if unrestricted. */
     fun minCameraDistanceMeters(): Float? {
         if (!enabled) return null
         var limit: Float? = null
         for (set in byObject.values) {
             for (k in set) {
-                if (k.startsWith("camdistmin:") || k.startsWith("camzoommin:")) {
+                if (k.startsWith("camdistmin:")) {
                     val d = k.substringAfter(':').toFloatOrNull()
-                    if (d != null && d >= 0f) {
+                    if (d != null && d.isFinite() && d >= 0f) {
                         limit = maxOf(limit ?: d, d)
                     }
                 }
@@ -1079,13 +1171,48 @@ class RlvaEngine(
         return limit
     }
 
-    /** Current aggregated `@setsphere` vision-sphere state, or [RlvaVisionSphereState.INACTIVE] when disabled/clear. */
+    /** Minimum allowed camera FOV zoom factor (`@camzoommin:<factor>`), or null if unrestricted. */
+    fun minCameraZoomFactor(): Float? {
+        if (!enabled) return null
+        var limit: Float? = null
+        for (set in byObject.values) {
+            for (k in set) {
+                if (k.startsWith("camzoommin:")) {
+                    val z = k.substringAfter(':').toFloatOrNull()
+                    if (z != null && z.isFinite() && z > 0f) {
+                        limit = maxOf(limit ?: z, z)
+                    }
+                }
+            }
+        }
+        return limit
+    }
+
+    /** Maximum allowed camera FOV zoom factor (`@camzoommax:<factor>`), or null if unrestricted. */
+    fun maxCameraZoomFactor(): Float? {
+        if (!enabled) return null
+        var limit: Float? = null
+        for (set in byObject.values) {
+            for (k in set) {
+                if (k.startsWith("camzoommax:")) {
+                    val z = k.substringAfter(':').toFloatOrNull()
+                    if (z != null && z.isFinite() && z > 0f) {
+                        limit = minOf(limit ?: z, z)
+                    }
+                }
+            }
+        }
+        return limit
+    }
+
+    /** Current aggregated `@setsphere` / `@camdraw*` vision-sphere state, or [RlvaVisionSphereState.INACTIVE] when disabled/clear. */
     fun visionSphereState(): RlvaVisionSphereState {
-        if (!enabled || !isRestricted("setsphere")) return RlvaVisionSphereState.INACTIVE
+        if (!enabled) return RlvaVisionSphereState.INACTIVE
         val activeConfigs = byObject.entries
-            .filter { (_, set) -> "setsphere" in set }
+            .filter { (_, set) -> set.any { isVisionSphereActivationKey(it) } }
+            .sortedBy { (objId, _) -> objId.toString() }
             .map { (objId, _) -> sphereParamsByObject[objId] ?: RlvaVisionSphereState(active = true) }
-        if (activeConfigs.isEmpty()) return RlvaVisionSphereState(active = true)
+        if (activeConfigs.isEmpty()) return RlvaVisionSphereState.INACTIVE
         val first = activeConfigs.first()
         var distMin = first.distMinMeters
         var distMax = first.distMaxMeters
@@ -1477,6 +1604,20 @@ class RlvaEngine(
             val p = param.trim().lowercase()
             return p == "y" || p == "rem"
         }
+
+        private val SPHERE_PARAM_BEHAVIOURS = setOf(
+            "setsphere_distmin",
+            "setsphere_distmax",
+            "setsphere_valuemin",
+            "setsphere_valuemax",
+            "setsphere_tint",
+            "setsphere_mode",
+            "camdrawmin",
+            "camdrawmax",
+            "camdrawalphamin",
+            "camdrawalphamax",
+            "camdrawcolor",
+        )
 
         /**
          * Canonical RLVa `@getoutfit` wearable order (RLV 2.9.28 / RLVa 2.4.2):
