@@ -50,6 +50,9 @@ material {
         { type : float,  name : uCloudScale },
         { type : float,  name : uCloudVariance },
         { type : float,  name : uBlendFactor },
+        // Tier-gated cloud shading mode: 0.0 = legacy 1-tap self-shadow without cirrus,
+        // 1.0 = 3-tap Beer-powder sun-direction march + high-altitude cirrus parallax deck.
+        { type : float,  name : uCloudQuality },
         { type : sampler2d, name : uCloudNoise },
         { type : sampler2d, name : uCloudNoiseNext }
     ]
@@ -78,13 +81,21 @@ fragment {
         return mix(a, b, materialParams.uBlendFactor);
     }
 
+    // Henyey-Greenstein phase function evaluated in highp to prevent FP16 denominator
+    // underflow or NaN on mobile GPUs when dot(relNorm, uLightNorm) approaches 1.0.
+    highp float hgPhase(highp float cosTheta, highp float g) {
+        highp float g2 = g * g;
+        highp float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4);
+        return (1.0 - g2) / (4.0 * 3.14159265 * denom * sqrt(denom));
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         // cloudsF.glsl:147 — no cloud layer at all below this scale.
         if (materialParams.uCloudScale < 0.001) {
             discard;
         }
-        vec3 dir = normalize(variable_direction.xyz);
+        highp vec3 dir = normalize(variable_direction.xyz);
         // Never draw clouds below or on the horizon (Linkpoint world space is Z-up).
         if (dir.z <= 0.02) {
             discard;
@@ -92,18 +103,18 @@ fragment {
         float horizonFade = smoothstep(0.02, 0.18, dir.z);
 
         // True Z-up overhead cloud dome projection using horizontal (dir.x, dir.y) coordinates.
-        vec2 domePlane = dir.xy / (dir.z + 0.35);
-        vec2 uv = domePlane * 0.5 + 0.5;
-        vec2 uv1 = vec2(-uv.x, uv.y);
+        highp vec2 domePlane = dir.xy / (dir.z + 0.35);
+        highp vec2 uv = domePlane * 0.5 + 0.5;
+        highp vec2 uv1 = vec2(-uv.x, uv.y);
         uv1 = (uv1 - 0.5) / max(materialParams.uCloudScale, 0.05) + 0.5;
         // No scroll term here: the accumulated scroll delta is folded into the
         // bound uCloudPosDensity1.xy (x negated) by EnvironmentRenderer — the
         // viewer has no scroll uniform (design §6, CLOUD_SCROLL resolved), and
         // the `uv1 += d1.xy` below is the only consumer. A separate uniform
         // would leak the scroll into uv3/uv4, where the viewer applies only d2.xy.
-        vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;
-        vec2 uv3 = uv1 * 16.0;
-        vec2 uv4 = uv2 * 16.0;
+        highp vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;
+        highp vec2 uv3 = uv1 * 16.0;
+        highp vec2 uv4 = uv2 * 16.0;
 
         // Relative position on the dome (cloudsF.glsl:169-191), z-up as in atmosphere.glsl.
         // Dome radius 15000, dome clamp 14400 (DOME_OFFSET 0.96 * DOME_RADIUS 15000).
@@ -133,7 +144,26 @@ fragment {
         alpha1 = 1.0 - alpha1 * alpha1;
         alpha1 *= altitudeBlend * horizonFade;
         alpha1 = clamp(alpha1, 0.0, 1.0);
-        if (alpha1 <= 0.001) {
+
+        bool highQualityClouds = materialParams.uCloudQuality >= 0.5;
+        float cirrusAlpha = 0.0;
+        if (highQualityClouds) {
+            // High-altitude cirrus parallax deck: shallower dome projection denominator and
+            // slower scroll scale, reusing uCloudNoise/uCloudNoiseNext (zero extra samplers).
+            highp vec2 cirrusPlane = dir.xy / (dir.z + 0.14);
+            highp vec2 cirrusUv = vec2(-cirrusPlane.x, cirrusPlane.y) * 0.5 + 0.5;
+            cirrusUv = (cirrusUv - 0.5) / max(materialParams.uCloudScale * 1.35, 0.05) + 0.5;
+            cirrusUv += materialParams.uCloudPosDensity1.xy * 0.35 + materialParams.uCloudPosDensity2.xy * 0.15;
+            float cirrusNoise = cloudNoise(cirrusUv * 1.8).x * 0.65 + cloudNoise(cirrusUv * 5.2).x * 0.35;
+            float cirrusMask = smoothstep(0.54, 0.86, cirrusNoise);
+            cirrusAlpha = cirrusMask * clamp(materialParams.uCloudPosDensity1.z, 0.0, 1.0) * 0.38 * altitudeBlend * horizonFade;
+            cirrusAlpha = clamp(cirrusAlpha, 0.0, 1.0);
+        }
+        if (!highQualityClouds) {
+            if (alpha1 <= 0.001) {
+                discard;
+            }
+        } else if (alpha1 <= 0.001 && cirrusAlpha <= 0.001) {
             discard;
         }
 
@@ -145,7 +175,7 @@ fragment {
         // FULL sunlight colour at night too — getSunlightColor() returns mSunlightColor
         // unscaled (llsettingssky.cpp:2169-2172), bound straight into SUNLIGHT_COLOR
         // (llsettingsvo.cpp:782-786) — so there is no moon dimming here: the sun term
-        // dies at night because haze_glow is forced to 0 when uSunMoonGlow < 1.0.
+        // dies at night because hazeGlow is forced to 0 when uSunMoonGlow < 1.0.
         vec3 sunlight = materialParams.uSunlight;
         vec3 lightAtten = (materialParams.uBlueDensity + vec3(materialParams.uHazeDensity * 0.25))
             * (materialParams.uDensityMultiplier * 14400.0);
@@ -154,17 +184,18 @@ fragment {
         vec3 combinedHaze = max(abs(materialParams.uBlueDensity) + vec3(abs(materialParams.uHazeDensity)), vec3(1e-6));
         vec3 blueWeight = materialParams.uBlueDensity / combinedHaze;
         vec3 hazeWeight = vec3(materialParams.uHazeDensity) / combinedHaze;
-        float offAxis = 1.0 / max(1e-6, max(0.0, relNorm.z) + materialParams.uLightNorm.z);
+        highp float offAxis = 1.0 / max(1e-4, max(0.0, relNorm.z) + materialParams.uLightNorm.z);
         sunlight *= exp(-lightAtten * offAxis);
         highp float densityDist = relLen * materialParams.uDensityMultiplier;
         combinedHaze = exp(-combinedHaze * densityDist);
 
-        float hazeGlow = 1.0 - dot(relNorm, materialParams.uLightNorm);
-        hazeGlow = max(hazeGlow, 0.001);
-        hazeGlow *= materialParams.uGlow.x;
-        hazeGlow = pow(hazeGlow, materialParams.uGlow.z);
-        hazeGlow *= materialParams.uSunMoonGlow;
-        hazeGlow = (materialParams.uSunMoonGlow < 1.0) ? 0.0 : (hazeGlow + 0.25);
+        // Dual-lobe Henyey-Greenstein phase function combining a tight forward silver-lining peak
+        // (g = 0.72) and a broad scattering lobe (g = -0.20), gated by uSunMoonGlow for dark nights.
+        highp float cosTheta = clamp(dot(relNorm, materialParams.uLightNorm), -1.0, 1.0);
+        highp float hgForward = hgPhase(cosTheta, 0.72);
+        highp float hgBroad = hgPhase(cosTheta, -0.20);
+        highp float phaseScatter = mix(hgBroad, hgForward, 0.70) * 4.0 * materialParams.uSunMoonGlow;
+        float hazeGlow = (materialParams.uSunMoonGlow < 1.0) ? 0.0 : (phaseScatter + 0.25);
 
         vec3 tmpAmbient = materialParams.uAmbient;
         tmpAmbient += (1.0 - tmpAmbient) * materialParams.uCloudShadow * 0.5;
@@ -176,7 +207,7 @@ fragment {
         // Clouds (cloudsF.glsl:297-329): sunlight re-derived with the flat off-axis term.
         // Same viewer rule as above — the full sunlight colour, no moon dimming.
         sunlight = materialParams.uSunlight;
-        offAxis = 1.0 / max(1e-6, materialParams.uLightNorm.z * 2.0);
+        offAxis = 1.0 / max(1e-4, materialParams.uLightNorm.z * 2.0);
         sunlight *= exp(-lightAtten * offAxis);
 
         vec3 cloudColorSun = (sunlight * hazeGlow) * materialParams.uCloudColor;
@@ -186,16 +217,52 @@ fragment {
         cloudColorAmbient *= combinedHaze;
         cloudColorAmbient += additiveBelowCloud * (1.0 - combinedHaze);
 
-        // Self-shadowed opacity (cloudsF.glsl:380-389).
-        float alpha2 = cloudNoise(uv2).x - 0.5;
-        alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * materialParams.uCloudPosDensity1.z, 1.0);
-        alpha2 = 1.0 - alpha2;
-        alpha2 = 1.0 - alpha2 * alpha2;
+        if (!highQualityClouds) {
+            // Self-shadowed opacity (cloudsF.glsl:380-389): 1-tap path for Low..Mid-High,
+            // DeviceTier.CONSTRAINED, Battery Saver, and thermal throttling.
+            float alpha2 = cloudNoise(uv2).x - 0.5;
+            alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * materialParams.uCloudPosDensity1.z, 1.0);
+            alpha2 = 1.0 - alpha2;
+            alpha2 = 1.0 - alpha2 * alpha2;
 
-        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
-        color = clamp(color, vec3(0.0), vec3(1.0));
-        color *= 2.0;
+            vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+            color = clamp(color, vec3(0.0), vec3(1.0));
+            color *= 2.0;
+            // Premultiply linear HDR RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
+            material.baseColor = vec4(color * getExposure() * alpha1, alpha1);
+            return;
+        }
+
+        // Volumetric 3-tap sun-direction optical depth march with Beer-Lambert attenuation
+        // and Schneider powder edge-contrast term on unconstrained High..Ultra presets.
+        vec3 volColor = vec3(0.0);
+        if (alpha1 > 0.001) {
+            highp vec2 sunStep = vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y);
+            float dScale = 2.5 * materialParams.uCloudPosDensity1.z;
+            float tap1 = clamp(max(cloudNoise(uv1 + sunStep * 0.0125).x - 0.5 + cloudDensity, 0.0) * dScale, 0.0, 1.0);
+            float tap2 = clamp(max(cloudNoise(uv1 + sunStep * 0.0300).x - 0.5 + cloudDensity, 0.0) * dScale, 0.0, 1.0);
+            float tap3 = clamp(max(cloudNoise(uv1 + sunStep * 0.0600).x - 0.5 + cloudDensity, 0.0) * dScale, 0.0, 1.0);
+            float opticalDepth = tap1 * 0.50 + tap2 * 0.35 + tap3 * 0.25;
+            float beer = exp(-opticalDepth * 2.2);
+            float powder = 1.0 - exp(-opticalDepth * 4.0);
+            float beerPowder = mix(beer * 2.0 * powder, beer, clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));
+            float transmittance = clamp(beerPowder, 0.08, 1.0);
+            float coreShade = mix(1.0, 0.65, clamp(opticalDepth, 0.0, 1.0));
+            volColor = cloudColorSun * transmittance + cloudColorAmbient * coreShade;
+            volColor = clamp(volColor, vec3(0.0), vec3(4.0)) * 2.0;
+        }
+
+        float outAlpha = alpha1;
+        if (cirrusAlpha > 0.001) {
+            vec3 cirrusColor = clamp(cloudColorSun * 0.85 + cloudColorAmbient * 1.15, vec3(0.0), vec3(4.0)) * 2.0;
+            float combinedAlpha = alpha1 + cirrusAlpha * (1.0 - alpha1);
+            volColor = (volColor * alpha1 + cirrusColor * cirrusAlpha * (1.0 - alpha1)) / max(combinedAlpha, 1e-4);
+            outAlpha = clamp(combinedAlpha, 0.0, 1.0);
+        }
+
+        // Clamp final pre-exposure linear HDR radiance to a finite ceiling for FP16 HDR buffers.
+        volColor = clamp(volColor, vec3(0.0), vec3(8.0));
         // Premultiply linear HDR RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
-        material.baseColor = vec4(color * getExposure() * alpha1, alpha1);
+        material.baseColor = vec4(volColor * getExposure() * outAlpha, outAlpha);
     }
 }

@@ -1048,6 +1048,95 @@ class OfflineOutboxStoreTest {
     }
 
     @Test
+    fun updateStudioBuildSyncRetargetsRegionClearsStaleHandleParcelAndQuotedFee() {
+        val rootDir = File(tempFolder.root, "offline_outbox_retarget")
+        val key = newAesKey()
+        val store1 = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_builder"
+
+        val enqueued = (
+            store1.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-retarget",
+                projectName = "Harbor Dock",
+                pfsFilePath = "/app/files/offline_outbox/proj-retarget.pfs",
+                targetRegionName = "Ahern",
+                targetRegionHandle = 123456789L,
+                targetParcelName = "Welcome Area",
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 10,
+                conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.SKIP_CONFLICTS,
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        // Mark failed with a quoted upload fee and verify it persists across encrypted reload.
+        val failed = store1.markStatus(
+            accountScope = scope,
+            itemId = enqueued.id,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+            lastQuotedUploadFeeLinden = 40,
+        )
+        assertTrue(failed is OfflineOutboxResult.Ok)
+        val reloadedFailed = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key }).loadItems(scope).single()
+        assertEquals(40, reloadedFailed.lastQuotedUploadFeeLinden)
+
+        // Updating with the same region name (case-insensitive) preserves handle & parcel, preserves SKIP_CONFLICTS,
+        // and clears the stale quoted fee.
+        val sameRegionUpdate = (
+            store1.updateStudioBuildSync(
+                accountScope = scope,
+                itemId = enqueued.id,
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 40,
+                conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.SKIP_CONFLICTS,
+                targetRegionName = "ahern",
+            ) as OfflineOutboxResult.Ok
+            ).value
+        assertEquals(null, sameRegionUpdate.lastQuotedUploadFeeLinden)
+        val sameRegionPayload = sameRegionUpdate.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("ahern", sameRegionPayload.targetRegionName)
+        assertEquals(123456789L, sameRegionPayload.targetRegionHandle)
+        assertEquals("Welcome Area", sameRegionPayload.targetParcelName)
+        assertEquals(
+            app.linkpoint.core.scene.StudioBuildConflictResolution.SKIP_CONFLICTS,
+            sameRegionPayload.conflictResolution,
+        )
+
+        // Changing targetRegionName clears stale handle & parcel.
+        val retargeted = (
+            store1.updateStudioBuildSync(
+                accountScope = scope,
+                itemId = enqueued.id,
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 40,
+                conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.SKIP_CONFLICTS,
+                targetRegionName = "Morris",
+            ) as OfflineOutboxResult.Ok
+            ).value
+        val retargetedPayload = retargeted.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("Morris", retargetedPayload.targetRegionName)
+        assertEquals(null, retargetedPayload.targetRegionHandle)
+        assertEquals(null, retargetedPayload.targetParcelName)
+
+        // Clearing targetRegionName to blank persists null ("Any region").
+        val cleared = (
+            store1.updateStudioBuildSync(
+                accountScope = scope,
+                itemId = enqueued.id,
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 40,
+                conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+                targetRegionName = "   ",
+            ) as OfflineOutboxResult.Ok
+            ).value
+        val clearedPayload = cleared.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals(null, clearedPayload.targetRegionName)
+        assertEquals(null, clearedPayload.targetRegionHandle)
+        assertEquals(null, clearedPayload.targetParcelName)
+    }
+
+    @Test
     fun recoversFromInvalidatedAliasClearsUnreadableEnvelopesAndPersistsNewItemsAndPeers() {
         val rootDir = File(tempFolder.root, "offline_outbox_alias_recovery")
         val backend = FakeKeyStoreKeyBackend()

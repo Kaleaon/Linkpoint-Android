@@ -737,7 +737,6 @@ private fun ConferenceChatComposerSection(
         },
         hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(conference.title)),
         errorMessage = conferenceError,
-        onFocusChange = { host.worldInput.textInputFocused = it },
         dictationKey = conferenceDraftKey,
         canAutoSend = true,
         onDictationError = { conferenceError = it },

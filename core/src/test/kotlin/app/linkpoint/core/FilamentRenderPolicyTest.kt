@@ -2871,4 +2871,54 @@ class FilamentRenderPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `resolveViewBufferAndDithering covers all device tiers throttling and software-GL states`() {
+        val constrained = FilamentRenderPolicy.resolveViewBufferAndDithering(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+            reducedQuality = false,
+        )
+        assertEquals(FilamentQualityLevel.MEDIUM, constrained.hdrColorBufferQuality)
+        assertEquals(FilamentDithering.NONE, constrained.dithering)
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = tier,
+                postProcessingSupported = true,
+                reducedQuality = false,
+            )
+            assertEquals("$tier normal HDR", FilamentQualityLevel.HIGH, normal.hdrColorBufferQuality)
+            assertEquals("$tier normal dithering", RenderTierPolicy.forTier(tier).dithering, normal.dithering)
+            assertEquals("$tier normal dithering is TEMPORAL", FilamentDithering.TEMPORAL, normal.dithering)
+
+            val reduced = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = tier,
+                postProcessingSupported = true,
+                reducedQuality = true,
+            )
+            assertEquals("$tier reducedQuality HDR", FilamentQualityLevel.MEDIUM, reduced.hdrColorBufferQuality)
+            assertEquals("$tier reducedQuality dithering", FilamentDithering.NONE, reduced.dithering)
+        }
+
+        for (tier in DeviceTier.entries) {
+            for (reducedQuality in listOf(false, true)) {
+                val noPostFx = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                    deviceTier = tier,
+                    postProcessingSupported = false,
+                    reducedQuality = reducedQuality,
+                )
+                assertEquals(
+                    "$tier reducedQuality=$reducedQuality noPostFx HDR",
+                    FilamentQualityLevel.LOW,
+                    noPostFx.hdrColorBufferQuality,
+                )
+                assertEquals(
+                    "$tier reducedQuality=$reducedQuality noPostFx dithering",
+                    FilamentDithering.NONE,
+                    noPostFx.dithering,
+                )
+            }
+        }
+    }
 }

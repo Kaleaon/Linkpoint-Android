@@ -117,6 +117,19 @@ enum class FilamentQualityLevel {
     ULTRA,
 }
 
+/**
+ * Shared pure-Kotlin policy for Filament `View.RenderQuality.hdrColorBuffer` precision and
+ * `View.Dithering` across the main world renderer and all secondary 3D views.
+ *
+ * Keeps HDR framebuffer precision and temporal dithering consistent across device tiers,
+ * power/thermal throttling states, and software OpenGL ES renderers without Android or
+ * Filament JNI dependencies.
+ */
+data class FilamentViewBufferDitheringPlan(
+    val hdrColorBufferQuality: FilamentQualityLevel,
+    val dithering: FilamentDithering,
+)
+
 /** Filament `View.ShadowType` policy mirror in pure Kotlin. */
 enum class FilamentShadowType {
     PCF,
@@ -474,6 +487,47 @@ object FilamentRenderPolicy {
         thermalThrottling = thermalThrottling,
         conserveMode = conserveMode,
     )
+
+    /**
+     * Resolve the baseline Filament `View.RenderQuality.hdrColorBuffer` precision and
+     * `View.Dithering` mode from [deviceTier], [postProcessingSupported], and [reducedQuality]
+     * (active Battery Saver, `AndroidGameMode.BATTERY`, thermal throttling, GPU overload, or
+     * budget conservation).
+     *
+     * - When [postProcessingSupported] is `false` (software OpenGL ES), returns
+     *   [FilamentQualityLevel.LOW] HDR buffer precision and [FilamentDithering.NONE].
+     * - When [deviceTier] is [DeviceTier.CONSTRAINED] or [reducedQuality] is `true`, returns
+     *   [FilamentQualityLevel.MEDIUM] (32-bit `R11F_G11F_B10F`) and [FilamentDithering.NONE].
+     * - Otherwise returns [FilamentQualityLevel.HIGH] (64-bit `RGBA16F`) and
+     *   `RenderTierPolicy.forTier(deviceTier).dithering` ([FilamentDithering.TEMPORAL] on
+     *   `STANDARD` and `HIGH_END`).
+     */
+    fun resolveViewBufferAndDithering(
+        deviceTier: DeviceTier,
+        postProcessingSupported: Boolean = true,
+        reducedQuality: Boolean = false,
+    ): FilamentViewBufferDitheringPlan {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val hdrColorBufferQuality = when {
+            !postProcessingSupported -> FilamentQualityLevel.LOW
+
+            reducedQuality ||
+                deviceTier == DeviceTier.CONSTRAINED ||
+                !tierPolicy.allowHeavyPostAndAa ||
+                tierPolicy.hdrColorBufferQuality < FilamentQualityLevel.HIGH -> FilamentQualityLevel.MEDIUM
+
+            else -> FilamentQualityLevel.HIGH
+        }
+        val dithering = if (!postProcessingSupported || reducedQuality) {
+            FilamentDithering.NONE
+        } else {
+            tierPolicy.dithering
+        }
+        return FilamentViewBufferDitheringPlan(
+            hdrColorBufferQuality = hdrColorBufferQuality,
+            dithering = dithering,
+        )
+    }
 
     /**
      * Map a [ToneMapperCurve] to its canonical telemetry label for [RenderPipelineTelemetry].

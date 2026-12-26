@@ -4195,6 +4195,14 @@ class WorldRenderOptimizationTest {
 
             assertEquals("$label profile HDR must be MEDIUM", FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
             assertEquals("$label view HDR must be MEDIUM", FilamentQualityLevel.MEDIUM, resolvedHdr)
+            val resolvedNoPostFxHdr = resolveWorldViewHdrColorBufferQuality(
+                viewQuality = viewQuality,
+                profile = profile,
+                powerPolicy = powerPolicy,
+                deviceTier = tier,
+                postProcessingSupported = false,
+            )
+            assertEquals("$label no-postFx view HDR must be LOW", FilamentQualityLevel.LOW, resolvedNoPostFxHdr)
             assertFalse("$label profile SSAO must be disabled", profile.ssaoEnabled)
             assertFalse("$label view SSAO must be disabled", resolvedSsao.enabled)
             assertEquals("$label profile upsampling must be LOW", FilamentQualityLevel.LOW, profile.ssaoUpsampling)

@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +59,17 @@ internal fun AutoReplaceSettingsDialogHost(
         ),
         hingeSafe = false,
     ) { dismiss ->
+        val currentHost by rememberUpdatedState(host)
+        val currentDismiss by rememberUpdatedState(dismiss)
+        val settingsContent = remember {
+            movableContentOf<Boolean> { embeddedInModal ->
+                AutoReplaceSettingsScreen(
+                    host = currentHost,
+                    onBack = { currentDismiss() },
+                    embeddedInModal = embeddedInModal,
+                )
+            }
+        }
         HingeSafeModalFrame(
             paneContentAlignment = Alignment.Center,
             fillWindowWhenUnconstrained = isTabletOrDesktop,
@@ -104,18 +119,11 @@ internal fun AutoReplaceSettingsDialogHost(
                             }
                             .testTag("auto_replace_settings_modal_frame"),
                     ) {
-                        AutoReplaceSettingsScreen(
-                            host = host,
-                            onBack = dismiss,
-                            embeddedInModal = true,
-                        )
+                        settingsContent(true)
                     }
                 }
             } else {
-                AutoReplaceSettingsScreen(
-                    host = host,
-                    onBack = dismiss,
-                )
+                settingsContent(false)
             }
         }
     }

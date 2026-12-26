@@ -279,6 +279,8 @@ sealed class AssetInspection {
         val diagnostics: MeshAssetDiagnosticReport,
         val meshUploadOptions: MeshUploadOptions = MeshUploadOptions(),
         val embeddedTextures: List<ByteArray> = emptyList(),
+        val transcodedEmbeddedTextures: List<ByteArray>? = null,
+        val quotedAssetResourcesXml: ByteArray? = null,
     ) : AssetInspection()
 
     data class Image(
@@ -535,7 +537,7 @@ object AssetUploadLogic {
     }
 
     /** True when [headerBytes] begins with the raw ISO 15444-1 JPEG2000 codestream SOC marker (`0xFF 0x4F`). */
-    fun isRawJ2cHeader(headerBytes: ByteArray): Boolean = headerBytes.size >= 2 && headerBytes[0] == 0xFF.toByte() && headerBytes[1] == 0x4F.toByte()
+    fun isRawJ2cHeader(headerBytes: ByteArray): Boolean = MeshUploadEncoder.isJpeg2000Codestream(headerBytes)
 
     /** Detect a display format label from leading [headerBytes] (at least 12 bytes) and [fileName]. */
     fun detectImageFormatLabel(headerBytes: ByteArray, fileName: String): String {
@@ -668,9 +670,29 @@ object AssetUploadLogic {
     /** Auto-detect the best [UploadAssetKind] from file name and leading magic bytes. */
     fun detectKind(fileName: String, bytes: ByteArray, fallback: UploadAssetKind): UploadAssetKind = detectKindOrNull(fileName, bytes) ?: fallback
 
+    private fun parseConvertedColladaGlbToZUp(
+        glbBytes: ByteArray,
+        modelName: String,
+        sourceUpAxis: String,
+        convertToYUp: Boolean,
+    ): MeshUploadEncoder.ParsedModel {
+        val axis = sourceUpAxis.trim().uppercase()
+        val isGlbYUp = convertToYUp || axis == "Y_UP"
+        val parsed = MeshUploadEncoder.parseGlb(
+            bytes = glbBytes,
+            fileName = "$modelName.glb",
+            convertYUpToZUp = isGlbYUp,
+        )
+        return if (!convertToYUp && axis == "X_UP") {
+            MeshUploadEncoder.normalizeModelToZUp(parsed, sourceUpAxis = "X_UP")
+        } else {
+            parsed
+        }
+    }
+
     /**
      * Validate byte-size and submesh vertex limits (`<= 65535` vertices/submesh) for a custom local
-     * LOD or physics mesh file (`.dae`, `.glb`, or `.gltf`) and return its [MeshUploadEncoder.ParsedModel].
+     * LOD or physics mesh file (`.dae`, `.glb`, or `.gltf`) and return its Z-up [MeshUploadEncoder.ParsedModel].
      */
     fun parseAndValidateCustomMeshFile(
         bytes: ByteArray,
@@ -683,7 +705,12 @@ object AssetUploadLogic {
         require(bytes.size <= maxBytes) { formatTooLargeError(UploadAssetKind.MESH, maxBytes) }
         val parsed = if (isColladaSource(fileName, bytes)) {
             val converted = ColladaToGltfConverter.convert(bytes, fileName, colladaOptions)
-            MeshUploadEncoder.parseGlb(converted.glbBytes, "${converted.modelName}.glb")
+            parseConvertedColladaGlbToZUp(
+                glbBytes = converted.glbBytes,
+                modelName = converted.modelName,
+                sourceUpAxis = converted.sourceUpAxis,
+                convertToYUp = colladaOptions.convertToYUp,
+            )
         } else {
             MeshUploadEncoder.parseModel(bytes, fileName)
         }
@@ -716,7 +743,12 @@ object AssetUploadLogic {
         } else {
             converted.glbBytes
         }
-        val verifiedModel = MeshUploadEncoder.parseGlb(glbBytes, "${converted.modelName}.glb")
+        val verifiedModel = parseConvertedColladaGlbToZUp(
+            glbBytes = glbBytes,
+            modelName = converted.modelName,
+            sourceUpAxis = converted.sourceUpAxis,
+            convertToYUp = options.convertToYUp,
+        )
         val embeddedTextures = MeshUploadEncoder.extractEmbeddedTexturesFromGltf(glbBytes, "${converted.modelName}.glb")
         val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(verifiedModel, meshUploadOptions)
         return AssetInspection.Mesh(
@@ -783,7 +815,43 @@ object AssetUploadLogic {
             llMeshBytes = lodPackage.llMeshBytes,
             lodPackage = lodPackage,
             meshUploadOptions = meshUploadOptions,
+            quotedAssetResourcesXml = null,
         )
+    }
+
+    /**
+     * Lazily resolve embedded mesh textures for Step 1 / Step 2 `asset_resources`.
+     *
+     * - When [includeTextures] is `false` or the mesh has no embedded textures, skips transcoding
+     *   entirely and returns an empty list.
+     * - When [AssetInspection.Mesh.transcodedEmbeddedTextures] is already populated, reuses the
+     *   cached `.j2c` codestreams without invoking [textureTranscoder] again.
+     * - Already-valid `.j2c` codestreams (`0xFF 0x4F`) pass through without re-encoding.
+     */
+    suspend fun resolveMeshEmbeddedTexturesForUpload(
+        mesh: AssetInspection.Mesh,
+        includeTextures: Boolean,
+        textureTranscoder: (suspend (index: Int, rawBytes: ByteArray) -> ByteArray)? = null,
+    ): Pair<AssetInspection.Mesh, List<ByteArray>> {
+        if (!includeTextures || mesh.embeddedTextures.isEmpty()) {
+            return mesh to emptyList()
+        }
+        val cached = mesh.transcodedEmbeddedTextures
+        if (cached != null) {
+            return mesh to cached
+        }
+        val transcoded = if (textureTranscoder != null) {
+            mesh.embeddedTextures.mapIndexed { idx, raw ->
+                if (raw.isEmpty() || MeshUploadEncoder.isJpeg2000Codestream(raw)) {
+                    raw
+                } else {
+                    textureTranscoder(idx, raw)
+                }
+            }
+        } else {
+            mesh.embeddedTextures
+        }
+        return mesh.copy(transcodedEmbeddedTextures = transcoded) to transcoded
     }
 
     /**
@@ -1478,16 +1546,31 @@ object AssetUploadLogic {
         permMask: Int,
         meshIncompleteMsg: String,
         meshUploadOptions: MeshUploadOptions? = null,
+        textureTranscoder: (suspend (index: Int, rawBytes: ByteArray) -> ByteArray)? = null,
+        onMeshPreparedForQuote: ((AssetInspection.Mesh) -> Unit)? = null,
     ): AssetUploadQuote = when (kind) {
         UploadAssetKind.MESH -> {
             val mesh = inspection as? AssetInspection.Mesh ?: error(meshIncompleteMsg)
             val effectiveOptions = meshUploadOptions ?: mesh.meshUploadOptions
+            val (meshWithTextures, activeTextures) = resolveMeshEmbeddedTexturesForUpload(
+                mesh = mesh,
+                includeTextures = effectiveOptions.includeTextures,
+                textureTranscoder = textureTranscoder,
+            )
             val resources = MeshUploadEncoder.buildAssetResources(
-                model = mesh.parsedModel,
-                llMeshBytes = mesh.llMeshBytes,
-                boundsSize = mesh.lodPackage.boundsSize,
-                embeddedTextures = if (effectiveOptions.includeTextures) mesh.embeddedTextures else emptyList(),
+                model = meshWithTextures.parsedModel,
+                llMeshBytes = meshWithTextures.llMeshBytes,
+                boundsSize = meshWithTextures.lodPackage.boundsSize,
+                embeddedTextures = activeTextures,
                 options = effectiveOptions,
+                resolvedFaces = mesh.lodPackage.resolvedFaces,
+            )
+            val serializedResourcesXml = MeshUploadEncoder.serializeAssetResourcesXml(resources)
+            onMeshPreparedForQuote?.invoke(
+                meshWithTextures.copy(
+                    meshUploadOptions = effectiveOptions,
+                    quotedAssetResourcesXml = serializedResourcesXml,
+                ),
             )
             session.requestMeshUploadQuote(
                 name = cleanName,
@@ -1551,7 +1634,29 @@ object AssetUploadLogic {
         inspection: AssetInspection?,
         rawBytes: ByteArray?,
     ): ByteArray? = when (kind) {
-        UploadAssetKind.MESH -> (inspection as? AssetInspection.Mesh)?.llMeshBytes
+        UploadAssetKind.MESH -> {
+            val mesh = inspection as? AssetInspection.Mesh
+            if (mesh == null) {
+                null
+            } else {
+                mesh.quotedAssetResourcesXml ?: run {
+                    val effectiveOptions = mesh.meshUploadOptions
+                    val activeTextures = if (effectiveOptions.includeTextures) {
+                        mesh.transcodedEmbeddedTextures ?: mesh.embeddedTextures
+                    } else {
+                        emptyList()
+                    }
+                    val resources = MeshUploadEncoder.buildAssetResources(
+                        model = mesh.parsedModel,
+                        llMeshBytes = mesh.llMeshBytes,
+                        boundsSize = mesh.lodPackage.boundsSize,
+                        embeddedTextures = activeTextures,
+                        options = effectiveOptions,
+                    )
+                    MeshUploadEncoder.serializeAssetResourcesXml(resources)
+                }
+            }
+        }
 
         UploadAssetKind.IMAGE -> (inspection as? AssetInspection.Image)?.encodedJ2cBytes
 

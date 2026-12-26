@@ -1073,6 +1073,7 @@ private fun MoreHubTile(
                     containerColor = tileSurfaceColor,
                     colorScheme = cs,
                     cutSize = 5.dp,
+                    highContrast = LocalLinkpointLook.current.highContrast,
                 )
             }
 
@@ -1760,6 +1761,7 @@ internal fun MoreProfileCard(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
+                    highContrast = look.highContrast,
                 )
                 Modifier.cyberpunkTacticalFrame(
                     borderColor = tactical.border,

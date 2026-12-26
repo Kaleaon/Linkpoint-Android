@@ -1895,6 +1895,11 @@ class OfflineDressingRoomRenderer(
         } else {
             View.AntiAliasing.NONE
         }
+        applyFilamentViewBufferAndDithering(
+            view = v,
+            hdrColorBufferQuality = nextProfile.hdrColorBufferQuality,
+            dithering = nextProfile.dithering,
+        )
         val resProfile = nextProfile.resolutionProfile
         dynResOptions.enabled = resProfile.enabled
         dynResOptions.minScale = resProfile.minScale
