@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -526,7 +525,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                         .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_mesh_diag_cd) }
                         .testTag("mesh_diag_send_endpoint_button"),
                 ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                    Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         stringResource(

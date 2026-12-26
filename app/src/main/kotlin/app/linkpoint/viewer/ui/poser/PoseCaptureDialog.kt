@@ -32,11 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,6 +79,7 @@ import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.CameraXLensFallbackPolicy
@@ -519,7 +518,7 @@ fun PoseCaptureDialog(
                             .testTag(if (isRecording) "poser_capture_record_stop_button" else "poser_capture_record_start_button"),
                     ) {
                         Icon(
-                            imageVector = if (isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                            imageVector = if (isRecording) LinkpointIcons.Media.Stop else Icons.Filled.FiberManualRecord,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -784,7 +783,7 @@ fun PoseCaptureDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_capture_live_camera_button"),
                 ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_poser_capture_camera_live))
                 }

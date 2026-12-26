@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -552,7 +551,7 @@ internal fun WorldDropAction.overlayIcon(): ImageVector = when (this) {
 }
 
 internal fun ChatDropAction.overlayIcon(): ImageVector = when (this) {
-    is ChatDropAction.InsertLandmarkSlurl -> Icons.Filled.Place
+    is ChatDropAction.InsertLandmarkSlurl -> LinkpointIcons.World.LocationPlace
     is ChatDropAction.ShareItemWithImRecipient -> LinkpointIcons.Action.Share
     is ChatDropAction.Rejected -> LinkpointIcons.Action.BlockBan
 }

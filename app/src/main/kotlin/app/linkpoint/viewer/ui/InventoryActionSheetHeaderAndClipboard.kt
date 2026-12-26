@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
@@ -203,7 +202,7 @@ internal fun InventoryActionSheetDestructiveActions(
             },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteSweep,
+                    LinkpointIcons.Action.ClearList,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -219,7 +218,7 @@ internal fun InventoryActionSheetDestructiveActions(
             },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteSweep,
+                    LinkpointIcons.Action.ClearList,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )

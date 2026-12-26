@@ -19,9 +19,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material3.ButtonDefaults
@@ -312,7 +309,7 @@ internal fun CacheOperationStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CheckCircle,
+                        imageVector = LinkpointIcons.Status.CheckCircle,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp),
@@ -346,7 +343,7 @@ internal fun CacheOperationStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ErrorOutline,
+                        imageVector = LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         tint = cs.error,
                         modifier = Modifier.size(16.dp),
@@ -1277,7 +1274,7 @@ private fun CacheBackgroundMaintenancePanel(
                 .testTag("settings_cache_purge_now"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+            Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_purge_older_assets_now))
         }

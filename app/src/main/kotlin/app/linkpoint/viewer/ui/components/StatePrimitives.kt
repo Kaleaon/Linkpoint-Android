@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
@@ -81,7 +80,7 @@ object StatePrimitivesDefaults {
     fun defaultIcon(kind: StateBlockKind): ImageVector = when (kind) {
         StateBlockKind.EMPTY -> LinkpointIcons.Comms.Inbox
         StateBlockKind.LOADING -> Icons.Filled.HourglassEmpty
-        StateBlockKind.ERROR -> Icons.Filled.ErrorOutline
+        StateBlockKind.ERROR -> LinkpointIcons.Status.ErrorOutline
         StateBlockKind.OFFLINE -> LinkpointIcons.Status.CloudOffline
         StateBlockKind.STALE -> LinkpointIcons.Nav.History
     }
@@ -139,7 +138,7 @@ fun LinkpointStateBlock(
         StateBlockKind.STALE -> cs.onSurfaceVariant
     }
     val containerColor: Color? = when (kind) {
-        StateBlockKind.ERROR -> cs.subtleContainerTint(ContainerTone.ERROR)
+        StateBlockKind.ERROR -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
         else -> null
     }
     val borderStroke: BorderStroke? = if (kind == StateBlockKind.ERROR && look.cardBorder != null) {

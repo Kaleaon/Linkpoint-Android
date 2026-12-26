@@ -48,7 +48,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -298,7 +298,7 @@ internal fun InboundShareDestinationSheetContent(
                 ShareDestinationRow(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
                     subtitle = stringResource(R.string.inbound_share_dest_local_chat_subtitle),
-                    badgeBackground = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    badgeBackground = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                     badgeBorder = cs.primary,
                     badgeContent = {
                         Icon(
@@ -324,9 +324,9 @@ internal fun InboundShareDestinationSheetContent(
                         val isGroup = dest is ShareConversationDestination.GroupChat
                         val initials = ConversationBubblePolicy.initialsFor(dest.displayName)
                         val badgeBg = if (isGroup) {
-                            cs.subtleContainerTint(ContainerTone.PRIMARY)
+                            cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                         } else {
-                            cs.subtleContainerTint(ContainerTone.SECONDARY)
+                            cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
                         }
                         val badgeBorder = if (isGroup) {
                             cs.primary

@@ -774,6 +774,12 @@ data class DirLandResult(
     val actualArea: Int,
 )
 
+fun decodeEventMaturityLabel(eventFlags: Long): String = when {
+    (eventFlags and 0x02L) != 0L -> "Adult"
+    (eventFlags and 0x01L) != 0L -> "Moderate"
+    else -> "General"
+}
+
 data class DirEventResult(
     val ownerId: UUID,
     val name: String,
@@ -781,7 +787,9 @@ data class DirEventResult(
     val date: String,
     val unixTime: Long,
     val eventFlags: Long,
-)
+) {
+    val maturityLabel: String get() = decodeEventMaturityLabel(eventFlags)
+}
 
 data class DirGroupResult(
     val groupId: UUID,
@@ -805,7 +813,11 @@ data class DirClassifiedResult(
     val creationDate: Long,
     val expirationDate: Long,
     val priceForListing: Int,
-)
+    val classifiedFlags: Int = 0,
+) {
+    val isMature: Boolean get() = (classifiedFlags and 0x02) != 0
+    val isAutoRenew: Boolean get() = (classifiedFlags and 0x20) != 0
+}
 
 /** Land Sales search type (`ST_*` constants from Second Life `llqueryflags.h`). */
 enum class GridSearchLandType(
@@ -1444,10 +1456,5 @@ data class EventDirectoryInfo(
                 0L
             }
     val maturityLabel: String
-        get() =
-            when {
-                (eventFlags and 0x02L) != 0L -> "Adult"
-                (eventFlags and 0x01L) != 0L -> "Moderate"
-                else -> "General"
-            }
+        get() = decodeEventMaturityLabel(eventFlags)
 }

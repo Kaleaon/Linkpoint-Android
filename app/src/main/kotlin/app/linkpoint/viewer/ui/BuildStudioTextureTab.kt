@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +56,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -1708,7 +1707,7 @@ private fun BuildStudioLegacyTextureCard(
             if (isLocalLegacyTexture && parsedLegacyUuid != null) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                     shape = MaterialTheme.shapes.small,
                     borderColor = cs.tertiary,
                     modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
@@ -1738,7 +1737,7 @@ private fun BuildStudioLegacyTextureCard(
                                             .testTag("build_local_tex_upload"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.CloudUpload,
+                                            imageVector = LinkpointIcons.System.CloudUpload,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )

@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -86,7 +85,7 @@ internal fun SharedCachePurgeActionRow(
                 .testTag(clearCurrentGridTestTag),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+            Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
         }
@@ -102,7 +101,7 @@ internal fun SharedCachePurgeActionRow(
                 .testTag(clearAllGridsTestTag),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+            Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
         }

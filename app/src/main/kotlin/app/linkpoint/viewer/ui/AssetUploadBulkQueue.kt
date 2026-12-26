@@ -21,8 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
@@ -67,7 +65,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -962,9 +960,9 @@ private fun BulkUploadQueueRow(
     val canEdit = !busy && !isUploaded && item.skipReason == null && item.kind != null && item.kind != UploadAssetKind.MESH
 
     val rowBackground = when {
-        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
-        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
-        isUploaded -> cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
+        isSkipped -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
+        isFailed -> cs.themedSubtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
+        isUploaded -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
         else -> cs.surfaceContainerLow
     }
 
@@ -1118,8 +1116,8 @@ private fun BulkQueueItemThumbnail(
         else -> cs.outlineVariant
     }
     val boxBg = when {
-        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY)
-        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR)
+        isSkipped -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
+        isFailed -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
         else -> cs.surfaceContainerHigh
     }
     ThemedSurface(
@@ -1159,7 +1157,7 @@ private fun BulkQueueItemThumbnail(
                     )
                     if (isUploaded) {
                         Icon(
-                            imageVector = Icons.Filled.CheckCircle,
+                            imageVector = LinkpointIcons.Status.CheckCircle,
                             contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
                             tint = lp.ok,
                             modifier = Modifier
@@ -1172,7 +1170,7 @@ private fun BulkQueueItemThumbnail(
 
                 else -> {
                     Icon(
-                        imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+                        imageVector = if (isUploaded) LinkpointIcons.Status.CheckCircle else bulkIconForKind(item.kind),
                         contentDescription = null,
                         tint = if (isUploaded) lp.ok else cs.primary,
                         modifier = Modifier.size(22.dp),
@@ -1550,7 +1548,7 @@ internal fun BulkUploadBottomTray(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("bulk_confirm_upload_btn"),
             ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = ctaLabel,

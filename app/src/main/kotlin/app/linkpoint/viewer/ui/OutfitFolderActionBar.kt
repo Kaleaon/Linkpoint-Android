@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -191,7 +189,7 @@ internal fun OutfitFolderActionBar(
                             text = { Text(removeLabel) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.RemoveCircleOutline,
+                                    imageVector = LinkpointIcons.Action.RemoveCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -292,7 +290,7 @@ internal fun OutfitFolderActionBar(
                 )
                 ThemedHudChip(
                     label = removeLabel,
-                    icon = Icons.Filled.RemoveCircleOutline,
+                    icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = enabled,
                     accessibilityLabel = resolvedRemoveA11y,
                     onClick = onRemove,
