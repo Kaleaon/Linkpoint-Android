@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1934,7 +1935,13 @@ private fun MinimapCoordinateHeader(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .linkpointFocusableHeader(headerFocusRequester)
+            .linkpointFocusableHeader(
+                focusRequester = headerFocusRequester,
+                contentPadding = PaddingValues(
+                    horizontal = app.linkpoint.viewer.ui.components.AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+                    vertical = 0.dp,
+                ),
+            )
             .testTag("minimap_coords_label"),
     )
 }

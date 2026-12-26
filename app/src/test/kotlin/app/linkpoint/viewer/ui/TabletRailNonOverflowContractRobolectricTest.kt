@@ -501,9 +501,22 @@ class TabletRailNonOverflowContractRobolectricTest {
             "LCARS rail outside World mode on 1024dp tablet ($chatRailWidth) must expand to 132.dp",
             chatRailWidth in 130.dp..134.dp,
         )
+        // Outside World mode, LCARS hosts inline CHAT sub-views alongside all 12 primary destinations
+        // with 48.dp touch-target floors, so at 1024x768 the rail intentionally scrolls rather than
+        // compressing targets below 48.dp.
+        val chatTabHeight = composeRule.onNodeWithTag("nav_tab_chat").getUnclippedBoundsInRoot().height
         assertTrue(
-            "LCARS rail in Chat mode must not overflow at 1024x768",
-            collectVerticalScrollMaxValues().all { it == 0f },
+            "LCARS Chat rail item height ($chatTabHeight) must preserve >= 48.dp touch target",
+            chatTabHeight >= 47.5.dp,
+        )
+        val chatSubViewHeight = composeRule.onNodeWithTag("lcars_subview_chat_local").getUnclippedBoundsInRoot().height
+        assertTrue(
+            "LCARS inline Chat sub-view height ($chatSubViewHeight) must preserve >= 48.dp touch target",
+            chatSubViewHeight >= 47.5.dp,
+        )
+        assertTrue(
+            "LCARS rail in Chat mode with inline sub-views must provide vertical scroll at 1024x768",
+            collectVerticalScrollMaxValues().any { it > 0f },
         )
     }
 

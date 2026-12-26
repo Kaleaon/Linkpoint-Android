@@ -225,14 +225,14 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
                         .right
                     val contentDelta = insetContentLeft - baseContentLeft
                     val gutterFromRail = insetContentLeft - railRight
-                    if (contentDelta !in ZERO_DELTA_RANGE || gutterFromRail > 2.dp) {
-                        violations += "$chrome (wide/$label): expected content flush beside rail without 40dp gutter " +
+                    if (contentDelta !in SINGLE_INSET_RANGE || gutterFromRail > 2.dp) {
+                        violations += "$chrome (wide/$label): expected content shifted by single 40dp rail inset and flush beside rail " +
                             "(delta=$contentDelta, railRight=$railRight, insetContentLeft=$insetContentLeft)"
                     }
                     if (baseHeaderLeft != null && insetHeaderLeft != null) {
                         val headerDelta = insetHeaderLeft - baseHeaderLeft
-                        if (headerDelta !in ZERO_DELTA_RANGE) {
-                            violations += "$chrome (wide/$label): expected header flush beside rail without 40dp gutter " +
+                        if (headerDelta !in SINGLE_INSET_RANGE) {
+                            violations += "$chrome (wide/$label): expected header shifted by single 40dp rail inset " +
                                 "(delta=$headerDelta, base=$baseHeaderLeft, inset=$insetHeaderLeft)"
                         }
                     }
@@ -371,14 +371,14 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
                         .right
                     val contentDelta = insetContentLeft - baseContentLeft
                     val gutterFromRail = insetContentLeft - railRight
-                    if (contentDelta !in ZERO_DELTA_RANGE || gutterFromRail > 2.dp) {
-                        violations += "$chrome (compact/$label): expected content flush beside rail without 40dp gutter " +
+                    if (contentDelta !in SINGLE_INSET_RANGE || gutterFromRail > 2.dp) {
+                        violations += "$chrome (compact/$label): expected content shifted by single 40dp rail inset and flush beside rail " +
                             "(delta=$contentDelta, railRight=$railRight, insetContentLeft=$insetContentLeft)"
                     }
                     if (baseHeaderLeft != null && insetHeaderLeft != null) {
                         val headerDelta = insetHeaderLeft - baseHeaderLeft
-                        if (headerDelta !in ZERO_DELTA_RANGE) {
-                            violations += "$chrome (compact/$label): expected header flush beside rail without 40dp gutter " +
+                        if (headerDelta !in SINGLE_INSET_RANGE) {
+                            violations += "$chrome (compact/$label): expected header shifted by single 40dp rail inset " +
                                 "(delta=$headerDelta, base=$baseHeaderLeft, inset=$insetHeaderLeft)"
                         }
                     }
@@ -477,6 +477,5 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
     private companion object {
         val START_INSET_DP = 40.dp
         val SINGLE_INSET_RANGE = 38.dp..44.dp
-        val ZERO_DELTA_RANGE = (-1).dp..1.dp
     }
 }

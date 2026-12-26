@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -128,9 +129,14 @@ class WornAttachmentActionSheetRobolectricTest {
         val reconcilerField = ViewerSession::class.java.getDeclaredField("attachmentStateReconciler")
         reconcilerField.isAccessible = true
         val reconciler = reconcilerField.get(session)
-        val idsField = reconciler.javaClass.getDeclaredField("_wornAttachmentIds")
-        idsField.isAccessible = true
-        (idsField.get(reconciler) as MutableStateFlow<Set<UUID>>).value = ids
+        val attachedField = reconciler.javaClass.getDeclaredField("attachedItemIds")
+        attachedField.isAccessible = true
+        val attached = attachedField.get(reconciler) as MutableSet<UUID>
+        attached.clear()
+        attached.addAll(ids)
+        val syncMethod = reconciler.javaClass.getDeclaredMethod("syncWornAttachmentIds")
+        syncMethod.isAccessible = true
+        val _ = syncMethod.invoke(reconciler)
     }
 
     @Test
@@ -685,12 +691,13 @@ class WornAttachmentActionSheetRobolectricTest {
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
-            val _ = composeRule.onNodeWithText(expectedLockReason).assertIsDisplayed()
+                .assertTextContains(expectedLockReason)
         } finally {
             host.session.clearRlvaRestrictions()
             host.session.setRlvaEnabled(false)
             host.rlvaEnabled.value = false
             setStateFlow(host.session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            setWornAttachmentIds(host.session, emptySet())
             host.session.scene.clear()
         }
     }
