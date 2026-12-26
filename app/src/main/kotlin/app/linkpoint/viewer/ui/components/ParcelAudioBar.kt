@@ -449,6 +449,7 @@ fun ParcelAudioBarContent(
             highlight = aeroGlossColors.highlight,
             cornerRadius = 0.dp,
             glassEnabled = true,
+            drawRim = false,
         )
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
