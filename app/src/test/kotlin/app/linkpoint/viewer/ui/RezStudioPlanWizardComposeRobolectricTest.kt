@@ -79,10 +79,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -1040,8 +1043,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
     }
 
     @Test
-    fun aggressiveTrimMemoryEvictsIdleSelectedProjectAndShowsReloadNotice() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+    fun aggressiveTrimMemoryPreservesSuppliedInMemoryPlanAndClearsQuote() {
         val sandboxParcel = ParcelInfo(
             localId = 1,
             name = "Open Sandbox",
@@ -1102,20 +1104,17 @@ class RezStudioPlanWizardComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("rez_studio_plan_name").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
 
-        // Aggressive trim while idle must evict selectedProject, quote state, and show localized notice.
+        // Caller-owned plans have no guaranteed file and must survive trim. Drop quote state only.
         trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 2L, tier = MemoryTrimTier.AGGRESSIVE)
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner")
-            .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.world_build_rez_studio_plan_memory_trimmed_notice))
-        composeRule.onNodeWithTag("rez_studio_plan_name").assertDoesNotExist()
+        composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_name").performScrollTo().assertTextContains("Idle Studio Build")
         composeRule.onNodeWithTag("rez_studio_plan_quote_total").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
     }
 
     @Test
-    fun aggressiveTrimMemoryCancelsInFlightQuoteAndEvictsProject() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+    fun aggressiveTrimMemoryCancelsInFlightQuoteAndPreservesSuppliedProject() {
         val sandboxParcel = ParcelInfo(
             localId = 1,
             name = "Open Sandbox",
@@ -1170,7 +1169,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                     rezSession = session,
                     rlvaAllowsRez = true,
                     onDismiss = {},
-                    initialPlan = plan,
+                    initialProject = plan.toPrimforgeProject(),
                     deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
                     trimMemoryEvent = trimFlow,
                 )
@@ -1186,11 +1185,10 @@ class RezStudioPlanWizardComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertTrue(quoteCancelled.get())
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner")
-            .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.world_build_rez_studio_plan_memory_trimmed_notice))
+        composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_name").performScrollTo().assertTextContains("Quoting Build")
         composeRule.onNodeWithTag("rez_studio_plan_quote_total").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
     }
 
     @Test
@@ -1255,6 +1253,174 @@ class RezStudioPlanWizardComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertDoesNotExist()
+    }
+
+    private fun createTrimTestParcel(): ParcelInfo = ParcelInfo(
+        localId = 1,
+        name = "Open Sandbox",
+        description = "",
+        areaSqm = 4096,
+        ownerId = SELF_ID,
+        maxPrims = 500,
+        totalPrims = 10,
+        musicUrl = "",
+        mediaUrl = "",
+        parcelFlags = ParcelFlags.CREATE_OBJECTS,
+    )
+
+    private fun createPlanFile(app: TestLinkpointApp, name: String): File = File.createTempFile("studio-trim-test", ".pfs", app.cacheDir).apply {
+        writeText("""{"version":1,"name":"$name","prims":[{"name":"Box"}]}""")
+    }
+
+    private fun createTrimTestProvider(authority: String): FakeStudioPlanSafProvider {
+        val info = ProviderInfo().apply { this.authority = authority }
+        return Robolectric.buildContentProvider(FakeStudioPlanSafProvider::class.java).create(info).get().apply {
+            queryBehavior = {
+                MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                    addRow(arrayOf<Any?>("selected.pfs", 128L))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aggressiveTrimEvictsOnlySuccessfullyFileBackedProject() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val authority = "app.linkpoint.test.studioplan.trim.file"
+        val provider = createTrimTestProvider(authority)
+        val file = createPlanFile(app, "SAF Studio Build")
+        val uri = "content://$authority/selected.pfs".toUri()
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+        val session = FakeUiRezSession(createTrimTestParcel())
+        provider.openFileBehavior = { _, _ -> ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) }
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(uri)) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        RezStudioPlanWizardDialog(
+                            rezSession = session,
+                            rlvaAllowsRez = true,
+                            onDismiss = {},
+                            trimMemoryEvent = trimFlow,
+                        )
+                    }
+                }
+            }
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_pick_file_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 3_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag("rez_studio_plan_name").assertTextContains("SAF Studio Build")
+                    true
+                }.getOrDefault(false)
+            }
+            trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.AGGRESSIVE)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("rez_studio_plan_name").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+            assertTrue("Trim must not delete the source file", file.isFile)
+        } finally {
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun aggressiveTrimInvalidatesPendingFileReadEvenWhenProviderReturnsLater() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val authority = "app.linkpoint.test.studioplan.trim.pending"
+        val provider = createTrimTestProvider(authority)
+        val file = createPlanFile(app, "Late Studio Build")
+        val uri = "content://$authority/selected.pfs".toUri()
+        val entered = AtomicBoolean(false)
+        val returned = AtomicBoolean(false)
+        val release = CountDownLatch(1)
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+        val session = FakeUiRezSession(createTrimTestParcel())
+        provider.openFileBehavior = { _, _ ->
+            entered.set(true)
+            check(release.await(5L, TimeUnit.SECONDS))
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).also { returned.set(true) }
+        }
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(uri)) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        RezStudioPlanWizardDialog(
+                            rezSession = session,
+                            rlvaAllowsRez = true,
+                            onDismiss = {},
+                            trimMemoryEvent = trimFlow,
+                        )
+                    }
+                }
+            }
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_pick_file_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 3_000L) { entered.get() }
+            trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.AGGRESSIVE)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertIsDisplayed()
+            release.countDown()
+            composeRule.waitUntil(timeoutMillis = 3_000L) { returned.get() }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("rez_studio_plan_name").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+        } finally {
+            release.countDown()
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun secondFilePickWaitsForCanceledDecoderAndPublishesOnlyNewestProject() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val authority = "app.linkpoint.test.studioplan.trim.replacement"
+        val provider = createTrimTestProvider(authority)
+        val first = createPlanFile(app, "First Studio Build")
+        val second = createPlanFile(app, "Second Studio Build")
+        val uri = "content://$authority/selected.pfs".toUri()
+        val opens = AtomicInteger(0)
+        val release = CountDownLatch(1)
+        val session = FakeUiRezSession(createTrimTestParcel())
+        provider.openFileBehavior = { _, _ ->
+            val file = if (opens.incrementAndGet() == 1) {
+                check(release.await(5L, TimeUnit.SECONDS))
+                first
+            } else {
+                second
+            }
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(uri)) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        RezStudioPlanWizardDialog(
+                            rezSession = session,
+                            rlvaAllowsRez = true,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_pick_file_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 3_000L) { opens.get() == 1 }
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_pick_file_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Do not overlap large document decodes", 1, opens.get())
+            release.countDown()
+            composeRule.waitUntil(timeoutMillis = 3_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag("rez_studio_plan_name").assertTextContains("Second Studio Build")
+                    true
+                }.getOrDefault(false)
+            }
+            assertEquals(2, opens.get())
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_name").assertTextContains("Second Studio Build")
+        } finally {
+            release.countDown()
+            val _ = first.delete()
+            val _ = second.delete()
+        }
     }
 
     private fun measureStudioQuotePeakConcurrency(tierDefaults: DeviceTierDefaults): Int {
