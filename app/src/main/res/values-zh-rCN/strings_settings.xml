@@ -2403,7 +2403,9 @@
     <string name="settings_rlva_mode_owner_only_desc">只有您的avatar所拥有的对象才能执行 RLVa @ commands 。</string>
     <string name="settings_rlva_mode_trusted_owners">信任的拥有者</string>
     <string name="settings_rlva_mode_trusted_owners_desc">允许 RLVa @ commands 从您自己的对象和下面列出的可信任的拥有者 UUID 中获取命令 。</string>
-    <string name="settings_rlva_open_safety_hub">打开 RLVa 安全中心（%1$d 项生效）</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="other">打开 RLVa 安全中心（%1$d 项生效）</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">命令所有者验证</string>
     <string name="settings_rlva_remove_trusted_owner_cd">删除信任的拥有者 %1$s</string>
     <string name="settings_rlva_trust_policy_summary">信任策略：%1$s</string>

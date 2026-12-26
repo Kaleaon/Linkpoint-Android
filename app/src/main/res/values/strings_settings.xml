@@ -2469,7 +2469,10 @@
     <string name="settings_rlva_mode_owner_only_desc">Only objects owned by your avatar can execute RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">Trusted Owners</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Allows RLVa @commands from your own objects and from trusted owner UUIDs listed below.</string>
-    <string name="settings_rlva_open_safety_hub">Open RLVa Safety Hub (%1$d active)</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="one">Open RLVa Safety Hub (%1$d active)</item>
+        <item quantity="other">Open RLVa Safety Hub (%1$d active)</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">Command Owner Verification</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
     <string name="settings_rlva_trust_policy_summary">Trust policy: %1$s</string>

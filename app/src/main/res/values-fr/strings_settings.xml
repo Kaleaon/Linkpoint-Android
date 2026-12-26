@@ -2525,7 +2525,11 @@
     <string name="settings_rlva_mode_owner_only_desc">Seuls les objets appartenant à votre avatar peuvent exécuter RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">Propriétaires fiables</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Permet RLVa @commands à partir de vos propres objets et des UUIDs de propriétaire de confiance énumérés ci-dessous.</string>
-    <string name="settings_rlva_open_safety_hub">Ouvrir le Centre de sécurité RLVa (%1$d actifs)</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="one">Ouvrir le Centre de sécurité RLVa (%1$d actif)</item>
+        <item quantity="many">Ouvrir le Centre de sécurité RLVa (%1$d actifs)</item>
+        <item quantity="other">Ouvrir le Centre de sécurité RLVa (%1$d actifs)</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">Vérification du propriétaire du commandement</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Supprimer le propriétaire de confiance %1$s</string>
     <string name="settings_rlva_trust_policy_summary">Règle de confiance : %1$s</string>

@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -323,7 +324,7 @@ internal fun LocalMeshManagerSheet(
                 delay(autoReloadPollMs.coerceAtLeast(500L))
                 for (entry in watchable) {
                     val uriStr = entry.sourceUri ?: continue
-                    val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: continue
+                    val uri = runCatching { uriStr.toUri() }.getOrNull() ?: continue
                     val snapshot = withContext(Dispatchers.IO) {
                         querySafSnapshot(ctx.contentResolver, uri)
                     } ?: continue
@@ -480,7 +481,7 @@ internal fun LocalMeshManagerSheet(
         }
         val uriStr = entry.sourceUri
         if (!uriStr.isNullOrBlank()) {
-            val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
+            val uri = runCatching { uriStr.toUri() }.getOrNull()
             if (uri != null) {
                 isBusy = true
                 statusError = null

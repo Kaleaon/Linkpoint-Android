@@ -2403,7 +2403,9 @@
     <string name="settings_rlva_mode_owner_only_desc">avatar에 의해 소유 된 객체는 RLVa @commands를 실행할 수 있습니다.</string>
     <string name="settings_rlva_mode_trusted_owners">신뢰할 수 있는 소유자</string>
     <string name="settings_rlva_mode_trusted_owners_desc">RLVa @commands를 자신의 개체에서 허용하고 아래 나열된 신뢰할 수있는 소유자 UUIDs에서.</string>
-    <string name="settings_rlva_open_safety_hub">RLVa 안전 허브 열기 (%1$d개 활성)</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="other">RLVa 안전 허브 열기 (%1$d개 활성)</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">명령 소유권 검증</string>
     <string name="settings_rlva_remove_trusted_owner_cd">신뢰할 수있는 소유자 %1$s 제거</string>
     <string name="settings_rlva_trust_policy_summary">신뢰 정책: %1$s</string>

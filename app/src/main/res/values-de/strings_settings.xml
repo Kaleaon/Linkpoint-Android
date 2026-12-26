@@ -2464,7 +2464,10 @@
     <string name="settings_rlva_mode_owner_only_desc">Nur Objekte, die Ihrem Avatar gehören, können RLVa @Befehle ausführen.</string>
     <string name="settings_rlva_mode_trusted_owners">Vertrauenswürdige Eigentümer</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Ermöglicht RLVa @Befehle von Ihren eigenen Objekten und von den unten aufgeführten UUIDs des vertrauenswürdigen Besitzers.</string>
-    <string name="settings_rlva_open_safety_hub">RLVa-Sicherheitszentrale öffnen (%1$d aktiv)</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="one">RLVa-Sicherheitszentrale öffnen (%1$d aktiv)</item>
+        <item quantity="other">RLVa-Sicherheitszentrale öffnen (%1$d aktiv)</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">Verifizierung des Befehlseigners</string>
     <string name="settings_rlva_remove_trusted_owner_cd">vertrauenswürdigen Besitzer %1$s entfernen</string>
     <string name="settings_rlva_trust_policy_summary">Vertrauensrichtlinie: %1$s</string>

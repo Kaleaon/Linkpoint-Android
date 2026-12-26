@@ -329,10 +329,10 @@ internal fun WorldObjectBudgetXRayHudChip(
 @Composable
 internal fun ParcelBudgetInspectorSheet(
     host: ViewerHost,
+    modifier: Modifier = Modifier,
     onFocusObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
     onInspectObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
     onClose: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
