@@ -324,16 +324,9 @@ internal class AttachmentStateReconciler(
         val fallbackPt = tracker.fallbackPointId(itemId)
         if (fallbackPt != null && fallbackPt > 0) return true
         if (scene == null) return false
-        val myLocalId = selfId?.let { scene.findByFullId(it)?.localId }
+        val myLocalId = WornAttachmentTracker.selfAvatarLocalId(scene, selfId) ?: return false
         val obj = scene.findByAttachItemId(itemId, ownerLocalId = myLocalId) ?: return false
-        if (obj.isTemporaryOnRez || obj.attachmentPoint <= 0) return false
-        val parentObj = if (obj.parentId != 0L) scene.get(obj.parentId) else null
-        val belongsToOtherAvatar =
-            parentObj != null &&
-                parentObj.isAvatar &&
-                myLocalId != null &&
-                parentObj.localId != myLocalId
-        return !belongsToOtherAvatar
+        return !obj.isTemporaryOnRez && obj.attachmentPoint > 0
     }
 
     /** Record a local detach (inventory detach, scene detach, detach-all, or RLVa shared detach). */

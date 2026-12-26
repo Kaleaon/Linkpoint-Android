@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.AttachmentPoints
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SceneStore
 import java.util.UUID
@@ -52,18 +53,12 @@ internal class WornAttachmentTracker {
         scene: SceneStore,
         selfId: UUID?,
     ): Int? {
-        val myLocalId = selfId?.let { scene.findByFullId(it)?.localId }
-        val obj = scene.findByAttachItemId(itemId, ownerLocalId = myLocalId)
+        // A global lookup is not a valid fallback before the self avatar has arrived.
+        // Another avatar may currently wear the same inventory UUID at a different point.
+        val myLocalId = selfAvatarLocalId(scene, selfId)
+        val obj = myLocalId?.let { scene.findByAttachItemId(itemId, ownerLocalId = it) }
         if (obj != null && obj.attachmentPoint > 0) {
-            val parentObj = if (obj.parentId != 0L) scene.get(obj.parentId) else null
-            val belongsToOtherAvatar =
-                parentObj != null &&
-                    parentObj.isAvatar &&
-                    myLocalId != null &&
-                    parentObj.localId != myLocalId
-            if (!belongsToOtherAvatar) {
-                return obj.attachmentPoint
-            }
+            return obj.attachmentPoint
         }
         return fallbackPointIds[itemId]
     }
@@ -90,7 +85,7 @@ internal class WornAttachmentTracker {
         val normalizedPt = pointId and ATTACHMENT_POINT_MASK
         if (normalizedPt <= 0) return emptySet()
         val out = LinkedHashSet<UUID>()
-        val myLocalId = selfId?.let { scene.findByFullId(it)?.localId }
+        val myLocalId = selfAvatarLocalId(scene, selfId)
         if (myLocalId != null) {
             for (obj in scene.wornHudCandidates(myLocalId)) {
                 if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt) {
@@ -105,19 +100,20 @@ internal class WornAttachmentTracker {
         }
         for ((itemId, fallbackPt) in fallbackPointIds) {
             if (fallbackPt != normalizedPt) continue
-            val liveObj = scene.findByAttachItemId(itemId, ownerLocalId = myLocalId)
-            val liveOnSelf =
-                liveObj != null &&
-                    myLocalId != null &&
-                    liveObj.parentId == myLocalId &&
-                    liveObj.attachmentPoint > 0
-            if (liveOnSelf && liveObj.attachmentPoint != normalizedPt) continue
+            val liveObj = myLocalId?.let { scene.findByAttachItemId(itemId, ownerLocalId = it) }
+            if (liveObj != null && liveObj.attachmentPoint > 0 && liveObj.attachmentPoint != normalizedPt) continue
             out += itemId
         }
         return out
     }
 
     companion object {
+        /** Return only a materialized, non-sentinel self avatar identity suitable for scoped lookup. */
+        fun selfAvatarLocalId(scene: SceneStore, selfId: UUID?): Long? = selfId?.takeUnless { it == Messages.NULL_UUID }
+            ?.let(scene::findByFullId)
+            ?.takeIf { it.isAvatar && it.localId > 0L }
+            ?.localId
+
         private const val ATTACHMENT_POINT_MASK = 0x7F
         private val WHITESPACE_REGEX = Regex("""\s+""")
 
