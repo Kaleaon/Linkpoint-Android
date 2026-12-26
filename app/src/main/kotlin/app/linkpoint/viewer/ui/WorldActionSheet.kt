@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -44,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -78,10 +80,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshEntityTextures
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -110,6 +114,22 @@ import java.util.UUID
 /** Maximum number of top-level primary action chips rendered before progressive disclosure accordions (PR #225). */
 internal const val MAX_PRIMARY_ACTIONS = 6
 
+/**
+ * Resolves the border for [WorldActionSharedMediaBanner] and [WorldActionAccordionSection]
+ * clickable tiles from [look].
+ * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
+ * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
+ * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
+ */
+internal fun resolveWorldActionTileBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    null
+} else {
+    look.borderStroke(color = borderColor)
+}
+
 @Composable
 private fun WorldActionSharedMediaBanner(
     mediaFace: SharedMediaLogic.ResolvedMediaFace,
@@ -123,7 +143,10 @@ private fun WorldActionSharedMediaBanner(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+        border = resolveWorldActionTileBorder(
+            look = LocalLinkpointLook.current,
+            borderColor = cs.primary,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -190,7 +213,10 @@ internal fun WorldActionAccordionSection(
             onClick = onToggle,
             color = headerBg,
             shape = MaterialTheme.shapes.small,
-            border = LocalLinkpointLook.current.borderStroke(color = headerBorder),
+            border = resolveWorldActionTileBorder(
+                look = LocalLinkpointLook.current,
+                borderColor = headerBorder,
+            ),
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)

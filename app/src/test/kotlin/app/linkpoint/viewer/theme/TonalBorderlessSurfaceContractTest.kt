@@ -13,20 +13,26 @@ import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.resolveAutopilotStripBorder
+import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveDesktopBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
 import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
 import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
 import app.linkpoint.viewer.ui.resolvePaletteRowBorder
+import app.linkpoint.viewer.ui.resolvePhototoolsDofStatusRowBorder
+import app.linkpoint.viewer.ui.resolvePhototoolsVideoTimerBorder
 import app.linkpoint.viewer.ui.resolvePresetGroupCardBorder
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
+import app.linkpoint.viewer.ui.resolveWorldActionTileBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarTonalElevation
@@ -692,5 +698,75 @@ class TonalBorderlessSurfaceContractTest {
                 suppressTonalElevation = pipBoyStyle.suppressTonalElevation,
             ),
         )
+    }
+
+    @Test
+    fun worldAndDesktopOverlayControlsAreBorderlessForTonalAndPreserveBordersForNonTonalPacks() {
+        val palette = Palettes.byKey("material_design")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+
+            val floaterPopoverBorder = resolveFloaterGeometryPopoverBorder(resolved)
+            val videoTimerIdleBorder = resolvePhototoolsVideoTimerBorder(resolved, cs.outlineVariant)
+            val videoTimerRecordingBorder = resolvePhototoolsVideoTimerBorder(resolved, cs.error)
+            val dofStatusRowBorder = resolvePhototoolsDofStatusRowBorder(resolved, cs.outlineVariant)
+            val sharedMediaBannerBorder = resolveWorldActionTileBorder(resolved, cs.primary)
+            val accordionNormalBorder = resolveWorldActionTileBorder(resolved, cs.outlineVariant)
+            val accordionDangerBorder = resolveWorldActionTileBorder(resolved, cs.error)
+            val autopilotStripBorder = resolveAutopilotStripBorder(resolved, cs)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} floater geometry popover border must be null", floaterPopoverBorder)
+                assertNull("${pack.key} Phototools idle video timer border must be null", videoTimerIdleBorder)
+                assertNull("${pack.key} Phototools recording video timer border must be null", videoTimerRecordingBorder)
+                assertNull("${pack.key} Phototools DoF status row border must be null", dofStatusRowBorder)
+                assertNull("${pack.key} WorldActionSharedMediaBanner border must be null", sharedMediaBannerBorder)
+                assertNull("${pack.key} WorldActionAccordionSection border must be null", accordionNormalBorder)
+                assertNull("${pack.key} WorldActionAccordionSection danger border must be null", accordionDangerBorder)
+                assertNull("${pack.key} world_autopilot_strip borderOverride must be null", autopilotStripBorder)
+
+                val explicitBorder = resolved.borderStroke(cs.outlineVariant)
+                val borderedTonalLook = resolved.copy(
+                    panelBorder = explicitBorder,
+                    cardBorder = explicitBorder,
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit panelBorder must preserve floater geometry popover border",
+                    resolveFloaterGeometryPopoverBorder(borderedTonalLook),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit cardBorder must preserve Phototools video timer border",
+                    resolvePhototoolsVideoTimerBorder(borderedTonalLook, cs.outlineVariant),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit cardBorder must preserve Phototools DoF status row border",
+                    resolvePhototoolsDofStatusRowBorder(borderedTonalLook, cs.outlineVariant),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit cardBorder must preserve WorldAction tile border",
+                    resolveWorldActionTileBorder(borderedTonalLook, cs.primary),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit cardBorder must preserve world_autopilot_strip borderOverride",
+                    resolveAutopilotStripBorder(borderedTonalLook, cs),
+                )
+            } else {
+                assertNotNull("${pack.key} non-tonal floater geometry popover border must be preserved", floaterPopoverBorder)
+                assertNotNull("${pack.key} non-tonal Phototools idle video timer border must be preserved", videoTimerIdleBorder)
+                assertNotNull("${pack.key} non-tonal Phototools recording video timer border must be preserved", videoTimerRecordingBorder)
+                assertNotNull("${pack.key} non-tonal Phototools DoF status row border must be preserved", dofStatusRowBorder)
+                assertNotNull("${pack.key} non-tonal WorldActionSharedMediaBanner border must be preserved", sharedMediaBannerBorder)
+                assertNotNull("${pack.key} non-tonal WorldActionAccordionSection border must be preserved", accordionNormalBorder)
+                assertNotNull("${pack.key} non-tonal WorldActionAccordionSection danger border must be preserved", accordionDangerBorder)
+                assertNotNull("${pack.key} non-tonal world_autopilot_strip borderOverride must be preserved", autopilotStripBorder)
+                assertEquals(
+                    "${pack.key} non-tonal world_autopilot_strip border must match resolveAutopilotStripBorderColor",
+                    resolved.borderStroke(color = resolveAutopilotStripBorderColor(cs)),
+                    autopilotStripBorder,
+                )
+            }
+        }
     }
 }
