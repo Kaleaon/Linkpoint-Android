@@ -438,7 +438,22 @@ object WorldPicker {
                         cand.localOrigin.y + cand.localDir.y * triHit.t,
                         cand.localOrigin.z + cand.localDir.z * triHit.t,
                     )
-                    val uv = HudLayout.stCoords(triHit.u, triHit.v, obj.textures?.face(triHit.faceIndex))
+                    val appearance = obj.textures?.face(triHit.faceIndex)
+                    val uv = if (PlanarUvProjector.isPlanar(appearance)) {
+                        val planar = PlanarUvProjector.projectTriangleUv(
+                            face = triHit.face,
+                            i0 = triHit.i0,
+                            i1 = triHit.i1,
+                            i2 = triHit.i2,
+                            w0 = triHit.w0,
+                            bu = triHit.bu,
+                            bv = triHit.bv,
+                            scale = triScale,
+                        )
+                        HudLayout.stCoords(planar.x, planar.y, appearance)
+                    } else {
+                        HudLayout.stCoords(triHit.u, triHit.v, appearance)
+                    }
                     val st = Vec3(triHit.u, triHit.v, 0f)
                     val worldNormal = if (triHit.localNormal != Vec3.ZERO) {
                         cand.worldRot.rotate(triHit.localNormal).normalized(1e-6f, Vec3.ZERO)
@@ -479,7 +494,13 @@ object WorldPicker {
                     val uv = if (obj.isAvatar) {
                         Vec3(cand.boxHit.u, cand.boxHit.v, 0f)
                     } else {
-                        HudLayout.stCoords(cand.boxHit.u, cand.boxHit.v, obj.textures?.face(cand.boxHit.faceIndex))
+                        val appearance = obj.textures?.face(cand.boxHit.faceIndex)
+                        if (PlanarUvProjector.isPlanar(appearance)) {
+                            val planar = PlanarUvProjector.projectPointUv(localPt, cand.boxHit.localNormal)
+                            HudLayout.stCoords(planar.x, planar.y, appearance)
+                        } else {
+                            HudLayout.stCoords(cand.boxHit.u, cand.boxHit.v, appearance)
+                        }
                     }
                     val st = Vec3(cand.boxHit.u, cand.boxHit.v, 0f)
                     val worldNormal = cand.worldRot.rotate(cand.boxHit.localNormal).normalized(1e-6f, Vec3.ZERO)
@@ -510,6 +531,13 @@ object WorldPicker {
         val v: Float,
         val localNormal: Vec3 = Vec3.ZERO,
         val localBinormal: Vec3 = Vec3.ZERO,
+        val face: MeshFace,
+        val i0: Int,
+        val i1: Int,
+        val i2: Int,
+        val w0: Float,
+        val bu: Float,
+        val bv: Float,
     )
 
     internal fun intersectMeshFaces(
@@ -616,8 +644,9 @@ object WorldPicker {
             }
         }
         if (!hitAny) return null
+        val hitFace = bestHitFace!!
         val (localNormal, localBinormal) = computeTriangleSurfaceFrame(
-            face = bestHitFace!!,
+            face = hitFace,
             i0 = bestI0,
             i1 = bestI1,
             i2 = bestI2,
@@ -628,7 +657,21 @@ object WorldPicker {
             sy = sy,
             sz = sz,
         )
-        return TriHit(bestT, bestFace, bestU, bestV, localNormal, localBinormal)
+        return TriHit(
+            t = bestT,
+            faceIndex = bestFace,
+            u = bestU,
+            v = bestV,
+            localNormal = localNormal,
+            localBinormal = localBinormal,
+            face = hitFace,
+            i0 = bestI0,
+            i1 = bestI1,
+            i2 = bestI2,
+            w0 = bestW0,
+            bu = bestBu,
+            bv = bestBv,
+        )
     }
 
     private data class BoxHit(

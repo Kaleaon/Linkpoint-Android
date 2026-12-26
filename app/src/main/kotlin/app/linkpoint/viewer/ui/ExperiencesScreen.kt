@@ -433,7 +433,7 @@ internal fun ExperiencesScreen(
                             .testTag("experiences_list"),
                         contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
                             .withShellOverlayBottom(),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                     ) {
                         items(
                             items = filteredItems,
