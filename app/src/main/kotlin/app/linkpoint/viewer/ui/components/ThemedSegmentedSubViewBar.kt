@@ -1032,6 +1032,7 @@ fun <T> ThemedSegmentedSelector(
                                 specularHighlight = lp.specularHighlight,
                                 enabled = enabled,
                                 surface = cs.surface,
+                                highContrast = stateTokens.highContrast,
                             )
                         } else {
                             null
@@ -1442,6 +1443,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     specularHighlight: Color,
     enabled: Boolean = true,
     surface: Color = Color.Unspecified,
+    highContrast: Boolean = false,
 ): MacAquaGelStyle {
     val resolved = resolveMacAquaGelStyle(
         containerColor = containerColor.copy(alpha = 1f),
@@ -1454,6 +1456,16 @@ internal fun resolveMacAquaSegmentedTabGel(
         cornerRadius = 999.dp,
     )
     if (enabled) return resolved
+    val disabledAlpha = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+    } else {
+        ThemedControlStateTokens.DISABLED_ALPHA
+    }
+    val disabledFloor = if (highContrast) {
+        ColorContrast.WCAG_AA_TEXT
+    } else {
+        ColorContrast.WCAG_AA_CHROME
+    }
     val blendTarget = if (surface != Color.Unspecified) {
         surface.copy(alpha = 1f)
     } else if (ColorContrast.relativeLuminance(resolved.base) > 0.5) {
@@ -1464,7 +1476,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     val disabledBase = ColorContrast.blend(
         blendTarget,
         resolved.base.copy(alpha = 1f),
-        ThemedControlStateTokens.DISABLED_ALPHA,
+        disabledAlpha,
     )
     return resolveMacAquaGelStyle(
         containerColor = disabledBase,
@@ -1477,7 +1489,7 @@ internal fun resolveMacAquaSegmentedTabGel(
             0.32f,
         ),
         alternateForeground = onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = disabledFloor,
         cornerRadius = 999.dp,
     )
 }
