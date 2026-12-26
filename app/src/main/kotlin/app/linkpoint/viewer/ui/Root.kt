@@ -4231,7 +4231,6 @@ private fun PolishedGlassShell(
     val chromeSecondaryFg = if (isFrosted) state.look.liquidGlassSecondaryForeground else cs.onSurfaceVariant
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
-    val listSpacing = state.look.listSpacing
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
@@ -4470,7 +4469,7 @@ private fun PolishedGlassShell(
                                         Modifier.safeBottomBarPadding()
                                     },
                                 )
-                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.cardPadding),
+                                .padding(start = panelGap, end = panelGap, bottom = panelGap),
                         ) {
                             ShellBottomBarContainer(
                                 minHeight = dockBarHeight,
@@ -4488,12 +4487,15 @@ private fun PolishedGlassShell(
                                 AdaptiveCompactNavBar(
                                     items = NavDestination.COMPACT_ITEMS,
                                     selectedItem = state.selectedDestination.compactSelection(),
+                                    // guardrail-allow-literal-content-padding: linkpoint-design 4px floating pill dock bar inset
                                     contentPadding = PaddingValues(
-                                        horizontal = LocalLinkpointDensity.current.listSpacing,
-                                        vertical = (spacingUnit * 0.35f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
+                                        horizontal = 4.dp,
+                                        vertical = 4.dp,
                                     ),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                                    // guardrail-allow-literal-spacing: linkpoint-design 4px floating pill dock tab gap
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    // guardrail-allow-literal-spacing: linkpoint-design 4px floating pill dock tab gap
+                                    scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     forceScroll = forceScrollBookDock,
                                     overflowFadeColor = cs.surfaceContainerHigh,
@@ -4507,14 +4509,16 @@ private fun PolishedGlassShell(
                                         modifier =
                                         itemModifier
                                             .minimumInteractiveComponentSize()
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                            .clip(navShape)
-                                            .background(pillBg, navShape)
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .clip(dockPillShape)
+                                            .background(pillBg, dockPillShape)
                                             .shellTabSelectable(
                                                 selected = active,
-                                                shape = navShape,
+                                                shape = dockPillShape,
                                                 onClick = { state.onSelectDestination(dest) },
-                                            ).padding(vertical = LocalLinkpointDensity.current.compactSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                            )
+                                            // guardrail-allow-literal-padding: floating pill dock 4dp tab vertical inset
+                                            .padding(vertical = 4.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                             .testTag("nav_tab_${dest.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
