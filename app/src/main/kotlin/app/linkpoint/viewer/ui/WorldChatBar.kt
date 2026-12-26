@@ -147,6 +147,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
@@ -1526,6 +1527,7 @@ fun WorldChatBar(
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val highContrast = rememberHighContrastEnabled()
 
     val allChat by host.session.chat.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
@@ -1735,6 +1737,8 @@ fun WorldChatBar(
         glassEnabled = glassEnabled,
         colorScheme = cs,
         recessed = recessed,
+        extra = lp,
+        highContrast = highContrast,
     )
     val chatBarContentColors = resolveWorldChatBarContentColors(
         colorScheme = cs,
@@ -1742,6 +1746,7 @@ fun WorldChatBar(
         extra = lp,
         glassEnabled = glassEnabled,
         recessed = recessed,
+        highContrast = highContrast,
     )
 
     val scope = rememberCoroutineScope()
@@ -3331,11 +3336,13 @@ private fun NearbyChatOverlayStrip(
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val highContrast = rememberHighContrastEnabled()
     val toastColors = resolveNearbyChatToastColors(
         colorScheme = cs,
         look = look,
         extra = lp,
         glassEnabled = glassEnabled,
+        highContrast = highContrast,
     )
     val chatAnnounceLabels = chatAnnouncementLabels()
     val openHistoryActionLabel = stringResource(R.string.world_chat_toast_open_history_action)
@@ -3384,6 +3391,7 @@ private fun NearbyChatOverlayStrip(
                     containerColor = look.panelSurface.copy(alpha = basePillContainerAlpha),
                     colorScheme = cs,
                     extra = lp,
+                    highContrast = highContrast,
                 )
             } else {
                 look.panelSurface.copy(alpha = basePillContainerAlpha)

@@ -1076,6 +1076,7 @@
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_backup_object_chip">Objekt sichern</string>
+    <string name="world_action_block_particle_owner">Partikelbesitzer blockieren</string>
     <string name="world_action_build_chip">Bauen</string>
     <string name="world_action_buy_linden">L$%1$d kaufen</string>
     <string name="world_action_buy_linden_price">Kaufen für L$%1$d</string>
@@ -1089,6 +1090,8 @@
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
     <string name="world_action_owner_fallback">Eigentümer</string>
+    <string name="world_action_particle_owner_blocked">Partikel von %1$s werden ausgeblendet</string>
+    <string name="world_action_particle_owner_unblocked">Partikel von %1$s wieder erlaubt</string>
     <string name="world_action_render_override_always_render">Immer rendern</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1141,6 +1144,7 @@
     <string name="world_action_texture_refresh">Texturen aktualisieren</string>
     <string name="world_action_touch_fallback">Berühren</string>
     <string name="world_action_touched_object">Objekt berührt</string>
+    <string name="world_action_unblock_particle_owner">Partikelbesitzer entsperren</string>
     <string name="world_action_unpack_chip">Auspacken</string>
     <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
     <string name="world_always_run_off_cd">Immer deaktiviert laufen. Tippen Sie auf laufen</string>
@@ -1564,6 +1568,7 @@
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Objekt-Flags</string>
     <string name="world_build_edit_kind_object_sale">Verkaufseinstellungen</string>
+    <string name="world_build_edit_kind_pbr_material">PBR-Material</string>
     <string name="world_build_edit_kind_shape">Form</string>
     <string name="world_build_edit_kind_texture">Textur</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
