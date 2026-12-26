@@ -478,6 +478,13 @@ class WorldRadialPieMenuTest {
                 if (inactiveRatio < 7.0 - 0.01) {
                     failures += "${pack.key}/${palette.key} gloss inactiveText=${"%.2f".format(inactiveRatio)}:1 < 7.0:1"
                 }
+                val disabledRatio = ColorContrast.contrastRatio(
+                    colors.disabledText,
+                    colors.disabledFill.copy(alpha = 1f),
+                )
+                if (disabledRatio < 7.0 - 0.01) {
+                    failures += "${pack.key}/${palette.key} gloss disabledText=${"%.2f".format(disabledRatio)}:1 < 7.0:1"
+                }
             }
         }
         for (paletteKey in listOf(

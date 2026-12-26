@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -91,6 +92,13 @@ object StatePrimitivesDefaults {
     }
 
     fun clampProgress(progress: Float?): Float? = progress?.coerceIn(0f, 1f)
+
+    /**
+     * Own scrolling only under a finite, positive height bound. Infinite
+     * (unbounded host), NaN, zero, and negative heights leave scrolling to
+     * the parent; Compose throws on verticalScroll under infinite bounds.
+     */
+    fun shouldScroll(scrollable: Boolean, maxHeight: Dp): Boolean = scrollable && maxHeight.value.isFinite() && maxHeight.value > 0f
 }
 
 /**
@@ -183,126 +191,140 @@ fun LinkpointStateBlock(
                 .fillMaxWidth()
                 .testTag("linkpoint_state_block_${kind.name.lowercase()}"),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(contentSpacing),
-            ) {
-                if (kind == StateBlockKind.LOADING && clampedProgress == null) {
-                    CrystalLoader(
-                        size = if (compactInline) 32.dp else 40.dp,
-                        variant = CrystalLoaderVariant.Block,
-                        bounded = false,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(if (compactInline) 32.dp else 44.dp)
-                            .clip(look.badgeShape)
-                            .background(accentColor.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(if (compactInline) 18.dp else 24.dp),
-                        )
-                    }
-                }
-
-                if (!title.isNullOrBlank()) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
+            // A state block hosted in an unbounded-height parent (e.g. a
+            // LazyColumn item) must not verticalScroll: Compose throws on
+            // infinite max-height constraints. Only scroll when bounded.
+            // Remembered unconditionally so a bounded/unbounded host flip
+            // keeps the same composition slot and scroll position.
+            val scrollState = rememberScrollState()
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (kind == StateBlockKind.ERROR) {
-                                Modifier.linkpointAssertiveAlert()
+                            if (StatePrimitivesDefaults.shouldScroll(scrollable, maxHeight)) {
+                                Modifier.verticalScroll(scrollState)
                             } else {
-                                Modifier.linkpointPoliteStatus()
+                                Modifier
                             },
                         ),
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(contentSpacing),
+                ) {
+                    if (kind == StateBlockKind.LOADING && clampedProgress == null) {
+                        CrystalLoader(
+                            size = if (compactInline) 32.dp else 40.dp,
+                            variant = CrystalLoaderVariant.Block,
+                            bounded = false,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(if (compactInline) 32.dp else 44.dp)
+                                .clip(look.badgeShape)
+                                .background(accentColor.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(if (compactInline) 18.dp else 24.dp),
+                            )
+                        }
+                    }
 
-                if (clampedProgress != null) {
-                    ThemedLinearTrack(
-                        progress = clampedProgress,
-                        fillColor = accentColor,
-                        contentDescription = stringResource(R.string.state_block_loading_progress_cd),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
-                    )
-                }
-
-                if (!diagnosticLog.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(look.tileShape)
-                            .background(cs.surfaceContainerLowest)
-                            .themedBorder(color = cs.outlineVariant, shape = look.tileShape),
-                    ) {
+                    if (!title.isNullOrBlank()) {
                         Text(
-                            text = diagnosticLog,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                            ),
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                }
 
-                if ((!actionLabel.isNullOrBlank() && onAction != null) ||
-                    (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null)
-                ) {
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = contentSpacing,
-                    ) {
-                        if (!actionLabel.isNullOrBlank() && onAction != null) {
-                            ThemedButton(
-                                onClick = onAction,
-                                modifier = Modifier
-                                    .defaultMinSize(
-                                        minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                                        minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                                    )
-                                    .testTag("linkpoint_state_block_primary_cta"),
-                                variant = ThemedButtonVariant.PRIMARY,
-                            ) {
-                                Text(actionLabel)
-                            }
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (kind == StateBlockKind.ERROR) {
+                                    Modifier.linkpointAssertiveAlert()
+                                } else {
+                                    Modifier.linkpointPoliteStatus()
+                                },
+                            ),
+                    )
+
+                    if (clampedProgress != null) {
+                        ThemedLinearTrack(
+                            progress = clampedProgress,
+                            fillColor = accentColor,
+                            contentDescription = stringResource(R.string.state_block_loading_progress_cd),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp),
+                        )
+                    }
+
+                    if (!diagnosticLog.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(look.tileShape)
+                                .background(cs.surfaceContainerLowest)
+                                .themedBorder(color = cs.outlineVariant, shape = look.tileShape),
+                        ) {
+                            Text(
+                                text = diagnosticLog,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                ),
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+                            )
                         }
-                        if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
-                            ThemedButton(
-                                onClick = onSecondaryAction,
-                                modifier = Modifier
-                                    .defaultMinSize(
-                                        minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                                        minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                                    )
-                                    .testTag("linkpoint_state_block_secondary_cta"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(secondaryActionLabel)
+                    }
+
+                    if ((!actionLabel.isNullOrBlank() && onAction != null) ||
+                        (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null)
+                    ) {
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = contentSpacing,
+                        ) {
+                            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                                ThemedButton(
+                                    onClick = onAction,
+                                    modifier = Modifier
+                                        .defaultMinSize(
+                                            minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                            minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                        )
+                                        .testTag("linkpoint_state_block_primary_cta"),
+                                    variant = ThemedButtonVariant.PRIMARY,
+                                ) {
+                                    Text(actionLabel)
+                                }
+                            }
+                            if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
+                                ThemedButton(
+                                    onClick = onSecondaryAction,
+                                    modifier = Modifier
+                                        .defaultMinSize(
+                                            minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                            minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                        )
+                                        .testTag("linkpoint_state_block_secondary_cta"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(secondaryActionLabel)
+                                }
                             }
                         }
                     }

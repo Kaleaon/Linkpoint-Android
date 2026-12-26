@@ -342,15 +342,6 @@ fun AutoPilotStatusBanner(
     }
 }
 
-/** Five unified social sections hosted inside [PeopleHubScreen]. */
-enum class PeopleHubTab(@param:androidx.annotation.StringRes val labelRes: Int) {
-    FRIENDS(R.string.social_people_hub_tab_friends),
-    NEARBY(R.string.social_people_hub_tab_nearby),
-    GROUPS(R.string.social_people_hub_tab_groups),
-    RECENT(R.string.social_people_hub_tab_recent),
-    CONTACTS(R.string.social_people_hub_tab_contacts),
-}
-
 /**
  * Unified People hub uniting Friends, Nearby (Radar), Groups, Recent, and Contacts under one navigation
  * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
@@ -1265,7 +1256,7 @@ private fun PendingFriendRequestsBanner(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("friends_pending_request_${offer.id}"),
+                        .testTagForPersonId("friends_pending_request", offer.id),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
@@ -1295,7 +1286,7 @@ private fun PendingFriendRequestsBanner(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .semantics { contentDescription = acceptCd }
-                                .testTag("friends_pending_accept_${offer.id}"),
+                                .testTagForPersonId("friends_pending_accept", offer.id),
                         ) {
                             Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
@@ -1308,7 +1299,7 @@ private fun PendingFriendRequestsBanner(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .semantics { contentDescription = declineCd }
-                                .testTag("friends_pending_decline_${offer.id}"),
+                                .testTagForPersonId("friends_pending_decline", offer.id),
                         ) {
                             Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
@@ -1357,7 +1348,7 @@ private fun FriendListCard(
             .clip(look.cardShape)
             .semantics { selected = isSelected }
             .audioClickable(role = Role.Button, onClick = onRowClick)
-            .testTag("friend_row_${friend.id}"),
+            .testTagForPersonId("friend_row", friend.id),
         containerColor = when {
             isConferenceSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
             isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
@@ -1412,7 +1403,7 @@ private fun FriendListCard(
                                 for (set in resolvedSet.sets.take(3)) {
                                     ContactSetBadge(
                                         set = set,
-                                        modifier = Modifier.testTag("friend_set_badge_${friend.id}_${set.id}"),
+                                        modifier = Modifier.testTagForPersonId("friend_set_badge", friend.id, set.id.toString()),
                                     )
                                 }
                             }
@@ -1481,7 +1472,7 @@ private fun FriendListCard(
                         imageVector = LinkpointIcons.Nav.ChevronRight,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("friend_more_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_more", friend.id),
                     )
                 },
                 containerColor = Color.Transparent,
@@ -1502,7 +1493,7 @@ private fun FriendListCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .testTag("friend_row_permissions_${friend.id}"),
+                        .testTagForPersonId("friend_row_permissions", friend.id),
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
@@ -1518,7 +1509,7 @@ private fun FriendListCard(
                         onClick = { onToggleRight(friend.rightsGiven xor FriendRights.ONLINE) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("friend_row_perm_online_${friend.id}"),
+                            .testTagForPersonId("friend_row_perm_online", friend.id),
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.social_people_perm_short_map),
@@ -1532,7 +1523,7 @@ private fun FriendListCard(
                         onClick = { onToggleRight(friend.rightsGiven xor FriendRights.MAP) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("friend_row_perm_map_${friend.id}"),
+                            .testTagForPersonId("friend_row_perm_map", friend.id),
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.social_people_perm_short_edit),
@@ -1547,19 +1538,19 @@ private fun FriendListCard(
                         onClick = { onToggleRight(friend.rightsGiven xor FriendRights.MODIFY) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("friend_row_perm_modify_${friend.id}"),
+                            .testTagForPersonId("friend_row_perm_modify", friend.id),
                     )
                 }
 
                 ThemedHorizontalDivider(
-                    modifier = Modifier.testTag("friend_row_divider_${friend.id}"),
+                    modifier = Modifier.testTagForPersonId("friend_row_divider", friend.id),
                 )
 
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = look.densityTokens.screenPadding, vertical = look.densityTokens.menuItemVerticalPadding)
-                        .testTag("friend_row_actions_${friend.id}"),
+                        .testTagForPersonId("friend_row_actions", friend.id),
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
@@ -1577,7 +1568,7 @@ private fun FriendListCard(
                         onClick = onQuickMessage,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("friend_row_im_${friend.id}"),
+                            .testTagForPersonId("friend_row_im", friend.id),
                     )
                     ThemedHudChip(
                         label = offerTpLabel,
@@ -1591,7 +1582,7 @@ private fun FriendListCard(
                         onClick = onQuickOfferTeleport,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("friend_row_offer_tp_${friend.id}"),
+                            .testTagForPersonId("friend_row_offer_tp", friend.id),
                     )
                     ThemedHudChip(
                         label = profileLabel,
@@ -1605,7 +1596,7 @@ private fun FriendListCard(
                         onClick = onOpenProfile,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("friend_row_profile_${friend.id}"),
+                            .testTagForPersonId("friend_row_profile", friend.id),
                     )
                     ThemedHudChip(
                         label = payLabel,
@@ -1619,7 +1610,7 @@ private fun FriendListCard(
                         onClick = onPayLinden,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("friend_row_pay_${friend.id}"),
+                            .testTagForPersonId("friend_row_pay", friend.id),
                     )
                 }
             }
@@ -2117,122 +2108,123 @@ internal fun RadarScreenContent(
                 )
             }
 
-        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit = { mod, isPortrait, showFilterChips, scrollableHeader ->
-            val filterHeader: @Composable () -> Unit = {
-                RadarNearbyFilterHeader(
-                    host = host,
-                    uiState = uiState,
-                    isPortrait = isPortrait,
-                    showFilterChips = showFilterChips,
-                    nearby = nearby,
-                    isObjectMode = isObjectMode,
-                    refPos = refPos,
-                    nearbyObjects = nearbyObjects,
-                    isConnected = isConnected,
-                    autoPilot = autoPilot,
-                    hideNames = hideNames,
-                    hideLocation = hideLocation,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    avatarFilter = avatarFilter,
-                    onAvatarFilterChange = { avatarFilter = it },
-                    avatarSort = avatarSort,
-                    onAvatarSortChange = { avatarSort = it },
-                    objectFilter = objectFilter,
-                    onObjectFilterChange = { objectFilter = it },
-                    objectSort = objectSort,
-                    onObjectSortChange = { objectSort = it },
-                    radarAlertsActive = radarAlertsActive,
-                    freezeOrder = freezeOrder,
-                    onFreezeOrderChange = { freezeOrder = it },
-                    effectiveAvatarFilter = effectiveAvatarFilter,
-                    effectiveAvatarSort = effectiveAvatarSort,
-                    effectiveObjectSort = effectiveObjectSort,
-                    hasActiveAvatarFilter = hasActiveAvatarFilter,
-                    hasActiveObjectFilter = hasActiveObjectFilter,
-                    displayedNearby = displayedNearby,
-                    displayedObjects = displayedObjects,
-                    horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
-                )
-            }
-            Column(mod) {
-                if (!scrollableHeader) {
-                    filterHeader()
-                }
-                if (isObjectMode) {
-                    RadarObjectListSection(
+        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
+            { mod, isPortrait, showFilterChips, scrollableHeader ->
+                val filterHeader: @Composable () -> Unit = {
+                    RadarNearbyFilterHeader(
                         host = host,
                         uiState = uiState,
+                        isPortrait = isPortrait,
+                        showFilterChips = showFilterChips,
+                        nearby = nearby,
+                        isObjectMode = isObjectMode,
                         refPos = refPos,
-                        isConnected = isConnected,
-                        activeBeacon = activeBeacon,
-                        canModerateLand = canModerateLand,
-                        hideLocation = hideLocation,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        objectFilter = objectFilter,
-                        onObjectFilterChange = { objectFilter = it },
-                        objectListState = objectListState,
-                        hasActiveObjectFilter = hasActiveObjectFilter,
-                        displayedObjects = displayedObjects,
-                        headerContent = if (scrollableHeader) filterHeader else null,
-                    )
-                } else {
-                    RadarAvatarListSection(
-                        host = host,
-                        uiState = uiState,
-                        friends = friends,
-                        contactSetState = contactSetState,
-                        avatarMarkColors = avatarMarkColors,
-                        refPos = refPos,
-                        mutedIds = mutedIds,
+                        nearbyObjects = nearbyObjects,
                         isConnected = isConnected,
                         autoPilot = autoPilot,
-                        activeBeacon = activeBeacon,
-                        canModerateLand = canModerateLand,
-                        canModerateParcelAvatars = canModerateParcelAvatars,
-                        canManageEstate = canManageEstate,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         avatarFilter = avatarFilter,
                         onAvatarFilterChange = { avatarFilter = it },
-                        listState = listState,
-                        friendIdSet = friendIdSet,
+                        avatarSort = avatarSort,
+                        onAvatarSortChange = { avatarSort = it },
+                        objectFilter = objectFilter,
+                        onObjectFilterChange = { objectFilter = it },
+                        objectSort = objectSort,
+                        onObjectSortChange = { objectSort = it },
+                        radarAlertsActive = radarAlertsActive,
+                        freezeOrder = freezeOrder,
+                        onFreezeOrderChange = { freezeOrder = it },
+                        effectiveAvatarFilter = effectiveAvatarFilter,
+                        effectiveAvatarSort = effectiveAvatarSort,
+                        effectiveObjectSort = effectiveObjectSort,
                         hasActiveAvatarFilter = hasActiveAvatarFilter,
+                        hasActiveObjectFilter = hasActiveObjectFilter,
                         displayedNearby = displayedNearby,
-                        selectedAvatar = selectedAvatar,
-                        nearbyComplexity = nearbyComplexity,
-                        avatarOverrides = avatarOverrides,
-                        maxAvatarComplexity = maxAvatarComplexity,
-                        headerContent = if (scrollableHeader) filterHeader else null,
+                        displayedObjects = displayedObjects,
+                        horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
                     )
                 }
-                if (!isObjectMode && conferenceSelectMode) {
-                    ConferenceSelectionActionBar(
-                        selectedCount = selectedConferenceIds.size,
-                        onStart = {
-                            val sid = runCatching {
-                                host.session.startConferenceSession(selectedConferenceIds)
-                            }.getOrNull()
-                            if (sid != null) {
-                                val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                Column(mod) {
+                    if (!scrollableHeader) {
+                        filterHeader()
+                    }
+                    if (isObjectMode) {
+                        RadarObjectListSection(
+                            host = host,
+                            uiState = uiState,
+                            refPos = refPos,
+                            isConnected = isConnected,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            objectFilter = objectFilter,
+                            onObjectFilterChange = { objectFilter = it },
+                            objectListState = objectListState,
+                            hasActiveObjectFilter = hasActiveObjectFilter,
+                            displayedObjects = displayedObjects,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    } else {
+                        RadarAvatarListSection(
+                            host = host,
+                            uiState = uiState,
+                            friends = friends,
+                            contactSetState = contactSetState,
+                            avatarMarkColors = avatarMarkColors,
+                            refPos = refPos,
+                            mutedIds = mutedIds,
+                            isConnected = isConnected,
+                            autoPilot = autoPilot,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            canModerateParcelAvatars = canModerateParcelAvatars,
+                            canManageEstate = canManageEstate,
+                            hideNames = hideNames,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            avatarFilter = avatarFilter,
+                            onAvatarFilterChange = { avatarFilter = it },
+                            listState = listState,
+                            friendIdSet = friendIdSet,
+                            hasActiveAvatarFilter = hasActiveAvatarFilter,
+                            displayedNearby = displayedNearby,
+                            selectedAvatar = selectedAvatar,
+                            nearbyComplexity = nearbyComplexity,
+                            avatarOverrides = avatarOverrides,
+                            maxAvatarComplexity = maxAvatarComplexity,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    }
+                    if (!isObjectMode && conferenceSelectMode) {
+                        ConferenceSelectionActionBar(
+                            selectedCount = selectedConferenceIds.size,
+                            onStart = {
+                                val sid = runCatching {
+                                    host.session.startConferenceSession(selectedConferenceIds)
+                                }.getOrNull()
+                                if (sid != null) {
+                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                    conferenceSelectMode = false
+                                    selectedConferenceIds = emptySet()
+                                    host.conferenceTarget.value = sid to title
+                                }
+                            },
+                            onCancel = {
                                 conferenceSelectMode = false
                                 selectedConferenceIds = emptySet()
-                                host.conferenceTarget.value = sid to title
-                            }
-                        },
-                        onCancel = {
-                            conferenceSelectMode = false
-                            selectedConferenceIds = emptySet()
-                        },
-                        barTestTag = "radar_conference_action_bar",
-                        buttonTestTag = "radar_conference_start_btn",
-                    )
+                            },
+                            barTestTag = "radar_conference_action_bar",
+                            buttonTestTag = "radar_conference_start_btn",
+                        )
+                    }
                 }
             }
-        }
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
@@ -5021,7 +5013,7 @@ private fun RadarAvatarCard(
                                         for (set in resolvedSet.sets.take(2)) {
                                             ContactSetBadge(
                                                 set = set,
-                                                modifier = Modifier.testTag("radar_set_badge_${a.id}_${set.id}"),
+                                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id.toString()),
                                             )
                                         }
                                     }
@@ -5062,7 +5054,7 @@ private fun RadarAvatarCard(
                     },
                     containerColor = Color.Transparent,
                     modifier = Modifier
-                        .testTag("radar_row_${a.id}")
+                        .testTagForPersonId("radar_row", a.id)
                         .semantics { selected = isSelected }
                         .audioCombinedClickable(
                             role = Role.Button,
@@ -5344,7 +5336,7 @@ private fun RadarAvatarCard(
                                 onClick = {
                                     moderationAvatarId = if (isModerationOpen) null else a.id
                                 },
-                                modifier = Modifier.testTag("radar_moderation_toggle_${a.id}"),
+                                modifier = Modifier.testTagForPersonId("radar_moderation_toggle", a.id),
                             )
                             val markLabel = stringResource(R.string.world_minimap_mark)
                             ThemedHudChip(
@@ -5414,7 +5406,7 @@ private fun RadarAvatarModerationPanel(
                 } else {
                     null
                 },
-                modifier = Modifier.testTag("radar_moderation_bar_${a.id}"),
+                modifier = Modifier.testTagForPersonId("radar_moderation_bar", a.id),
             ) {
                 val muteLabel = stringResource(
                     if (blocked) R.string.chat_action_unblock else R.string.voice_action_mute,

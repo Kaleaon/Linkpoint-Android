@@ -15,7 +15,7 @@ import kotlin.math.PI
 class WorldMovementAndMinimapStateTest {
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
@@ -273,7 +273,7 @@ class WorldMovementAndMinimapStateTest {
         assertTrue(
             "syncWorldRenderState must update isLifecycleResumed and stop renderer when hidden",
             "isLifecycleResumed = resumed" in worldScreen &&
-                !"val shouldWarmInBackground =" in worldScreen &&
+                "val shouldWarmInBackground =" !in worldScreen &&
                 "renderer.stop()" in worldScreen,
         )
 

@@ -771,6 +771,7 @@ dependencies {
     implementation(project(":world"))
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
+    implementation(project(":viewer-host"))
     add("appFunctionsGeneratorClasspath", project(path = ":core", configuration = "mcpSchemaRuntimeElements"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -842,6 +843,9 @@ dependencies {
         androidTestImplementation(platform(libs.compose.bom))
         androidTestImplementation(libs.junit)
         androidTestImplementation(libs.kotlinx.coroutines.test)
+        if (hasCoreTestFixtures) {
+            androidTestImplementation(testFixtures(project(":core")))
+        }
         if (hasWorldTestFixtures) {
             androidTestImplementation(testFixtures(project(":world")))
         }

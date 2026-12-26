@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -2106,19 +2107,26 @@ internal fun LiveSpatialMixerSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
-                            ThemedSlider(
-                                value = effectiveGain,
-                                onValueChange = { nextGain -> onSetSourceGain(sourceKey, nextGain) },
-                                valueRange = 0f..1f,
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics {
-                                        contentDescription = sliderContentDescription
-                                        stateDescription = sliderStateDesc
-                                    }
+                                    .heightIn(min = 48.dp)
                                     .testTag("live_mixer_slider_$sourceKey"),
-                            )
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ThemedSlider(
+                                    value = effectiveGain,
+                                    onValueChange = { nextGain -> onSetSourceGain(sourceKey, nextGain) },
+                                    valueRange = 0f..1f,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics {
+                                            contentDescription = sliderContentDescription
+                                            stateDescription = sliderStateDesc
+                                        },
+                                )
+                            }
                             Text(
                                 text = "$gainPercent%",
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
