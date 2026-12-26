@@ -5594,7 +5594,8 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         self.assertIn("vars.PR_AUDIT_AUTO_RECOVER_STALLED_MAX || '3'", workflow_text)
         self.assertIn("vars.PR_AUDIT_AUTO_RECOVER_STALLED_GRACE_MINUTES || '15'", workflow_text)
         self.assertIn("vars.PR_AUDIT_UNKNOWN_MERGEABLE_RECHECK_MAX || '15'", workflow_text)
-        self.assertIn("vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN || 'false'", workflow_text)
+        self.assertIn("PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN: ${{ vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN }}", workflow_text)
+        self.assertIn("--verify-refresh-token", workflow_text)
         self.assertIn("--max-branch-updates \"${MAX_BRANCH_UPDATES}\"", workflow_text)
         self.assertIn("--branch-update-cooldown-hours \"${BRANCH_UPDATE_COOLDOWN_HOURS}\"", workflow_text)
         self.assertIn("update-branch", workflow_text)
@@ -7474,6 +7475,399 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         # Never fall back to GH_TOKEN / GITHUB_TOKEN for BRANCH_UPDATE_TOKEN.
         self.assertNotIn('BRANCH_UPDATE_TOKEN="${GH_TOKEN', run_script)
         self.assertNotIn('BRANCH_UPDATE_TOKEN="${GITHUB_TOKEN', run_script)
+
+    def test_pr_audit_workflow_strict_enforcement_resolution_across_triggers(self) -> None:
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(PR_AUDIT_WORKFLOW_PATH),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        run_script = str(wf["jobs"]["audit-open-prs"]["steps"][-1]["run"])
+
+        def execute_workflow_script(
+            *,
+            event_name: str,
+            var_require: str = "",
+            dry_run: str = "false",
+            recover_stalled: str = "false",
+            app_token: str = "",
+            verify_exit_code: int = 0,
+        ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]], str]:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_path = Path(tmpdir)
+                log_file = tmp_path / "invocations.jsonl"
+                summary_file = tmp_path / "summary.md"
+                stub_bin = tmp_path / "bin"
+                stub_bin.mkdir()
+                stub_py = stub_bin / "python3"
+                stub_py.write_text(
+                    f"#!{sys.executable}\n"
+                    "import json, os, sys\n"
+                    f"log_path = {str(log_file)!r}\n"
+                    "entry = {\n"
+                    "    'argv': sys.argv[1:],\n"
+                    "    'branch_token': os.environ.get('BRANCH_UPDATE_TOKEN', ''),\n"
+                    "    'branch_source': os.environ.get('BRANCH_UPDATE_TOKEN_SOURCE', ''),\n"
+                    "}\n"
+                    "with open(log_path, 'a', encoding='utf-8') as fh:\n"
+                    "    fh.write(json.dumps(entry) + '\\n')\n"
+                    "if '--verify-refresh-token' in sys.argv[1:]:\n"
+                    f"    sys.exit({verify_exit_code})\n"
+                    "sys.exit(0)\n",
+                    encoding="utf-8",
+                )
+                stub_py.chmod(0o755)
+                env = {
+                    "PATH": f"{stub_bin}:{audit.os.environ.get('PATH', '/usr/bin:/bin')}",
+                    "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    "GITHUB_EVENT_NAME": event_name,
+                    "GITHUB_STEP_SUMMARY": str(summary_file),
+                    "GH_TOKEN": "gh-default-token",
+                    "APP_BRANCH_UPDATE_TOKEN": app_token,
+                    "SECRET_BRANCH_UPDATE_TOKEN": "",
+                    "SECRET_PR_AUTOMATION_TOKEN": "",
+                    "DEPENDABOT_REBASE_TOKEN": "",
+                    "MAX_BRANCH_UPDATES": "10",
+                    "BRANCH_UPDATE_COOLDOWN_HOURS": "2",
+                    "AUTO_RECOVER_STALLED_MAX": "3",
+                    "AUTO_RECOVER_STALLED_GRACE_MINUTES": "15",
+                    "UNKNOWN_MERGEABLE_RECHECK_MAX": "15",
+                    "PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN": var_require,
+                    "INPUT_DRY_RUN": dry_run,
+                    "INPUT_PR_NUMBER": "",
+                    "INPUT_RECOVER_STALLED": recover_stalled,
+                }
+                proc = subprocess.run(
+                    ["bash", "-c", run_script],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                invocations = (
+                    [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+                    if log_file.is_file()
+                    else []
+                )
+                summary_text = summary_file.read_text(encoding="utf-8") if summary_file.is_file() else ""
+                return proc, invocations, summary_text
+
+        # 1. Scheduled run with unset variable defaults to strict (--require-branch-update-token).
+        proc, calls, _ = execute_workflow_script(event_name="schedule", var_require="")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--require-branch-update-token", calls[0]["argv"])
+
+        # 2. Scheduled run with explicit false opt-out (case-insensitive) omits strict flag.
+        for opt_out in ("false", "FALSE", " false "):
+            proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=opt_out)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(len(calls), 1)
+            self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+
+        # 3. pull_request_review is non-blocking when unset, blocking when var is true.
+        proc, calls, _ = execute_workflow_script(event_name="pull_request_review", var_require="")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+
+        proc, calls, _ = execute_workflow_script(event_name="pull_request_review", var_require="true")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--require-branch-update-token", calls[0]["argv"])
+
+        # 4. workflow_dispatch with dry_run=true is non-blocking when unset, blocking when var is true.
+        proc, calls, _ = execute_workflow_script(
+            event_name="workflow_dispatch", var_require="", dry_run="true"
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--dry-run", calls[0]["argv"])
+        self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+
+        proc, calls, _ = execute_workflow_script(
+            event_name="workflow_dispatch", var_require="true", dry_run="true"
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--dry-run", calls[0]["argv"])
+        self.assertIn("--require-branch-update-token", calls[0]["argv"])
+
+        # 5. workflow_dispatch with recover_stalled=true still fails closed when no token is configured.
+        proc, calls, summary = execute_workflow_script(
+            event_name="workflow_dispatch", var_require="", recover_stalled="true"
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(calls, [])
+        self.assertIn("recover_stalled=true", summary)
+
+        # 6. Configured App token runs --verify-refresh-token first, then passes token to audit.
+        proc, calls, _ = execute_workflow_script(
+            event_name="schedule", app_token="ghs_app_token_123", verify_exit_code=0
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--verify-refresh-token", calls[0]["argv"])
+        self.assertEqual(calls[0]["branch_token"], "ghs_app_token_123")
+        self.assertEqual(calls[0]["branch_source"], "github-app")
+        self.assertNotIn("--verify-refresh-token", calls[1]["argv"])
+        self.assertEqual(calls[1]["branch_token"], "ghs_app_token_123")
+        self.assertIn("--require-branch-update-token", calls[1]["argv"])
+
+        # 7. If --verify-refresh-token fails, token is cleared (fail closed) and audit still runs for triage.
+        proc, calls, _ = execute_workflow_script(
+            event_name="schedule", app_token="ghs_expired_token", verify_exit_code=1
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--verify-refresh-token", calls[0]["argv"])
+        self.assertEqual(calls[1]["branch_token"], "")
+        self.assertEqual(calls[1]["branch_source"], "unset")
+        self.assertIn("--require-branch-update-token", calls[1]["argv"])
+
+    def test_verify_refresh_token_mode_read_only_and_fail_closed(self) -> None:
+        recorded_requests: list[tuple[str, str, str]] = []
+
+        class StubVerifyClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.owner, self.name = repo.split("/", 1)
+                self.token = token
+                self.api_base = api_base.rstrip("/")
+
+            def verify_repository_access(self) -> dict[str, Any]:
+                recorded_requests.append(("GET", f"{self.api_base}/repos/{self.owner}/{self.name}", self.token))
+                if self.token == "bad-token":
+                    raise RuntimeError("GitHub API GET ... failed (401): Bad credentials")
+                return {"full_name": self.repo, "permissions": {"push": True}}
+
+        # 1. Valid non-GITHUB_TOKEN succeeds with a single read-only GET.
+        out = io.StringIO()
+        err = io.StringIO()
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "default-gh", "BRANCH_UPDATE_TOKEN": "valid-app-token"},
+                clear=True,
+            ),
+            mock.patch.object(audit, "GitHubClient", StubVerifyClient),
+            contextlib.redirect_stdout(out),
+            redirect_stderr(err),
+        ):
+            rc = audit.main(
+                [
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--branch-update-token-source",
+                    "github-app",
+                    "--verify-refresh-token",
+                ]
+            )
+        self.assertEqual(rc, 0)
+        self.assertIn("Verified refresh credential (source=github-app)", out.getvalue())
+        self.assertEqual(
+            recorded_requests,
+            [("GET", "https://api.github.com/repos/Kaleaon/Linkpoint-Android", "valid-app-token")],
+        )
+
+        # 2. Missing token returns 1 without making any API requests.
+        recorded_requests.clear()
+        err = io.StringIO()
+        with (
+            mock.patch.dict("os.environ", {"GH_TOKEN": "default-gh"}, clear=True),
+            mock.patch.object(audit, "GitHubClient", StubVerifyClient),
+            redirect_stderr(err),
+        ):
+            rc = audit.main(["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(recorded_requests, [])
+        self.assertIn("no valid non-GITHUB_TOKEN", err.getvalue())
+
+        # 3. Token matching GH_TOKEN fails closed and makes zero API requests.
+        recorded_requests.clear()
+        err = io.StringIO()
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "same-tok", "BRANCH_UPDATE_TOKEN": "same-tok"},
+                clear=True,
+            ),
+            mock.patch.object(audit, "GitHubClient", StubVerifyClient),
+            redirect_stderr(err),
+        ):
+            rc = audit.main(["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(recorded_requests, [])
+        self.assertIn("fail-closed", err.getvalue())
+
+        # 4. Rejected token returns 1 and logs error without leaking secret.
+        recorded_requests.clear()
+        err = io.StringIO()
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "default-gh", "BRANCH_UPDATE_TOKEN": "bad-token"},
+                clear=True,
+            ),
+            mock.patch.object(audit, "GitHubClient", StubVerifyClient),
+            redirect_stderr(err),
+        ):
+            rc = audit.main(["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"])
+        self.assertEqual(rc, 1)
+        self.assertIn("401", err.getvalue())
+        self.assertNotIn("bad-token", err.getvalue())
+
+        # 5. Real GitHubClient.verify_repository_access rejects permissions.push == False.
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="read-only-tok")
+        with mock.patch.object(
+            client,
+            "_request_json",
+            return_value={"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": False}},
+        ):
+            with self.assertRaisesRegex(RuntimeError, "push/write permission"):
+                client.verify_repository_access()
+
+    def test_require_branch_update_token_completes_triage_before_exit_1(self) -> None:
+        conflict_pr = make_pr(
+            number=701,
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=0,
+            head_ref_oid="7" * 40,
+            check_contexts=make_passing_checks(),
+        )
+        stale_pr = make_pr(
+            number=702,
+            mergeable="MERGEABLE",
+            merge_state_status="BEHIND",
+            behind_by=40,
+            head_ref_oid="8" * 40,
+            check_contexts=make_passing_checks(),
+        )
+        recorded_calls: list[tuple[Any, ...]] = []
+
+        class RecordingMainClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.token = token
+
+            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+                return [conflict_pr, stale_pr]
+
+            def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
+                recorded_calls.append(("add_labels", pr_number, tuple(labels)))
+
+            def remove_label(self, pr_number: int, label: str) -> None:
+                recorded_calls.append(("remove_label", pr_number, label))
+
+            def create_comment(self, pr_number: int, body: str) -> None:
+                recorded_calls.append(("create_comment", pr_number))
+
+            def update_comment(self, comment_id: int, body: str) -> None:
+                recorded_calls.append(("update_comment", comment_id))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_file = Path(tmpdir) / "summary.md"
+            err = io.StringIO()
+            with (
+                mock.patch.dict(
+                    "os.environ",
+                    {"GH_TOKEN": "default-gh-token", "GITHUB_STEP_SUMMARY": str(summary_file)},
+                    clear=True,
+                ),
+                mock.patch.object(audit, "GitHubClient", RecordingMainClient),
+                mock.patch.object(audit, "detect_conflicting_files_git", return_value=("README.md",)),
+                contextlib.redirect_stdout(io.StringIO()),
+                redirect_stderr(err),
+            ):
+                rc = audit.main(
+                    [
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--ruleset",
+                        str(RULESET_PATH),
+                        "--sensitive-paths",
+                        str(SENSITIVE_PATHS_FILE),
+                        "--max-branch-updates",
+                        "10",
+                        "--require-branch-update-token",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            # Conflict label, stale label, and triage comments completed before exit 1.
+            self.assertIn(("add_labels", 701, (audit.LABEL_MERGE_CONFLICT,)), recorded_calls)
+            self.assertIn(("add_labels", 702, (audit.LABEL_STALE_BRANCH,)), recorded_calls)
+            self.assertIn(("create_comment", 701), recorded_calls)
+            self.assertIn(("create_comment", 702), recorded_calls)
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertIn("Stale PRs skipped (missing refresh credentials)**: **1**", summary_text)
+            self.assertIn("#701", summary_text)
+            self.assertIn("#702", summary_text)
+            self.assertIn("PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false", err.getvalue())
+
+    def test_branch_hygiene_workflow_shares_pinned_github_app_token(self) -> None:
+        branch_hygiene_path = REPO_ROOT / ".github/workflows/branch-hygiene.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(branch_hygiene_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        steps = wf["jobs"]["prune-branches"]["steps"]
+
+        app_creds_steps = [s for s in steps if s.get("id") == "app-creds"]
+        self.assertEqual(len(app_creds_steps), 1)
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_ID"],
+            "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}",
+        )
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_PRIVATE_KEY"],
+            "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}",
+        )
+
+        app_token_steps = [
+            s
+            for s in steps
+            if str(s.get("uses") or "").startswith("actions/create-github-app-token@")
+        ]
+        self.assertEqual(len(app_token_steps), 1)
+        app_step = app_token_steps[0]
+        app_uses = str(app_step["uses"]).split("#", 1)[0].strip()
+        self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertTrue(app_step.get("continue-on-error"))
+        self.assertEqual(app_step["with"]["owner"], "${{ github.repository_owner }}")
+        self.assertEqual(app_step["with"]["repositories"], "${{ github.event.repository.name }}")
+        self.assertEqual(app_step["with"]["permission-contents"], "write")
+        self.assertEqual(app_step["with"]["permission-pull-requests"], "write")
+
+        prune_step = steps[-1]
+        self.assertEqual(
+            prune_step["env"]["PR_CREATE_TOKEN"],
+            "${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}",
+        )
+        self.assertNotIn("github.token", str(prune_step["env"]["PR_CREATE_TOKEN"]))
 
 
 if __name__ == "__main__":
