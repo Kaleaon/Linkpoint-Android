@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -250,12 +251,7 @@ class MeshUploadStudioEncoderTest {
         assertNotNull("Decoded face must carry skinJoints", decoded.faces.first().skinJoints)
         assertNotNull("Decoded face must carry skinWeights", decoded.faces.first().skinWeights)
 
-        val validJ2cTex = app.linkpoint.core.image.J2kEncoder.encode(
-            width = 4,
-            height = 4,
-            components = 3,
-            pixels = ByteArray(4 * 4 * 3) { 0x7F },
-        ).bytes
+        val validJ2cTex = j2cTexture(0x7F)
         val resourcesIncluded = MeshUploadEncoder.buildAssetResources(
             model = model,
             llMeshBytes = pkg.llMeshBytes,
@@ -811,12 +807,10 @@ class MeshUploadStudioEncoderTest {
     }
 
     /** Real JPEG 2000 codestream texture; buildAssetResources rejects non-.j2c bytes. */
-    private fun j2cTexture(seed: Byte): ByteArray {
-        return app.linkpoint.core.image.J2kEncoder.encode(
-            width = 4,
-            height = 4,
-            components = 3,
-            pixels = ByteArray(4 * 4 * 3) { seed },
-        ).bytes
-    }
+    private fun j2cTexture(seed: Byte): ByteArray = J2kEncoder.encode(
+        width = 4,
+        height = 4,
+        components = 3,
+        pixels = ByteArray(4 * 4 * 3) { seed },
+    ).bytes
 }
