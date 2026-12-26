@@ -2442,6 +2442,7 @@ required_ci_baseline_tasks = %w[
   :mockgrid:runOar
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
+  :app:testNativeOcclusion
   :app:testNativeJ2k
   :app:testNativeVorbis
   :viewer-contracts:testDebugUnitTest

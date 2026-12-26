@@ -1354,6 +1354,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         for task in (
             ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
+            ":app:testNativeOcclusion",
             ":app:testNativeJ2k",
             ":app:testNativeVorbis",
             ":viewer-contracts:testDebugUnitTest",
@@ -2220,6 +2221,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":media-audio:benchmarkTest",
             ":app:benchmarkTest",
             ":app:benchmarkNativeJ2k",
+            ":app:benchmarkNativeOcclusion",
             ":app:benchmarkNativeTexcomp",
             ":app:benchmarkNativeVorbis",
             "--continue",
