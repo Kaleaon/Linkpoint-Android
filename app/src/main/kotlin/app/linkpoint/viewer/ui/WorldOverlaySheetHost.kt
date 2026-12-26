@@ -1349,6 +1349,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectMode = false
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
+                                        buildFaceDropperActive = false
+                                        buildFaceDropperPreviousDetent = null
                                     },
                                     externalBatchPositionHistory = buildBatchPositionHistory,
                                     externalTransformSyncRevision = buildExternalTransformSyncRevision,
@@ -1358,6 +1360,56 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onCaptureViewportBitmap = {
                                         surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
                                     },
+                                    onStartFaceDropper = {
+                                        if (!buildFaceDropperActive) {
+                                            buildFaceDropperPreviousDetent = dockedDetent
+                                            buildFaceDropperActive = true
+                                            applyDockedDetent(DockedViewportDetent.PEEK)
+                                        }
+                                    },
+                                    externalStatusBanner = buildFaceDropperStatus,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            activeTool == ActiveWorldTool.TERRAIN_SCULPT -> {
+                                val terrainParcel = host.session.parcel.collectAsStateWithLifecycle().value
+                                val terrainRegion = host.session.region.collectAsStateWithLifecycle().value
+                                val terrainCanTerraform = host.session.canTerraformCurrentParcel(
+                                    parcel = terrainParcel,
+                                    region = terrainRegion,
+                                )
+                                TerrainSculptDockedPanel(
+                                    action = terrainSculptAction,
+                                    brushSize = terrainSculptBrushSize,
+                                    radiusMeters = terrainSculptRadiusMeters,
+                                    strengthFraction = terrainSculptStrength,
+                                    cameraMode = terrainSculptCameraMode,
+                                    sampleMode = terrainSculptSampleMode,
+                                    lockedHeightMeters = terrainSculptLockedHeight,
+                                    canTerraform = terrainCanTerraform,
+                                    regionBlocksTerraform = terrainRegion?.blockTerraform == true,
+                                    onSelectAction = { nextAction ->
+                                        terrainSculptAction = nextAction
+                                        if (nextAction != app.linkpoint.core.model.TerraformAction.FLATTEN) {
+                                            terrainSculptSampleMode = false
+                                        }
+                                    },
+                                    onSelectBrushSize = { nextSize ->
+                                        terrainSculptBrushSize = nextSize.coerceIn(0, 2)
+                                        terrainSculptRadiusMeters = terrainBrushSizeDefaultRadius(nextSize)
+                                    },
+                                    onRadiusChange = { terrainSculptRadiusMeters = it.coerceIn(2f, 12f) },
+                                    onStrengthChange = { terrainSculptStrength = it.coerceIn(0.05f, 1.0f) },
+                                    onCameraModeChange = { terrainSculptCameraMode = it },
+                                    onToggleSampleMode = {
+                                        terrainSculptSampleMode = !terrainSculptSampleMode
+                                        if (terrainSculptSampleMode) {
+                                            terrainSculptCameraMode = false
+                                        }
+                                    },
+                                    onClearLockedHeight = { terrainSculptLockedHeight = null },
+                                    onHaptic = performHaptic,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }

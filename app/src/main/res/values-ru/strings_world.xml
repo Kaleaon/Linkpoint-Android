@@ -1120,6 +1120,7 @@
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_backup_object_chip">Резервная копия объекта</string>
+    <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
     <string name="world_action_build_chip">Строить</string>
     <string name="world_action_buy_linden">Купить за L$%1$d</string>
     <string name="world_action_buy_linden_price">Купить за L$%1$d</string>
@@ -1133,6 +1134,8 @@
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
     <string name="world_action_owner_fallback">Владелец</string>
+    <string name="world_action_particle_owner_blocked">Частицы от %1$s будут скрыты</string>
+    <string name="world_action_particle_owner_unblocked">Частицы от %1$s разрешены</string>
     <string name="world_action_render_override_always_render">Всегда рендерить</string>
     <string name="world_action_render_override_auto">Авто</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1187,6 +1190,7 @@
     <string name="world_action_texture_refresh">Обновить текстуры</string>
     <string name="world_action_touch_fallback">Коснуться</string>
     <string name="world_action_touched_object">Объект затронут</string>
+    <string name="world_action_unblock_particle_owner">Разблокировать владельца частиц</string>
     <string name="world_action_unpack_chip">Распаковать</string>
     <string name="world_always_run_locked_cd">Постоянный бег заблокирован RLVa</string>
     <string name="world_always_run_off_cd">Постоянный бег выключен. Нажмите для бега</string>
@@ -1682,6 +1686,7 @@
     <string name="world_build_edit_kind_legacy_material">Материал</string>
     <string name="world_build_edit_kind_object_flags">Флаги объекта</string>
     <string name="world_build_edit_kind_object_sale">Параметры продажи</string>
+    <string name="world_build_edit_kind_pbr_material">PBR-материал</string>
     <string name="world_build_edit_kind_shape">Форма</string>
     <string name="world_build_edit_kind_texture">Текстура</string>
     <string name="world_build_edit_kind_transform">Трансформация</string>
@@ -1918,6 +1923,24 @@
     <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Загрузить используемые локальные текстуры</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Преобразует локальные текстуры в ассеты сети перед созданием; иначе синтетические локальные UUID будут удалены.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">Пропущен %1$d набор связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="few">Пропущены %1$d набора связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="many">Пропущено %1$d наборов связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="other">Пропущено %1$d наборов связей, так как прим всё ещё связан с другим корнем.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">Не удалось подтвердить разъединение %1$d прима.</item>
+        <item quantity="few">Не удалось подтвердить разъединение %1$d примов.</item>
+        <item quantity="many">Не удалось подтвердить разъединение %1$d примов.</item>
+        <item quantity="other">Не удалось подтвердить разъединение %1$d примов.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">Симулятор не подтвердил связывание %1$d набора связей.</item>
+        <item quantity="few">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+        <item quantity="many">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+        <item quantity="other">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Множественный выбор и связывание</string>
     <string name="world_build_section_prim_flags">Флаги примитива</string>
     <string name="world_build_section_prim_type_preset">Заготовка типа примитива</string>
