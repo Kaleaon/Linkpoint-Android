@@ -468,7 +468,7 @@
     <string name="hud_layout_padding_top_label">Top Padding</string>
     <string name="hud_layout_panel_subtitle">Scale %1$d%% · Padding H %2$d%% · T %3$d%% · B %4$d%%</string>
     <string name="hud_layout_panel_summary">Resize worn HUDs globally and adjust viewport edge padding so overlays stay clear of notches, curved bezels, and bottom controls.</string>
-    <string name="hud_layout_preview_cd" tools:ignore="PluralsCandidate">%1$s HUD overlay layout preview (%2$d/%7$d visible), scale %3$d%%, padding horizontal %4$d%%, top %5$d%%, bottom %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$s HUD overlay layout preview (visible: %2$d/%7$d), scale %3$d%%, padding horizontal %4$d%%, top %5$d%%, bottom %6$d%%</string>
     <string name="hud_layout_reset_button">Reset All Scales, Padding &amp; Positions</string>
     <string name="hud_layout_reset_undo">Reset all HUD scales, padding, and portrait &amp; landscape positions to defaults</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
