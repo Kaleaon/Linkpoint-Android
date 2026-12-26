@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -949,6 +950,7 @@ fun WorldMinimapOverlay(
                         selfPosState = selfPosState,
                         rlvaCanShowLocation = rlvaCanShowLocation,
                         headerFocusRequester = headerFocusRequester,
+                        compactVerticalPadding = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -1914,6 +1916,7 @@ private fun MinimapCoordinateHeader(
     rlvaCanShowLocation: Boolean,
     headerFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    compactVerticalPadding: Boolean = false,
 ) {
     LocalMinimapPerfProbe.current?.let { it.headerCompositions++ }
     val miniMapLabel = stringResource(R.string.world_tools_minimap)
@@ -1927,6 +1930,14 @@ private fun MinimapCoordinateHeader(
             }
         }
     }
+    val headerPadding = if (compactVerticalPadding) {
+        PaddingValues(
+            horizontal = AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+            vertical = 0.dp,
+        )
+    } else {
+        AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING
+    }
     Text(
         text = headerText,
         style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
@@ -1935,7 +1946,7 @@ private fun MinimapCoordinateHeader(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .linkpointFocusableHeader(headerFocusRequester)
+            .linkpointFocusableHeader(headerFocusRequester, contentPadding = headerPadding)
             .testTag("minimap_coords_label"),
     )
 }
