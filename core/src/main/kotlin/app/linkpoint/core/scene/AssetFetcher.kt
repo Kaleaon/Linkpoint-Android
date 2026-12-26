@@ -127,6 +127,7 @@ class MeshFetcher(
         val triangleCount: Int,
         val faceCount: Int,
         val isHeadRigged: Boolean,
+        val isRigged: Boolean,
     )
 
     private val metadataCeiling: Int = maxMetadataEntries.coerceAtLeast(1)
@@ -175,6 +176,13 @@ class MeshFetcher(
      * Never triggers synchronous decoding.
      */
     fun peekIsHeadRigged(id: UUID): Boolean = !isNullUuid(id) && metadata[id]?.isHeadRigged == true
+
+    /**
+     * Non-blocking, allocation-free lookup of whether decoded mesh asset [id] carries skin weights
+     * (`skin != null && faces.any { it.isRigged }`), or `false` while undecoded.
+     * Never triggers synchronous decoding.
+     */
+    fun peekIsRigged(id: UUID): Boolean = !isNullUuid(id) && metadata[id]?.isRigged == true
 
     internal val decodedCacheBytes: Long get() = synchronized(decodedLruLock) { decodedLruBytes }
     internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
@@ -783,6 +791,7 @@ class MeshFetcher(
         }
         val faceCount = faces.size
         val isHeadRigged = mesh.isRiggedHeadRegion
+        val isRigged = mesh.skin != null && faces.any { it.isRigged }
         var updated = false
         synchronized(decodedLruLock) {
             if (generation.get() != reqGen) return
@@ -790,16 +799,19 @@ class MeshFetcher(
             val nextTris = if (prev != null) maxOf(prev.triangleCount, tris) else tris
             val nextFaces = if (prev != null) maxOf(prev.faceCount, faceCount) else faceCount
             val nextHead = (prev?.isHeadRigged == true) || isHeadRigged
+            val nextRigged = (prev?.isRigged == true) || isRigged
             if (
                 prev == null ||
                 prev.triangleCount != nextTris ||
                 prev.faceCount != nextFaces ||
-                prev.isHeadRigged != nextHead
+                prev.isHeadRigged != nextHead ||
+                prev.isRigged != nextRigged
             ) {
                 val next = MeshMetadata(
                     triangleCount = nextTris,
                     faceCount = nextFaces,
                     isHeadRigged = nextHead,
+                    isRigged = nextRigged,
                 )
                 metadataLru[id] = next
                 metadata[id] = next
