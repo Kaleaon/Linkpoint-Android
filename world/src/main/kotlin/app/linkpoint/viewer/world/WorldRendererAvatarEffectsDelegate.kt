@@ -311,6 +311,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                     gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                     animeshCullRadiusLookup = refreshAnimeshCullRadii(),
+                    deviceTier = deviceTier,
                 )
             }
             ownerTransformCache.beginFrame()
