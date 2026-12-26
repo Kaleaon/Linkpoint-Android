@@ -2708,7 +2708,14 @@
     <string name="settings_rlva_mode_owner_only_desc">فقط الأشياء التي تملكها الأفاتار الخاص بك يمكن أن تنفذ RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">المالكون المشمولون بالوصاية</string>
     <string name="settings_rlva_mode_trusted_owners_desc">يسمح بأوامر RLVa @commands من كائناتك الخاصة ومن معرّفات UUID للمالكين الموثوقين المدرجين أدناه.</string>
-    <string name="settings_rlva_open_safety_hub">فتح مركز أمان RLVa (%1$d نشط)</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="zero">فتح مركز أمان RLVa (%1$d نشط)</item>
+        <item quantity="one">فتح مركز أمان RLVa (%1$d نشط)</item>
+        <item quantity="two">فتح مركز أمان RLVa (%1$d نشط)</item>
+        <item quantity="few">فتح مركز أمان RLVa (%1$d نشطة)</item>
+        <item quantity="many">فتح مركز أمان RLVa (%1$d نشطًا)</item>
+        <item quantity="other">فتح مركز أمان RLVa (%1$d نشط)</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">التحقق من هوية مالكي القيادة</string>
     <string name="settings_rlva_remove_trusted_owner_cd">إزالة المالك الموثوق %1$s</string>
     <string name="settings_rlva_trust_policy_summary">سياسة الثقة: %1$s</string>

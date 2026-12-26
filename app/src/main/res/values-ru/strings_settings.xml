@@ -2586,7 +2586,12 @@
     <string name="settings_rlva_mode_owner_only_desc">Только объекты, принадлежащие вашему аватару, могут выполнять RLVa @команды.</string>
     <string name="settings_rlva_mode_trusted_owners">Доверенные владельцы</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Разрешает RLVa @команды от ваших объектов и доверенных владельцев по UUID ниже.</string>
-    <string name="settings_rlva_open_safety_hub">Открыть Центр безопасности RLVa (активно: %1$d)</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="one">Открыть Центр безопасности RLVa (активно: %1$d)</item>
+        <item quantity="few">Открыть Центр безопасности RLVa (активно: %1$d)</item>
+        <item quantity="many">Открыть Центр безопасности RLVa (активно: %1$d)</item>
+        <item quantity="other">Открыть Центр безопасности RLVa (активно: %1$d)</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">Проверка владельца команд</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Удалить доверенного владельца %1$s</string>
     <string name="settings_rlva_trust_policy_summary">Политика доверия: %1$s</string>
