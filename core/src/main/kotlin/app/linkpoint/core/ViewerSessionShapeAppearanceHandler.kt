@@ -4,8 +4,6 @@ import app.linkpoint.core.ViewerSession.AppearanceSlotInvalidation
 import app.linkpoint.core.ViewerSession.Companion.AT_GESTURE
 import app.linkpoint.core.ViewerSession.Companion.AT_LINK
 import app.linkpoint.core.ViewerSession.Companion.AT_LINK_FOLDER
-import app.linkpoint.core.ViewerSession.Companion.MAX_HOVER_HEIGHT
-import app.linkpoint.core.ViewerSession.Companion.MIN_HOVER_HEIGHT
 import app.linkpoint.core.ViewerSession.Companion.REGION_DEPARTURE_EXPIRY_SUMMARY
 import app.linkpoint.core.ViewerSession.Companion.chunkObjectDetachIds
 import app.linkpoint.core.appearance.BakedTextureLayer
@@ -1313,31 +1311,15 @@ internal class ViewerSessionShapeAppearanceHandler(
 
     fun activeAvatarHoverZ(
         appearance: app.linkpoint.core.scene.AvatarAppearanceState? = session.scene.avatarAppearance(session.selfId),
-    ): Float {
+    ): Float =
         with(session) {
-            val raw = localHoverHeightOverride ?: appearance?.hoverHeight?.z ?: 0f
-            return if (raw.isFinite()) raw.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
+            clampAvatarHoverZ(localHoverHeightOverride ?: appearance?.hoverHeight?.z ?: 0f)
         }
-    }
 
-    fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
+    fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 =
         with(session) {
-            if (visualParams != null && visualParams.isNotEmpty()) {
-                return VisualParams.computeAvatarSize(visualParams)
-            }
-            val scale = selfId?.let { scene.findByFullId(it) }?.scale
-            return if (
-                scale != null &&
-                scale.x.isFinite() && scale.x > 0.01f &&
-                scale.y.isFinite() && scale.y > 0.01f &&
-                scale.z.isFinite() && scale.z > 0.01f
-            ) {
-                scale
-            } else {
-                VisualParams.DEFAULT_AVATAR_SIZE
-            }
+            resolveAvatarBoundingSize(visualParams) { selfId?.let { scene.findByFullId(it) }?.scale }
         }
-    }
 
     private fun updateAppearanceDirtyStateLocked(next: AppearanceDirtyState) {
         with(session) {
@@ -2880,7 +2862,7 @@ internal class ViewerSessionShapeAppearanceHandler(
      */
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
         with(session) {
-            val clamped = if (zMeters.isFinite()) zMeters.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
+            val clamped = clampAvatarHoverZ(zMeters)
             synchronized(hoverOverrideLock) {
                 localHoverHeightOverride = clamped
                 localHoverHeightOverrideSetAtMs = hoverClockMs()
