@@ -6122,7 +6122,11 @@ class ViewerSession(
     fun appendSystemMessage(text: String) = messageSyncHandler.appendSystemMessage(text)
     internal fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
     internal fun nextId() = ids.getAndIncrement()
-    internal fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()), trackUnread = false)
+    internal fun system(text: String) {
+        val _ = appendLiveChat(trackUnread = false) { id ->
+            ChatEntry(id, ChatKind.SYSTEM, null, "System", text, 1, null, false, clock())
+        }
+    }
     internal class BudgetEviction {
         var removedGroupSessions: MutableList<UUID>? = null
         var removedConferenceSessions: MutableList<UUID>? = null
@@ -6164,6 +6168,9 @@ class ViewerSession(
         protectedConferenceId: UUID? = null,
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
+
+    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
+        messageSyncHandler.appendLiveChat(trackUnread, create)
 }
 
 internal enum class AutoPilotFlightSuppressionReason {

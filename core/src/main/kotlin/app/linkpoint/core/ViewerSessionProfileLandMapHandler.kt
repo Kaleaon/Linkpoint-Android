@@ -2208,11 +2208,9 @@ internal class ViewerSessionProfileLandMapHandler(
             val selfFullName = login!!.fullName
             for (chunk in chunks) {
                 circuit!!.send(Messages.instantMessage(agentId, sessionId, selfFullName, toId, chunk))
-                val entryId = nextId()
-                val _ = emittedEntryIds.add(entryId)
-                addChat(
+                val entryId = appendLiveChat { id ->
                     ChatEntry(
-                        id = entryId,
+                        id = id,
                         kind = ChatKind.IM,
                         fromId = toId,
                         fromName = selfFullName,
@@ -2222,8 +2220,9 @@ internal class ViewerSessionProfileLandMapHandler(
                         outgoing = true,
                         timestampMs = clock(),
                         peerName = resolvedPeer,
-                    ),
-                )
+                    )
+                }
+                val _ = emittedEntryIds.add(entryId)
             }
             if (resolvedPeer == null && toId != Messages.NULL_UUID) {
                 // Request only after the entry exists: a reply processed before
