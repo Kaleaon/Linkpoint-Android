@@ -866,6 +866,22 @@ class WindowPostureTest {
         assertTrue(tabletLayout.canUseInternalTwoPaneSplit(600.dp, null))
         assertFalse(tabletLayout.canUseInternalTwoPaneSplit(599.dp, null))
 
+        // Hosting inside AdaptiveSplitCockpitPane (inSplitCockpitPane = true) always suppresses
+        // internal two-pane splits even when containerWidthDp >= 600.dp and splitSelection is null.
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(600.dp, null, inSplitCockpitPane = true))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(840.dp, null, inSplitCockpitPane = true))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(1200.dp, collapsedHostSelection, inSplitCockpitPane = true))
+        assertEquals(
+            SplitCockpitMode.NONE,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 840f,
+                posture = WindowPostureState.FLAT,
+                windowLayoutClass = tabletLayout,
+                splitSelection = null,
+                inSplitCockpitPane = true,
+            ),
+        )
+
         // Compact-height landscape phone guard remains enforced regardless of host state.
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, activeHostSelection))
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, collapsedHostSelection))
@@ -1374,6 +1390,119 @@ class WindowPostureTest {
         )
         assertEquals(NON_WORLD_SPLIT_PRIMARY_WEIGHT, wideHorizontalIme.primaryWeight, 0.001f)
         assertEquals(NON_WORLD_SPLIT_SECONDARY_WEIGHT, wideHorizontalIme.secondaryWeight, 0.001f)
+    }
+
+    @Test
+    fun resolveSplitPaneWeights_unifiesPortraitStackedImeRebalanceAcrossSplitHosts() {
+        val portraitNoIme = resolveSplitPaneWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = false,
+            primaryFocused = false,
+            secondaryFocused = false,
+        )
+        assertEquals(0.56f, portraitNoIme.primaryWeight, 0.001f)
+        assertEquals(0.44f, portraitNoIme.secondaryWeight, 0.001f)
+
+        val portraitImeDefault = resolveSplitPaneWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = true,
+            primaryFocused = false,
+            secondaryFocused = false,
+        )
+        assertEquals(0.36f, portraitImeDefault.primaryWeight, 0.001f)
+        assertEquals(0.64f, portraitImeDefault.secondaryWeight, 0.001f)
+
+        val portraitImeDockedFocused = resolveSplitPaneWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = true,
+            primaryFocused = false,
+            secondaryFocused = true,
+        )
+        assertEquals(0.36f, portraitImeDockedFocused.primaryWeight, 0.001f)
+        assertEquals(0.64f, portraitImeDockedFocused.secondaryWeight, 0.001f)
+
+        val portraitImePrimaryFocused = resolveSplitPaneWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = true,
+            primaryFocused = true,
+            secondaryFocused = false,
+        )
+        assertEquals(0.64f, portraitImePrimaryFocused.primaryWeight, 0.001f)
+        assertEquals(0.36f, portraitImePrimaryFocused.secondaryWeight, 0.001f)
+
+        for (mode in listOf(SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.BOOK, SplitCockpitMode.TABLETOP)) {
+            val weights = resolveSplitPaneWeights(
+                splitMode = mode,
+                imeVisible = true,
+                primaryFocused = false,
+                secondaryFocused = true,
+            )
+            assertEquals("Expected $mode to keep 0.56f primary weight", 0.56f, weights.primaryWeight, 0.001f)
+            assertEquals("Expected $mode to keep 0.44f secondary weight", 0.44f, weights.secondaryWeight, 0.001f)
+        }
+    }
+
+    @Test
+    fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp_clearsOnlyCollapsedVerticalSplitModes() {
+        val portraitClearance = resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+            isZen = false,
+            canSplit = true,
+            splitCockpitEnabled = false,
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            menuItemVerticalPadding = 6.dp,
+        )
+        assertEquals(58.dp, portraitClearance)
+
+        val tabletopMeasuredClearance = resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+            isZen = false,
+            canSplit = true,
+            splitCockpitEnabled = false,
+            splitMode = SplitCockpitMode.TABLETOP,
+            menuItemVerticalPadding = 6.dp,
+            measuredExpandChipHeight = 56.dp,
+        )
+        assertEquals(66.dp, tabletopMeasuredClearance)
+
+        assertEquals(
+            0.dp,
+            resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                isZen = true,
+                canSplit = true,
+                splitCockpitEnabled = false,
+                splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                menuItemVerticalPadding = 6.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                isZen = false,
+                canSplit = true,
+                splitCockpitEnabled = true,
+                splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                menuItemVerticalPadding = 6.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                isZen = false,
+                canSplit = true,
+                splitCockpitEnabled = false,
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                menuItemVerticalPadding = 6.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                isZen = false,
+                canSplit = true,
+                splitCockpitEnabled = false,
+                splitMode = SplitCockpitMode.BOOK,
+                menuItemVerticalPadding = 6.dp,
+            ),
+        )
     }
 
     @Test

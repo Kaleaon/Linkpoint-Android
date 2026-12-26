@@ -185,11 +185,11 @@ object LpLayoutModel {
         return "$SECONDARY_INVENTORY_PANEL_PREFIX$instanceNumber"
     }
 
-    /** Open floating inventory panel ids in [state], ordered by instance number (`1..MAX_INVENTORY_FLOATERS`). */
+    /** Open visible inventory panel ids in [state], ordered by instance number (`1..MAX_INVENTORY_FLOATERS`). */
     fun openInventoryFloaterIds(state: LpLayoutState): List<String> = state.panels
         .asSequence()
         .filter { (id, panel) ->
-            isInventoryPanelId(id) && panel.open && panel.slot == LpDockSlot.FLOATING
+            isInventoryPanelId(id) && panel.open && panel.slot != LpDockSlot.HIDDEN
         }
         .map { it.key }
         .sortedBy { inventoryInstanceNumber(it) ?: Int.MAX_VALUE }

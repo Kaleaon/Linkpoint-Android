@@ -85,7 +85,7 @@
     <string name="autopilot_following_status">%1$s 따라가는 중 · %2$s</string>
     <string name="autopilot_walking_status">%1$s(으)로 이동 중 · %2$s</string>
     <string name="camera_mode_follow">으로</string>
-    <string name="camera_mode_free_orbit">무료 Orbit</string>
+    <string name="camera_mode_free_orbit">자유 궤도</string>
     <string name="camera_mode_mouselook">마우스룩</string>
     <string name="camera_mode_pan_only">팬 전용</string>
     <string name="camera_snap_my_angle">내 각도</string>

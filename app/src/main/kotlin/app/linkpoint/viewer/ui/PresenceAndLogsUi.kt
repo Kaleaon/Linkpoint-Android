@@ -91,7 +91,6 @@ import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -163,7 +162,6 @@ fun PresenceStatusChip(
     val onlineAutoResponseActive =
         presence.status == PresenceStatus.ONLINE && presence.hasActiveOnlineAutoResponse()
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val shape = MaterialTheme.shapes.small
     val (container, content, border) = when (presence.status) {
         PresenceStatus.ONLINE -> Triple(
@@ -194,7 +192,7 @@ fun PresenceStatusChip(
     ThemedSurface(
         shape = shape,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border, width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = border),
         useDefaultBorder = false,
         modifier =
         modifier
@@ -1435,7 +1433,6 @@ fun AltAccountSwitcherDialog(
     val activeGrid = host.prefs.gridKey
     val activeName = host.activeAccountLabel()
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var biometricSwitchError by remember { mutableStateOf<String?>(null) }
 
@@ -1610,7 +1607,6 @@ fun AltAccountSwitcherDialog(
                         monitorDisabled = monitorDisabled,
                         hasSavedPassword = hasSavedPwd,
                         cardShape = MaterialTheme.shapes.medium,
-                        borderWidth = layout.borderWidth,
                         onMonitor = {
                             if (isMonitored) {
                                 onDismiss()
@@ -1691,7 +1687,6 @@ private fun SavedAccountRow(
     monitorDisabled: Boolean,
     hasSavedPassword: Boolean,
     cardShape: androidx.compose.ui.graphics.Shape,
-    borderWidth: androidx.compose.ui.unit.Dp,
     onMonitor: () -> Unit,
     onSwitch: () -> Unit,
     onRemove: () -> Unit,
@@ -1710,7 +1705,6 @@ private fun SavedAccountRow(
                 isMonitored -> cs.secondary
                 else -> cs.outlineVariant
             },
-            width = borderWidth,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
