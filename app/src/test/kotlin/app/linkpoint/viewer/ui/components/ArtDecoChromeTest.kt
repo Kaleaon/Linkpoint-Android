@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
@@ -198,8 +198,8 @@ class ArtDecoChromeTest {
         app.host.setPalette("ink")
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -321,8 +321,8 @@ class ArtDecoChromeTest {
         app.host.setPalette("liquid_glass")
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),

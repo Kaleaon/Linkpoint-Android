@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -20,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -166,7 +166,7 @@ class AreaSearchCoroutineOffloadTest {
                     lastParentRefPos = refPos
 
                     // Mirrors radarPlot's local collector for smooth 2D scope rendering without reading in parent.
-                    val smoothState = agentPositionFlow.collectAsState()
+                    val smoothState = agentPositionFlow.collectAsStateWithLifecycle()
                     capturedSmoothPosState = smoothState
                 }
             }
@@ -466,7 +466,7 @@ class AreaSearchCoroutineOffloadTest {
             composition.setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                     val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
-                    val structuralRevision by scene.structuralRevision.collectAsState()
+                    val structuralRevision by scene.structuralRevision.collectAsStateWithLifecycle()
                     var observedSceneVersion by remember { mutableLongStateOf(scene.version) }
                     var sceneVersionTick by remember { mutableIntStateOf(0) }
 

@@ -34,7 +34,8 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
   9. Scaffold(...) calls under app/src/main/kotlin/ missing an explicit
      contentWindowInsets argument (preventing default systemBars-only insets
      from clipping display cutouts and desktop caption bars).
- 10. Legacy .collectAsState(...) calls under app/src/main/kotlin/ outside the
+ 10. Legacy .collectAsState(...) calls under app/src/main/kotlin/,
+     app/src/test/kotlin/, and app/src/androidTest/kotlin/ outside the
      shrinking allowlist in tools/ci/collect_as_state_allowlist.txt, exceeding
      an allowlisted file's site budget, or leaving stale zero-count allowlist
      entries behind.
@@ -157,6 +158,12 @@ from ui_semantic_token_invariants import (  # noqa: E402
 )
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
+TEST_KOTLIN_REL_PATH = Path("app/src/test/kotlin")
+ANDROID_TEST_KOTLIN_REL_PATH = Path("app/src/androidTest/kotlin")
+APP_TEST_KOTLIN_REL_PATHS = (
+    TEST_KOTLIN_REL_PATH,
+    ANDROID_TEST_KOTLIN_REL_PATH,
+)
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
 VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
@@ -813,7 +820,7 @@ def find_collect_as_state_violations(
     repo_rel_path: str,
     allowlist: Mapping[str, int] | None = None,
 ) -> tuple[list[str], int]:
-    """Find forbidden or over-budget .collectAsState(...) calls in a production Kotlin file.
+    """Find forbidden or over-budget .collectAsState(...) calls in a production or test Kotlin file.
 
     Returns (violations, observed_call_count).
     """
@@ -829,7 +836,7 @@ def find_collect_as_state_violations(
         for match in matches:
             line = source.count("\n", 0, match.start()) + 1
             violations.append(
-                f"{repo_rel_path}:{line}: production Kotlin code must use "
+                f"{repo_rel_path}:{line}: Kotlin code must use "
                 f"collectAsStateWithLifecycle() instead of collectAsState()"
             )
         return violations, count
@@ -2303,6 +2310,25 @@ def check_repo(
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
         violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
         violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
+        collect_violations, collect_count = find_collect_as_state_violations(
+            source, rel_repo, effective_allowlist
+        )
+        violations.extend(collect_violations)
+        if collect_count > 0:
+            observed_collect_as_state_counts[rel_repo] = collect_count
+
+    test_dirs = [
+        repo_root / rel_path
+        for rel_path in APP_TEST_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+    ]
+    test_files = sorted(
+        (p for d in test_dirs for p in d.rglob("*.kt") if p.is_file()),
+        key=lambda p: p.relative_to(repo_root).as_posix(),
+    )
+    for kt_file in test_files:
+        rel_repo = kt_file.relative_to(repo_root).as_posix()
+        source = kt_file.read_text(encoding="utf-8")
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist
         )
