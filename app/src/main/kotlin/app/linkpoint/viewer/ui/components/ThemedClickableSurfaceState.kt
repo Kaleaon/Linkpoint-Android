@@ -77,16 +77,14 @@ internal fun resolveThemedClickableSurfaceColors(
         else -> color.copy(alpha = color.alpha * disabledAlpha)
     }
     val contrastBg = when {
+        backdropOpaque == Color.Unspecified -> Color.Unspecified
+
         dimmedContainer != Color.Transparent && dimmedContainer.alpha >= 1f -> dimmedContainer
 
-        dimmedContainer != Color.Transparent && backdropOpaque != Color.Unspecified ->
+        dimmedContainer != Color.Transparent ->
             ColorContrast.blend(backdropOpaque, dimmedContainer, dimmedContainer.alpha)
 
-        backdropOpaque != Color.Unspecified -> backdropOpaque
-
-        color != Color.Transparent -> color.copy(alpha = 1f)
-
-        else -> Color.Unspecified
+        else -> backdropOpaque
     }
     val dimmedContent = if (contrastBg != Color.Unspecified) {
         ColorContrast.ensureMinContrast(
