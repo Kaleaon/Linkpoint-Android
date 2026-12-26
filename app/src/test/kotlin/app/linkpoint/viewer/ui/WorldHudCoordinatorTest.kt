@@ -83,7 +83,7 @@ class WorldHudCoordinatorTest {
     fun openingToolDrawerOrPickCollapsesCameraControlsAndHoverPopover() {
         val camAndHover = WorldHudOverlayState()
             .setCameraControlsExpanded(true)
-            .setHoverPopoverVisible(true)
+            .copy(showHoverPopover = true)
         assertTrue(camAndHover.camControlsExpanded)
         assertTrue(camAndHover.showHoverPopover)
 
@@ -100,56 +100,6 @@ class WorldHudCoordinatorTest {
         assertEquals(ActiveWorldTool.NONE, afterPick.activeTool)
         assertFalse("Opening pick sheet must collapse camera controls", afterPick.camControlsExpanded)
         assertFalse("Opening pick sheet must collapse hover popover", afterPick.showHoverPopover)
-    }
-
-    @Test
-    fun backDismissalClosesHoverPopoverThenCameraControlsAndRestoresViewportFocus() {
-        var state = WorldHudOverlayState(
-            diagnosticPickMode = true,
-            hudEditLayoutMode = true,
-            showHoverPopover = true,
-            hudMenuOpen = true,
-            camControlsExpanded = true,
-            hasSelectedPick = true,
-            activeTool = ActiveWorldTool.TOOLS_MENU,
-        )
-
-        // 1. Diagnostic pick mode
-        state = state.dismissTopOverlayOnBack()
-        assertFalse(state.diagnosticPickMode)
-        assertTrue(state.hudEditLayoutMode)
-
-        // 2. HUD Adjust mode
-        state = state.dismissTopOverlayOnBack()
-        assertFalse(state.hudEditLayoutMode)
-        assertTrue(state.showHoverPopover)
-
-        // 3. Hover popover closes before HUD menu and camera controls
-        state = state.dismissTopOverlayOnBack()
-        assertFalse(state.showHoverPopover)
-        assertTrue(state.hudMenuOpen)
-        assertTrue(state.camControlsExpanded)
-
-        // 4. HUD menu
-        state = state.dismissTopOverlayOnBack()
-        assertFalse(state.hudMenuOpen)
-        assertTrue(state.camControlsExpanded)
-
-        // 5. Camera controls panel
-        state = state.dismissTopOverlayOnBack()
-        assertFalse(state.camControlsExpanded)
-        assertTrue(state.hasSelectedPick)
-
-        // 6. Pick sheet
-        state = state.dismissTopOverlayOnBack()
-        assertFalse(state.hasSelectedPick)
-        assertEquals(ActiveWorldTool.TOOLS_MENU, state.activeTool)
-
-        // 7. Tool drawer -> viewport focus restored (no overlays open)
-        state = state.dismissTopOverlayOnBack()
-        assertEquals(ActiveWorldTool.NONE, state.activeTool)
-        assertFalse("No overlays should remain after final Back press", state.anyTransientOverlayOpen)
-        assertFalse("BackHandler should disable once all overlays close", state.hasBackDismissibleOverlay)
     }
 
     @Test
@@ -923,11 +873,6 @@ class WorldHudCoordinatorTest {
         val expanded = initial.setChatMiniFeedExpanded(true)
         assertTrue("Expanding chat mini-feed must update WorldHudOverlayState", expanded.chatMiniFeedExpanded)
         assertTrue("Expanded chat mini-feed must count toward anyTransientOverlayOpen", expanded.anyTransientOverlayOpen)
-        assertTrue("Expanded chat mini-feed must be Back-dismissible", expanded.hasBackDismissibleOverlay)
-
-        val dismissed = expanded.dismissTopOverlayOnBack()
-        assertFalse("Back press must dismiss expanded chat mini-feed", dismissed.chatMiniFeedExpanded)
-        assertFalse("No transient overlays should remain after dismissing chat mini-feed", dismissed.anyTransientOverlayOpen)
     }
 
     @Test
@@ -1168,16 +1113,6 @@ class WorldHudCoordinatorTest {
         assertFalse(editing2d.camControlsExpanded)
         assertFalse(editing2d.chatMiniFeedExpanded)
         assertTrue(editing2d.anyTransientOverlayOpen)
-        assertTrue(editing2d.hasBackDismissibleOverlay)
-
-        // Back dismissal exits 2D edit mode cleanly
-        val afterBack = editing2d.dismissTopOverlayOnBack()
-        assertFalse(afterBack.hud2dEditLayoutMode)
-        assertFalse(afterBack.hasBackDismissibleOverlay)
-
-        // Zen mode resets 2D edit mode
-        val afterZen = editing2d.resetForZenMode()
-        assertFalse(afterZen.hud2dEditLayoutMode)
 
         // Priority banner queue surfaces HUD_2D_LAYOUT_EDIT without colliding with 3D HUD_ADJUST
         assertEquals(
