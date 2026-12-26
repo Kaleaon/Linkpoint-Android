@@ -23,9 +23,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -36,6 +40,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -44,11 +49,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
@@ -61,6 +68,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -1946,6 +1954,94 @@ class DesktopChromeComposeRobolectricTest {
                     chipBounds.height >= 47.5.dp,
                 )
             }
+        } finally {
+            minimisedIds.forEach { host.closeLayoutPanel(it) }
+        }
+    }
+
+    @Test
+    fun desktopMinimisedTray_consumesVerticalScrollAndInterChipClicksWhileRestoringChips() {
+        val host = testHost()
+        val minimisedIds = listOf("chat", "inventory")
+        minimisedIds.forEachIndexed { index, panelId ->
+            host.floatLayoutPanel(panelId, LpRect(40 + index * 20, 40, 320, 240))
+            host.minimiseLayoutPanel(panelId)
+        }
+        var leakedScrolls = 0
+        var leakedPresses = 0
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 720.dp, height = 768.dp)
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (event.changes.any { !it.isConsumed }) {
+                                            if (event.type == PointerEventType.Scroll) {
+                                                leakedScrolls++
+                                            } else if (event.type == PointerEventType.Press) {
+                                                leakedPresses++
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = false,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ -> },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_$panelId"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val tray = composeRule.onNodeWithTag("desktop_minimised_tray")
+            val _ = tray.assertIsDisplayed()
+
+            // Vertical mouse-wheel scroll over the minimized tray must not leak to the 3D viewport.
+            val _ = tray.performMouseInput {
+                moveTo(center)
+                scroll(delta = 2f, scrollWheel = ScrollWheel.Vertical)
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Vertical scroll over desktop_minimised_tray must be consumed without leaking",
+                0,
+                leakedScrolls,
+            )
+
+            // Clicking in the inter-chip gap between chat and inventory must not leak to the 3D viewport.
+            val chatBounds = composeRule.onNodeWithTag("desktop_restore_chat").fetchSemanticsNode().boundsInRoot
+            val inventoryBounds = composeRule.onNodeWithTag("desktop_restore_inventory").fetchSemanticsNode().boundsInRoot
+            val trayBounds = tray.fetchSemanticsNode().boundsInRoot
+            val gapX = ((chatBounds.right + inventoryBounds.left) * 0.5f) - trayBounds.left
+            val gapY = ((chatBounds.top + chatBounds.bottom) * 0.5f) - trayBounds.top
+            val _ = tray.performMouseInput {
+                click(Offset(gapX, gapY))
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Clicking in the gap between minimized tray chips must be consumed without leaking",
+                0,
+                leakedPresses,
+            )
+
+            // Clicking a minimized chip still restores that floater.
+            val _ = composeRule.onNodeWithTag("desktop_restore_chat").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("fake_panel_chat").assertIsDisplayed()
         } finally {
             minimisedIds.forEach { host.closeLayoutPanel(it) }
         }
@@ -6184,6 +6280,80 @@ class DesktopChromeComposeRobolectricTest {
             RoundedCornerShape(999.dp),
             resolveDesktopTaskbarControlShape(orbitalLook, RectangleShape),
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuButtonsRow_activationNonceFocusesHeaderAndTogglesRelease_andEscapeReleasesClosedHeaderFocus() {
+        var activationNonce by mutableStateOf(0)
+        var releaseCount by mutableStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                menuBarActivationNonce = activationNonce,
+                                onReleaseMenuFocus = { releaseCount++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+        val editHeader = composeRule.onNodeWithTag("desktop_menu_header_edit")
+        val _ = fileHeader.assertIsNotFocused()
+
+        // First activation nonce focuses the active header (File)
+        activationNonce++
+        composeRule.waitForIdle()
+        val _ = fileHeader.assertIsFocused()
+        assertEquals(0, releaseCount)
+
+        // Arrow right moves focus to Edit
+        val _ = fileHeader.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = editHeader.assertIsFocused()
+
+        // Pressing Escape on a closed header releases focus without re-focusing the header
+        val _ = editHeader.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, releaseCount)
+
+        // Activation nonce while header is already focused toggles and calls onReleaseMenuFocus
+        val _ = editHeader.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = editHeader.assertIsFocused()
+        activationNonce++
+        composeRule.waitForIdle()
+        assertEquals(2, releaseCount)
+
+        // Open dropdown on Edit, press Escape -> closes dropdown, keeps focus on Edit, does NOT release
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val editDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+        val _ = editDropdown.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        val _ = editHeader.assertIsFocused()
+        assertEquals(2, releaseCount)
+
+        // Open dropdown on Edit, press F10 -> closes dropdown AND releases focus
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val reopenedDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+        val _ = reopenedDropdown.performKeyInput { pressKey(Key.F10) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        assertEquals(3, releaseCount)
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
