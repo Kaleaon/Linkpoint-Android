@@ -1684,7 +1684,7 @@ class FilamentSharedCoreTest {
                 scale = Vec3(0.45f, 0.6f, 1.8f),
             ),
         )
-        val vp1 = VisualParams.defaultParams()
+        val vp1 = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
         scene.applyAvatarAppearance(
             avatarId = avatarId,
             textureEntryBytes = ByteArray(0),
