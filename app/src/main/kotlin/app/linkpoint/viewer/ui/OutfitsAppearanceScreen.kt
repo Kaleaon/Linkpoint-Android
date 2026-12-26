@@ -230,11 +230,13 @@ private fun OutfitsAndWornTab(
     val detachAllFallbackMsg = stringResource(R.string.outfits_detach_all_fallback_success)
 
     LaunchedEffect(
+        isConnected,
         cofId,
         myOutfitsId,
         outfitsSnapshot.cofLoaded,
         outfitsSnapshot.myOutfitsLoaded,
     ) {
+        if (!isConnected) return@LaunchedEffect
         loading = true
         try {
             val fetchError =
@@ -922,7 +924,7 @@ private fun OutfitsSavedSubView(
                     } else {
                         onExpandedOutfitIdsChange { it + folder.id }
                         onFailedOutfitIdsChange { it - folder.id }
-                        if (folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
+                        if (isConnected && folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
                             onLoadingOutfitIdsChange { it + folder.id }
                             actionScope.launch {
                                 try {
