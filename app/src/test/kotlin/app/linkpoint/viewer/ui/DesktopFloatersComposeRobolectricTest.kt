@@ -590,6 +590,131 @@ class DesktopFloatersComposeRobolectricTest {
     }
 
     @Test
+    fun zenModeRoundTripKeepsDesktopFloatersHostMountedForwardsZenToWorldViewportAndPreservesSaveableState() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("teleport", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))
+
+        val activeCompositions = mutableMapOf<String, Int>()
+        val latestListStates = mutableMapOf<String, LazyListState>()
+        var hostMountCount = 0
+        var hostDisposeCount = 0
+        var latestWorldViewportZen: Boolean? = null
+        var isZen by mutableStateOf(false)
+        var desktopMoreModalOpen by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                val useDesktopFloaters = shouldUseDesktopFloaters(
+                    destination = NavDestination.WORLD,
+                    pocketModeEnabled = false,
+                    splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                )
+                if (useDesktopFloaters) {
+                    DisposableEffect(Unit) {
+                        hostMountCount++
+                        onDispose { hostDisposeCount++ }
+                    }
+                    val showDesktopMoreModal = shouldShowDesktopMoreModal(
+                        desktopMoreModalOpen = desktopMoreModalOpen,
+                        isZen = isZen,
+                    )
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, viewportIsZen, _, _ ->
+                            latestWorldViewportZen = viewportIsZen
+                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport")) {
+                                if (!viewportIsZen) {
+                                    Text(
+                                        text = "HUD Chrome",
+                                        modifier = Modifier.testTag("fake_world_hud_chrome"),
+                                    )
+                                }
+                            }
+                        },
+                        activeModalTitle = if (showDesktopMoreModal) "More" else null,
+                        onDismissModal = if (showDesktopMoreModal) ({ desktopMoreModalOpen = false }) else null,
+                        modalContent = if (showDesktopMoreModal) {
+                            {
+                                Text(
+                                    text = "More Modal Body",
+                                    modifier = Modifier.testTag("fake_desktop_more_modal"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        panelContentOverride = { panelId ->
+                            StatefulTestFloaterBody(
+                                panelId = panelId,
+                                activeCompositions = activeCompositions,
+                                latestListStates = latestListStates,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, hostMountCount)
+        assertEquals(0, hostDisposeCount)
+        assertEquals(false, latestWorldViewportZen)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fake_world_hud_chrome").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fake_desktop_more_modal").assertIsDisplayed()
+
+        // Dismiss modal momentarily to interact with the floater, then re-open modal before Zen toggle.
+        composeRule.runOnIdle { desktopMoreModalOpen = false }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("stateful_input_teleport").performTextInput("Ahern/128/128/24")
+        val _ = composeRule.onNodeWithTag("stateful_list_teleport").performScrollToIndex(12)
+        composeRule.waitForIdle()
+        val scrollIndexBeforeZen = requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex
+
+        composeRule.runOnIdle { desktopMoreModalOpen = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("fake_desktop_more_modal").assertIsDisplayed()
+
+        // Enable Zen mode: DesktopFloatersHost stays mounted, worldViewport receives isZen = true,
+        // HUD chrome, floaters, and desktop modal overlay are all hidden.
+        composeRule.runOnIdle {
+            isZen = true
+            val _ = host.layoutPackController.setZen(true)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, hostMountCount)
+        assertEquals(0, hostDisposeCount)
+        assertEquals(true, latestWorldViewportZen)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        composeRule.onNodeWithTag("fake_world_hud_chrome").assertDoesNotExist()
+        composeRule.onNodeWithTag("fake_desktop_more_modal").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_teleport").assertDoesNotExist()
+        assertEquals(0, activeCompositions["teleport"])
+
+        // Disable Zen mode: HUD chrome and floater return with exact rememberSaveable state intact.
+        composeRule.runOnIdle {
+            isZen = false
+            desktopMoreModalOpen = false
+            val _ = host.layoutPackController.setZen(false)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, hostMountCount)
+        assertEquals(0, hostDisposeCount)
+        assertEquals(false, latestWorldViewportZen)
+        val _ = composeRule.onNodeWithTag("fake_world_hud_chrome").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stateful_input_teleport").assertTextEquals("Ahern/128/128/24")
+        assertEquals(scrollIndexBeforeZen, requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex)
+    }
+
+    @Test
     fun closingFloaterViaFrameTaskbarOrWhileMinimisedClearsSavedStateOnReopen() {
         closeAllCanonicalFloaters()
         host.floatLayoutPanel("teleport", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))

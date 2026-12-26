@@ -190,8 +190,7 @@ internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = frie
  * teleport, moderation, conference), and two nil entries would collide on
  * the radar list key. Partial-zero ids are real identities and are kept.
  */
-internal fun nearbyWithIdentity(nearby: List<NearbyAvatar>): List<NearbyAvatar> =
-    nearby.filter { it.id.mostSignificantBits != 0L || it.id.leastSignificantBits != 0L }
+internal fun nearbyWithIdentity(nearby: List<NearbyAvatar>): List<NearbyAvatar> = nearby.filter { it.id.mostSignificantBits != 0L || it.id.leastSignificantBits != 0L }
 
 internal enum class FriendSortOrder(@param:StringRes val labelRes: Int) {
     STATUS(R.string.social_people_friends_sort_status),
@@ -684,7 +683,7 @@ fun FriendsScreen(
             )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
             val cs = MaterialTheme.colorScheme
             val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
                 val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -2251,7 +2250,7 @@ internal fun RadarScreenContent(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val availW = maxWidth
                 val availH = maxHeight
-                if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
+                if (windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
                         radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)

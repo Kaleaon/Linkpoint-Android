@@ -70,6 +70,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ViewerHostSettingsBackupController
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -118,6 +119,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -3081,6 +3083,79 @@ class DesktopFloatersHostTest {
         val expandedBottom = resizeFloaterRect(start, FloaterResizeEdge.BOTTOM, dxDp = 0, dyDp = 2000, viewport = viewport)
         assertEquals(150, expandedBottom.yDp)
         assertEquals(650, expandedBottom.heightDp)
+    }
+
+    @Test
+    fun setLayoutAndReloadPreferencesFromStoreDisposeSecondaryInventoryPanesWhilePreservingPrimary() {
+        val primaryFolderId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val secondaryFolderId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        val primaryItemId = UUID.fromString("00000000-0000-4000-8000-000000000303")
+        val secondaryItemId = UUID.fromString("00000000-0000-4000-8000-000000000404")
+
+        // Open primary and secondary inventory windows and populate distinct pane states.
+        host.setLayoutPanelVisible(LpLayoutModel.INVENTORY_PANEL_ID, true)
+        assertEquals("inventory#2", host.openNewInventoryWindow())
+
+        val _ = host.inventoryPaneCoordinator.onPaneMounted(InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID, "Inventory")
+        val _ = host.inventoryPaneCoordinator.updatePane(InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID) {
+            it.copy(
+                path = listOf(primaryFolderId),
+                currentFolderId = primaryFolderId,
+                filterQuery = "primary-filter",
+                selectedIds = setOf(primaryItemId),
+            )
+        }
+        val _ = host.inventoryPaneCoordinator.onPaneMounted("inventory#2", "Inventory #2")
+        val _ = host.inventoryPaneCoordinator.updatePane("inventory#2") {
+            it.copy(
+                path = listOf(secondaryFolderId),
+                currentFolderId = secondaryFolderId,
+                filterQuery = "secondary-filter",
+                selectedIds = setOf(secondaryItemId),
+            )
+        }
+
+        // 1. Switching layout packs via ViewerHost.setLayout disposes inventory#2 while keeping primary intact.
+        host.setLayout(LayoutPacks.LCARS.key)
+
+        assertFalse(host.inventoryPaneCoordinator.panes.value.containsKey("inventory#2"))
+        assertFalse(host.inventoryPaneCoordinator.mountedInstances.value.contains("inventory#2"))
+        val resetSecondaryAfterSwitch = host.inventoryPaneCoordinator.paneState("inventory#2")
+        assertTrue(resetSecondaryAfterSwitch.path.isEmpty())
+        assertEquals("", resetSecondaryAfterSwitch.filterQuery)
+        assertTrue(resetSecondaryAfterSwitch.selectedIds.isEmpty())
+
+        val primaryAfterSwitch = host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID)
+        assertEquals(listOf(primaryFolderId), primaryAfterSwitch.path)
+        assertEquals("primary-filter", primaryAfterSwitch.filterQuery)
+        assertEquals(setOf(primaryItemId), primaryAfterSwitch.selectedIds)
+
+        // 2. Re-open inventory#2 with custom state, then restore/reload preferences via ViewerHostSettingsBackupController.
+        host.setLayoutPanelVisible(LpLayoutModel.INVENTORY_PANEL_ID, true)
+        assertEquals("inventory#2", host.openNewInventoryWindow())
+        val _ = host.inventoryPaneCoordinator.onPaneMounted("inventory#2", "Inventory #2")
+        val _ = host.inventoryPaneCoordinator.updatePane("inventory#2") {
+            it.copy(
+                path = listOf(secondaryFolderId),
+                currentFolderId = secondaryFolderId,
+                filterQuery = "backup-filter",
+                selectedIds = setOf(secondaryItemId),
+            )
+        }
+
+        ViewerHostSettingsBackupController(host).reloadPreferencesFromStore()
+
+        assertFalse(host.inventoryPaneCoordinator.panes.value.containsKey("inventory#2"))
+        assertFalse(host.inventoryPaneCoordinator.mountedInstances.value.contains("inventory#2"))
+        val resetSecondaryAfterReload = host.inventoryPaneCoordinator.paneState("inventory#2")
+        assertTrue(resetSecondaryAfterReload.path.isEmpty())
+        assertEquals("", resetSecondaryAfterReload.filterQuery)
+        assertTrue(resetSecondaryAfterReload.selectedIds.isEmpty())
+
+        val primaryAfterReload = host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID)
+        assertEquals(listOf(primaryFolderId), primaryAfterReload.path)
+        assertEquals("primary-filter", primaryAfterReload.filterQuery)
+        assertEquals(setOf(primaryItemId), primaryAfterReload.selectedIds)
     }
 }
 
