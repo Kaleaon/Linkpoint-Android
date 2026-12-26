@@ -122,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -702,6 +703,7 @@ internal fun DesktopMenuBar(
         ) {
             ThemedSurface(
                 modifier = menuBarSurfaceModifier,
+                role = ThemedSurfaceRole.PANEL,
                 shape = barShape,
                 containerColor = menuBarContainerColor,
                 contentColor = menuBarContentColor,
@@ -716,6 +718,7 @@ internal fun DesktopMenuBar(
     } else {
         ThemedSurface(
             modifier = modifier.then(menuBarSurfaceModifier),
+            role = ThemedSurfaceRole.PANEL,
             shape = barShape,
             containerColor = menuBarContainerColor,
             contentColor = menuBarContentColor,
