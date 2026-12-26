@@ -607,6 +607,7 @@ internal fun MaterialEditorContent(
         ),
         canDismiss = !saving,
     ) { _ ->
+        val density = LocalLinkpointDensity.current
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = RectangleShape,
@@ -631,17 +632,16 @@ internal fun MaterialEditorContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surface)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = density.listSpacing, vertical = density.itemSpacing),
                 ) {
                     val stackHeaderActions =
                         isUltraCompactHeader || maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
-                    val stackActionRowVertically = isUltraCompactHeader || maxWidth < 312.dp
                     AdaptiveCompactEntityHeader(
                         isUltraCompact = stackHeaderActions,
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                        trailingSpacing = 8.dp,
-                        trailingHorizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalSpacing = density.itemSpacing,
+                        verticalSpacing = density.itemSpacing,
+                        trailingSpacing = density.itemSpacing,
+                        trailingHorizontalArrangement = Arrangement.spacedBy(density.itemSpacing, Alignment.End),
                         leading = {
                             ThemedIconButton(
                                 onClick = requestClose,
@@ -677,8 +677,8 @@ internal fun MaterialEditorContent(
                         trailing = {
                             if (stackHeaderActions) {
                                 AdaptiveCompactActionRow(
-                                    isUltraCompact = stackActionRowVertically,
-                                    spacing = 8.dp,
+                                    isUltraCompact = isUltraCompactHeader,
+                                    spacing = density.itemSpacing,
                                     primaryAction = { actionModifier ->
                                         ThemedButton(
                                             onClick = {
@@ -760,7 +760,7 @@ internal fun MaterialEditorContent(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             ThemedCircularProgressIndicator()
                             Text(
@@ -774,13 +774,13 @@ internal fun MaterialEditorContent(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(24.dp)
+                            .padding(density.sectionSpacing)
                             .testTag("material_editor_load_error"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             Text(
                                 text = loadError,
@@ -802,8 +802,8 @@ internal fun MaterialEditorContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                            .padding(density.screenPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                     ) {
                         if (readOnlyReason != null) {
                             MaterialReadOnlyBanner(reason = readOnlyReason)
@@ -823,7 +823,7 @@ internal fun MaterialEditorContent(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onErrorContainer,
                                     modifier = Modifier
-                                        .padding(12.dp)
+                                        .padding(density.cardPadding)
                                         .linkpointPoliteStatus(),
                                 )
                             }
@@ -888,7 +888,7 @@ internal fun MaterialEditorContent(
                             onDraftChange = onDraftChange,
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(density.sectionSpacing))
                     }
                 }
             }
@@ -1042,6 +1042,7 @@ private fun MaterialStudioPreviewCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val baseColor = Color(draft.baseColorR, draft.baseColorG, draft.baseColorB, 1f)
     val emissiveColor = Color(draft.emissiveR, draft.emissiveG, draft.emissiveB, 1f)
     val alpha = if (draft.alphaMode == AlphaMode.OPAQUE) 1f else draft.baseColorA.coerceIn(0.08f, 1f)
@@ -1063,7 +1064,7 @@ private fun MaterialStudioPreviewCard(
                 // Studio backdrop gradient
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF14181E), Color(0xFF1D222B), Color(0xFF2B313B)),
+                        colors = listOf(cs.surfaceContainerLowest, cs.surfaceContainerLow, cs.surfaceContainer),
                     ),
                 )
                 // Subtle floor reflection
@@ -1071,7 +1072,7 @@ private fun MaterialStudioPreviewCard(
                 val radius = minOf(size.width, size.height) * 0.30f
                 drawOval(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                        colors = listOf(cs.scrim.copy(alpha = 0.55f), Color.Transparent),
                         center = Offset(center.x, center.y + radius * 1.18f),
                         radius = radius * 0.9f,
                     ),
@@ -1124,7 +1125,7 @@ private fun MaterialStudioPreviewCard(
                 if (specAlpha > 0.02f) {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = specAlpha), Color.Transparent),
+                            colors = listOf(look.specularHighlight.copy(alpha = specAlpha), Color.Transparent),
                             center = lightCenter,
                             radius = specRadius,
                         ),
@@ -1142,14 +1143,14 @@ private fun MaterialStudioPreviewCard(
                 borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(12.dp)
+                    .padding(density.cardPadding)
                     .testTag("material_editor_preview_badge"),
             ) {
                 Text(
                     text = stringResource(R.string.material_editor_badge_preview),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                 )
             }
 
@@ -1162,14 +1163,14 @@ private fun MaterialStudioPreviewCard(
                     borderColor = cs.outline,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(12.dp)
+                        .padding(density.cardPadding)
                         .testTag("material_editor_readonly_badge"),
                 ) {
                     Text(
                         text = stringResource(R.string.material_editor_badge_read_only),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                     )
                 }
             } else if (isDirty) {
@@ -1181,14 +1182,14 @@ private fun MaterialStudioPreviewCard(
                     borderColor = cs.primary,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(12.dp)
+                        .padding(density.cardPadding)
                         .testTag("material_editor_modified_badge"),
                 ) {
                     Text(
                         text = stringResource(R.string.material_editor_badge_modified),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                     )
                 }
             }
@@ -1206,6 +1207,7 @@ private fun MaterialSurfacePropertiesCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
@@ -1218,8 +1220,8 @@ private fun MaterialSurfacePropertiesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.material_editor_surface_properties),
@@ -1255,8 +1257,8 @@ private fun MaterialSurfacePropertiesCard(
             )
             AdaptiveTwoColumnGrid(
                 items = ColorTarget.entries,
-                horizontalSpacing = 12.dp,
-                verticalSpacing = 12.dp,
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
             ) { target, itemModifier ->
                 when (target) {
                     ColorTarget.BASE_COLOR -> MaterialColorSwatchButton(
@@ -1293,6 +1295,7 @@ private fun MaterialColorSwatchButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         shape = look.tileShape,
@@ -1305,9 +1308,9 @@ private fun MaterialColorSwatchButton(
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
@@ -1348,6 +1351,7 @@ private fun MaterialAlphaRenderingCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
@@ -1360,8 +1364,8 @@ private fun MaterialAlphaRenderingCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.material_editor_alpha_rendering),
@@ -1370,8 +1374,8 @@ private fun MaterialAlphaRenderingCard(
             )
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 8.dp,
+                horizontalSpacing = density.itemSpacing,
+                verticalSpacing = density.itemSpacing,
             ) {
                 val modes = listOf(
                     Triple(AlphaMode.OPAQUE, R.string.material_editor_alpha_opaque, "material_editor_alpha_opaque"),
@@ -1422,6 +1426,7 @@ private fun MaterialTexturesCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val noneLabel = stringResource(R.string.material_editor_texture_none)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -1435,8 +1440,8 @@ private fun MaterialTexturesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
         ) {
             Text(
                 text = stringResource(R.string.material_editor_pbr_textures),
@@ -1455,10 +1460,10 @@ private fun MaterialTexturesCard(
                 AdaptiveCompactEntityHeader(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 56.dp)
-                        .padding(vertical = 4.dp),
-                    horizontalSpacing = 12.dp,
-                    verticalSpacing = 8.dp,
-                    trailingSpacing = 8.dp,
+                        .padding(vertical = density.microSpacing),
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.itemSpacing,
+                    trailingSpacing = density.itemSpacing,
                     leading = {
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
@@ -1540,6 +1545,7 @@ private fun MaterialUvTransformsCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val currentTransform = draft.transformFor(selectedSlot.slot)
     var repeatUText by remember(selectedSlot, currentTransform.scaleU) {
         mutableStateOf(formatUvNumber(currentTransform.scaleU))
@@ -1572,7 +1578,7 @@ private fun MaterialUvTransformsCard(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
                     .audioClickable(role = Role.Button, onClick = onToggleExpanded)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing)
                     .testTag("material_editor_uv_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1593,14 +1599,14 @@ private fun MaterialUvTransformsCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(density.screenPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     // Per-slot selector chips
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
+                        horizontalSpacing = density.itemSpacing,
+                        verticalSpacing = density.itemSpacing,
                     ) {
                         MaterialEditorTextureSlot.entries.forEach { slot ->
                             ThemedChip(
@@ -1616,7 +1622,7 @@ private fun MaterialUvTransformsCard(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedTextField(
                             value = repeatUText,
@@ -1656,7 +1662,7 @@ private fun MaterialUvTransformsCard(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedTextField(
                             value = offsetUText,
@@ -1713,7 +1719,7 @@ private fun MaterialUvTransformsCard(
                                 text = stringResource(R.string.material_editor_uv_deg_suffix),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 8.dp),
+                                modifier = Modifier.padding(end = density.itemSpacing),
                             )
                         },
                         enabled = enabled,
@@ -1773,6 +1779,9 @@ private fun MaterialColorPickerDialog(
     onConfirm: (Float, Float, Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val initialHsv = remember(initialR, initialG, initialB) { rgbToHsvTriple(initialR, initialG, initialB) }
     var hue by remember { mutableFloatStateOf(initialHsv.first) }
     var sat by remember { mutableFloatStateOf(initialHsv.second) }
@@ -1807,19 +1816,18 @@ private fun MaterialColorPickerDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                val look = LocalLinkpointLook.current
                 val previewColor = Color(curR, curG, curB, 1f)
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.swatchShape,
                     containerColor = previewColor,
                     border = look.borderStroke(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = cs.outlineVariant,
                         containerColor = previewColor,
                     ),
                     applySurfaceTreatment = false,
