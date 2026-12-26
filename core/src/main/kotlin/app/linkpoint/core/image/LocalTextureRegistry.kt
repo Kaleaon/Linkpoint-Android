@@ -1059,18 +1059,22 @@ class LocalTextureRegistry(
 
     /**
      * Sanitize a [TextureEntry] before sending an `ObjectImage` packet to the simulator so that
-     * NO synthetic local texture UUID can ever be transmitted over the network.
+     * NO synthetic local texture UUID (or caller-specified disallowed UUID such as an unpromoted
+     * bundled studio texture) can ever be transmitted over the network.
      *
-     * Any face (or default) carrying a synthetic local UUID is replaced with its recorded original
-     * server UUID (or [Llsd.NIL_UUID] if none was recorded).
+     * Any face (or default) carrying a synthetic local UUID or a UUID in [disallowedIds] is
+     * replaced with its recorded original server UUID (or [Llsd.NIL_UUID] if none was recorded).
      */
     fun sanitizeForSimulator(
         localId: Long,
         textureEntry: TextureEntry,
+        disallowedIds: Set<UUID> = emptySet(),
     ): TextureEntry = synchronized(lock) {
-        val sanitizedDefault = if (isLocalTextureId(textureEntry.default.textureId)) {
-            val fallback = faceBindings[FaceKey(localId, -1)]?.originalServerTextureId
-                ?: faceBindings[FaceKey(localId, 0)]?.originalServerTextureId
+        fun prohibited(id: UUID): Boolean = isLocalTextureId(id) || id in disallowedIds
+        fun allowedFallback(id: UUID?): UUID? = id?.takeUnless(::prohibited)
+        val sanitizedDefault = if (prohibited(textureEntry.default.textureId)) {
+            val fallback = allowedFallback(faceBindings[FaceKey(localId, -1)]?.originalServerTextureId)
+                ?: allowedFallback(faceBindings[FaceKey(localId, 0)]?.originalServerTextureId)
                 ?: Llsd.NIL_UUID
             textureEntry.default.copy(textureId = fallback)
         } else {
@@ -1081,10 +1085,11 @@ class LocalTextureRegistry(
         val sanitizedFaces = HashMap<Int, FaceAppearance>(explicitKeys.size)
         for (faceIdx in explicitKeys) {
             val face = textureEntry.face(faceIdx)
-            if (isLocalTextureId(face.textureId)) {
-                val fallback = faceBindings[FaceKey(localId, faceIdx)]?.originalServerTextureId
-                    ?: faceBindings[FaceKey(localId, -1)]?.originalServerTextureId
-                    ?: sanitizedDefault.textureId
+            if (prohibited(face.textureId)) {
+                val fallback = allowedFallback(faceBindings[FaceKey(localId, faceIdx)]?.originalServerTextureId)
+                    ?: allowedFallback(faceBindings[FaceKey(localId, -1)]?.originalServerTextureId)
+                    ?: allowedFallback(sanitizedDefault.textureId)
+                    ?: Llsd.NIL_UUID
                 sanitizedFaces[faceIdx] = face.copy(textureId = fallback)
                 changed = true
             } else {
