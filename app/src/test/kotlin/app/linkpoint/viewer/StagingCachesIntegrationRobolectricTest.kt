@@ -12,6 +12,7 @@ import app.linkpoint.viewer.update.ReleaseAsset
 import app.linkpoint.viewer.update.ReleaseInfo
 import app.linkpoint.viewer.update.UpdateUiState
 import app.linkpoint.viewer.world.ViewportVideoRecorder
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -33,8 +34,15 @@ class StagingCachesIntegrationRobolectricTest {
     private lateinit var app: TestLinkpointApp
     private lateinit var host: ViewerHost
 
-    private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
-        runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
+    private fun awaitClearAllCacheOperationBlocking() {
+        // Clear-all launches a guarded IO job independently of pending grid switches.
+        // A grid mutex acquisition alone can beat that job to the lock.
+        val completed = runBlocking {
+            withTimeout(10_000L) {
+                host.cacheOperationState.first { it !is CacheOperationState.Running }
+            }
+        }
+        assertTrue("Clear-all cache operation did not succeed: $completed", completed is CacheOperationState.Succeeded)
     }
 
     @Before
@@ -480,8 +488,7 @@ class StagingCachesIntegrationRobolectricTest {
         ViewportVideoRecorder.registerActiveTempFile(activeClip)
         try {
             host.clearAllGridCaches()
-            awaitGridCacheIdleBlocking(host)
-            runBlocking { host.withGridCacheLock {} }
+            awaitClearAllCacheOperationBlocking()
 
             assertFalse("clearAllGridCaches must delete stale inbound share", staleInbound.exists())
             assertTrue("clearAllGridCaches must preserve active inbound share", activeInbound.isFile)
@@ -566,8 +573,7 @@ class StagingCachesIntegrationRobolectricTest {
                 writeBytes(ByteArray(1024) { 5 })
             }
             host.clearAllGridCaches()
-            awaitGridCacheIdleBlocking(host)
-            runBlocking { host.withGridCacheLock {} }
+            awaitClearAllCacheOperationBlocking()
             assertFalse("clearAllGridCaches must delete stale COLLADA file", clearAllStale.exists())
             assertTrue("clearAllGridCaches must preserve active COLLADA file", activeStaged.isFile)
 

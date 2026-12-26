@@ -5,7 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -818,22 +817,17 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
 
-        // Disconnected manager also disables Undo button. ViewerHost's async
-        // session.state collector calls subViews.reset() on CONNECTED -> DISCONNECTED,
-        // so re-select the Terraform tab if disconnect cleanup clears it before
-        // asserting the disabled Undo button state.
-        composeRule.runOnUiThread {
-            emitParcel(app.host.session, parcel)
-            configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            if (app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_PARCEL] != "terraform") {
-                app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
-            }
-            val nodes = composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes()
-            nodes.isNotEmpty() && SemanticsProperties.Disabled in nodes.first().config
-        }
+        // Retain the selected parcel while reconnecting, then verify terminal disconnect resets the view.
+        configureSession(app.host.session, ConnectionState.RECONNECTING, selfId = ownerId, parcel = parcel, sessionId = expectedSessionId)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
+
+        configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_PARCEL] == "general"
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_terraform_undo").assertDoesNotExist()
     }
 
     @Test

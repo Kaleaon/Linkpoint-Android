@@ -108,7 +108,7 @@ class LinkpointDesignExpansionTest {
     fun radarLoginMoreAndWorldHudAdaptToAllFourNewDesignPacks() {
         val radar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RadarFilterSortLogic.kt")
-        assertTrue("RadarScreen must style PIP_BOY scope", radar.contains("NavChrome.PIP_BOY"))
+        assertTrue("RadarScreen must style PIP_BOY scope", radar.contains("RadarPerimeterStyle.PIP_BOY_SCOPE"))
         // Radar styling is resolved to perimeter/crosshair style tokens in
         // LookResolver (NavChrome.STARGATE_COMMAND -> STARGATE_CHEVRONS /
         // STARGATE_RETICLE, LIQUID_GLASS -> LIQUID_GLASS_HALO); the radar
@@ -122,7 +122,7 @@ class LinkpointDesignExpansionTest {
             "RadarScreen must style LIQUID_GLASS scope",
             "RadarPerimeterStyle.LIQUID_GLASS_HALO" in radar,
         )
-        assertTrue("RadarScreen must style M3_EXPRESSIVE scope", radar.contains("NavChrome.M3_EXPRESSIVE"))
+        assertTrue("RadarScreen must style M3_EXPRESSIVE scope", radar.contains("RadarPerimeterStyle.M3_SUBTLE_FILL"))
 
         val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
         assertTrue("LoginScreen must adapt header for PIP_BOY", login.contains("login_header_pipboy"))

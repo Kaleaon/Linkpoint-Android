@@ -578,13 +578,12 @@ internal fun Messages.parseIncomingSecondaryOrNull(id: Int, r: WireReader): Inco
         success = r.bool(),
     )
 
-    // ScriptRunningReply (Low 245): fixed SL UDP wire layout (ObjectID, ItemID, Running, Mono).
-    // SLua scripts report Mono=false on the wire; ViewerSession preserves SLUA target state.
+    // Second Life UDP Low 244 ends after Running. Some grids append the Mono flag from LLSD.
     Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
         objectId = r.uuid(),
         itemId = r.uuid(),
         running = r.bool(),
-        mono = r.bool(),
+        mono = r.remaining > 0 && r.bool(),
     )
 
     Msg.AvatarNotesReply -> {

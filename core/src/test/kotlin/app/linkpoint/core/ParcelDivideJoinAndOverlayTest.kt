@@ -149,7 +149,7 @@ class ParcelDivideJoinAndOverlayTest {
 
     @Test
     fun parcelOverlayDecodesAndAssemblesFourQuadrantsInto64x64Grid() {
-        assertEquals(24, Msg.ParcelOverlay)
+        assertEquals(0xFFFF00C4L.toInt(), Msg.ParcelOverlay)
         var grid = ParcelOverlayGrid.EMPTY
         assertFalse(grid.isComplete)
         assertFalse(grid.hasAnyData)
