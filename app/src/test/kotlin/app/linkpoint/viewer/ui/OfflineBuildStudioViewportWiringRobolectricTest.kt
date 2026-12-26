@@ -1065,4 +1065,125 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
             renderer.configuredGizmos.last().isObjectLocked,
         )
     }
+
+    @Test
+    fun liveGizmoDragUpdatesObjectTabInPlaceWithoutRedundantViewportEffectsAndRecoversOnCancel() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(position = Vec3(128f, 128f, 25f), scale = Vec3(0.5f, 0.5f, 0.5f))
+        val createdRenderers = ArrayList<RecordingBuildStudioRenderer>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    preFlightEvaluator = filamentSupportedPreFlight,
+                    rendererFactory = { _, _ ->
+                        RecordingBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        val renderer = createdRenderers.first()
+        val callbacks = renderer.lastCallbacks
+        assertNotNull(callbacks)
+
+        // Open the Object tab so BuildStudioTransformFields are active and visible.
+        val objectTab = composeRule.onNodeWithTag("offline_build_tab_object")
+        val _ = objectTab.performScrollTo()
+        val _ = objectTab.performClick()
+        composeRule.waitForIdle()
+
+        val posXNode = composeRule.onNodeWithTag("build_pos_x")
+        val _ = posXNode.performScrollTo()
+        val _ = posXNode.assertTextContains("128.000")
+
+        val revisionBefore = state.revision
+        val transformVersionBefore = state.sceneTransformVersion
+        val configuredGizmosBefore = renderer.configuredGizmos.size
+        val transformDirtyBefore = renderer.transformDirtyCalls
+        val undoIdBefore = state.nextUndoEntry!!.id
+
+        // Non-final drag updates Object tab transform fields in place without bumping revision or re-running viewport effects.
+        composeRule.runOnUiThread {
+            callbacks!!.onBuildTransformApply(
+                listOf(
+                    GizmoBuildTransformUpdate(
+                        localId = prim.localId,
+                        position = Vec3(132.5f, 128f, 25f),
+                        scale = Vec3(1.25f, 0.5f, 0.5f),
+                    ),
+                ),
+                false,
+                mapOf(prim.localId to prim.position),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("132.500")
+        val _ = composeRule.onNodeWithTag("build_size_x").assertTextContains("1.250")
+        assertEquals("Non-final drag must not increment state.revision", revisionBefore, state.revision)
+        assertEquals(
+            "Non-final drag must not increment state.sceneTransformVersion",
+            transformVersionBefore,
+            state.sceneTransformVersion,
+        )
+        assertEquals(
+            "Non-final drag must not re-run configureGizmo",
+            configuredGizmosBefore,
+            renderer.configuredGizmos.size,
+        )
+        assertEquals(
+            "Non-final drag must not trigger redundant markSceneTransformsDirty LaunchedEffect",
+            transformDirtyBefore,
+            renderer.transformDirtyCalls,
+        )
+        assertEquals(undoIdBefore, state.nextUndoEntry!!.id)
+
+        // Cancelling the gesture reverts Object tab numeric fields cleanly without bumping revision or undo history.
+        composeRule.runOnUiThread {
+            callbacks!!.onBuildTransformCancel()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("128.000")
+        val _ = composeRule.onNodeWithTag("build_size_x").assertTextContains("0.500")
+        assertEquals(revisionBefore, state.revision)
+        assertEquals(transformVersionBefore, state.sceneTransformVersion)
+        assertEquals(configuredGizmosBefore, renderer.configuredGizmos.size)
+        assertEquals(undoIdBefore, state.nextUndoEntry!!.id)
+
+        // Final release commits once, increments sceneTransformVersion without reconfiguring gizmo, and supports single-step undo.
+        composeRule.runOnUiThread {
+            callbacks!!.onBuildTransformApply(
+                listOf(
+                    GizmoBuildTransformUpdate(
+                        localId = prim.localId,
+                        position = Vec3(135.25f, 128f, 25f),
+                    ),
+                ),
+                true,
+                mapOf(prim.localId to prim.position),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("135.250")
+        assertEquals(revisionBefore + 1L, state.revision)
+        assertEquals(transformVersionBefore + 1, state.sceneTransformVersion)
+        assertEquals(transformDirtyBefore + 1, renderer.transformDirtyCalls)
+        assertEquals(
+            "Final release must not re-run configureGizmo when gizmo config did not change",
+            configuredGizmosBefore,
+            renderer.configuredGizmos.size,
+        )
+
+        composeRule.runOnUiThread {
+            val _ = state.undo()
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("128.000")
+    }
 }

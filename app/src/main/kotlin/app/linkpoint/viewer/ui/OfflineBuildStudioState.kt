@@ -313,6 +313,9 @@ internal class OfflineBuildStudioState(
     var sceneTransformVersion: Int by mutableIntStateOf(0)
         private set
 
+    var liveTransformVersion: Long by mutableLongStateOf(0L)
+        private set
+
     var selectedLocalIds: List<Long> by mutableStateOf(emptyList())
         private set
 
@@ -1334,33 +1337,63 @@ internal class OfflineBuildStudioState(
 
         if (!appliedAny) return
 
-        if (isFinal && beforeMap != afterMap) {
-            for ((id, obj) in afterMap) {
-                committedSnapshots[id] = obj
+        if (isFinal) {
+            if (beforeMap != afterMap) {
+                for ((id, obj) in afterMap) {
+                    committedSnapshots[id] = obj
+                }
+                val kind = when {
+                    rotationChanged -> OfflineSceneEditKind.ROTATION
+                    scaleChanged -> OfflineSceneEditKind.SCALE
+                    else -> OfflineSceneEditKind.POSITION
+                }
+                recordHistoryEntry(
+                    kind = kind,
+                    beforeObjects = beforeMap,
+                    afterObjects = afterMap,
+                    beforeSelectedLocalIds = selectedLocalIds,
+                    afterSelectedLocalIds = selectedLocalIds,
+                    beforeReferenceLocalId = referenceLocalId,
+                    afterReferenceLocalId = referenceLocalId,
+                    beforeSelectedFaceIndex = selectedFaceIndex,
+                    afterSelectedFaceIndex = selectedFaceIndex,
+                )
             }
-            val kind = when {
-                rotationChanged -> OfflineSceneEditKind.ROTATION
-                scaleChanged -> OfflineSceneEditKind.SCALE
-                else -> OfflineSceneEditKind.POSITION
+            sceneTransformVersion++
+            liveTransformVersion++
+            if (beforeMap != afterMap) {
+                markSceneMutated()
+            } else {
+                revision++
             }
-            recordHistoryEntry(
-                kind = kind,
-                beforeObjects = beforeMap,
-                afterObjects = afterMap,
-                beforeSelectedLocalIds = selectedLocalIds,
-                afterSelectedLocalIds = selectedLocalIds,
-                beforeReferenceLocalId = referenceLocalId,
-                afterReferenceLocalId = referenceLocalId,
-                beforeSelectedFaceIndex = selectedFaceIndex,
-                afterSelectedFaceIndex = selectedFaceIndex,
-            )
-        }
-        sceneTransformVersion++
-        if (isFinal && beforeMap != afterMap) {
-            markSceneMutated()
         } else {
-            revision++
+            liveTransformVersion++
         }
+    }
+
+    /**
+     * Resynchronizes live transform state after a cancelled gizmo gesture, restoring any
+     * uncommitted transforms from [committedSnapshots] and bumping [liveTransformVersion] so the
+     * Object tab reverts to pre-drag coordinates without triggering a full-screen revision bump.
+     */
+    fun onGizmoTransformCancelled() {
+        for ((localId, baseline) in committedSnapshots) {
+            val current = scene.get(localId) ?: continue
+            if (
+                current.position != baseline.position ||
+                current.rotation != baseline.rotation ||
+                current.scale != baseline.scale
+            ) {
+                scene.updateObjectLocal(localId) {
+                    it.copy(
+                        position = baseline.position,
+                        rotation = baseline.rotation,
+                        scale = baseline.scale,
+                    )
+                }
+            }
+        }
+        liveTransformVersion++
     }
 
     /**

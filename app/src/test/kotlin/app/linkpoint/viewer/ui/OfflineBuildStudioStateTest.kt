@@ -1282,4 +1282,79 @@ class OfflineBuildStudioStateTest {
         assertFalse(state.multiSelectEnabled)
         assertEquals(listOf(root.localId), state.selectedLocalIds)
     }
+
+    @Test
+    fun nonFinalGizmoUpdatesAdvanceLiveTransformWithoutBumpingRevisionOrTransformVersionAndRecoverOnCancel() {
+        var mutatedCallbacks = 0
+        val state = OfflineBuildStudioState()
+        state.setOnSceneMutatedListener { mutatedCallbacks++ }
+        val prim = state.createPrim(position = Vec3(128f, 128f, 25f), scale = Vec3(1f, 1f, 1f))
+        val lockedPrim = state.createPrim(position = Vec3(130f, 128f, 25f), scale = Vec3(1f, 1f, 1f))
+        val backend = OfflineSceneBuildBackend(state)
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = lockedPrim.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+
+        val revisionBefore = state.revision
+        val transformVersionBefore = state.sceneTransformVersion
+        val liveVersionBefore = state.liveTransformVersion
+        val mutatedBefore = mutatedCallbacks
+        val historyIdBefore = state.nextUndoEntry!!.id
+
+        // Non-final drag updates scene, clamps out-of-bounds coordinates, skips locked prims, and bumps only liveTransformVersion.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(localId = prim.localId, position = Vec3(300f, 128f, 25f)),
+                GizmoBuildTransformUpdate(localId = lockedPrim.localId, position = Vec3(140f, 128f, 25f)),
+            ),
+            isFinal = false,
+            beforePositions = mapOf(
+                prim.localId to prim.position,
+                lockedPrim.localId to lockedPrim.position,
+            ),
+        )
+        assertEquals(PrimAlignSolver.DEFAULT_REGION_SIZE_X, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+        assertEquals(130f, state.scene.get(lockedPrim.localId)!!.position.x, 1e-4f)
+        assertEquals(revisionBefore, state.revision)
+        assertEquals(transformVersionBefore, state.sceneTransformVersion)
+        assertEquals(liveVersionBefore + 1L, state.liveTransformVersion)
+        assertEquals(mutatedBefore, mutatedCallbacks)
+        assertEquals(historyIdBefore, state.nextUndoEntry!!.id)
+
+        // Cancelling the gesture restores baseline scene transform and bumps liveTransformVersion without revision or history.
+        state.onGizmoTransformCancelled()
+        assertEquals(128f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+        assertEquals(revisionBefore, state.revision)
+        assertEquals(transformVersionBefore, state.sceneTransformVersion)
+        assertEquals(liveVersionBefore + 2L, state.liveTransformVersion)
+        assertEquals(mutatedBefore, mutatedCallbacks)
+        assertEquals(historyIdBefore, state.nextUndoEntry!!.id)
+
+        // Final commit records one undo entry, increments sceneTransformVersion once, and invokes markSceneMutated().
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = prim.localId, position = Vec3(134f, 128f, 25f))),
+            isFinal = true,
+            beforePositions = mapOf(prim.localId to prim.position),
+        )
+        assertEquals(134f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+        assertEquals(revisionBefore + 1L, state.revision)
+        assertEquals(transformVersionBefore + 1, state.sceneTransformVersion)
+        assertEquals(liveVersionBefore + 3L, state.liveTransformVersion)
+        assertEquals(mutatedBefore + 1, mutatedCallbacks)
+        assertEquals(OfflineSceneEditKind.POSITION, state.nextUndoEntry!!.kind)
+
+        val undone = state.undo()
+        assertEquals(OfflineSceneEditKind.POSITION, undone?.kind)
+        assertEquals(128f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+    }
 }
