@@ -4575,7 +4575,7 @@
     <string name="world_tp_history_teleport_to_cd">传送至 %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">未命名物体</string>
-    <string name="world_upload_convert_z_up_summary">将 Collada Z-Up 坐标旋转至 glTF 2.0 右手 Y-Up 空间</string>
+    <string name="world_upload_convert_z_up_summary">将导出的 .glb 从 Collada Z-Up / X-Up 旋转为 glTF 2.0 Y-Up；上传的 LLMesh 保持 Z-Up</string>
     <string name="world_upload_convert_z_up_title">将 Z-Up / X-Up 转换为 → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">从头到尾持续循环播放</string>
     <string name="world_upload_loop_animation_title">循环动画</string>

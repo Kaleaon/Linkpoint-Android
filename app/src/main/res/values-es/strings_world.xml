@@ -4911,7 +4911,7 @@
     <string name="world_tp_history_teleport_to_cd">Teletransportarse a %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Objeto sin nombre</string>
-    <string name="world_upload_convert_z_up_summary">Rota coordenadas Collada Z-Up al espacio diestro glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Rota Collada Z-Up / X-Up a glTF 2.0 Y-Up para el archivo .glb exportado; el LLMesh subido se mantiene en Z-Up</string>
     <string name="world_upload_convert_z_up_title">Convertir Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Repite la reproducción continuamente de principio a fin</string>
     <string name="world_upload_loop_animation_title">Repetir animación en bucle</string>
