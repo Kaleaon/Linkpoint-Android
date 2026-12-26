@@ -44,9 +44,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -112,6 +115,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -120,6 +124,8 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -1080,7 +1086,9 @@ internal fun WorldRadialPieMenuContent(
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
+        val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
+        val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
         val pipBoyTokens = remember(isPipBoy, cs, lp) {
             if (isPipBoy) {
                 resolvePipBoyRuntimeContrastTokens(
@@ -1112,6 +1120,17 @@ internal fun WorldRadialPieMenuContent(
         val disabledSliceColor = sliceColors.disabledFill
         val disabledSliceStroke = sliceColors.disabledStroke
         val disabledSliceText = sliceColors.disabledText
+        val aquaActivePalette = remember(isAquaPorcelain, activeSliceColor, sliceColors.activeHighlight, glassEnabled) {
+            if (isAquaPorcelain) {
+                macAquaGelColorStops(
+                    base = activeSliceColor,
+                    highlight = sliceColors.activeHighlight,
+                    glassEnabled = glassEnabled,
+                )
+            } else {
+                null
+            }
+        }
         val sliceStrokeWidthPx = with(density) { 1.dp.toPx() }
         val sliceStroke = remember(sliceStrokeWidthPx) { Stroke(width = sliceStrokeWidthPx) }
         val pipBoyReticleHaloStroke = remember(sliceStrokeWidthPx) {
@@ -1245,7 +1264,55 @@ internal fun WorldRadialPieMenuContent(
                         forceMoveTo = false,
                     )
                     wedgePath.close()
-                    drawPath(path = wedgePath, color = fillColor)
+                    if (isAquaPorcelain && glassEnabled && isActive && aquaActivePalette != null && aquaActivePalette.flatFillColor == null) {
+                        val wedgeBounds = wedgePath.getBounds()
+                        drawPath(
+                            path = wedgePath,
+                            brush = Brush.verticalGradient(
+                                colorStops = aquaActivePalette.bodyStops.toTypedArray(),
+                                startY = wedgeBounds.top,
+                                endY = wedgeBounds.bottom,
+                            ),
+                        )
+                        clipPath(wedgePath) {
+                            val capH = (wedgeBounds.height * 0.44f).coerceAtLeast(4f)
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = aquaActivePalette.specularStops,
+                                    startY = wedgeBounds.top,
+                                    endY = wedgeBounds.top + capH,
+                                ),
+                                topLeft = Offset(wedgeBounds.left, wedgeBounds.top),
+                                size = Size(wedgeBounds.width, capH),
+                            )
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = aquaActivePalette.bottomBounceStops,
+                                    startY = wedgeBounds.top + wedgeBounds.height * 0.6f,
+                                    endY = wedgeBounds.bottom,
+                                ),
+                                topLeft = Offset(wedgeBounds.left, wedgeBounds.top),
+                                size = Size(wedgeBounds.width, wedgeBounds.height),
+                            )
+                        }
+                    } else if (isAquaPorcelain && glassEnabled && !isActive && slice.enabled) {
+                        drawPath(path = wedgePath, color = fillColor)
+                        drawPath(
+                            path = wedgePath,
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
+                                    0.24f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.04f else 0.02f),
+                                    0.55f to Color.Transparent,
+                                    1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.04f else 0.08f),
+                                ),
+                                startY = cy - outerRadiusPx,
+                                endY = cy + outerRadiusPx,
+                            ),
+                        )
+                    } else {
+                        drawPath(path = wedgePath, color = fillColor)
+                    }
                     if (useFrostedGlass) {
                         val startRad = startAngle * PI / 180.0
                         val startCos = cos(startRad).toFloat()
@@ -1289,6 +1356,15 @@ internal fun WorldRadialPieMenuContent(
                         primaryTickColor = pipBoyTokens.scopeCardinalTick,
                         secondaryTickColor = pipBoyTokens.scopeMinorTick,
                         haloColor = pipBoyTokens.scopeHalo,
+                    )
+                }
+
+                if (isAquaPorcelain && glassEnabled && outerRadiusPx > sliceStrokeWidthPx * 2f) {
+                    drawCircle(
+                        color = aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
+                        radius = outerRadiusPx - sliceStrokeWidthPx,
+                        center = ringCenter,
+                        style = sliceStroke,
                     )
                 }
 
@@ -1649,6 +1725,7 @@ internal data class RadialPieSliceColors(
     val disabledFill: Color,
     val disabledStroke: Color,
     val disabledText: Color,
+    val activeHighlight: Color = Color.Unspecified,
 )
 
 internal const val RADIAL_PIE_FROSTED_BACKDROP_ALPHA: Float = 0.74f
@@ -1785,6 +1862,105 @@ internal fun resolveRadialPieSliceColors(
             disabledFill = stateTokens.hudDisabledContainerColor,
             disabledStroke = stateTokens.hudDisabledBorderColor,
             disabledText = stateTokens.hudDisabledContentColor,
+        )
+    }
+    if (surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val porcelainHighlight = if (extra.isLight) colorScheme.surfaceContainerLowest else extra.specularHighlight
+        val rawActiveBase = highContrastGlossFill(
+            colorScheme.primaryContainer.copy(alpha = 1f),
+            effectiveHighContrast,
+        )
+        val activeGel = resolveMacAquaGelStyle(
+            containerColor = rawActiveBase,
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = extra.specularHighlight,
+            foreground = colorScheme.onPrimaryContainer,
+            alternateForeground = colorScheme.onSurface,
+            minContrastRatio = textFloor,
+        )
+        val activeFill = activeGel.base.copy(alpha = 1f)
+        val activeEnvelope = if (glassEnabled) {
+            listOf(activeFill, activeGel.specularPeakSurface)
+        } else {
+            listOf(activeFill)
+        }
+
+        val rawInactiveBase = highContrastGlossFill(
+            colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
+            effectiveHighContrast,
+        )
+        val inactiveGel = resolveMacAquaGelStyle(
+            containerColor = rawInactiveBase,
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = extra.specularHighlight,
+            foreground = colorScheme.onSurface,
+            alternateForeground = colorScheme.onPrimaryContainer,
+            minContrastRatio = textFloor,
+        )
+        val inactiveFill = if (glassEnabled) inactiveGel.base else inactiveGel.base.copy(alpha = 1f)
+        val porcelainEnvelope = resolveMacAquaPorcelainEnvelope(
+            fill = inactiveFill,
+            highlight = porcelainHighlight,
+            shadow = colorScheme.scrim,
+            specularPeak = inactiveGel.specularPeakSurface,
+            isLight = extra.isLight,
+            glassEnabled = glassEnabled,
+        )
+
+        val disabledFill = highContrastGlossFill(
+            if (!glassEnabled) {
+                colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+            } else {
+                stateTokens.hudDisabledContainerColor
+            },
+            effectiveHighContrast,
+        )
+        val disabledOpaque = disabledFill.copy(alpha = 1f)
+        return RadialPieSliceColors(
+            activeFill = activeFill,
+            activeStroke = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary,
+                backgrounds = activeEnvelope,
+                minRatio = chromeFloor,
+            ),
+            activeText = ColorContrast.ensureMinContrastAgainstAll(
+                fg = activeGel.contentColor ?: colorScheme.onPrimaryContainer,
+                backgrounds = activeEnvelope,
+                minRatio = textFloor,
+            ),
+            inactiveFill = inactiveFill,
+            inactiveStroke = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.outline,
+                backgrounds = porcelainEnvelope,
+                minRatio = chromeFloor,
+            ),
+            inactiveText = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.onSurface,
+                backgrounds = porcelainEnvelope,
+                minRatio = textFloor,
+            ),
+            disabledFill = disabledFill,
+            disabledStroke = if (effectiveHighContrast) {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = stateTokens.hudDisabledBorderColor,
+                    backgrounds = listOf(disabledOpaque),
+                    minRatio = chromeFloor,
+                )
+            } else {
+                stateTokens.hudDisabledBorderColor
+            },
+            disabledText = if (effectiveHighContrast) {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = stateTokens.hudDisabledContentColor,
+                    backgrounds = listOf(disabledOpaque),
+                    minRatio = textFloor,
+                )
+            } else {
+                stateTokens.hudDisabledContentColor
+            },
+            activeHighlight = activeGel.highlight,
         )
     }
     val isFrostedSurface = surfaceTreatment == SurfaceTreatment.FROSTED
