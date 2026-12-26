@@ -328,6 +328,7 @@
     <string name="core_notice_inv_rename_folder_failed">Could not rename inventory folder.</string>
     <string name="core_notice_inv_rename_item_failed">Could not rename inventory item.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Could not unpin favorite landmark.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Could not apply default sharing permissions to the new inventory item.</string>
     <string name="core_notice_inventory_root_unavailable">Inventory root folder is not available yet.</string>
     <string name="core_notice_item_already_rezzing">%1$s is already being rezzed.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s cannot be rezzed in-world.</string>

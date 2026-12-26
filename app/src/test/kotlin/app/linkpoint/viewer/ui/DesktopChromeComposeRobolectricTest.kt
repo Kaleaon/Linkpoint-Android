@@ -3645,7 +3645,6 @@ class DesktopChromeComposeRobolectricTest {
     fun hoistedDesktopShortcuts_fireFromMenuBarDropdownAndTaskbarAndSuppressDuringInlineChat() {
         val host = testHost()
         val previousLayout = host.layoutState.value
-        val previousTextInputFocused = host.worldInput.textInputFocused
         val previousFloatersEnabled = host.desktopFloatersEnabled.value
         host.setDesktopFloatersEnabled(true)
         host.layoutPackController.updateState { current ->
@@ -3752,7 +3751,6 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = chatInput.assertTextContains("Hello", substring = true)
         } finally {
-            host.worldInput.textInputFocused = previousTextInputFocused
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
             host.layoutPackController.updateState { previousLayout }
         }
@@ -3763,7 +3761,6 @@ class DesktopChromeComposeRobolectricTest {
     fun ctrlTabAndCtrlShiftTab_cycleDesktopFloatersInZOrderAndCycleNonWorldSplitPane() {
         val host = testHost()
         val previousLayout = host.layoutState.value
-        val previousTextInputFocused = host.worldInput.textInputFocused
         val previousFloatersEnabled = host.desktopFloatersEnabled.value
         host.setDesktopFloatersEnabled(true)
         host.layoutPackController.updateState { current ->
@@ -3902,7 +3899,6 @@ class DesktopChromeComposeRobolectricTest {
             val _ = mapChip.assertIsNotSelected()
         } finally {
             composeRule.mainClock.autoAdvance = true
-            host.worldInput.textInputFocused = previousTextInputFocused
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
             host.layoutPackController.updateState { previousLayout }
         }
@@ -5092,7 +5088,6 @@ class DesktopChromeComposeRobolectricTest {
     fun rootPreviewKeyEvent_suppressesDesktopShortcutsWhileWorldOverlayOpenAndRestoresWhenClosed() {
         val host = testHost()
         val previousLayout = host.layoutState.value
-        val previousTextInputFocused = host.worldInput.textInputFocused
         val previousOverlayOpen = host.worldInput.overlayOpen
         val previousFloatersEnabled = host.desktopFloatersEnabled.value
         host.setDesktopFloatersEnabled(true)
@@ -5176,7 +5171,6 @@ class DesktopChromeComposeRobolectricTest {
             )
         } finally {
             host.worldInput.overlayOpen = previousOverlayOpen
-            host.worldInput.textInputFocused = previousTextInputFocused
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
             host.layoutPackController.updateState { previousLayout }
         }
