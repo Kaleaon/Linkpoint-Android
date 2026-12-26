@@ -128,6 +128,15 @@ enum class HingeSafeOverlayVerticalAnchor {
     BOTTOM,
 }
 
+/** Horizontal anchor for non-blocking hinge-safe overlays in `BOOK` posture. */
+enum class HingeSafeOverlayHorizontalAnchor {
+    /** Start-aligned overlays: physical left pane in LTR, physical right pane in RTL. */
+    LEADING,
+
+    /** End-aligned or centered overlays: physical right pane in LTR, physical left pane in RTL. */
+    TRAILING,
+}
+
 /**
  * Pixel rectangle inside the host container representing the hinge-safe placement pane for modal
  * overlays (dialogs, bottom/side sheets, and system dialog sheets).
@@ -892,13 +901,16 @@ internal fun resolveHingeSafeModalPane(
 }
 
 /**
- * Pure, JVM-testable resolver mapping [posture], container dimensions, [verticalAnchor], and
- * [layoutDirection] to the hinge-safe placement pane in container-local pixels for non-blocking
- * overlays (toasts, banners, floating chips, and snackbars).
+ * Pure, JVM-testable resolver mapping [posture], container dimensions, [verticalAnchor],
+ * [horizontalAnchor], and [layoutDirection] to the hinge-safe placement pane in container-local
+ * pixels for non-blocking overlays (toasts, banners, floating chips, HUD clusters, and snackbars).
  *
- * - In [DevicePostureKind.BOOK] posture, selects the trailing half-pane (physical right in
- *   [LayoutDirection.Ltr], physical left in [LayoutDirection.Rtl]) clear of the vertical hinge
- *   and [minHingeGapPx] (defaulting to `resolveMinHingeGapDp(posture) * density`).
+ * - In [DevicePostureKind.BOOK] posture, maps [HingeSafeOverlayHorizontalAnchor.LEADING] to the
+ *   leading half-pane (physical left in [LayoutDirection.Ltr], physical right in
+ *   [LayoutDirection.Rtl]) and [HingeSafeOverlayHorizontalAnchor.TRAILING] to the trailing
+ *   half-pane (physical right in [LayoutDirection.Ltr], physical left in [LayoutDirection.Rtl]),
+ *   clear of the vertical hinge and [minHingeGapPx] (defaulting to
+ *   `resolveMinHingeGapDp(posture) * density`).
  * - In [DevicePostureKind.TABLETOP] posture, selects the upper pane above the horizontal hinge
  *   for [HingeSafeOverlayVerticalAnchor.TOP] overlays and the lower pane below the horizontal
  *   hinge for [HingeSafeOverlayVerticalAnchor.BOTTOM] overlays.
@@ -912,6 +924,7 @@ internal fun resolveHingeSafeOverlayPane(
     containerWidthPx: Float,
     containerHeightPx: Float,
     verticalAnchor: HingeSafeOverlayVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     density: Float = 1f,
     minHingeGapPx: Float = resolveMinHingeGapDp(posture) * density.coerceAtLeast(0f),
@@ -942,7 +955,11 @@ internal fun resolveHingeSafeOverlayPane(
                 minHingeGapPx = minHingeGapPx,
                 minPaneSizePx = minPaneSizePx,
             ) ?: return unconstrained
-            if (layoutDirection == LayoutDirection.Rtl) {
+            val targetPhysicalLeft = when (horizontalAnchor) {
+                HingeSafeOverlayHorizontalAnchor.LEADING -> layoutDirection == LayoutDirection.Ltr
+                HingeSafeOverlayHorizontalAnchor.TRAILING -> layoutDirection == LayoutDirection.Rtl
+            }
+            if (targetPhysicalLeft) {
                 ModalSafePanePx(
                     leftPx = 0f,
                     topPx = 0f,
