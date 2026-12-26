@@ -647,10 +647,9 @@ data class ThemedControlStateTokens(
                 hoveredBorderColor = hoveredBorderColor,
                 pressedBorderColor = pressedBorderColor,
                 draggedBorderColor = draggedBorderColor,
-                dragElevationDelta = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
-                    0.dp
-                } else {
-                    DRAG_ELEVATION_DELTA
+                dragElevationDelta = when (look.overlayShadowPolicy) {
+                    ShadowPolicy.ELEVATED -> DRAG_ELEVATION_DELTA
+                    ShadowPolicy.BEVEL, ShadowPolicy.NONE -> 0.dp
                 },
                 disabledAlpha = resolvedDisabledAlpha,
                 highContrast = highContrast,

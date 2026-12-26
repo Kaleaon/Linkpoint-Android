@@ -106,6 +106,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
@@ -296,13 +297,19 @@ internal fun resolveFloaterSurfaceBorder(
 
 /**
  * Resolves the effective shadow elevation for [FloaterWindowFrame], adding [dragElevationDelta]
- * while the window is actively being moved by its titlebar or resized from its corner handle.
+ * while the window is actively being moved by its titlebar or resized from its corner handle
+ * when [shadowPolicy] is [ShadowPolicy.ELEVATED].
  */
 internal fun resolveFloaterEffectiveElevation(
     baseElevation: Dp,
     isDragging: Boolean,
     dragElevationDelta: Dp,
-): Dp = if (isDragging) baseElevation + dragElevationDelta else baseElevation
+    shadowPolicy: ShadowPolicy = ShadowPolicy.ELEVATED,
+): Dp = if (isDragging && shadowPolicy == ShadowPolicy.ELEVATED) {
+    baseElevation + dragElevationDelta
+} else {
+    baseElevation
+}
 
 /**
  * Resolves the title [TextStyle] for [FloaterWindowFrame] from [chrome], [look], and [baseStyle].
@@ -625,6 +632,7 @@ internal fun FloaterWindowFrame(
             baseElevation = 0.dp,
             isDragging = isDraggingWindow,
             dragElevationDelta = stateTokens.dragElevationDelta,
+            shadowPolicy = look.overlayShadowPolicy,
         )
         val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
         val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
