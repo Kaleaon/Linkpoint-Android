@@ -1,14 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,7 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -41,6 +47,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
@@ -2111,5 +2120,235 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
         val _ = composeRule.onNodeWithTag("login_scroll_container").assertExists()
         val _ = composeRule.onNodeWithTag("world_display_name_input").assertTextContains("Explorer")
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun shellScaffoldFrame_propagatesBottomChromeHeightToTabletopScaffoldAcrossImeTransitions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 470, right = 600, bottom = 490),
+            isSeparating = true,
+        )
+        var rootView: View? = null
+        var observedBottomChromeDp: Dp? = null
+        var observedPrimaryClass: WindowLayoutClass? = null
+        var observedSecondaryClass: WindowLayoutClass? = null
+        var observedLiveHeightPx = 0f
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            val snack = remember { SnackbarHostState() }
+            val shellState = remember(app.host, snack) {
+                ShellChromeState(
+                    title = "Chat",
+                    subtitle = "",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.CHAT,
+                    onSelectDestination = {},
+                    splitMode = SplitCockpitMode.TABLETOP,
+                )
+            }
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ShellScaffoldFrame(
+                        state = shellState,
+                        modifier = Modifier.fillMaxSize(),
+                        bottomBar = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(80.dp)
+                                    .testTag("test_docked_bottom_bar"),
+                            )
+                        },
+                    ) {
+                        observedBottomChromeDp = LocalShellBottomChromeHeightDp.current
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val density = LocalDensity.current
+                            val widthPx = with(density) { maxWidth.toPx() }
+                            val heightPx = with(density) { maxHeight.toPx() }
+                            observedLiveHeightPx = heightPx
+                            FoldableTwoPaneScaffold(
+                                splitMode = SplitCockpitMode.TABLETOP,
+                                posture = tabletopPosture,
+                                containerOriginInWindow = Offset.Zero,
+                                containerWidthPx = widthPx,
+                                containerHeightPx = heightPx,
+                                trailingTabletopBar = {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("test_trailing_tabletop_bar"),
+                                    )
+                                },
+                                primaryContent = { paneModifier ->
+                                    observedPrimaryClass = LocalWindowLayoutClass.current
+                                    Box(paneModifier.testTag("shell_tabletop_primary"))
+                                },
+                                secondaryContent = { paneModifier ->
+                                    observedSecondaryClass = LocalWindowLayoutClass.current
+                                    Box(paneModifier.testTag("shell_tabletop_secondary"))
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // IME closed: ShellScaffoldFrame measures and publishes the 80.dp docked bottom bar height.
+        // Lower pane has 800 - 490 - 80 = 230.dp (< 220 + 49 = 269.dp), so without bottom chrome
+        // propagation isImeShrunk would falsely hide trailingTabletopBar and inflate heightDp to 310.
+        assertEquals(80f, requireNotNull(observedBottomChromeDp).value, 1f)
+        assertEquals(720f, observedLiveHeightPx, 1f)
+        assertEquals(470f, requireNotNull(observedPrimaryClass).heightDp, 1f)
+        assertEquals(230f, requireNotNull(observedSecondaryClass).heightDp, 1f)
+        composeRule.onNodeWithTag("test_docked_bottom_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("test_trailing_tabletop_bar").assertIsDisplayed()
+
+        // Open soft keyboard (280px): ShellScaffoldFrame hides bottomBar (hideBottomBarOnIme = true),
+        // yet LocalShellBottomChromeHeightDp holds the pre-IME 80.dp height, structural pane height
+        // classes stay pinned at 470 / 230, and trailingTabletopBar hides due to real IME shrinkage.
+        val view = requireNotNull(rootView)
+        composeRule.runOnIdle {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 280))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(80f, requireNotNull(observedBottomChromeDp).value, 1f)
+        assertEquals(520f, observedLiveHeightPx, 1f)
+        assertEquals(470f, requireNotNull(observedPrimaryClass).heightDp, 1f)
+        assertEquals(230f, requireNotNull(observedSecondaryClass).heightDp, 1f)
+        assertEquals(0, composeRule.onAllNodesWithTag("test_docked_bottom_bar").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("test_trailing_tabletop_bar").fetchSemanticsNodes().size)
+
+        // Close soft keyboard: bottom bar and trailingTabletopBar return cleanly.
+        composeRule.runOnIdle {
+            val closedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 0))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(80f, requireNotNull(observedBottomChromeDp).value, 1f)
+        assertEquals(720f, observedLiveHeightPx, 1f)
+        composeRule.onNodeWithTag("test_docked_bottom_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("test_trailing_tabletop_bar").assertIsDisplayed()
+    }
+
+    @Test
+    fun rememberPreImeBottomChromeHeightDp_resetsWhenShellConfigChanges() {
+        var measuredBottomDp by mutableStateOf(80.dp)
+        var imeVisible by mutableStateOf(false)
+        var configKey by mutableStateOf("pack_a")
+        var observedHeightDp = 0.dp
+
+        composeRule.setContent {
+            observedHeightDp = rememberPreImeBottomChromeHeightDp(
+                measuredBottomPaddingDp = measuredBottomDp,
+                imeVisible = imeVisible,
+                configKey,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(80f, observedHeightDp.value, 0.5f)
+
+        // Opening IME holds the pre-IME 80.dp height even as measured padding drops to 0.dp.
+        composeRule.runOnIdle {
+            imeVisible = true
+            measuredBottomDp = 0.dp
+        }
+        composeRule.waitForIdle()
+        assertEquals(80f, observedHeightDp.value, 0.5f)
+
+        // Switching shell chrome configuration resets cached height so stale bar heights never persist.
+        composeRule.runOnIdle {
+            configKey = "pack_b"
+        }
+        composeRule.waitForIdle()
+        assertEquals(0f, observedHeightDp.value, 0.5f)
+
+        // Closing IME records the new shell's 64.dp bottom bar height, then holds it on next IME open.
+        composeRule.runOnIdle {
+            imeVisible = false
+            measuredBottomDp = 64.dp
+        }
+        composeRule.waitForIdle()
+        assertEquals(64f, observedHeightDp.value, 0.5f)
+
+        composeRule.runOnIdle {
+            imeVisible = true
+            measuredBottomDp = 0.dp
+        }
+        composeRule.waitForIdle()
+        assertEquals(64f, observedHeightDp.value, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun floatingOverlayShell_keepsBottomChromeHeightZeroAndDoesNotDoubleCountOverlayInsets() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var observedSecondaryClass: WindowLayoutClass? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+                LocalShellOverlayInsets provides PaddingValues(bottom = 88.dp),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.fillMaxSize()) {
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = 800f,
+                            trailingTabletopBar = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("floating_trailing_tabletop_bar"),
+                                )
+                            },
+                            primaryContent = { paneModifier ->
+                                Box(paneModifier.testTag("floating_tabletop_primary"))
+                            },
+                            secondaryContent = { paneModifier ->
+                                observedSecondaryClass = LocalWindowLayoutClass.current
+                                Box(paneModifier.testTag("floating_tabletop_secondary"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(390f, requireNotNull(observedSecondaryClass).heightDp, 1f)
+        composeRule.onNodeWithTag("floating_trailing_tabletop_bar").assertIsDisplayed()
     }
 }

@@ -523,9 +523,7 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onFindOriginal = { item ->
                     activeSheetTarget = null
-                    val isCrawlComplete = !crawlProgress.isCrawling &&
-                        inv.unloadedFolderCount == 0 &&
-                        InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+                    val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
                     applyFindOriginalResolution(
                         InventoryActionLogic.resolveFindOriginal(
                             state = inv,
