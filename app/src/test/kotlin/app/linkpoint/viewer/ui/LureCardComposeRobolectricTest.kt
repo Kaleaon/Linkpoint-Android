@@ -255,11 +255,12 @@ class LureCardComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("lure_card_offline_hint_${pendingLure.id}").assertIsDisplayed()
 
         // Switch to peerB and back to peerA; resolved lure remains visible in peerA's thread.
-        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerB").performScrollTo().performClick()
+        // Thread chips live in a wrapping flow row, not a scrollable parent.
+        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerB").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_lure_card_${acceptedLure.id}").assertDoesNotExist()
 
-        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerA").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerA").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_lure_card_${acceptedLure.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("lure_card_status_${acceptedLure.id}").assertIsDisplayed()
