@@ -523,7 +523,7 @@ private fun SkinSwitchIndicatorContent(
                         if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
                         resolved.controlTrackShape,
                     )
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("skin_switch_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -604,7 +604,7 @@ private fun SkinSwitchIndicatorContent(
                     .clip(pillShape)
                     .background(trackBg)
                     .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
             ) {
@@ -680,7 +680,7 @@ private fun SkinSwitchIndicatorContent(
                         doubleBevel = retroBevel.doubleBevel,
                     )
                     .background(if (checked) cs.surfaceContainerHighest else cs.surfaceContainer)
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("skin_switch_winamp"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -716,7 +716,7 @@ private fun SkinSwitchIndicatorContent(
                         doubleBevel = retroBevel.doubleBevel,
                     )
                     .background(if (checked) cs.primaryContainer else cs.surfaceContainer)
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("skin_switch_win95"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1013,7 +1013,7 @@ private fun SkinSwitchIndicatorContent(
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
                     .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                    .padding(horizontal = 4.dp, vertical = 3.dp) // guardrail-allow-literal-padding: fixed optical thumb inset inside 48x24dp Art Deco switch track
                     .testTag("skin_switch_artdeco"),
             ) {
                 Box(
@@ -1114,7 +1114,7 @@ private fun SkinSwitchIndicatorContent(
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
                     .border(if (checked) 1.5.dp else resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                    .padding(horizontal = 4.dp, vertical = 3.dp) // guardrail-allow-literal-padding: fixed optical thumb inset inside 52x28dp M3 Expressive switch track
                     .testTag("skin_switch_m3_expressive"),
             ) {
                 Box(
@@ -3103,6 +3103,7 @@ fun SkinSlider(
 
     val sliderRipple = remember { ripple() }
     CompositionLocalProvider(LocalIndication provides sliderRipple) {
+        // ui-audio-primitive: SkinSlider wraps Material3 Slider for audio-aware ThemedSlider callers
         Slider(
             value = value,
             onValueChange = onValueChange,

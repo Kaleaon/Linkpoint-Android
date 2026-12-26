@@ -2016,7 +2016,7 @@ internal fun ShellTabBadge(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
         ) {
             Text(
                 text = label,
@@ -3236,7 +3236,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 )
                 .heightIn(min = itemHeight)
                 .widthIn(min = 56.dp)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
         ) {
             ShellVerticalRailItemColumn(
                 isCompressed = true,
@@ -3787,7 +3787,7 @@ internal fun MetroCompactPivotTab(
             LinkpointBadge(
                 count = badgeCount,
                 tag = "nav_badge_${dest.testTagKey}",
-                modifier = Modifier.padding(top = if (compactPhoneMode) 2.dp else 4.dp),
+                modifier = Modifier.padding(top = if (compactPhoneMode) 2.dp else LocalLinkpointDensity.current.microSpacing),
             )
         }
         Spacer(Modifier.height(if (compactPhoneMode) 2.dp else 3.dp))
@@ -3885,7 +3885,7 @@ internal fun MetroCompactAppBarRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {

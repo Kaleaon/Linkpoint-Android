@@ -10,7 +10,6 @@ import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -732,10 +731,12 @@ internal class ViewerSessionGroupNotecardHandler(
                 )
             }
             val basePt = attachmentPt and 0x7F
+            // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
+            // additive form; it masks the point itself.
             val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
                 itemId = item.id,
                 targetId = targetId,
-                attachmentPt = basePt,
+                attachmentPt = attachmentPt,
                 add = add,
             )
             if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
@@ -937,10 +938,12 @@ internal class ViewerSessionGroupNotecardHandler(
             val lockedItemIds = HashSet<UUID>()
             val skippedHudItemIds = HashSet<UUID>()
             val skippedBodyItemIds = HashSet<UUID>()
+            val skippedUnknownItemIds = HashSet<UUID>()
             val detachedTargetIds = LinkedHashSet<UUID>()
             val rlvaReleaseIds = LinkedHashSet<UUID>()
             var skippedRlvaCount = 0
             var skippedHudCount = 0
+            var skippedUnknownCount = 0
 
             if (selfObj != null) {
                 val hudRoots = scene.wornHudCandidates(selfObj.localId)
@@ -1041,19 +1044,34 @@ internal class ViewerSessionGroupNotecardHandler(
                     if (item.id in lockedItemIds || targetId in lockedItemIds) continue
                     if (item.id in skippedHudItemIds || targetId in skippedHudItemIds) continue
                     if (item.id in skippedBodyItemIds || targetId in skippedBodyItemIds) continue
+                    if (item.id in skippedUnknownItemIds || targetId in skippedUnknownItemIds) continue
 
-                    val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(item.id)
-                    val isHudPoint = resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)
-                    if (!includeHuds && isHudPoint) {
-                        skippedHudCount++
-                        skippedHudItemIds.add(item.id)
-                        skippedHudItemIds.add(targetId)
-                        continue
-                    }
-                    if (!includeBody && !isHudPoint) {
-                        skippedBodyItemIds.add(item.id)
-                        skippedBodyItemIds.add(targetId)
-                        continue
+                    when (classifyAttachmentSlot(item.id, targetId)) {
+                        AttachmentSlotKind.HUD -> {
+                            if (!includeHuds) {
+                                skippedHudCount++
+                                skippedHudItemIds.add(item.id)
+                                skippedHudItemIds.add(targetId)
+                                continue
+                            }
+                        }
+
+                        AttachmentSlotKind.BODY -> {
+                            if (!includeBody) {
+                                skippedBodyItemIds.add(item.id)
+                                skippedBodyItemIds.add(targetId)
+                                continue
+                            }
+                        }
+
+                        AttachmentSlotKind.UNKNOWN -> {
+                            if (!includeBody || !includeHuds) {
+                                skippedUnknownCount++
+                                skippedUnknownItemIds.add(item.id)
+                                skippedUnknownItemIds.add(targetId)
+                                continue
+                            }
+                        }
                     }
                     if (!attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed) {
                         skippedRlvaCount++
@@ -1096,21 +1114,35 @@ internal class ViewerSessionGroupNotecardHandler(
                 if (attachedId in lockedItemIds || targetId in lockedItemIds) continue
                 if (attachedId in skippedHudItemIds || targetId in skippedHudItemIds) continue
                 if (attachedId in skippedBodyItemIds || targetId in skippedBodyItemIds) continue
+                if (attachedId in skippedUnknownItemIds || targetId in skippedUnknownItemIds) continue
                 if (targetId in fallbackSeenTargets) continue
 
-                val resolvedPointId = resolveAttachmentPointId(targetId)
-                    ?: if (attachedId != targetId) resolveAttachmentPointId(attachedId) else null
-                val isHudPoint = resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)
-                if (!includeHuds && isHudPoint) {
-                    skippedHudCount++
-                    skippedHudItemIds.add(attachedId)
-                    skippedHudItemIds.add(targetId)
-                    continue
-                }
-                if (!includeBody && !isHudPoint) {
-                    skippedBodyItemIds.add(attachedId)
-                    skippedBodyItemIds.add(targetId)
-                    continue
+                when (classifyAttachmentSlot(attachedId, targetId)) {
+                    AttachmentSlotKind.HUD -> {
+                        if (!includeHuds) {
+                            skippedHudCount++
+                            skippedHudItemIds.add(attachedId)
+                            skippedHudItemIds.add(targetId)
+                            continue
+                        }
+                    }
+
+                    AttachmentSlotKind.BODY -> {
+                        if (!includeBody) {
+                            skippedBodyItemIds.add(attachedId)
+                            skippedBodyItemIds.add(targetId)
+                            continue
+                        }
+                    }
+
+                    AttachmentSlotKind.UNKNOWN -> {
+                        if (!includeBody || !includeHuds) {
+                            skippedUnknownCount++
+                            skippedUnknownItemIds.add(attachedId)
+                            skippedUnknownItemIds.add(targetId)
+                            continue
+                        }
+                    }
                 }
                 if (!attachmentRlvaGate.canDetachInventoryItem(attachedId, targetId).isAllowed) {
                     skippedRlvaCount++
@@ -1136,6 +1168,20 @@ internal class ViewerSessionGroupNotecardHandler(
                     }
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaAllAttachmentsRestricted(skippedRlvaCount)))
                     return OutfitActionResult.BlockedByRlva(msg)
+                }
+                if (skippedUnknownCount > 0) {
+                    val unresolvedWord = if (skippedUnknownCount == 1) "unresolved attachment" else "unresolved attachments"
+                    val msg = when {
+                        hudOnly ->
+                            "No confirmed HUDs are currently worn ($skippedUnknownCount $unresolvedWord could not be verified yet)."
+
+                        skippedHudCount > 0 ->
+                            "Only HUD attachments and $skippedUnknownCount $unresolvedWord are currently worn."
+
+                        else ->
+                            "No confirmed body attachments are currently worn ($skippedUnknownCount $unresolvedWord skipped)."
+                    }
+                    return OutfitActionResult.NotWorn(msg)
                 }
                 if (skippedHudCount > 0) {
                     return OutfitActionResult.NotWorn("Only HUD attachments are currently worn.")
@@ -1182,9 +1228,16 @@ internal class ViewerSessionGroupNotecardHandler(
             } else {
                 if (detachedCount == 1) "attachment" else "attachments"
             }
+            val notes = buildList {
+                if (skippedRlvaCount > 0) add("$skippedRlvaCount locked by RLVa")
+                if (skippedUnknownCount > 0) {
+                    val unresolvedWord = if (skippedUnknownCount == 1) "unresolved attachment" else "unresolved attachments"
+                    add("$skippedUnknownCount $unresolvedWord skipped")
+                }
+            }
             val detail =
-                if (skippedRlvaCount > 0) {
-                    "Detached $detachedCount $itemWord ($skippedRlvaCount locked by RLVa)"
+                if (notes.isNotEmpty()) {
+                    "Detached $detachedCount $itemWord (${notes.joinToString(", ")})"
                 } else {
                     "Detached $detachedCount $itemWord"
                 }
@@ -1210,10 +1263,12 @@ internal class ViewerSessionGroupNotecardHandler(
             val basePt = attachmentPt and 0x7F
             val worldObj = target.obj
             val targetLocalId = target.localId
+            // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
+            // additive form; it masks the point itself.
             val attachDecision = attachmentRlvaGate.canAttachWorldObject(
                 localId = targetLocalId,
                 worldObj = worldObj,
-                attachmentPt = basePt,
+                attachmentPt = attachmentPt,
                 add = add,
             )
             if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
@@ -1488,18 +1543,11 @@ internal class ViewerSessionGroupNotecardHandler(
     fun expandAttachmentItemIds(itemIds: Set<UUID>): Set<UUID> {
         with(session) {
             if (itemIds.isEmpty()) return emptySet()
-            val out = LinkedHashSet<UUID>(itemIds)
-            val cofId = currentOutfitFolderId() ?: return out
-            for (entry in _inventory.value.items[cofId].orEmpty()) {
-                if (entry.id in itemIds) {
-                    if (entry.assetType == AT_LINK && entry.assetId != null) {
-                        out += entry.assetId
-                    }
-                } else if (entry.assetType == AT_LINK && entry.assetId in itemIds) {
-                    out += entry.id
-                }
+            val cofId = currentOutfitFolderId() ?: return LinkedHashSet(itemIds)
+            val cofLinks = _inventory.value.items[cofId].orEmpty().map { entry ->
+                entry.id to entry.assetId.takeIf { entry.assetType == AT_LINK }
             }
-            return out
+            return expandAttachmentItemIdsWithCofLinks(itemIds, cofLinks)
         }
     }
 
@@ -1556,29 +1604,51 @@ internal class ViewerSessionGroupNotecardHandler(
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                 }
             }
-            if (outcome.cofRemovalItemIds.isNotEmpty() && canMutateCofFromSimulatorLifecycle()) {
-                val cofId = currentOutfitFolderId()
-                if (cofId != null) {
-                    val inv = _inventory.value
-                    val cofLoaded = cofId in inv.loaded
-                    val visited = HashSet<UUID>()
-                    val cofIdsToRemove = LinkedHashSet<UUID>()
-                    for (itemId in outcome.cofRemovalItemIds) {
-                        if (itemId in visited) continue
-                        val expanded = expandAttachmentItemIds(setOf(itemId))
-                        visited.addAll(expanded)
-                        val alreadyRemovedOptimistically = expanded.any {
-                            attachmentStateReconciler.consumeOptimisticCofRemoval(it)
-                        }
-                        if (!alreadyRemovedOptimistically && (!cofLoaded || expanded.any { isItemLinkedInCof(cofId, it) })) {
-                            cofIdsToRemove.addAll(expanded)
-                        }
-                    }
-                    if (cofIdsToRemove.isNotEmpty()) {
-                        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                            val _ = cofCoordinator.removeLinksMatching(cofId, cofIdsToRemove)
-                        }
-                    }
+            flushDeferredCofRemovals(outcome.cofRemovalItemIds)
+        }
+    }
+
+    fun flushDeferredCofRemovals(additionalItemIds: Set<UUID> = emptySet()) {
+        with(session) {
+            if (additionalItemIds.isNotEmpty()) {
+                attachmentStateReconciler.enqueueDeferredCofRemovals(additionalItemIds)
+            }
+            if (!attachmentStateReconciler.hasPendingDeferredCofRemovals()) return
+            if (!canMutateCofFromSimulatorLifecycle()) return
+            val cofId = currentOutfitFolderId() ?: return
+            val candidateItemIds = attachmentStateReconciler.drainDeferredCofRemovals()
+            if (candidateItemIds.isEmpty()) return
+
+            val inv = _inventory.value
+            val cofLoaded = cofId in inv.loaded
+            val selfLocalId = agentIdBacking?.let { scene.findByFullId(it)?.localId }
+            val wornIds = attachmentStateReconciler.snapshotAttachedItemIds()
+            val visited = HashSet<UUID>()
+            val cofIdsToRemove = LinkedHashSet<UUID>()
+            for (itemId in candidateItemIds) {
+                if (itemId in visited) continue
+                val expanded = expandAttachmentItemIds(setOf(itemId))
+                visited.addAll(expanded)
+                val stillWorn = expanded.any { id ->
+                    id in wornIds ||
+                        (
+                            selfLocalId != null &&
+                                scene.findByAttachItemId(id, ownerLocalId = selfLocalId)?.let { obj ->
+                                    !obj.isTemporaryOnRez && obj.parentId == selfLocalId && obj.attachmentPoint > 0
+                                } == true
+                            )
+                }
+                if (stillWorn) continue
+                val alreadyRemovedOptimistically = expanded.any {
+                    attachmentStateReconciler.consumeOptimisticCofRemoval(it)
+                }
+                if (!alreadyRemovedOptimistically && (!cofLoaded || expanded.any { isItemLinkedInCof(cofId, it) })) {
+                    cofIdsToRemove.addAll(expanded)
+                }
+            }
+            if (cofIdsToRemove.isNotEmpty()) {
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                    val _ = cofCoordinator.removeLinksMatching(cofId, cofIdsToRemove)
                 }
             }
         }
@@ -1730,6 +1800,9 @@ internal class ViewerSessionGroupNotecardHandler(
                 expandIds = ::expandAttachmentItemIds,
             )
             applyTransitionReconcileOutcome(transitionOutcome)
+            if (!transitionOutcome.completed) {
+                flushDeferredCofRemovals()
+            }
         }
     }
 
@@ -2516,6 +2589,7 @@ internal class ViewerSessionGroupNotecardHandler(
         inv: InventoryState,
         recordOptimisticCofAdds: Boolean = false,
         attachmentPointByItemId: Map<UUID, Int> = emptyMap(),
+        forceRezTargetIds: Set<UUID> = emptySet(),
     ): Set<UUID> {
         with(session) {
             if (attachmentItems.isEmpty()) return emptySet()
@@ -2526,6 +2600,7 @@ internal class ViewerSessionGroupNotecardHandler(
                 selfId = agentId,
                 targetIdOf = { inv.linkTargetId(it) },
                 resolveTargetId = resolveTargetId,
+                forceRezTargetIds = forceRezTargetIds,
             )
             if (plan.itemsToRez.isEmpty()) return emptySet()
             val batchPendingIds = LinkedHashSet<UUID>()

@@ -192,6 +192,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
             dragAndStylusState.clearStylusHover()
+            renderer.clearViewportHover()
             if (shouldCancelActiveTouchGestures(
                     isActive = isActive,
                     isInPip = isInPip,
@@ -205,13 +206,19 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     }
 
     val suppressViewportTouches = hud2dEditLayoutMode && !zenMode
+    val suppressViewportHover = !isActive || isInPip || anyOverlayOpen || suppressViewportTouches
     DisposableEffect(renderer) {
         onDispose {
             renderer.setViewportTouchSuppressed(false)
+            renderer.setViewportHoverSuppressed(false)
         }
     }
     LaunchedEffect(renderer, suppressViewportTouches) {
         renderer.setViewportTouchSuppressed(suppressViewportTouches)
+    }
+    LaunchedEffect(renderer, surfaceViewRef, suppressViewportHover) {
+        renderer.setViewportHoverSuppressed(suppressViewportHover)
+        surfaceViewRef?.setViewportPointerSuppressed(suppressViewportHover)
     }
 
     val worldDropTarget = remember(renderer, host, worldSnackbarHost, ctx) {
@@ -332,7 +339,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val viewportMaxHeight = maxHeight
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
-                val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
+                val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp +
+                    LocalWorldHudExtraBottomClearance.current
                 val chatBarMaxWidth = computeChatBarMaxWidthDp(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -1271,7 +1279,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             end = hopItineraryEndPadding,
                         ),
                     ) {
-                        if (showHopItineraryContent && activeHopItinerary != null) {
+                        if (showHopItineraryContent) {
                             HopItineraryHudPill(
                                 itinerary = activeHopItinerary,
                                 paused = hopItineraryState.activePaused,

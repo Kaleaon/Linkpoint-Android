@@ -414,20 +414,6 @@ enum class RadarRingStyle {
 }
 
 /**
- * Exhaustive resolved radar chrome profile shared across PeopleScreens, RadarFilterSortLogic,
- * RadarTopPivotChrome, and SoundRadarOverlay.
- */
-@Immutable
-data class RadarChromeProfile(
-    val perimeterStyle: RadarPerimeterStyle,
-    val soundRadarReticleStyle: SoundRadarReticleStyle,
-    val crosshairStyle: RadarCrosshairStyle,
-    val ringStyle: RadarRingStyle,
-    val headingConeAlpha: Float,
-    val headingConeCrtAlpha: Float = headingConeAlpha,
-)
-
-/**
  * Immutable shared tool panel chrome tokens resolved exhaustively for every [NavChrome] pack.
  */
 @Immutable
@@ -1024,6 +1010,7 @@ data class ResolvedLook(
     val sectionTitleChrome: SectionTitleChromeTokens,
     val worldChatChrome: WorldChatChromeTokens,
     val radarChrome: RadarChromeProfile,
+    val radialHudStyle: RadialHudStyle = RadialHudStyle.STANDARD,
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
@@ -1181,11 +1168,8 @@ data class ResolvedLook(
     }
 
     /**
-     * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
-     * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
-     * Active border colors are clamped to at least `3.0:1` (or `4.5:1` when [highContrast] is
-     * `true`) against [cardContrastSurface], [panelSurface], an optional [containerColor], and any
-     * [extraBackgrounds] unless [enforceContrast] is `false`.
+     * Constructs a semantic [BorderStroke] using [controlBorderWidth] (or [width]) and [color], clamping non-[Color.Transparent]
+     * widths to >=[controlBorderWidth] when [enforceMinWidth] is `true` and active colors to >=3.0:1 (4.5:1 in [highContrast]) unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
@@ -1194,8 +1178,9 @@ data class ResolvedLook(
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
+        enforceMinWidth: Boolean = true,
     ): BorderStroke = BorderStroke(
-        width,
+        if (enforceMinWidth && color != Color.Transparent) width.coerceAtLeast(controlBorderWidth) else width,
         resolveInteractiveBorderColor(
             color = color,
             enforceContrast = enforceContrast,
@@ -1532,6 +1517,8 @@ object LookResolver {
             toastBorderPolicy = toastBorderPolicy,
         )
     }
+
+    fun radialHudStyleFor(navChrome: NavChrome): RadialHudStyle = resolveRadialHudStyle(navChrome)
 
     /**
      * Resolves an exhaustive [RadarChromeProfile] for all 21 [NavChrome] layout packs, unifying
@@ -3675,7 +3662,7 @@ object LookResolver {
                 }
             }
 
-            isFlatOverlay || isBrutalist -> DesktopShadowSpec.NONE
+            isFlatOverlay || isBrutalist || shadowPolicy == ShadowPolicy.NONE -> DesktopShadowSpec.NONE
 
             !wc.shadow.enabled -> DesktopShadowSpec.NONE
 
@@ -3688,7 +3675,7 @@ object LookResolver {
                 color = wc.shadow.color.copy(alpha = (wc.shadow.color.alpha * 0.65f).coerceIn(0f, 1f)),
             )
         }
-        val elevation: Dp = if (isBevelFrame || isFlatOverlay || isBrutalist) {
+        val elevation: Dp = if (isBevelFrame || isFlatOverlay || isBrutalist || shadowPolicy == ShadowPolicy.NONE) {
             0.dp
         } else {
             resolveDesktopShadowElevation(
@@ -3711,6 +3698,8 @@ object LookResolver {
                 foreground = colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
                 background = windowSurface,
             ).copy(alpha = 0.78f)
+
+            isTitlebarChrome -> if (isActive) colorScheme.primary else colorScheme.secondary
 
             else -> when (headerStyle) {
                 DesktopHeaderStyle.RULE -> if (isActive) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
@@ -5109,6 +5098,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),
             radarChrome = radarChromeProfileFor(layout.navChrome),
+            radialHudStyle = radialHudStyleFor(layout.navChrome),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             cardStackSpacing = cardStackSpacingFor(layout),

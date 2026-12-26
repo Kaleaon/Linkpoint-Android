@@ -2301,6 +2301,14 @@
     <string name="render_fallback_dismiss_cd">Kündigungsfrist für Render-Ausweichhinweise</string>
     <string name="render_fallback_settings_action">Grafikeinstellungen</string>
     <string name="render_fallback_title">Umstieg auf OpenGL ES</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Makro %1$s abgeschlossen (%2$d Schritt).</item>
+        <item quantity="other">Makro %1$s abgeschlossen (%2$d Schritte).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Makro wird aufgezeichnet: %1$d / %2$d Schritt</item>
+        <item quantity="other">Makro wird aufgezeichnet: %1$d / %2$d Schritte</item>
+    </plurals>
     <string name="service_action_disconnect">Trennen</string>
     <string name="service_action_mute_readout">Vorlesen stummschalten</string>
     <string name="service_action_return">Zurück</string>

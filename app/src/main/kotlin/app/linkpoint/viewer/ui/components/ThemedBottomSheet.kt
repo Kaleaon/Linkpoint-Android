@@ -399,7 +399,10 @@ internal fun ThemedSheetDragHandle(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = LocalLinkpointDensity.current.rowVerticalPadding, bottom = 6.dp),
+            .padding(
+                top = LocalLinkpointDensity.current.rowVerticalPadding,
+                bottom = LocalLinkpointDensity.current.compactSpacing,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         when (style) {
@@ -575,6 +578,7 @@ fun ThemedDockedSheetSurface(
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                     cornerRadii = shaderCornerRadii,
+                    showChevronNotches = dragHandle == null && !showDragHandle,
                 )
                 .then(
                     when {
@@ -601,7 +605,7 @@ fun ThemedDockedSheetSurface(
                     color = tokens.dragHandleColor,
                     secondaryColor = cs.secondary,
                     modifier = Modifier.padding(
-                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, 4.dp),
+                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
                     ),
                 )
             }
@@ -1067,6 +1071,7 @@ private fun ThemedBottomSheetImpl(
                     }
                 }
         }
+        // ui-audio-primitive: ThemedBottomSheet wraps Material3 ModalBottomSheet with sheet open/close audio
         ModalBottomSheet(
             onDismissRequest = {
                 if (dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -1288,6 +1293,7 @@ private fun ThemedBottomSheetImpl(
                     ) {
                         Box(
                             modifier = innerBoxModifier.pointerInput(Unit) {
+                                // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
                                 detectTapGestures {}
                             },
                         ) {
