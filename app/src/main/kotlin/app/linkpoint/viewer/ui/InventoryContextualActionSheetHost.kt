@@ -685,7 +685,7 @@ internal fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     uiScope.launch {
                         try {
-                            val applied = host.applyInventorySettingsLocally(item)
+                            val applied = host.auroraWeather.applyInventorySettingsLocally(item)
                             outfitNotice = if (applied != null) {
                                 ctx.getString(R.string.social_info_notice_applied_settings_local, item.name)
                             } else {
@@ -707,7 +707,7 @@ internal fun InventoryContextualActionSheetHost(
                     if (!host.session.rlva.canSetEnvironment()) {
                         outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     } else {
-                        host.openEepEditorWithSettingsItem(item)
+                        host.auroraWeather.openEepEditorWithSettingsItem(item)
                     }
                 },
                 onUseSharedEnvironment = {
@@ -715,7 +715,7 @@ internal fun InventoryContextualActionSheetHost(
                     if (!host.session.rlva.canSetEnvironment()) {
                         outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     } else {
-                        host.useSharedEnvironment()
+                        host.auroraWeather.useSharedEnvironment()
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)
                     }
                 },

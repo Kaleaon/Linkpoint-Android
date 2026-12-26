@@ -734,7 +734,7 @@ internal fun PhototoolsLookCompareBarHost(
         },
         onResetLook = {
             host.setCinematicLookBypass(false)
-            host.resetCinematicLook()
+            host.auroraWeather.resetCinematicLook()
         },
     )
 }

@@ -742,12 +742,12 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
     @Test
     fun aoNotecardImportStatusAndPoserDialogsExposeLiveRegions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        app.host.resetAvatarPose()
-        app.host.setAvatarPoseBone("mHead", BoneRotationDeg(10f, 0f, 0f))
+        app.host.avatarPoser.resetAvatarPose()
+        app.host.avatarPoser.setAvatarPoseBone("mHead", BoneRotationDeg(10f, 0f, 0f))
         val quoteGate = CompletableDeferred<AssetUploadQuote>()
         val uploadGate = CompletableDeferred<UploadedAssetResult>()
         val fakeActions = object : PoserPublishActions {
-            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = app.host.compileCurrentPoseAnim(options)
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = app.host.avatarPoser.compileCurrentPoseAnim(options)
 
             override suspend fun requestAnimationUploadQuote(
                 name: String,

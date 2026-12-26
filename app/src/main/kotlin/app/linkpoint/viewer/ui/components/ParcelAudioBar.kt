@@ -278,7 +278,7 @@ fun ParcelAudioBar(
         },
         beatHapticsEnabled = beatHapticsEnabled,
         onToggleBeatHaptics = {
-            host.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
+            host.haptics.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
         },
         modifier = modifier,
     )

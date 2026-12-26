@@ -1935,7 +1935,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     ActiveWorldTool.AVATAR_HEALTH -> AvatarHealthSheet(
                                         host = host,
                                         onResetSkeleton = {
-                                            host.resetAvatarPose()
+                                            host.avatarPoser.resetAvatarPose()
                                             renderer.resetAvatarSkeleton(host.session.selfId)
                                         },
                                         onClose = { activeTool = ActiveWorldTool.NONE },

@@ -2397,6 +2397,7 @@ class ViewerSession(
 
     internal val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
     internal val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
+    val currentSessionId: UUID? get() = sessionIdBacking
 
     internal fun snapshotSessionIdentity(): SessionIdentity? {
         val agent = agentIdBacking ?: return null

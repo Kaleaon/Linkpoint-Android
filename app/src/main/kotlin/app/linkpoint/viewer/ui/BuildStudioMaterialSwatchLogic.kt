@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.toGltfMaterial
+import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import java.util.WeakHashMap
 
 /**
  * Selective channel mask controlling which material layers from a [MaterialSwatch] are written
@@ -220,6 +222,27 @@ internal class BuildStudioSwatchSessionRegistry {
             scope = nextScope
         }
         return tray
+    }
+}
+
+private class LiveBuildStudioHostSwatchState(
+    var generation: Int,
+    val registry: BuildStudioSwatchSessionRegistry = BuildStudioSwatchSessionRegistry(),
+)
+
+private val liveBuildStudioHostSwatches = WeakHashMap<ViewerHost, LiveBuildStudioHostSwatchState>()
+
+internal fun ViewerHost.liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession {
+    val generation = liveBuildStudioSessionGeneration
+    val state = synchronized(liveBuildStudioHostSwatches) {
+        liveBuildStudioHostSwatches.getOrPut(this) { LiveBuildStudioHostSwatchState(generation) }
+    }
+    return synchronized(state) {
+        if (state.generation != generation) {
+            state.generation = generation
+            val _ = state.registry.bind(null)
+        }
+        state.registry.bind(liveBuildStudioScope())
     }
 }
 

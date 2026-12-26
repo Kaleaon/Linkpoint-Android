@@ -267,7 +267,7 @@ class FrostedHostScopeAndInkContrastTest {
                 detectedGlesMinor = 2,
             ),
         )
-        host.updateCinematicLook(CinematicLookSettings.DEFAULT)
+        host.auroraWeather.updateCinematicLook(CinematicLookSettings.DEFAULT)
 
         var observedFrostedHostInsideSheet = false
         var observedContentColorInsideSheet = Color.Unspecified

@@ -76,7 +76,7 @@ class AvatarHealthUiContractTest {
         )
         assertTrue(
             "Reset skeleton callback must reset both ViewerHost pose state and active WorldRenderEngine",
-            worldScreen.contains("host.resetAvatarPose()") &&
+            worldScreen.contains("host.avatarPoser.resetAvatarPose()") &&
                 worldScreen.contains("renderer.resetAvatarSkeleton(host.session.selfId)"),
         )
     }

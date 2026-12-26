@@ -142,7 +142,7 @@ internal fun PhototoolsLookTabContent(
                 ThemedChip(
                     selected = cinematicLook.lookFilter == filter,
                     enabled = offscreenPostEnabled,
-                    onClick = { host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
+                    onClick = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
                     label = { Text(stringResource(filter.labelRes())) },
                     modifier = Modifier.testTag("phototools_look_${filter.name.lowercase()}"),
                 )
@@ -156,7 +156,7 @@ internal fun PhototoolsLookTabContent(
                 ThemedChip(
                     selected = cinematicLook.toneMapper == tm,
                     enabled = offscreenPostEnabled,
-                    onClick = { host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
+                    onClick = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
                     label = { Text(stringResource(R.string.world_phototools_tone, stringResource(tm.labelRes()))) },
                     modifier = Modifier.testTag("phototools_tone_${tm.name.lowercase()}"),
                 )
@@ -166,7 +166,7 @@ internal fun PhototoolsLookTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_exposure_label),
             value = cinematicLook.exposureEv,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
+            onValueChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
             valueRange = -2.0f..2.0f,
             enabled = offscreenPostEnabled,
             valueFormatter = { v -> LocaleFormatters.formatSignedDecimal(v, decimals = 2, template = evUnitTemplate) },
@@ -175,7 +175,7 @@ internal fun PhototoolsLookTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_contrast_label),
             value = cinematicLook.contrast,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(contrast = it)) },
+            onValueChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(contrast = it)) },
             valueRange = 0.5f..1.6f,
             enabled = offscreenPostEnabled,
             unit = SliderValueUnit.MULTIPLIER,
@@ -184,7 +184,7 @@ internal fun PhototoolsLookTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_saturation_label),
             value = cinematicLook.saturation,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(saturation = it)) },
+            onValueChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(saturation = it)) },
             valueRange = 0f..1.8f,
             enabled = offscreenPostEnabled,
             unit = SliderValueUnit.MULTIPLIER,
@@ -198,7 +198,7 @@ internal fun PhototoolsLookTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_temperature),
             value = cinematicLook.temperature,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(temperature = it)) },
+            onValueChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(temperature = it)) },
             valueRange = -1f..1f,
             enabled = offscreenPostEnabled,
             valueFormatter = { v -> formatSignedPercent(v) },
@@ -207,7 +207,7 @@ internal fun PhototoolsLookTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_tint),
             value = cinematicLook.tint,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(tint = it)) },
+            onValueChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(tint = it)) },
             valueRange = -1f..1f,
             enabled = offscreenPostEnabled,
             valueFormatter = { v -> formatSignedPercent(v) },
@@ -221,7 +221,7 @@ internal fun PhototoolsLookTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_shadows),
             value = cinematicLook.shadowsBalance,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(shadowsBalance = it)) },
+            onValueChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(shadowsBalance = it)) },
             valueRange = -1f..1f,
             enabled = offscreenPostEnabled,
             valueFormatter = { v -> formatSignedPercent(v) },
@@ -230,7 +230,7 @@ internal fun PhototoolsLookTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_midtones),
             value = cinematicLook.midtonesBalance,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(midtonesBalance = it)) },
+            onValueChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(midtonesBalance = it)) },
             valueRange = -1f..1f,
             enabled = offscreenPostEnabled,
             valueFormatter = { v -> formatSignedPercent(v) },
@@ -239,7 +239,7 @@ internal fun PhototoolsLookTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_highlights),
             value = cinematicLook.highlightsBalance,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(highlightsBalance = it)) },
+            onValueChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(highlightsBalance = it)) },
             valueRange = -1f..1f,
             enabled = offscreenPostEnabled,
             valueFormatter = { v -> formatSignedPercent(v) },
@@ -250,7 +250,7 @@ internal fun PhototoolsLookTabContent(
             summary = stringResource(R.string.phototools_dof_summary),
             checked = cinematicLook.dofEnabled,
             enabled = offscreenPostEnabled,
-            onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(dofEnabled = it)) },
+            onCheckedChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(dofEnabled = it)) },
             modifier = Modifier.testTag("phototools_dof_switch"),
         )
         if (cinematicLook.dofEnabled) {
@@ -259,10 +259,10 @@ internal fun PhototoolsLookTabContent(
                 liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                 liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
                 enabled = offscreenPostEnabled,
-                onUpdateLook = { host.updateCinematicLook(it) },
+                onUpdateLook = { host.auroraWeather.updateCinematicLook(it) },
             )
         }
-        PhototoolsLensVignetteControls(cinematicLook, offscreenPostEnabled, host::updateCinematicLook)
+        PhototoolsLensVignetteControls(cinematicLook, offscreenPostEnabled, host.auroraWeather::updateCinematicLook)
     }
     ThemedHorizontalDivider()
     Text(
@@ -288,7 +288,7 @@ internal fun PhototoolsLookTabContent(
         )
         ThemedButton(
             onClick = {
-                host.saveCurrentLookPreset(lookPresetName)
+                host.auroraWeather.saveCurrentLookPreset(lookPresetName)
                 onLookPresetNameChange("")
             },
             enabled = lookPresetName.isNotBlank(),
@@ -312,7 +312,7 @@ internal fun PhototoolsLookTabContent(
             ThemedHudChip(
                 label = preset.name,
                 selected = cinematicLook == preset.settings,
-                onClick = { host.applySavedLookPreset(preset) },
+                onClick = { host.auroraWeather.applySavedLookPreset(preset) },
                 modifier =
                 Modifier
                     .weight(1f)
@@ -323,7 +323,7 @@ internal fun PhototoolsLookTabContent(
                 entityName = preset.name,
                 icon = LinkpointIcons.Action.Trash,
                 iconSize = 18.dp,
-                onClick = { host.deleteSavedLookPreset(preset.id) },
+                onClick = { host.auroraWeather.deleteSavedLookPreset(preset.id) },
                 modifier = Modifier.testTag("phototools_delete_look_${preset.id}"),
             )
         }
@@ -340,7 +340,7 @@ internal fun PhototoolsLookTabContent(
             title = stringResource(R.string.world_phototools_isolate_self_title),
             summary = stringResource(R.string.world_phototools_isolate_self_summary),
             checked = cinematicLook.isolateSelfOnly,
-            onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
+            onCheckedChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
             modifier = Modifier.testTag("phototools_isolate_self"),
         )
         ThemedFlowActionRow(
@@ -354,7 +354,7 @@ internal fun PhototoolsLookTabContent(
                         if (onSelectStudioBackdrop != null) {
                             onSelectStudioBackdrop(backdrop)
                         } else {
-                            host.updateCinematicLook(
+                            host.auroraWeather.updateCinematicLook(
                                 CameraPassthroughPolicy.resolveBackdropSelection(
                                     current = cinematicLook,
                                     backdrop = backdrop,
@@ -429,7 +429,7 @@ internal fun PhototoolsLookTabContent(
             summary = stringResource(R.string.world_phototools_studio_light_summary),
             checked = cinematicLook.studioLight.enabled,
             onCheckedChange = {
-                host.updateCinematicLook(
+                host.auroraWeather.updateCinematicLook(
                     cinematicLook.copy(
                         studioLight = cinematicLook.studioLight.copy(enabled = it),
                     ),
@@ -446,7 +446,7 @@ internal fun PhototoolsLookTabContent(
                     ThemedChip(
                         selected = cinematicLook.studioLight.placement == placement,
                         onClick = {
-                            host.updateCinematicLook(
+                            host.auroraWeather.updateCinematicLook(
                                 cinematicLook.copy(
                                     studioLight = cinematicLook.studioLight.copy(
                                         placement = placement,
@@ -466,7 +466,7 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_studio_light_intensity),
                 value = cinematicLook.studioLight.intensityCandela,
                 onValueChange = {
-                    host.updateCinematicLook(
+                    host.auroraWeather.updateCinematicLook(
                         cinematicLook.copy(
                             studioLight = cinematicLook.studioLight.copy(
                                 intensityCandela = it,
@@ -503,7 +503,7 @@ internal fun PhototoolsLookTabContent(
                 ),
                 value = cinematicLook.studioLight.colorTemperatureKelvin,
                 onValueChange = {
-                    host.updateCinematicLook(
+                    host.auroraWeather.updateCinematicLook(
                         cinematicLook.copy(
                             studioLight = cinematicLook.studioLight.copy(
                                 colorTemperatureKelvin = it,

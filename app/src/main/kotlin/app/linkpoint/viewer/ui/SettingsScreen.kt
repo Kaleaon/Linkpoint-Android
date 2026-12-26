@@ -1235,7 +1235,7 @@ internal fun SettingsScreen(
                                         ),
                                         checked = hapticsEnabled,
                                         onCheckedChange = { enabled ->
-                                            host.setHapticFeedbackEnabled(enabled)
+                                            host.haptics.setHapticFeedbackEnabled(enabled)
                                             if (enabled) {
                                                 // Immediate confirmation pulse when re-enabling haptics
                                                 LinkpointHaptics.performToggle(settingsView, checked = true, enabled = true)
@@ -1254,12 +1254,12 @@ internal fun SettingsScreen(
                                             },
                                         ),
                                         checked = worldHapticsEnabled,
-                                        onCheckedChange = { enabled -> host.setWorldHapticsEnabled(enabled) },
+                                        onCheckedChange = { enabled -> host.haptics.setWorldHapticsEnabled(enabled) },
                                         enabled = hapticsEnabled,
                                         modifier = Modifier.testTag("settings_world_haptics_toggle"),
                                     )
                                     WorldAndBeatHapticsSettingsControls(
-                                        host = host,
+                                        haptics = host.haptics,
                                         hapticsEnabled = hapticsEnabled,
                                         worldHapticsEnabled = worldHapticsEnabled,
                                         gamepadRumbleEnabled = gamepadRumbleEnabled,
