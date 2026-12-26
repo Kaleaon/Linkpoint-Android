@@ -944,7 +944,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             attachmentStateReconciler.clearAll()
             uiAppearanceSaveJob.getAndSet(null)?.cancel()
             appearanceSaveJob.getAndSet(null)?.cancel()
-            appearanceBakeJob.getAndSet(null)?.cancel()
+            legacyBakeTracker.clearAndTakeJob()?.cancel()
             _appearanceSaveActive.value = false
             _appearanceSyncState.value = AppearanceSyncState.Idle
             cachedTextureWaits.values.forEach { it.cancel() }

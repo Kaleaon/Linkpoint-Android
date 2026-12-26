@@ -217,7 +217,7 @@ internal data class DesktopChromeState(
     val onToggleFloater: (String) -> Unit = {},
     val onFloaterPillClick: (String) -> Unit = {},
     val onMenuAction: (DesktopMenuAction) -> Unit = {},
-    val onSendNearbyChat: (String) -> Unit = {},
+    val onSendNearbyChat: (String) -> SlashCommandDispatchResult = { SlashCommandDispatchResult.ChatSent },
     val onToggleCamHud: () -> Unit = {},
     val onDockButtonClick: (DesktopDockButtonId) -> Unit = {},
     val shortcutGating: DesktopShortcutGatingState = DesktopShortcutGatingState(),
