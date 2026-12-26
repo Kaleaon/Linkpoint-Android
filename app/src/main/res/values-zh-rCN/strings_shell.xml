@@ -1409,6 +1409,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">聚焦菜单栏</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">桌面菜单</string>

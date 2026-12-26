@@ -1409,6 +1409,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">창 및 패널 전환</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">창 및 패널 역순 전환</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">메뉴 모음 포커스</string>
     <string name="shell_desktop_shortcut_friends">친구</string>
     <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">데스크톱 메뉴</string>

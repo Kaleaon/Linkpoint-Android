@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -62,6 +63,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -73,6 +76,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -751,12 +755,29 @@ internal fun DesktopMenuButtonsRow(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val layout = LocalLinkpointLayout.current
+    val inputModeManager = LocalInputModeManager.current
     val performUiAudio = rememberUiAudioPerformer()
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
     val menus = DesktopMenuId.entries
     var navState by remember { mutableStateOf(DesktopMenuNavigationState()) }
+    var menuBarHasFocus by remember { mutableStateOf(false) }
+    var handledActivationNonce by remember { mutableIntStateOf(desktopChrome.menuBarActivationNonce) }
     val headerFocusRequesters = remember(menus.size) { List(menus.size) { FocusRequester() } }
+
+    LaunchedEffect(desktopChrome.menuBarActivationNonce) {
+        val nonce = desktopChrome.menuBarActivationNonce
+        if (nonce == handledActivationNonce) return@LaunchedEffect
+        handledActivationNonce = nonce
+        if (navState.openMenu != null || menuBarHasFocus) {
+            navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = false)
+            desktopChrome.onReleaseMenuFocus()
+        } else {
+            val _ = inputModeManager.requestInputMode(InputMode.Keyboard)
+            val target = navState.focusedMenuIndex.coerceIn(0, headerFocusRequesters.lastIndex)
+            val _ = runCatching { headerFocusRequesters[target].requestFocus() }
+        }
+    }
 
     LaunchedEffect(navState.restoreFocusToMenuIndex) {
         val target = navState.restoreFocusToMenuIndex
@@ -776,6 +797,9 @@ internal fun DesktopMenuButtonsRow(
     Row(
         modifier = modifier
             .horizontalScroll(rememberScrollState())
+            .onFocusChanged { focusState ->
+                menuBarHasFocus = focusState.hasFocus
+            }
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val result = DesktopMenuNavigationReducer.onKeyDown(
@@ -788,7 +812,9 @@ internal fun DesktopMenuButtonsRow(
                 if (result.consumed) {
                     val prevFocused = navState.focusedMenuIndex
                     navState = result.state
-                    if (navState.openMenu == null && navState.focusedMenuIndex != prevFocused) {
+                    if (result.releaseFocus) {
+                        desktopChrome.onReleaseMenuFocus()
+                    } else if (navState.openMenu == null && navState.focusedMenuIndex != prevFocused) {
                         val _ = runCatching { headerFocusRequesters[navState.focusedMenuIndex].requestFocus() }
                     }
                     val action = result.invokedAction
@@ -911,6 +937,19 @@ internal fun DesktopMenuButtonsRow(
                         )
                         .onPreviewKeyEvent { keyEvent ->
                             if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            if (keyEvent.key == Key.F10 &&
+                                !keyEvent.isCtrlPressed &&
+                                !keyEvent.isShiftPressed &&
+                                !keyEvent.isAltPressed
+                            ) {
+                                navState = DesktopMenuNavigationReducer.closeMenu(
+                                    navState,
+                                    restoreFocus = false,
+                                )
+                                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                                desktopChrome.onReleaseMenuFocus()
+                                return@onPreviewKeyEvent true
+                            }
                             val result = DesktopMenuNavigationReducer.onKeyDown(
                                 state = navState,
                                 key = keyEvent.key,
@@ -1843,6 +1882,8 @@ internal fun resolveDesktopMenuActionSound(
         }
     }
 
+    DesktopMenuAction.FocusMenuBar -> UiInteractionSound.SELECTION_TICK
+
     else -> if (shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode)) {
         null
     } else {
@@ -2038,6 +2079,7 @@ internal fun executeDesktopMenuAction(
         )
     },
     onOpenMoreModal: ((String?) -> Unit)? = null,
+    onFocusMenuBar: () -> Unit = {},
 ) {
     val isConnected = session.state.value == ConnectionState.CONNECTED
     fun openMoreSubscreen(moreScreen: String) {
@@ -2209,5 +2251,7 @@ internal fun executeDesktopMenuAction(
         DesktopMenuAction.CycleWindowOrPaneForward -> onCycleWindowOrPane(false)
 
         DesktopMenuAction.CycleWindowOrPaneBackward -> onCycleWindowOrPane(true)
+
+        DesktopMenuAction.FocusMenuBar -> onFocusMenuBar()
     }
 }

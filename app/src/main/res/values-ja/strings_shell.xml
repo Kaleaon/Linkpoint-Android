@@ -1409,6 +1409,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">メニューバーにフォーカス</string>
     <string name="shell_desktop_shortcut_friends">フレンド</string>
     <string name="shell_desktop_shortcut_group_build_mode">構築モード</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">デスクトップメニュー</string>

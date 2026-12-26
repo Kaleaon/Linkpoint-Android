@@ -148,6 +148,8 @@ data class KeyChord(
 
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> ('0' + (code - KeyEvent.KEYCODE_0)).toString()
 
+            in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F${code - KeyEvent.KEYCODE_F1 + 1}"
+
             KeyEvent.KEYCODE_BUTTON_A -> "A"
 
             KeyEvent.KEYCODE_BUTTON_B -> "B"
