@@ -3943,6 +3943,8 @@ internal fun FrostedBackdropScope(
         overlayBlendMode = look.paletteOverlayBlendMode,
         alpha = glassAlpha,
         refractionStrength = refractionStrength,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     FrostedSurfaceContentTheme(frostedSpec = frostedSpec, colorScheme = cs) {
         CompositionLocalProvider(
@@ -4119,6 +4121,8 @@ fun ThemedSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -4620,6 +4624,8 @@ fun ThemedCard(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -4688,6 +4694,7 @@ fun ThemedCard(
                 },
                 modifier = modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .themedInteractiveState(interactionSource = interactionSource, shape = resolvedShape)
                     .linkpointFocusRingIndicator(interactionSource)
                     .semantics { role = Role.Button },
                 shape = resolvedShape,
@@ -5231,6 +5238,8 @@ internal fun resolveThemedDropdownSurfacePolicy(
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation ?: style.shadowElevation,
         isSharpBevel = LookResolver.isSharpBevel(look),
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     return style to policy
 }
@@ -5895,6 +5904,8 @@ fun ThemedClickableSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -6201,6 +6212,8 @@ fun RowScope.ThemedNavigationBarItem(
     suppressWhenSelected: Boolean = true,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val navShape = LocalLinkpointLook.current.navIndicatorShape
     // ui-audio-primitive: ThemedNavigationBarItem wraps Material3 NavigationBarItem with nav UI audio
     NavigationBarItem(
         selected = selected,
@@ -6211,12 +6224,14 @@ fun RowScope.ThemedNavigationBarItem(
             onClick()
         },
         icon = icon,
-        modifier = modifier,
+        modifier = modifier
+            .themedInteractiveState(interactionSource = resolvedInteractionSource, enabled = enabled, shape = navShape)
+            .linkpointFocusRingIndicator(resolvedInteractionSource, shape = navShape),
         enabled = enabled,
         label = label,
         alwaysShowLabel = alwaysShowLabel,
         colors = colors,
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
     )
 }
 
@@ -6244,6 +6259,8 @@ fun ThemedNavigationRailItem(
     suppressWhenSelected: Boolean = true,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val navShape = LocalLinkpointLook.current.navIndicatorShape
     // ui-audio-primitive: ThemedNavigationRailItem wraps Material3 NavigationRailItem with nav UI audio
     NavigationRailItem(
         selected = selected,
@@ -6254,11 +6271,13 @@ fun ThemedNavigationRailItem(
             onClick()
         },
         icon = icon,
-        modifier = modifier,
+        modifier = modifier
+            .themedInteractiveState(interactionSource = resolvedInteractionSource, enabled = enabled, shape = navShape)
+            .linkpointFocusRingIndicator(resolvedInteractionSource, shape = navShape),
         enabled = enabled,
         label = label,
         alwaysShowLabel = alwaysShowLabel,
         colors = colors,
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
     )
 }
