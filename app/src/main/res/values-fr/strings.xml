@@ -2389,6 +2389,16 @@
     <string name="render_fallback_dismiss_cd">Avis de rejet</string>
     <string name="render_fallback_settings_action">Paramètres graphiques</string>
     <string name="render_fallback_title">Passé à OpenGL ES</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s terminée (%2$d étape).</item>
+        <item quantity="many">Macro %1$s terminée (%2$d étapes).</item>
+        <item quantity="other">Macro %1$s terminée (%2$d étapes).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Enregistrement de la macro : %1$d / %2$d étape</item>
+        <item quantity="many">Enregistrement de la macro : %1$d / %2$d étapes</item>
+        <item quantity="other">Enregistrement de la macro : %1$d / %2$d étapes</item>
+    </plurals>
     <string name="service_action_disconnect">Déconnecter</string>
     <string name="service_action_mute_readout">Couper la lecture</string>
     <string name="service_action_return">Retour</string>

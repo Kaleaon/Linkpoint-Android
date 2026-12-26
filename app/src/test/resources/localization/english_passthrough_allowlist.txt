@@ -198,6 +198,9 @@ string:world_map_coord_z
 string:world_map_mini_north
 string:world_map_photo_memory_slurl_label
 string:world_minimap_north_up_short
+string:world_parcel_budget_unit_kb
+string:world_parcel_budget_unit_li
+string:world_parcel_budget_unit_mb
 string:world_phototools_dof_distance_meters
 string:world_phototools_unit_candela
 string:world_phototools_unit_ev
@@ -913,6 +916,7 @@ string:spatial_pin_color_violet
 string:world_build_default_perms_category_scripts
 [values-de]
 string:bom_wardrobe_type_mesh
+string:world_parcel_budget_unit_prim
 string:enum_bom_channel_short_left_arm
 string:world_build_studio_filter_limit_distance_on_chip
 string:settings_theme_combo_cyberpunk_vaporwave_label
@@ -1343,6 +1347,7 @@ plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
 [values-it]
 string:bom_wardrobe_type_mesh
+string:world_parcel_budget_unit_prim
 plurals:social_chat_landmark_avatars
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label

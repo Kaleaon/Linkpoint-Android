@@ -93,7 +93,8 @@ internal class WorldRendererFrameLoopDelegate(
             }
             activeTouchController = touchController
             sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
-            sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
+            sv.isViewportPointerSuppressedProvider = { isViewportHoverSuppressed() }
+            sv.onMouseHover = { x, y, width, height -> dispatchViewportHoverInternal(sv, x, y, width, height) }
             sv.onMouseHoverExit = { clearViewportHover() }
             sv.setOnTouchListener(touchController)
         }
@@ -109,32 +110,7 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
-        with(host) {
-            viewportPicker.dispatchViewportHover(
-                hoverX = hoverX,
-                hoverY = hoverY,
-                viewWidth = viewWidth,
-                viewHeight = viewHeight,
-                resolveHudLabel = { localId, hudRootId -> resolveHoverHudLabel(localId, hudRootId) },
-                resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
-                postToMainThread = { action -> sv.post(action) },
-                onHoverTarget = { target ->
-                    _hoveredWorldTarget.value = target
-                    if (attachedSurface === sv) {
-                        sv.applyHoverPointerIcon(target?.isInteractive == true)
-                    }
-                },
-            )
-        }
-    }
-
-    private fun clearViewportHover() {
-        with(host) {
-            viewportPicker.clearHover()
-            _hoveredWorldTarget.value = null
-        }
-    }
+    internal fun clearViewportHover() = host.clearViewportHoverInternal()
 
     fun setArCorePassthroughConfig(
         enabled: Boolean,
@@ -1666,35 +1642,6 @@ internal class WorldRendererFrameLoopDelegate(
             publishFrameTelemetryStats(sample.normalizedFps, sample.avgFrameMs, frameTimeNanos)
             frames = 0
             fpsClock = frameTimeNanos
-        }
-    }
-
-    private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
-        with(host) {
-            val prim = session.scene.get(localId)
-            val root = session.scene.get(hudRootId)
-            val primProps = session.objectPropertiesFor(localId, prim?.fullId)
-            val rootProps = session.objectPropertiesFor(hudRootId, root?.fullId)
-            return primProps?.name?.takeIf { it.isNotBlank() }
-                ?: prim?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: rootProps?.name?.takeIf { it.isNotBlank() }
-                ?: root?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: "HUD #$localId"
-        }
-    }
-
-    private fun resolveHoverWorldLabel(hit: PickHit): String {
-        with(host) {
-            val targetId = hit.fullId ?: hit.obj.fullId
-            return if (hit.isAvatar) {
-                targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-                    ?: "Resident"
-            } else {
-                val props = session.objectPropertiesFor(hit.obj.localId, targetId)
-                props?.name?.takeIf { it.isNotBlank() }
-                    ?: targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-                    ?: "Object #${hit.obj.localId}"
-            }
         }
     }
 

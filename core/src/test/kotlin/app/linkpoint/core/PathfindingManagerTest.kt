@@ -287,7 +287,7 @@ class PathfindingManagerTest {
             }
         }
 
-        val session = ViewerSession(scope = backgroundScope, http = http)
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
         session.setCapabilitiesForTest(caps)
         assertTrue(session.pathfindingState.value.isAvailable)
 
@@ -355,7 +355,7 @@ class PathfindingManagerTest {
     @Test
     fun missingRetrieveNavMeshSrcSkipsAllHttpRequests() = runTest {
         val http = RecordingPathfindingHttp { HttpResponse(500, ByteArray(0)) }
-        val session = ViewerSession(scope = backgroundScope, http = http)
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
         session.setCapabilitiesForTest(
             mapOf(
                 Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent-state",

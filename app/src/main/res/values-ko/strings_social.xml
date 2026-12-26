@@ -512,6 +512,13 @@
     <string name="notif_offer_lure_fallback">텔레포트를 제안했습니다</string>
     <string name="notif_offer_teleport_request">%1$s님의 텔레포트 요청: %2$s</string>
     <string name="notif_offer_teleport_request_fallback">텔레포트를 요청했습니다</string>
+    <string name="notif_payment_paid">%2$s님에게 %1$s 지급됨</string>
+    <string name="notif_payment_paid_detail">%2$s님에게 %1$s 지급됨 — %3$s</string>
+    <string name="notif_payment_received">%2$s님으로부터 %1$s 수신됨</string>
+    <string name="notif_payment_received_detail">%2$s님으로부터 %1$s 수신됨 — %3$s</string>
+    <string name="notif_payment_system">결제 업데이트 (%1$s)</string>
+    <string name="notif_payment_system_detail">결제 업데이트 (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">결제 업데이트</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="other">대기 중인 알림 %1$d개</item>
     </plurals>
@@ -1783,7 +1790,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT 준비됨</string>
     <string name="social_voice_chat_bar_mode_speaking">말하는 중</string>
     <string name="social_voice_hardware_ptt_headset_hook">헤드셋 버튼</string>
-    <string name="social_voice_hardware_ptt_hint">푸시-투-토크가 활성화된 공간 음성 중에 작동합니다. 다른 볼륨 버튼은 일반 시스템 볼륨을 유지합니다.</string>
+    <string name="social_voice_hardware_ptt_hint">푸시-투-토크가 활성화된 공간 음성 중에 작동합니다. 헤드셋 버튼은 백그라운드에서도 작동하며, 볼륨 내리기와 볼륨 올리기는 포그라운드에서만 작동하고 다른 볼륨 버튼은 일반 시스템 볼륨을 유지합니다.</string>
     <string name="social_voice_hardware_ptt_off">끄기</string>
     <string name="social_voice_hardware_ptt_title">하드웨어 PTT 버튼</string>
     <string name="social_voice_hardware_ptt_volume_down">볼륨 낮추기</string>

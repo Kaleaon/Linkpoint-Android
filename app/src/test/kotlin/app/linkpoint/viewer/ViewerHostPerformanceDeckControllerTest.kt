@@ -5,6 +5,7 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
+import app.linkpoint.viewer.data.BuiltInHostCuePreset
 import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.PerformanceDeckStore
 import app.linkpoint.viewer.data.StreamBookmark
@@ -26,6 +27,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.util.Locale
 import java.util.UUID
 
 class ViewerHostPerformanceDeckControllerTest {
@@ -37,7 +39,7 @@ class ViewerHostPerformanceDeckControllerTest {
     private val sentChats = mutableListOf<Pair<Int, String>>()
     private val pushedParcelUrls = mutableListOf<String>()
     private val playedLocalBookmarks = mutableListOf<StreamBookmark>()
-    private val notificationSummaries = mutableListOf<String?>()
+    private val notificationStates = mutableListOf<LiveSetNotificationState?>()
 
     private var nowMs: Long = 100_000L
     private var allowChannelZeroChat: Boolean = true
@@ -71,8 +73,8 @@ class ViewerHostPerformanceDeckControllerTest {
             parcelNameProvider = { parcelName },
             regionNameProvider = { regionName },
             hideLocationProvider = { hideLocationFlag },
-            onLiveSetNotificationChanged = { summary ->
-                notificationSummaries.add(summary)
+            onLiveSetNotificationChanged = { state ->
+                notificationStates.add(state)
             },
             ioDispatcher = Dispatchers.Unconfined,
             clockMs = { nowMs },
@@ -307,17 +309,119 @@ class ViewerHostPerformanceDeckControllerTest {
     }
 
     @Test
-    fun foregroundNotificationSummaryReflectsActiveSetWithoutLeakingLocation() {
-        assertNull(controller.currentNotificationSummary())
+    fun foregroundNotificationStateReflectsActiveSetWithoutLeakingLocation() {
+        assertNull(controller.currentNotificationState())
         controller.startSet()
-        val activeSummary = controller.currentNotificationSummary()
-        assertNotNull(activeSummary)
-        assertTrue(activeSummary!!.contains("Live Set"))
-        assertFalse(activeSummary.contains("Neon Pulse Club"))
+        val activeState = controller.currentNotificationState()
+        assertNotNull(activeState)
+        assertEquals(
+            LiveSetNotificationState(
+                active = true,
+                totalTipsLinden = 0,
+                tipCount = 0,
+                trackTitle = null,
+            ),
+            activeState,
+        )
+
+        controller.onParcelAudioStateChanged(
+            ParcelAudioState(
+                musicMeta = StreamMeta(nowPlaying = "Starlight Groove", station = "Club FM"),
+            ),
+        )
+        assertEquals(
+            LiveSetNotificationState(
+                active = true,
+                totalTipsLinden = 0,
+                tipCount = 0,
+                trackTitle = "Starlight Groove",
+            ),
+            controller.currentNotificationState(),
+        )
 
         controller.endSet()
-        assertNull(controller.currentNotificationSummary())
-        assertTrue(notificationSummaries.isNotEmpty())
+        assertNull(controller.currentNotificationState())
+        assertTrue(notificationStates.isNotEmpty())
+    }
+
+    @Test
+    fun blankSupporterNameStaysEmptyAndUsesLocalizedFallbackAndLocaleGroupingInThankYou() {
+        var activeLocale = Locale.GERMANY
+        var residentFallback = "Bewohner"
+        var defaultThankTemplate = "Danke {supporter} für L$ {amount}!"
+        var defaultTrackTemplate = "Aktueller Titel: {track} — {station}"
+        val resolver = object : PerformanceDeckStringResolver {
+            override fun residentFallback(): String = residentFallback
+            override fun defaultTrackTemplate(): String = defaultTrackTemplate
+            override fun defaultThankYouTemplate(): String = defaultThankTemplate
+            override fun defaultCueLabel(preset: BuiltInHostCuePreset): String = "Willkommen im Club!"
+            override fun defaultCueMessage(preset: BuiltInHostCuePreset): String = "Willkommen auf der Tanzfläche!"
+            override fun activeLocale(): Locale = activeLocale
+        }
+        val localizedController = ViewerHostPerformanceDeckController(
+            store = store,
+            scope = scope,
+            sendChatAction = { text, channel ->
+                sentChats.add(channel to text)
+                true
+            },
+            canSendChat = { true },
+            canManageParcel = { true },
+            pushParcelMusicUrlAction = { true },
+            playBookmarkLocallyAction = {},
+            parcelNameProvider = { parcelName },
+            regionNameProvider = { regionName },
+            hideLocationProvider = { false },
+            stringResolver = resolver,
+            ioDispatcher = Dispatchers.Unconfined,
+            clockMs = { nowMs },
+        )
+        localizedController.bindAccount("agni_dj_localized")
+        localizedController.startSet()
+
+        val blankNameTip = PaymentNotice(
+            id = 42L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = UUID.randomUUID(),
+            targetName = "   ",
+            isResident = true,
+            amount = 1_250,
+            timestampMs = 105_000L,
+        )
+        localizedController.onSessionPaymentNoticesChanged("agni_dj_localized", listOf(blankNameTip))
+
+        // Blank supporter name stays empty on LiveSetSupporterEntry so UI resolves it per active locale.
+        val entry = localizedController.state.value.supporters.single()
+        assertEquals("", entry.supporterName)
+
+        // Thank-you message resolves localized resident fallback, template, and German grouping separator.
+        assertTrue(localizedController.thankSupporter(42L))
+        assertEquals(0 to "Danke Bewohner für L$ 1.250!", sentChats.last())
+
+        // Triggering an unedited built-in cue resolves its localized message and preserves preset metadata.
+        assertTrue(localizedController.triggerCueMacro(BuiltInHostCuePreset.WELCOME.cueId))
+        assertEquals(0 to "Willkommen auf der Tanzfläche!", sentChats.last())
+        assertEquals(
+            PerformanceDeckFeedback.CueSent(
+                label = "Willkommen im Club!",
+                preset = BuiltInHostCuePreset.WELCOME,
+            ),
+            localizedController.state.value.lastFeedback,
+        )
+
+        // Live language switch updates subsequent announcements immediately.
+        activeLocale = Locale.FRANCE
+        residentFallback = "Résident"
+        defaultThankTemplate = "Merci {supporter} pour L$ {amount} !"
+        defaultTrackTemplate = "Lecture en cours : {track} — {station}"
+        localizedController.onParcelAudioStateChanged(
+            ParcelAudioState(
+                musicMeta = StreamMeta(nowPlaying = "Velvet Echo", station = "Paris FM"),
+            ),
+        )
+        assertTrue(localizedController.announceCurrentTrackNow())
+        assertEquals(0 to "Lecture en cours : Velvet Echo — Paris FM", sentChats.last())
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -465,8 +569,8 @@ class ViewerHostPerformanceDeckControllerTest {
         parcelNameProvider = { parcelName },
         regionNameProvider = { regionName },
         hideLocationProvider = { hideLocationFlag },
-        onLiveSetNotificationChanged = { summary ->
-            notificationSummaries.add(summary)
+        onLiveSetNotificationChanged = { state ->
+            notificationStates.add(state)
         },
         ioDispatcher = dispatcher,
         clockMs = { nowMs },

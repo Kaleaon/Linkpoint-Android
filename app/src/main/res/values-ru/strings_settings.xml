@@ -41,7 +41,12 @@
     <string name="avatar_render_settings_filter_all">Все (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Всегда отрисовывать (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">Использовано %1$d из %2$d переопределений</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">Использовано %1$d из %2$d переопределения</item>
+        <item quantity="few">Использовано %1$d из %2$d переопределений</item>
+        <item quantity="many">Использовано %1$d из %2$d переопределений</item>
+        <item quantity="other">Использовано %1$d из %2$d переопределения</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Друг</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Друг · %1$s</string>
     <string name="avatar_render_settings_open_button">Настройки отрисовки аватаров</string>
@@ -2226,9 +2231,15 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Применить к черновику (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Отмена</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (изменено: %2$d)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">Изменён %1$d</item>
+        <item quantity="few">Изменено %1$d</item>
+        <item quantity="many">Изменено %1$d</item>
+        <item quantity="other">Изменено %1$d</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Закрыть предпросмотр импорта</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Свернуть %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">Изменено: %1$d · без изменений: %2$d</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Скрыть ошибку XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Выбранный XML-файл пуст.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Выбранный XML-файл не содержит распознанных параметров формы.</string>
@@ -2242,6 +2253,12 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Этот XML меняет пол аватара с мужского на женский и обновляет ползунки, зависящие от пола.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Этот XML меняет пол аватара с женского на мужской и обновляет ползунки, зависящие от пола.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Выбранный XML-файл превышает ограничение безопасности 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d ползунок без изменений</item>
+        <item quantity="few">%1$d ползунка без изменений</item>
+        <item quantity="many">%1$d ползунков без изменений</item>
+        <item quantity="other">%1$d ползунка без изменений</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Неподдерживаемая версия XML linden_genepool. Ожидается версия 1.0.</string>
     <string name="settings_outfits_default_shape_name">Моя форма</string>
     <string name="settings_outfits_discard_slot_undo">Несохранённые изменения %1$s отменены</string>
