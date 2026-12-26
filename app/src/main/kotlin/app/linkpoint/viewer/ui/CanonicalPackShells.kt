@@ -99,7 +99,24 @@ internal fun resolveSwissGridSpacing(
     headerVerticalPadding = spacingUnit * 0.5f,
 )
 
+internal val SWISS_GRID_WORDMARK_BASE_HEIGHT: Dp = 56.dp
+internal val SWISS_GRID_WORDMARK_MIN_LINE_BLOCK_HEIGHT: Dp = 32.dp
+
 internal fun resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
+
+internal fun resolveSwissGridRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+): ShellRailChromeBudget = resolveShellRailChromeBudget(
+    baseGap = baseGap,
+    mergeHeaderIntoRail = mergeHeaderIntoRail,
+    dividerThickness = dividerThickness,
+    customBaseHeaderHeight = SWISS_GRID_WORDMARK_BASE_HEIGHT,
+    customMinHeaderFontScaledHeight = SWISS_GRID_WORDMARK_MIN_LINE_BLOCK_HEIGHT,
+    fontScale = fontScale,
+)
 
 /**
  * International Typographic Style shell: persistent left rail, strict 0dp corners,
@@ -129,6 +146,12 @@ internal fun SwissGridShell(
             .testTag("shell_swiss_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railBudget = resolveSwissGridRailChromeBudget(
+                baseGap = swissSpacing.railItemSpacing,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+                fontScale = currentEffectiveFontScale(),
+            )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -139,9 +162,11 @@ internal fun SwissGridShell(
                 contentPadding = PaddingValues(vertical = swissSpacing.railContentVerticalPadding),
                 baseGap = swissSpacing.railItemSpacing,
                 baseItemHeight = 68.dp,
-                baseHeaderHeight = resolveSwissGridBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
                 primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                 secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -342,6 +367,12 @@ internal fun BrutalistShell(
             .testTag("shell_brutalist_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 4.dp)
+            val railBudget = resolveShellRailChromeBudget(
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+            )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -350,9 +381,11 @@ internal fun BrutalistShell(
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_brutalist_rail"),
                 contentPadding = PaddingValues(vertical = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
-                baseGap = (panelGap * 0.5f).coerceIn(0.dp, 4.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
-                extraFixedHeight = 16.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surface,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -527,6 +560,12 @@ internal fun SkeuomorphShell(
             .testTag("shell_skeuomorph_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
+            val railBudget = resolveShellRailChromeBudget(
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+            )
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -539,8 +578,11 @@ internal fun SkeuomorphShell(
                 modifier = Modifier.testTag("shell_skeuomorph_rail"),
                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
-                baseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
                 if (compactPolicy.mergeHeaderIntoRail) {

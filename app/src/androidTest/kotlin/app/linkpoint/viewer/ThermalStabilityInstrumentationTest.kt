@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.login.Grid
@@ -270,11 +271,22 @@ class ThermalStabilityInstrumentationTest {
         assertEquals(40, enabled.teleportIntervalSeconds)
         assertEquals(1_000L, enabled.sampleIntervalMs)
 
+        val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
         val defaultGrid = AndroidLoopbackMultiRegionGrid(regionCount = 2)
-        assertEquals(23, defaultGrid.regions.first().expectedObjectCount)
+        assertEquals(teleportChurnTier.id, defaultGrid.workloadTier.id)
+        assertEquals(
+            teleportChurnTier.textureBudgetPerRegion + teleportChurnTier.meshCount.coerceAtLeast(1) + 3 + (teleportChurnTier.remoteAvatarCount * 2),
+            defaultGrid.regions.first().expectedObjectCount,
+        )
+        assertEquals(teleportChurnTier.particleEmitterCount, defaultGrid.regions.first().particleEmitterCount)
+        assertTrue(
+            "Default canonical soak grid should emit non-zero particle emitters",
+            defaultGrid.regions.first().particleEmitterCount > 0,
+        )
         assertEquals(64L, defaultGrid.regionLocalIdStride)
 
         val denseGrid = AndroidLoopbackMultiRegionGrid(
+            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID),
             regionCount = 2,
             textureSizePx = 512,
             primTexturesPerRegion = 48,
@@ -282,6 +294,10 @@ class ThermalStabilityInstrumentationTest {
             extraAvatarsPerRegion = 12,
         )
         assertEquals(48 + 16 + 3 + (12 * 2), denseGrid.regions.first().expectedObjectCount)
+        assertEquals(
+            CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID).particleEmitterCount,
+            denseGrid.regions.first().particleEmitterCount,
+        )
         assertTrue(
             "Expected dense grid local-ID stride >= 90, got ${denseGrid.regionLocalIdStride}",
             denseGrid.regionLocalIdStride >= 90L,
@@ -396,6 +412,7 @@ class ThermalStabilityInstrumentationTest {
             deviceTier = execConfig.deviceTier,
         )
         val localGrid = AndroidLoopbackMultiRegionGrid(
+            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
             regionCount = MOCK_GRID_REGION_COUNT,
             textureSizePx = execConfig.textureSizePx,
         ).start()
@@ -1129,6 +1146,7 @@ class ThermalStabilityInstrumentationTest {
             deviceTier = app.deviceTier,
         )
         val localGrid = AndroidLoopbackMultiRegionGrid(
+            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID),
             regionCount = soakSpec.regionCount,
             textureSizePx = soakSpec.textureSizePx,
             primTexturesPerRegion = soakSpec.primTexturesPerRegion,
