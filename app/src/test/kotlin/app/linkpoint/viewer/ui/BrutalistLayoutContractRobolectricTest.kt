@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
@@ -57,6 +58,10 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.model.ScriptDialogHistoryEntry
+import app.linkpoint.core.model.ScriptDialogHistoryOutcome
+import app.linkpoint.core.model.ScriptDialogRecordingState
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
@@ -73,6 +78,7 @@ import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
@@ -102,6 +108,7 @@ import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
@@ -1925,5 +1932,208 @@ class BrutalistLayoutContractRobolectricTest {
             "Liquid Glass Account Hub sheet presence dot must preserve 1.5.dp border, got $lgSheetWidths",
             1.5.dp in lgSheetWidths,
         )
+    }
+
+    private fun extractNodeBackgroundColors(layoutInfo: LayoutInfo): List<Color> = layoutInfo.getModifierInfo().mapNotNull { info ->
+        val modifier = info.modifier
+        if (modifier.javaClass.simpleName != "BackgroundElement") return@mapNotNull null
+        val colorField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("color") }.getOrNull() }
+            .firstOrNull()
+        colorField?.let { field ->
+            field.isAccessible = true
+            when (val raw = field.get(modifier)) {
+                is Color -> raw
+                is Long -> Color(raw.toULong())
+                else -> null
+            }
+        }
+    }
+
+    private fun extractNodeClipShapes(layoutInfo: LayoutInfo): List<Shape> = layoutInfo.getModifierInfo().mapNotNull { info ->
+        val modifier = info.modifier
+        if (modifier.javaClass.simpleName == "BackgroundElement") return@mapNotNull null
+        val shapeField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("shape") }.getOrNull() }
+            .firstOrNull()
+        shapeField?.let { field ->
+            field.isAccessible = true
+            field.get(modifier) as? Shape
+        }
+    }
+
+    @Test
+    fun scriptDialogModalControls_applyBrutalistTokensAndPreserveLiquidGlass() {
+        val host = testHost()
+        val session = host.session
+        val palette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(palette, brutalistPack)
+        val lgCs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+        val objectId = UUID.randomUUID()
+        val dialog = ScriptDialog(
+            objectId = objectId,
+            objectName = "Brutalist Terminal Console",
+            ownerName = "Grid Operator",
+            message = "Select an action:",
+            channel = -9001,
+            imageId = UUID(0, 0),
+            buttons = listOf("Alpha", "Beta"),
+        )
+        val recording = ScriptDialogRecordingState.Recording(
+            objectId = objectId,
+            objectName = dialog.objectName,
+            ownerId = dialog.ownerId,
+            steps = emptyList(),
+        )
+        val historyEntry = ScriptDialogHistoryEntry(
+            referenceId = "dlg:$objectId:-9001:100",
+            objectId = objectId,
+            objectName = dialog.objectName,
+            ownerId = dialog.ownerId,
+            ownerName = dialog.ownerName,
+            channel = dialog.channel,
+            imageId = dialog.imageId,
+            message = dialog.message,
+            buttons = dialog.buttons,
+            isTextBox = false,
+            isFromWornHud = false,
+            receivedAt = 100L,
+            archivedAt = 200L,
+            outcome = ScriptDialogHistoryOutcome.SELECTED,
+            selectedResponse = "Alpha",
+        )
+        setSessionFlow(session, "_dialogs", listOf(dialog))
+        setSessionFlow(session, "_scriptDialogRecording", recording)
+        setSessionFlow(session, "_dialogHistory", listOf(historyEntry))
+        var activePack by mutableStateOf(brutalistPack)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = activePack,
+                ) {
+                    SystemDialogSheetHost(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Brutalist: opaque macro toggle fill, square dot shape with onTertiaryContainer color, 1dp tab & badge borders.
+            val expectedBrutalistRecording = brutalistCs.opaqueContainerColors(ContainerTone.TERTIARY)
+            val expectedBrutalistTab = brutalistCs.opaqueContainerColors(ContainerTone.PRIMARY)
+
+            val brutalistRecordNode = composeRule.onNodeWithTag("script_dialog_record_macro")
+            val _ = brutalistRecordNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val brutalistRecordColors = extractNodeBackgroundColors(brutalistRecordNode.fetchSemanticsNode().layoutInfo)
+            assertTrue(
+                "Brutalist active macro toggle must use opaque tertiaryContainer fill, got $brutalistRecordColors",
+                brutalistRecordColors.any { it == expectedBrutalistRecording.container && it.alpha == 1f },
+            )
+            assertEquals(
+                listOf(1.dp),
+                extractSubtreeBorderWidthsDp(brutalistRecordNode.fetchSemanticsNode().layoutInfo),
+            )
+
+            val brutalistDotInfo = composeRule.onNodeWithTag("script_dialog_record_macro_dot", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+            val brutalistDotShapes = extractNodeClipShapes(brutalistDotInfo)
+            assertTrue(
+                "Brutalist macro recording dot must clip with RectangleShape, got $brutalistDotShapes",
+                RectangleShape in brutalistDotShapes && CircleShape !in brutalistDotShapes,
+            )
+            val brutalistDotColors = extractNodeBackgroundColors(brutalistDotInfo)
+            assertTrue(
+                "Brutalist active macro recording dot must use opaque onTertiaryContainer, got $brutalistDotColors",
+                brutalistDotColors.any { it == expectedBrutalistRecording.content && it.alpha == 1f },
+            )
+
+            val brutalistActiveTab = composeRule.onNodeWithTag("script_dialog_tab_active")
+            val _ = brutalistActiveTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val brutalistActiveTabColors = extractNodeBackgroundColors(brutalistActiveTab.fetchSemanticsNode().layoutInfo)
+            assertTrue(
+                "Brutalist selected tab pill must use opaque primaryContainer fill, got $brutalistActiveTabColors",
+                brutalistActiveTabColors.any { it == expectedBrutalistTab.container && it.alpha == 1f },
+            )
+            assertEquals(
+                listOf(1.dp),
+                extractSubtreeBorderWidthsDp(brutalistActiveTab.fetchSemanticsNode().layoutInfo),
+            )
+
+            val brutalistHistoryTab = composeRule.onNodeWithTag("script_dialog_tab_history")
+            val _ = brutalistHistoryTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            assertEquals(
+                listOf(1.dp),
+                extractSubtreeBorderWidthsDp(brutalistHistoryTab.fetchSemanticsNode().layoutInfo),
+            )
+
+            val _ = brutalistHistoryTab.performClick()
+            composeRule.waitForIdle()
+            val brutalistBadgeNode = composeRule.onNodeWithTag("script_dialog_history_outcome_0", useUnmergedTree = true)
+            val _ = brutalistBadgeNode.assertIsDisplayed()
+            assertEquals(
+                listOf(1.dp),
+                extractSubtreeBorderWidthsDp(brutalistBadgeNode.fetchSemanticsNode().layoutInfo),
+            )
+            val _ = composeRule.onNodeWithTag("script_dialog_history_reopen_0")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+
+            // Switch back to Active tab and change pack to Liquid Glass.
+            val _ = composeRule.onNodeWithTag("script_dialog_tab_active").performClick()
+            activePack = LayoutPacks.LIQUID_GLASS
+            composeRule.waitForIdle()
+
+            val lgRecordNode = composeRule.onNodeWithTag("script_dialog_record_macro")
+            val _ = lgRecordNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val lgRecordColors = extractNodeBackgroundColors(lgRecordNode.fetchSemanticsNode().layoutInfo)
+            assertTrue(
+                "Liquid Glass active macro toggle must preserve 0.28f translucent fill, got $lgRecordColors",
+                lgRecordColors.any { it == lgCs.tertiaryContainer.copy(alpha = 0.28f) },
+            )
+
+            val lgDotInfo = composeRule.onNodeWithTag("script_dialog_record_macro_dot", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+            val lgDotShapes = extractNodeClipShapes(lgDotInfo)
+            assertTrue(
+                "Liquid Glass macro recording dot must preserve CircleShape, got $lgDotShapes",
+                CircleShape in lgDotShapes,
+            )
+            val lgDotColors = extractNodeBackgroundColors(lgDotInfo)
+            assertTrue(
+                "Liquid Glass macro recording dot must preserve tertiary color, got $lgDotColors",
+                lgDotColors.any { it == lgCs.tertiary },
+            )
+
+            val lgActiveTab = composeRule.onNodeWithTag("script_dialog_tab_active")
+            val _ = lgActiveTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val lgActiveTabColors = extractNodeBackgroundColors(lgActiveTab.fetchSemanticsNode().layoutInfo)
+            assertTrue(
+                "Liquid Glass selected tab pill must preserve 0.26f translucent fill, got $lgActiveTabColors",
+                lgActiveTabColors.any { it == lgCs.primaryContainer.copy(alpha = 0.26f) },
+            )
+            assertEquals(
+                emptyList<Dp>(),
+                extractSubtreeBorderWidthsDp(lgActiveTab.fetchSemanticsNode().layoutInfo),
+            )
+            assertEquals(
+                emptyList<Dp>(),
+                extractSubtreeBorderWidthsDp(composeRule.onNodeWithTag("script_dialog_tab_history").fetchSemanticsNode().layoutInfo),
+            )
+
+            val _ = composeRule.onNodeWithTag("script_dialog_tab_history").performClick()
+            composeRule.waitForIdle()
+            val lgBadgeNode = composeRule.onNodeWithTag("script_dialog_history_outcome_0", useUnmergedTree = true)
+            val _ = lgBadgeNode.assertIsDisplayed()
+            assertEquals(
+                emptyList<Dp>(),
+                extractSubtreeBorderWidthsDp(lgBadgeNode.fetchSemanticsNode().layoutInfo),
+            )
+        } finally {
+            setSessionFlow(session, "_dialogs", emptyList<ScriptDialog>())
+            setSessionFlow<ScriptDialogRecordingState>(session, "_scriptDialogRecording", ScriptDialogRecordingState.Idle)
+            setSessionFlow(session, "_dialogHistory", emptyList<ScriptDialogHistoryEntry>())
+        }
     }
 }

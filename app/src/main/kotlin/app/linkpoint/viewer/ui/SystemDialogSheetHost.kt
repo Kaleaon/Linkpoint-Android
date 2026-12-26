@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -1781,15 +1780,18 @@ private fun ScriptDialogSheetContent(
             }
 
             if (!showHistoryTab) {
+                val activeRecordingColors = if (activeRecording != null && look.usesWireframeHudChrome) {
+                    cs.opaqueContainerColors(ContainerTone.TERTIARY)
+                } else {
+                    null
+                }
                 ThemedSurface(
                     shape = look.chipShape,
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = if (activeRecording != null) {
-                        cs.tertiaryContainer.copy(alpha = 0.28f)
-                    } else {
-                        cs.surfaceContainerHigh
-                    },
-                    contentColor = if (activeRecording != null) cs.tertiary else cs.onSurface,
+                    containerColor = activeRecordingColors?.container
+                        ?: if (activeRecording != null) cs.tertiaryContainer.copy(alpha = 0.28f) else cs.surfaceContainerHigh,
+                    contentColor = activeRecordingColors?.content
+                        ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
                     border = look.borderStroke(
                         color = if (activeRecording != null) cs.tertiary else cs.outlineVariant.copy(alpha = 0.6f),
                     ),
@@ -1820,8 +1822,9 @@ private fun ScriptDialogSheetContent(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
-                                .background(cs.tertiary),
+                                .clip(look.statusDotShape)
+                                .background(activeRecordingColors?.content ?: cs.tertiary)
+                                .testTag("script_dialog_record_macro_dot"),
                         )
                         Text(
                             text = if (activeRecording != null) {
@@ -2094,12 +2097,14 @@ private fun ScriptDialogTabPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val selectedColors = if (selected && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.PRIMARY) else null
     ThemedSurface(
         shape = look.chipShape,
         role = ThemedSurfaceRole.CARD,
-        containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
-        contentColor = if (selected) cs.primary else cs.onSurfaceVariant,
-        useDefaultBorder = false,
+        containerColor = selectedColors?.container
+            ?: if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
+        contentColor = selectedColors?.content ?: if (selected) cs.primary else cs.onSurfaceVariant,
+        useDefaultBorder = look.usesWireframeHudChrome,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.chipShape)
@@ -2203,7 +2208,8 @@ private fun ScriptDialogHistoryList(
                                 role = ThemedSurfaceRole.BADGE,
                                 containerColor = cs.surfaceContainerLowest,
                                 contentColor = cs.onSurfaceVariant,
-                                useDefaultBorder = false,
+                                useDefaultBorder = look.usesWireframeHudChrome,
+                                modifier = Modifier.testTag("script_dialog_history_outcome_$index"),
                             ) {
                                 Text(
                                     text = outcomeLabel,
