@@ -281,6 +281,44 @@ internal fun NotecardReaderBottomSheet(
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("inventory_notecard_reader_modal"),
+        footer = {
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_notecard_close_button"),
+                ) {
+                    Text(stringResource(R.string.commerce_inventory_shopping_too_close))
+                }
+                if (error != null && !loading) {
+                    ThemedButton(
+                        onClick = onRetryLoad,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_notecard_retry_button"),
+                    ) {
+                        Text(stringResource(R.string.action_retry))
+                    }
+                } else if (!loading && body != null && canEdit) {
+                    ThemedButton(
+                        onClick = onEdit,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_notecard_edit_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.social_info_edit))
+                    }
+                }
+            }
+        },
     ) {
         val isSideSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
             !LocalCompactChromeUnifiedScroll.current
@@ -303,19 +341,26 @@ internal fun NotecardReaderBottomSheet(
             ) {
                 when {
                     loading -> {
-                        LinkpointLoadingState(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
-                            layout = LinkpointLoadingLayout.Block,
-                            label = stringResource(R.string.notecard_loading),
-                        )
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            LinkpointLoadingState(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
+                                layout = LinkpointLoadingLayout.Block,
+                                label = stringResource(R.string.notecard_loading),
+                            )
+                        }
                     }
 
                     error != null -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
                                 .semantics { liveRegion = LiveRegionMode.Polite },
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -585,44 +630,6 @@ internal fun NotecardReaderBottomSheet(
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            ThemedHorizontalDivider()
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_notecard_close_button"),
-                ) {
-                    Text(stringResource(R.string.commerce_inventory_shopping_too_close))
-                }
-                if (error != null && !loading) {
-                    ThemedButton(
-                        onClick = onRetryLoad,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_notecard_retry_button"),
-                    ) {
-                        Text(stringResource(R.string.action_retry))
-                    }
-                } else if (!loading && body != null && canEdit) {
-                    ThemedButton(
-                        onClick = onEdit,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_notecard_edit_button"),
-                    ) {
-                        Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.social_info_edit))
                     }
                 }
             }

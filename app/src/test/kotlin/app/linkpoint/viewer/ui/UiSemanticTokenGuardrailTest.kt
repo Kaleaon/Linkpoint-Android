@@ -6294,6 +6294,7 @@ class UiSemanticTokenGuardrailTest {
         """(?<![A-Za-z0-9_.])(ThemedDialog|ThemedBottomSheet)\s*\(""",
     )
     private val scrollableBodyFalseArgRegex = Regex("""\bscrollableBody\s*=\s*false\b""")
+    private val pinnedModalFooterSlotArgRegex = Regex("""\b(confirmButton|dismissButton|footer)\s*=""")
     private val modalScrollableContainerCallRegex = Regex(
         """(?<![A-Za-z0-9_.])(Column|LazyColumn|LazyVerticalGrid|LazyVerticalStaggeredGrid)\s*\(""",
     )
@@ -6364,7 +6365,7 @@ class UiSemanticTokenGuardrailTest {
         return line
     }
 
-    private fun hasTopLevelScrollableBodyFalse(argsText: String): Boolean {
+    private fun extractTopLevelCallArgs(argsText: String): String {
         var parenDepth = 0
         var braceDepth = 0
         var inString = false
@@ -6412,7 +6413,159 @@ class UiSemanticTokenGuardrailTest {
             }
             i++
         }
-        return scrollableBodyFalseArgRegex.find(topLevel.toString()) != null
+        return topLevel.toString()
+    }
+
+    private fun hasTopLevelScrollableBodyFalse(argsText: String): Boolean = scrollableBodyFalseArgRegex.find(extractTopLevelCallArgs(argsText)) != null
+
+    private fun hasTopLevelPinnedFooterSlot(argsText: String): Boolean = pinnedModalFooterSlotArgRegex.find(extractTopLevelCallArgs(argsText)) != null
+
+    private data class TrailingComposableCall(
+        val name: String,
+        val startOffset: Int,
+        val lambdaBodyStartOffset: Int,
+        val lambdaBody: String,
+    )
+
+    private fun findLastTopLevelComposableCall(blockText: String): TrailingComposableCall? {
+        var i = 0
+        var parenDepth = 0
+        var braceDepth = 0
+        var inString = false
+        var lastCall: TrailingComposableCall? = null
+        while (i < blockText.length) {
+            val ch = blockText[i]
+            if (inString) {
+                if (ch == '\\' && i + 1 < blockText.length) {
+                    i += 2
+                    continue
+                }
+                if (ch == '"') inString = false
+                i++
+                continue
+            }
+            when (ch) {
+                '"' -> {
+                    inString = true
+                    i++
+                }
+
+                '(' -> {
+                    parenDepth++
+                    i++
+                }
+
+                ')' -> {
+                    if (parenDepth > 0) parenDepth--
+                    i++
+                }
+
+                '{' -> {
+                    braceDepth++
+                    i++
+                }
+
+                '}' -> {
+                    if (braceDepth > 0) braceDepth--
+                    i++
+                }
+
+                else -> {
+                    if (parenDepth == 0 && braceDepth == 0 && ch.isUpperCase() &&
+                        (i == 0 || (!blockText[i - 1].isLetterOrDigit() && blockText[i - 1] != '_' && blockText[i - 1] != '.'))
+                    ) {
+                        var identEnd = i + 1
+                        while (identEnd < blockText.length &&
+                            (blockText[identEnd].isLetterOrDigit() || blockText[identEnd] == '_')
+                        ) {
+                            identEnd++
+                        }
+                        val name = blockText.slice(i until identEnd)
+                        val afterIdent = skipWhitespace(blockText, identEnd)
+                        if (afterIdent < blockText.length && (blockText[afterIdent] == '(' || blockText[afterIdent] == '{')) {
+                            var cursor = afterIdent
+                            if (blockText[cursor] == '(') {
+                                val closeParen = findMatchingDelimiter(blockText, cursor, '(', ')')
+                                if (closeParen > cursor) {
+                                    cursor = skipWhitespace(blockText, closeParen + 1)
+                                } else {
+                                    i = identEnd
+                                    continue
+                                }
+                            }
+                            if (cursor < blockText.length && blockText[cursor] == '{') {
+                                val closeBrace = findMatchingDelimiter(blockText, cursor, '{', '}')
+                                if (closeBrace > cursor) {
+                                    lastCall = TrailingComposableCall(
+                                        name = name,
+                                        startOffset = i,
+                                        lambdaBodyStartOffset = cursor + 1,
+                                        lambdaBody = blockText.slice((cursor + 1) until closeBrace),
+                                    )
+                                    i = closeBrace + 1
+                                    continue
+                                }
+                            }
+                            lastCall = null
+                            i = cursor
+                            continue
+                        }
+                    }
+                    i++
+                }
+            }
+        }
+        return lastCall
+    }
+
+    private fun findTrailingInlineActionRowInNonScrollableModalViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val code = stripCommentsPreservingLineCount(lines)
+        val violations = mutableListOf<String>()
+        var modalMatch = nonScrollableModalCallStartRegex.find(code)
+        while (modalMatch != null) {
+            val modalName = modalMatch.groupValues[1]
+            val openParenIdx = modalMatch.range.last
+            val closeParenIdx = findMatchingDelimiter(code, openParenIdx, '(', ')')
+            if (closeParenIdx > openParenIdx) {
+                val argsText = code.slice((openParenIdx + 1) until closeParenIdx)
+                if (hasTopLevelScrollableBodyFalse(argsText) && !hasTopLevelPinnedFooterSlot(argsText)) {
+                    val afterParen = skipWhitespace(code, closeParenIdx + 1)
+                    if (afterParen < code.length && code[afterParen] == '{') {
+                        val closeBodyIdx = findMatchingDelimiter(code, afterParen, '{', '}')
+                        if (closeBodyIdx > afterParen) {
+                            val bodyStartOffset = afterParen + 1
+                            val bodyText = code.slice(bodyStartOffset until closeBodyIdx)
+                            val topLevelTrailing = findLastTopLevelComposableCall(bodyText)
+                            val candidate = when (topLevelTrailing?.name) {
+                                "Row", "ThemedFlowActionRow" -> bodyStartOffset to topLevelTrailing
+
+                                "Column" -> findLastTopLevelComposableCall(topLevelTrailing.lambdaBody)?.let { inner ->
+                                    (bodyStartOffset + topLevelTrailing.lambdaBodyStartOffset) to inner
+                                }
+
+                                else -> null
+                            }
+                            if (candidate != null) {
+                                val (baseOffset, trailingCall) = candidate
+                                if ((trailingCall.name == "Row" || trailingCall.name == "ThemedFlowActionRow") &&
+                                    themedButtonCallRegex.containsMatchIn(trailingCall.lambdaBody)
+                                ) {
+                                    val lineNo = lineNumberAtOffset(code, baseOffset + trailingCall.startOffset)
+                                    violations += "$relPath:$lineNo: trailing inline ${trailingCall.name} action row " +
+                                        "containing ThemedButton inside $modalName(scrollableBody = false) " +
+                                        "without pinned confirmButton/dismissButton/footer slot"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            modalMatch = modalMatch.next()
+        }
+        return violations
     }
 
     private fun hasTrailingSiblingComposableInSameBlock(bodyText: String, afterContainerEnd: Int): Boolean {
@@ -6534,16 +6687,23 @@ class UiSemanticTokenGuardrailTest {
         val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val sourceLines = readSourceLines(file)
             violations += findUnweightedMaxHeightScrollableInNonScrollableModalViolations(
                 relPath = relPath,
-                lines = readSourceLines(file),
+                lines = sourceLines,
+            )
+            violations += findTrailingInlineActionRowInNonScrollableModalViolations(
+                relPath = relPath,
+                lines = sourceLines,
             )
         }
         assertTrue(
-            "Found unweighted heightIn(max = ...) scrollable container before trailing sibling(s) " +
-                "inside ThemedDialog/ThemedBottomSheet with scrollableBody = false. Move action rows " +
-                "into pinned confirmButton/dismissButton/footer slots and apply Modifier.weight(1f, fill = false) " +
-                "so trailing siblings are never clipped in compact viewports or at 200% font scale:\n" +
+            "Found non-scrollable modal layout violations (unweighted heightIn(max = ...) scrollable " +
+                "containers before trailing siblings or trailing inline Row/ThemedFlowActionRow action rows " +
+                "containing ThemedButton without pinned confirmButton/dismissButton/footer slots) inside " +
+                "ThemedDialog/ThemedBottomSheet with scrollableBody = false. Move action rows into pinned " +
+                "confirmButton/dismissButton/footer slots and apply Modifier.weight(1f, fill = false) " +
+                "so actions are never clipped in compact viewports or at 200% font scale:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -6570,6 +6730,24 @@ class UiSemanticTokenGuardrailTest {
             "            Text(\"Trailing hint\")",
             "        }",
             "    }",
+            "    ThemedDialog(title = \"InlineDialogFooter\", onDismissRequest = {}, scrollableBody = false) {",
+            "        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {",
+            "            Text(\"Body\")",
+            "        }",
+            "        ThemedFlowActionRow(horizontalArrangement = Arrangement.End) {",
+            "            ThemedButton(onClick = {}) { Text(\"Cancel\") }",
+            "        }",
+            "    }",
+            "    ThemedBottomSheet(onDismissRequest = {}, title = \"InlineSheetFooter\", scrollableBody = false) {",
+            "        Column(modifier = Modifier.fillMaxWidth()) {",
+            "            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {",
+            "                item { Text(\"Item\") }",
+            "            }",
+            "            Row(modifier = Modifier.fillMaxWidth()) {",
+            "                ThemedButton(onClick = {}) { Text(\"Apply\") }",
+            "            }",
+            "        }",
+            "    }",
             "    ThemedDialog(",
             "        title = \"SafeWeighted\",",
             "        onDismissRequest = {},",
@@ -6591,22 +6769,45 @@ class UiSemanticTokenGuardrailTest {
             "            Text(\"Only child\")",
             "        }",
             "    }",
+            "    ThemedBottomSheet(",
+            "        onDismissRequest = {},",
+            "        paneTitleText = \"SafePinnedSheetFooter\",",
+            "        scrollableBody = false,",
+            "        footer = { Row { ThemedButton(onClick = {}) { Text(\"Close\") } } },",
+            "    ) {",
+            "        Column(modifier = Modifier.fillMaxWidth()) {",
+            "            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {",
+            "                item { Text(\"Item\") }",
+            "            }",
+            "        }",
+            "    }",
             "    ThemedDialog(title = \"ScrollableOuter\", onDismissRequest = {}, scrollableBody = true) {",
             "        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {",
             "            Text(\"Description\")",
             "        }",
-            "        Text(\"Trailing\")",
+            "        Row(modifier = Modifier.fillMaxWidth()) {",
+            "            ThemedButton(onClick = {}) { Text(\"Trailing\") }",
+            "        }",
             "    }",
             "}",
         )
-        val violations = findUnweightedMaxHeightScrollableInNonScrollableModalViolations("SampleModals.kt", sampleLines)
+        val scrollableViolations = findUnweightedMaxHeightScrollableInNonScrollableModalViolations("SampleModals.kt", sampleLines)
+        val inlineFooterViolations = findTrailingInlineActionRowInNonScrollableModalViolations("SampleModals.kt", sampleLines)
         assertEquals(
-            "Expected only the two unweighted scrollable-before-sibling modals to be flagged, got: $violations",
+            "Expected only the two unweighted scrollable-before-sibling modals to be flagged, got: $scrollableViolations",
             listOf(
                 "SampleModals.kt:4: unweighted heightIn(max = ...) Column before trailing sibling inside ThemedDialog(scrollableBody = false)",
                 "SampleModals.kt:13: unweighted heightIn(max = ...) LazyColumn before trailing sibling inside ThemedBottomSheet(scrollableBody = false)",
             ),
-            violations,
+            scrollableViolations,
+        )
+        assertEquals(
+            "Expected only the two trailing inline action row modals without pinned footer slots to be flagged, got: $inlineFooterViolations",
+            listOf(
+                "SampleModals.kt:23: trailing inline ThemedFlowActionRow action row containing ThemedButton inside ThemedDialog(scrollableBody = false) without pinned confirmButton/dismissButton/footer slot",
+                "SampleModals.kt:32: trailing inline Row action row containing ThemedButton inside ThemedBottomSheet(scrollableBody = false) without pinned confirmButton/dismissButton/footer slot",
+            ),
+            inlineFooterViolations,
         )
     }
 

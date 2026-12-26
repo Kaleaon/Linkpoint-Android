@@ -69,7 +69,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -579,6 +578,78 @@ internal fun LocalMeshManagerSheet(
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("local_mesh_manager_sheet"),
+        footer = {
+            // Footer: Rez Placeholder | Clear | Close
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
+            ) {
+                val primaryEntryForRez = activeBinding?.let { b ->
+                    entries.firstOrNull { it.id == b.localMeshId }
+                } ?: entries.firstOrNull()
+                ThemedButton(
+                    onClick = {
+                        val mesh = primaryEntryForRez ?: return@ThemedButton
+                        val rezzedId = onRezPlaceholder(mesh.id)
+                        if (rezzedId != null) {
+                            statusError = null
+                            statusNotice = ctx.getString(
+                                R.string.world_local_mesh_rezzed_status,
+                                mesh.displayName,
+                            )
+                        } else {
+                            statusError = ctx.getString(R.string.world_local_mesh_rez_failed)
+                        }
+                    },
+                    enabled = primaryEntryForRez != null && !isBusy,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("local_mesh_rez_placeholder_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_local_mesh_rez_placeholder_action),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                ThemedButton(
+                    onClick = {
+                        val target = activeTarget ?: return@ThemedButton
+                        if (onClearTargetOverride(target.localId)) {
+                            statusError = null
+                            statusNotice = ctx.getString(R.string.world_local_mesh_cleared_status)
+                        }
+                    },
+                    enabled = activeTarget != null && activeBinding != null && !isBusy,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("local_mesh_clear_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_local_mesh_clear_action),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("local_mesh_close_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_local_mesh_close_action),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
     ) {
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
@@ -912,79 +983,6 @@ internal fun LocalMeshManagerSheet(
                             badgeShape = look.tileShape,
                         )
                     }
-                }
-            }
-
-            ThemedHorizontalDivider()
-
-            // Footer: Rez Placeholder | Clear | Close
-            ThemedFlowActionRow(
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 8.dp,
-            ) {
-                val primaryEntryForRez = activeBinding?.let { b ->
-                    entries.firstOrNull { it.id == b.localMeshId }
-                } ?: entries.firstOrNull()
-                ThemedButton(
-                    onClick = {
-                        val mesh = primaryEntryForRez ?: return@ThemedButton
-                        val rezzedId = onRezPlaceholder(mesh.id)
-                        if (rezzedId != null) {
-                            statusError = null
-                            statusNotice = ctx.getString(
-                                R.string.world_local_mesh_rezzed_status,
-                                mesh.displayName,
-                            )
-                        } else {
-                            statusError = ctx.getString(R.string.world_local_mesh_rez_failed)
-                        }
-                    },
-                    enabled = primaryEntryForRez != null && !isBusy,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_rez_placeholder_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_local_mesh_rez_placeholder_action),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                ThemedButton(
-                    onClick = {
-                        val target = activeTarget ?: return@ThemedButton
-                        if (onClearTargetOverride(target.localId)) {
-                            statusError = null
-                            statusNotice = ctx.getString(R.string.world_local_mesh_cleared_status)
-                        }
-                    },
-                    enabled = activeTarget != null && activeBinding != null && !isBusy,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_clear_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_local_mesh_clear_action),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_close_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_local_mesh_close_action),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }
