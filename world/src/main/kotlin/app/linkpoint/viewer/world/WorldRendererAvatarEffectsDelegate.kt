@@ -293,6 +293,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     readyAttachmentsVersion = readyAttachmentsVersion,
                     materialVersion = materialFetcher.completionVersion,
                     baseColorResolver = ::resolveBaseColorNoFetch,
+                    pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
                     triangleLookup = attachmentTriangleLookup,
                     meshDecodeVersion = meshes.decodeCompletionVersion,
                     frustumCuller = frustumCuller,
@@ -302,6 +303,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     nameLookup = attachmentNameLookup,
                     effectiveMaxAvatarComplexity = effectiveMaxArc,
                     faceCountLookup = attachmentFaceCountLookup,
+                    isRiggedLookup = attachmentIsRiggedLookup,
                     maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                     maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
                     exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
@@ -340,6 +342,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                 scene = session.scene,
                                 isRigged = false,
                                 isAnimesh = true,
+                                nowNanos = now,
                             )
                             if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                                 d.appliedAttachmentTransformSignature != attachSig
@@ -354,6 +357,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                         isRigged = false,
                                         out = attachmentTransformScratch,
                                         isAnimesh = true,
+                                        nowNanos = now,
                                     )
                                 ) {
                                     continue
@@ -497,6 +501,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                             member = o,
                             scene = session.scene,
                             isRigged = d.isRiggedAttachment,
+                            nowNanos = now,
                         )
                         if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                             d.appliedAttachmentTransformSignature != attachSig
@@ -510,6 +515,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                     scene = session.scene,
                                     isRigged = d.isRiggedAttachment,
                                     out = attachmentTransformScratch,
+                                    nowNanos = now,
                                 )
                             ) {
                                 continue
@@ -723,6 +729,7 @@ internal class WorldRendererAvatarEffectsDelegate(
     fun stepDynamicEffects(nowNanos: Long) {
         with(host) {
             hudRenderer.stepTextureAnims(elapsedSeconds, rm, nowNanos = nowNanos)
+            hudRenderer.stepAngularKinematics(nowNanos)
             if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
             if (flexDrawnIds.isNotEmpty()) {
                 val effectsBudget = resolveEffectsBudget()
@@ -933,6 +940,17 @@ internal class WorldRendererAvatarEffectsDelegate(
             }
 
             syncCategoryBeacons(renderDebugFilter, now)
+            physicsOverlayRenderer.sync(
+                engine = engine,
+                scene = scene,
+                tm = tm,
+                materials = materials,
+                lighting = lighting,
+                filter = renderDebugFilter,
+                cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
+                maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+                nowNanos = now,
+            )
             syncParcelOverlay()
         }
     }

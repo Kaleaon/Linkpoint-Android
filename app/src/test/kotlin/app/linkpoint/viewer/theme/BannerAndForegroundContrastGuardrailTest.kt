@@ -319,6 +319,20 @@ class BannerAndForegroundContrastGuardrailTest {
                 checkOpaque("primary[$idx].code", block.codeColor)
                 checkContrast(
                     failures,
+                    "$tag primary[$idx].bg vs background",
+                    block.background,
+                    cs.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[$idx].bg vs surface",
+                    block.background,
+                    cs.surface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
                     "$tag primary[$idx] fg",
                     block.foreground,
                     block.background,
@@ -334,6 +348,46 @@ class BannerAndForegroundContrastGuardrailTest {
             }
 
             // Sub-view rail active and inactive blocks
+            checkContrast(
+                failures,
+                "$tag subView[active].bg vs background",
+                lcars.activeSubViewBlock.background,
+                cs.background,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag subView[active].bg vs subView[inactive].bg",
+                lcars.activeSubViewBlock.background,
+                lcars.inactiveSubViewBlock.background,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val rawPrimaryContainer = cs.primaryContainer.copy(alpha = 1f)
+            val rawInactiveSubBg = cs.surfaceContainerHigh.copy(alpha = 1f)
+            if (
+                ColorContrast.contrastRatio(rawPrimaryContainer, cs.background) >= ColorContrast.WCAG_AA_CHROME &&
+                ColorContrast.contrastRatio(rawPrimaryContainer, rawInactiveSubBg) >= ColorContrast.WCAG_AA_CHROME &&
+                lcars.activeSubViewBlock.background != rawPrimaryContainer
+            ) {
+                failures += "$tag subView[active].bg must preserve passing primaryContainer hue unchanged"
+            }
+
+            checkOpaque("subView[inactive].borderColor", lcars.inactiveSubViewBlock.borderColor)
+            checkContrast(
+                failures,
+                "$tag subView[inactive].borderColor vs background",
+                lcars.inactiveSubViewBlock.borderColor,
+                cs.background,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag subView[inactive].badgeBg vs subView[inactive].bg",
+                lcars.inactiveSubViewBlock.badgeBackground,
+                lcars.inactiveSubViewBlock.background,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
             listOf(
                 "subView[active]" to lcars.activeSubViewBlock,
                 "subView[inactive]" to lcars.inactiveSubViewBlock,
@@ -341,6 +395,8 @@ class BannerAndForegroundContrastGuardrailTest {
                 checkOpaque("$slotName.bg", block.background)
                 checkOpaque("$slotName.fg", block.foreground)
                 checkOpaque("$slotName.code", block.codeColor)
+                checkOpaque("$slotName.badgeBg", block.badgeBackground)
+                checkOpaque("$slotName.badgeFg", block.badgeForeground)
                 checkContrast(
                     failures,
                     "$tag $slotName fg",
@@ -353,6 +409,13 @@ class BannerAndForegroundContrastGuardrailTest {
                     "$tag $slotName code",
                     block.codeColor,
                     block.background,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag $slotName badge fg",
+                    block.badgeForeground,
+                    block.badgeBackground,
                     ColorContrast.WCAG_AA_TEXT,
                 )
             }

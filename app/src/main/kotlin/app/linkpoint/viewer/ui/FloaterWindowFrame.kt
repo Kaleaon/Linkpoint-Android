@@ -99,6 +99,7 @@ import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -145,6 +146,7 @@ import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
 private const val KEYBOARD_FAST_STEP_DP = 48
+private const val HIGH_CONTRAST_CAPTION_TEXT_FLOOR = 7.0
 internal const val FLOATER_TITLE_MIN_RESERVATION_DP = 64
 internal const val FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP = 112
 
@@ -252,7 +254,9 @@ internal fun resolveCyberpunkFloaterTickColors(
     titleBarBackground: Color,
     isFocused: Boolean,
     shaded: Boolean = false,
+    highContrast: Boolean = false,
 ): CyberpunkFloaterTickColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val accent = if (isFocused) colorScheme.primary else colorScheme.outlineVariant
     val opaqueWindowSurface = windowSurface.copy(alpha = 1f)
     val opaqueTitleBarBackground = ColorContrast.compositeOver(
@@ -264,12 +268,12 @@ internal fun resolveCyberpunkFloaterTickColors(
         topColor = ColorContrast.ensureMinContrast(
             fg = accent,
             bg = opaqueTitleBarBackground,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
         bottomColor = ColorContrast.ensureMinContrast(
             fg = accent,
             bg = bottomSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
     )
 }
@@ -634,7 +638,10 @@ internal fun FloaterWindowFrame(
         } else {
             chrome.titleBarBackground
         }
-        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isSharpBevel && !chrome.isStargateTacticalFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped &&
+            !isSharpBevel &&
+            !chrome.isStargateTacticalFrame &&
+            !chrome.isCyberpunkCornerTicksFrame
         val isMacAquaChrome = chrome.isMacAquaChrome
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
@@ -689,6 +696,7 @@ internal fun FloaterWindowFrame(
                                 titleBarBackground = titleBarBackground,
                                 isFocused = isFocused,
                                 shaded = shaded,
+                                highContrast = LocalLinkpointLook.current.highContrast,
                             )
                             Modifier
                                 .cyberpunkCornerTicks(
@@ -1626,6 +1634,8 @@ internal fun FloaterCaptionButton(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current
+    val stateTokens = rememberThemedControlStateTokens()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val minTouchTarget = look.densityTokens.minTouchTarget
@@ -1643,13 +1653,13 @@ internal fun FloaterCaptionButton(
             container = buttonBackground,
             preferred = cs.onSurface,
             alternate = cs.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = if (highContrast) HIGH_CONTRAST_CAPTION_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT,
         )
     } else {
         chrome.actionButtonForeground
     }
     val baseButtonAlpha = if (useSharpBevel) 1f else chrome.actionButtonAlpha
-    val buttonAlpha = if (enabled) baseButtonAlpha else baseButtonAlpha * 0.38f
+    val buttonAlpha = if (enabled) baseButtonAlpha else stateTokens.disabledAlpha
     val visualBorder = when {
         useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
 

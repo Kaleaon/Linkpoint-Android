@@ -425,6 +425,7 @@ internal fun FoldableTwoPaneScaffold(
     bookFallbackSecondaryWeight: Float = secondaryWeight,
     swapPanesInTabletop: Boolean = false,
     fallbackToSinglePaneInTabletopWithoutHinge: Boolean = false,
+    fallbackToSinglePaneInBookWithoutHinge: Boolean = false,
     horizontalHingeDividerColor: Color = Color.Unspecified,
     verticalHingeDividerColor: Color = Color.Unspecified,
     verticalDividerColor: Color = Color.Unspecified,
@@ -695,6 +696,10 @@ internal fun FoldableTwoPaneScaffold(
                         minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
                     )
                 }
+            }
+            if (geometry == null && fallbackToSinglePaneInBookWithoutHinge) {
+                renderSinglePane()
+                return
             }
             val directionalGeometry = geometry?.resolveForLayoutDirection(layoutDirection)
             val leadingSizeDp = directionalGeometry?.let { with(density) { it.startSizePx.toDp() } }

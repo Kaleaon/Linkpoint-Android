@@ -2160,6 +2160,7 @@ fun WorldChatBar(
                                 colorScheme = cs,
                                 surfaceBackground = chatBarSurfaceConfig.containerColor,
                                 inputFocused = inputFocused,
+                                highContrast = look.highContrast,
                             ),
                             cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
                         )
@@ -3399,6 +3400,7 @@ private fun NearbyChatOverlayStrip(
                                 colorScheme = cs,
                                 surfaceBackground = look.panelSurface,
                                 inputFocused = false,
+                                highContrast = look.highContrast,
                             ),
                             cutSize = 5.dp,
                             armLength = 6.dp,
@@ -3540,6 +3542,7 @@ private fun WorldChatMiniFeed(
                 colorScheme = cs,
                 cutSize = pack.cornerMedium.coerceAtLeast(6.dp),
                 showTopEdgeTicks = false,
+                highContrast = look.highContrast,
             )
         }
 

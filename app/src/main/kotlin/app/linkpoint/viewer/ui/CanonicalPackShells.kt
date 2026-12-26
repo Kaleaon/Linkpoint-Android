@@ -747,33 +747,51 @@ internal data class CyberpunkShellChromeColors(
     val topBarDivider: Color,
 )
 
-internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors {
+internal fun resolveCyberpunkShellChromeColors(
+    cs: ColorScheme,
+    highContrast: Boolean = false,
+): CyberpunkShellChromeColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     val outerSurface = cs.surfaceContainerLowest
     val singleSurfaceBorder = ColorContrast.ensureMinContrast(
         cs.primary,
         cs.primaryContainer,
-        ColorContrast.WCAG_AA_CHROME,
+        chromeFloor,
     )
+    val baseContent = if (highContrast) {
+        ColorContrast.bestOnColor(
+            container = cs.primaryContainer,
+            preferred = cs.onPrimaryContainer,
+            alternate = cs.onSurface,
+            minRatio = textFloor,
+        )
+    } else {
+        cs.onPrimaryContainer
+    }
+    val baseContentMeetsFloor = ColorContrast.contrastRatio(baseContent, cs.primaryContainer) >= textFloor
     val (activeTabBorder, activeTabContainer, activeTabContent) = if (
-        ColorContrast.contrastRatio(singleSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
-        ColorContrast.contrastRatio(singleSurfaceBorder, outerSurface) >= ColorContrast.WCAG_AA_CHROME
+        baseContentMeetsFloor &&
+        ColorContrast.contrastRatio(singleSurfaceBorder, cs.primaryContainer) >= chromeFloor &&
+        ColorContrast.contrastRatio(singleSurfaceBorder, outerSurface) >= chromeFloor
     ) {
-        Triple(singleSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
+        Triple(singleSurfaceBorder, cs.primaryContainer, baseContent)
     } else {
         val dualSurfaceBorder = ColorContrast.ensureMinContrastAgainstBoth(
             cs.primary,
             cs.primaryContainer,
             outerSurface,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         )
         if (
-            ColorContrast.contrastRatio(dualSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
-            ColorContrast.contrastRatio(dualSurfaceBorder, outerSurface) >= ColorContrast.WCAG_AA_CHROME
+            baseContentMeetsFloor &&
+            ColorContrast.contrastRatio(dualSurfaceBorder, cs.primaryContainer) >= chromeFloor &&
+            ColorContrast.contrastRatio(dualSurfaceBorder, outerSurface) >= chromeFloor
         ) {
-            Triple(dualSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
+            Triple(dualSurfaceBorder, cs.primaryContainer, baseContent)
         } else {
-            val whiteAnchor = Color.White // guardrail-allow-hardcoded-color: WCAG luminance anchor
-            val blackAnchor = Color.Black // guardrail-allow-hardcoded-color: WCAG luminance anchor
+            val whiteAnchor = ColorContrast.WHITE
+            val blackAnchor = ColorContrast.BLACK
             val borderAnchor = if (
                 ColorContrast.contrastRatio(whiteAnchor, outerSurface) >=
                 ColorContrast.contrastRatio(blackAnchor, outerSurface)
@@ -782,22 +800,23 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
             } else {
                 blackAnchor
             }
+            val containerFloor = if (highContrast) maxOf(chromeFloor, textFloor) else chromeFloor
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 cs.primaryContainer,
                 borderAnchor,
-                ColorContrast.WCAG_AA_CHROME,
+                containerFloor,
             )
             val adjustedBorder = ColorContrast.ensureMinContrastAgainstBoth(
                 cs.primary,
                 adjustedContainer,
                 outerSurface,
-                ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
             val adjustedContent = ColorContrast.bestOnColor(
                 container = adjustedContainer,
                 preferred = cs.onPrimaryContainer,
                 alternate = cs.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             Triple(adjustedBorder, adjustedContainer, adjustedContent)
         }
@@ -810,17 +829,17 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
         inactiveTabBorder = ColorContrast.ensureMinContrast(
             cs.outlineVariant,
             cs.surfaceContainer,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
         railDivider = ColorContrast.ensureMinContrast(
             cs.primary,
             outerSurface,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
         topBarDivider = ColorContrast.ensureMinContrast(
             cs.primary,
             cs.surfaceContainerLow,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
     )
 }
@@ -888,7 +907,7 @@ internal fun CyberpunkShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val cyberpunkChrome = resolveCyberpunkShellChromeColors(cs)
+    val cyberpunkChrome = resolveCyberpunkShellChromeColors(cs, highContrast = state.look.highContrast)
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -1062,15 +1081,29 @@ internal fun CyberpunkShell(
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_cyberpunk_bar"),
                 ) {
+                    val cyberpunkBarHorizontalPadding = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp)
+                    val cyberpunkInterTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
+                    val cyberpunkTabHorizontalPadding = 2.dp
+                    val cyberpunkTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                    val cyberpunkNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                        items = NavDestination.COMPACT_ITEMS,
+                        labelStyle = cyberpunkTabLabelStyle,
+                        casing = ShellTabLabelCasing.UPPERCASE,
+                        barHorizontalPadding = cyberpunkBarHorizontalPadding,
+                        interTabSpacing = cyberpunkInterTabSpacing,
+                        tabHorizontalPadding = cyberpunkTabHorizontalPadding,
+                        availableWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp } ?: rememberWindowWidthDp(),
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            horizontal = cyberpunkBarHorizontalPadding,
                             vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                         ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(cyberpunkInterTabSpacing),
+                        scrollHorizontalArrangement = Arrangement.spacedBy(cyberpunkInterTabSpacing),
+                        forceScroll = cyberpunkNeedsOverflowScroll,
                         overflowFadeColor = cs.surfaceContainerLowest,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
@@ -1092,7 +1125,7 @@ internal fun CyberpunkShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = 6.dp,
-                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else cyberpunkTabHorizontalPadding,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -1106,8 +1139,7 @@ internal fun CyberpunkShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    style = cyberpunkTabLabelStyle,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -1134,12 +1166,12 @@ private fun CyberpunkRailTelemetryStrip(
     val borderColor = ColorContrast.ensureMinContrast(
         cs.primary,
         containerColor,
-        ColorContrast.WCAG_AA_CHROME,
+        state.look.chromeFloor,
     )
     val fpsColor = ColorContrast.ensureMinContrast(
         cs.primary,
         containerColor,
-        ColorContrast.WCAG_AA_TEXT,
+        state.look.textFloor,
     )
     val rawStatusColor = when {
         display.isHealthy -> extra.ok
@@ -1149,12 +1181,12 @@ private fun CyberpunkRailTelemetryStrip(
     val statusColor = ColorContrast.ensureMinContrast(
         rawStatusColor,
         containerColor,
-        ColorContrast.WCAG_AA_TEXT,
+        state.look.textFloor,
     )
     val regionColor = ColorContrast.ensureMinContrast(
         cs.onSurfaceVariant,
         containerColor,
-        ColorContrast.WCAG_AA_TEXT,
+        state.look.textFloor,
     )
     val monoStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = state.look.monoFontFamily,

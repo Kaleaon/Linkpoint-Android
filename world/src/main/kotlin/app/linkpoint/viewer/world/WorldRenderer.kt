@@ -1581,6 +1581,38 @@ class WorldRenderer(
     /** Callback invoked on the main thread with front-to-back diagnostic ray hits when [diagnosticPickMode] is true. */
     @Volatile override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
+    internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
+    internal var lastAppliedWireframeMode: Boolean = false
+
+    /** Binds either lazy LINES wireframe geometry or standard TRIANGLES geometry to a Filament RenderableManager.Builder. */
+    internal fun bindFaceGeometry(
+        builder: RenderableManager.Builder,
+        primIdx: Int,
+        face: GpuFace,
+        wireframe: Boolean,
+    ) {
+        if (wireframe) {
+            val wib = face.ensureWireframeIndexBuffer(engine)
+            if (wib != null && face.wireframeIndexCount > 0) {
+                builder.geometry(primIdx, RenderableManager.PrimitiveType.LINES, face.vb, wib, 0, face.wireframeIndexCount)
+                return
+            }
+        }
+        builder.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
+    }
+
+    /** Releases lazily-allocated wireframe IndexBuffers across all active drawn objects and caches. */
+    internal fun evictWireframeIndexBuffers() {
+        val activeFaces: MutableSet<GpuFace> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
+        for (d in drawn.values) {
+            activeFaces.addAll(d.faces)
+        }
+        staticInstancePool.collectActiveFaces(activeFaces)
+        for (face in activeFaces) {
+            face.destroyWireframeIndexBuffer(engine)
+        }
+    }
+
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         renderDebugFilter = transform(renderDebugFilter)
         forceSync = true
@@ -2991,11 +3023,18 @@ class WorldRenderer(
             ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
     }
 
+    internal val attachmentIsRiggedLookup: (SimObject) -> Boolean = { obj ->
+        drawn[obj.localId]?.isRiggedAttachment == true ||
+            (obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekIsRigged(it.assetId) } == true)
+    }
+
     internal val attachmentNameLookup: (SimObject) -> String? = { obj ->
         session.objectPropertiesFor(obj.localId, obj.fullId)?.name
     }
 
     internal fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? = sceneSyncDelegate.resolveBaseColorNoFetch(o, faceIndex)
+
+    internal fun isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean = sceneSyncDelegate.isPbrFaceVisibleNoFetch(o, faceIndex)
     internal class CachedPreparedStaticCandidate(
         val faces: List<GpuFace>,
         val materialInstances: List<MaterialInstance>,
@@ -3416,13 +3455,10 @@ class WorldRenderer(
                     safeMaterialNativeObject(templateMi) != 0L &&
                     templateMi.material.hasParameter("uInstanceColors")
                 ) {
-                    MaterialInstance.duplicate(templateMi).also { dup ->
-                        dup.setParameter("uUseInstanceColors", 1f)
-                        if (shaderPath.startsWith("prim_lit")) {
-                            materials.registerStaticBatchLitInstance(dup)
-                        } else {
-                            materials.registerStaticBatchUnlitInstance(dup)
-                        }
+                    materials.duplicateStaticBatchInstance(
+                        template = templateMi,
+                        isLit = shaderPath.startsWith("prim_lit"),
+                    ).also { dup ->
                         val _ = ownedMaterialInstances.add(dup)
                     }
                 } else {
@@ -3435,10 +3471,11 @@ class WorldRenderer(
                 .build(engine)
             val entity = EntityManager.get().create()
             tm.create(entity)
+            val wireframe = renderDebugFilter.showWireframe
             val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                bindFaceGeometry(b, primIdx, f, wireframe)
                 b.material(primIdx, boundMaterialInstances[faceIdx])
             }
             b.instances(count, instanceBuffer)
@@ -3464,7 +3501,7 @@ class WorldRenderer(
                 val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
-                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                    bindFaceGeometry(bb, primIdx, f, wireframe)
                     bb.material(primIdx, boundMaterialInstances[faceIdx])
                 }
                 bb.instances(count, bBuf)
@@ -3904,6 +3941,7 @@ class WorldRenderer(
                     beaconEntity = 0
                 }
                 destroyCategoryBeaconResources()
+                physicsOverlayRenderer.destroy(engine, scene)
                 beaconFace?.destroy(engine)
                 beaconFace = null
                 if (beaconUsesCustomFilamat) {

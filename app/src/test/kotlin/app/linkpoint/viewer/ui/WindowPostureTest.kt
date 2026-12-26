@@ -873,6 +873,31 @@ class WindowPostureTest {
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, activeHostSelection))
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, collapsedHostSelection))
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, null))
+
+        // Separating BOOK posture always blocks non-hinge-aware internal two-pane splits,
+        // even when the host side pane is collapsed or absent and container width is >= 600dp.
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+        )
+        val bookLayout = classifyWindowLayout(widthDp = 840f, heightDp = 900f, posture = bookPosture)
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(600.dp, collapsedHostSelection))
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(840.dp, collapsedHostSelection))
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(600.dp, null))
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(840.dp, null))
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(840.dp, activeHostSelection))
+        // OfflineBuildStudioScreen handles posture.isBook before canUseInternalTwoPaneSplit,
+        // so its hinge-aligned BOOK split stays intact.
+        assertEquals(
+            SplitCockpitMode.BOOK,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 840f,
+                posture = bookPosture,
+                windowLayoutClass = bookLayout,
+                splitSelection = collapsedHostSelection,
+            ),
+        )
     }
 
     @Test
