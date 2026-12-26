@@ -2540,7 +2540,7 @@
     <string name="world_build_studio_pbr_alpha_opaque">معتم</string>
     <string name="world_build_studio_pbr_alpha_rendering">الشفافية والعرض</string>
     <string name="world_build_studio_pbr_apply">التطبيق</string>
-    <string name="world_build_studio_pbr_apply_base_prompt">(أ) المادة الأساسية (UUID) فوقها لفتح أجهزة التحكم في التجاوز (PBR).</string>
+    <string name="world_build_studio_pbr_apply_base_prompt">اختر مادة أساسية من المخزون أو الصق معرّف UUID لمادة أساسية أعلاه لفتح عناصر التحكم بتجاوز PBR.</string>
     <string name="world_build_studio_pbr_apply_material">المادة التطبيقية</string>
     <string name="world_build_studio_pbr_base_color">بلور القاعدة</string>
     <string name="world_build_studio_pbr_base_material">المادة الأساسية</string>
@@ -5347,7 +5347,7 @@
     <string name="world_sound_stream_unsupported_url">عنوان URL للبث غير مدعوم (يجب أن يكون http:// أو https://)</string>
     <string name="world_sound_streaming_media">الوسائط المتدفقة: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(نسيج فقط، بدون رابط)</string>
-    <string name="world_sound_this_parcel_has_no_media">هذا الطرد ليس له مجرى إعلامي</string>
+    <string name="world_sound_this_parcel_has_no_media">لا تحتوي قطعة الأرض هذه على بث وسائط.</string>
     <string name="world_sound_track_copy">نسخ المقطع</string>
     <string name="world_sound_track_copy_cd">نسخ %1$s</string>
     <string name="world_sound_track_search">بحث عن المقطع</string>
