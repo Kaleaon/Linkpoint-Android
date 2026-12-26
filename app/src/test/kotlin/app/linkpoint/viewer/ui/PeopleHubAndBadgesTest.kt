@@ -173,8 +173,8 @@ class PeopleHubAndBadgesTest {
         val peopleSrc = File(uiDir(), "ui/PeopleScreens.kt").readText()
         val moreSrc = File(uiDir(), "ui/ContactsScreen.kt").readText()
         assertTrue("ThemedBottomSheet" in peopleSrc)
-        assertTrue("friend_more_" in peopleSrc)
+        assertTrue("testTagForPersonId(\"friend_more\"" in peopleSrc)
         assertTrue("people_hub_tab_" in peopleSrc)
-        assertTrue("contact_im_" in moreSrc)
+        assertTrue("testTagForContactId(\"contact_im\"" in moreSrc)
     }
 }

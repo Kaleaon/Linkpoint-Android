@@ -7,11 +7,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -182,15 +184,18 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
+            .performScrollToNode(hasTestTag("balance_dialog_open_transactions_button"))
         val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button")
-            .performScrollTo()
             .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
+            .performScrollToNode(hasTestTag("balance_dialog_buy_l_button"))
         val _ = composeRule.onNodeWithTag("balance_dialog_buy_l_button")
-            .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("balance_dialog_history_button")
-            .performScrollTo()
             .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
+            .performScrollToNode(hasTestTag("balance_dialog_open_transactions_button"))
         val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button").performClick()
         composeRule.waitForIdle()
 

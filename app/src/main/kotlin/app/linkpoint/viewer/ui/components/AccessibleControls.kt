@@ -104,7 +104,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -3407,23 +3407,32 @@ fun ThemedLabeledSlider(
     var editing by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
     var hadFocus by remember(editing) { mutableStateOf(false) }
+    var restoreChipFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
+    val valueChipFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(editing) {
+    LaunchedEffect(editing, restoreChipFocus) {
         if (editing) {
             focusRequester.requestFocus()
+        } else if (restoreChipFocus) {
+            restoreChipFocus = false
+            val _ = runCatching { valueChipFocusRequester.requestFocus() }
         }
     }
 
-    fun commitNumericDraft() {
+    fun commitNumericDraft(restoreFocusToChip: Boolean = false) {
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
-        // Clear focus explicitly: removing the field from composition does not
-        // reliably blur it, which left worldInput.textInputFocused stuck true.
-        focusManager.clearFocus(force = true)
+        // Exit editing so WorldTextInputFocusNode.onDetach() releases the focus lease; on explicit
+        // IME Done dismissal, return focus to the value chip instead of letting Android bounce
+        // default focus into sibling text inputs (such as BodyShapeStudio's search box).
+        if (restoreFocusToChip) {
+            restoreChipFocus = true
+        }
         editing = false
+        keyboardController?.hide()
         if (parsed != null) {
             config.onNumericCommit(parsed)
         }
@@ -3526,7 +3535,9 @@ fun ThemedLabeledSlider(
                     }
                     .onPreviewKeyEvent { keyEvent ->
                         if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
+                            restoreChipFocus = true
                             editing = false
+                            keyboardController?.hide()
                             true
                         } else {
                             false
@@ -3551,7 +3562,7 @@ fun ThemedLabeledSlider(
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(
-                        onDone = { commitNumericDraft() },
+                        onDone = { commitNumericDraft(restoreFocusToChip = true) },
                     ),
                     modifier = baseFieldModifier,
                 )
@@ -3563,6 +3574,7 @@ fun ThemedLabeledSlider(
                     enabled = enabled,
                     hasDefaultValue = defaultValue != null,
                     valueChipTestTag = valueChipTestTag,
+                    focusRequester = valueChipFocusRequester,
                     onEdit = {
                         draftText = AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
                         editing = true
@@ -3794,130 +3806,6 @@ internal fun resolveSliderNumericValueChipBorder(
     null
 } else {
     look.borderStroke(outlineColor)
-}
-
-@Composable
-private fun SliderNumericValueChip(
-    label: String,
-    chipDisplayText: String,
-    formattedValue: String,
-    enabled: Boolean,
-    hasDefaultValue: Boolean,
-    valueChipTestTag: String?,
-    onEdit: () -> Unit,
-    onResetToDefault: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
-    val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
-    val chipBorder = resolveSliderNumericValueChipBorder(
-        look = LocalLinkpointLook.current,
-        outlineColor = cs.outlineVariant,
-    )
-    if (hasDefaultValue) {
-        val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
-        val chipShape = MaterialTheme.shapes.medium
-        val chipInteractionSource = remember { MutableInteractionSource() }
-        val resolvedChipColors = rememberSliderNumericValueChipColors(enabled, cs, chipBorder)
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = chipShape,
-            containerColor = resolvedChipColors.containerColor,
-            contentColor = resolvedChipColors.contentColor,
-            border = resolvedChipColors.border,
-            modifier = Modifier
-                .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                )
-                .linkpointFocusRingIndicator(chipInteractionSource, shape = chipShape),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .defaultMinSize(
-                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    )
-                    // ui-audio-primitive: AccessibleActionTile wraps combinedClickable with UI audio
-                    .combinedClickable(
-                        interactionSource = chipInteractionSource,
-                        indication = LocalIndication.current,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = {
-                            if (enabled) {
-                                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                                onEdit()
-                            }
-                        },
-                        onDoubleClick = {
-                            if (enabled) {
-                                onResetToDefault()
-                            }
-                        },
-                    )
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = editCd
-                        stateDescription = formattedValue
-                        if (enabled) {
-                            customActions = listOf(
-                                CustomAccessibilityAction(resetActionLabel) {
-                                    onResetToDefault()
-                                    true
-                                },
-                            )
-                        }
-                    }
-                    .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier)
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
-            ) {
-                Text(
-                    text = chipDisplayText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    } else {
-        ThemedClickableSurface(
-            onClick = {
-                if (enabled) {
-                    onEdit()
-                }
-            },
-            enabled = enabled,
-            shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerHigh,
-            border = chipBorder,
-            modifier = Modifier
-                .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                )
-                .semantics {
-                    role = Role.Button
-                    contentDescription = editCd
-                    stateDescription = formattedValue
-                }
-                .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
-            ) {
-                Text(
-                    text = chipDisplayText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
 }
 
 @Composable
