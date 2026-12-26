@@ -365,7 +365,8 @@ internal class ViewerSessionMediaVoiceHandler(
             autoPilotLastProgressAtMs = 0L
             autoPilotBestVerticalDist = Float.POSITIVE_INFINITY
             autoPilotLastVerticalProgressAtMs = 0L
-            autoPilotFlightSuppressed = false
+            autoPilotFlightSuppression = null
+            autoPilotLastParcelAllowsFly = null
             autoPilotTrackedTargetX = Float.NaN
             autoPilotTrackedTargetY = Float.NaN
             autoPilotTrackedTargetZ = Float.NaN
