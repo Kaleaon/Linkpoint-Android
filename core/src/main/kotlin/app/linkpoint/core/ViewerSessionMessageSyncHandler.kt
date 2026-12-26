@@ -368,6 +368,7 @@ internal class ViewerSessionMessageSyncHandler(
                         }
                     }
                     for (replaced in replacedDialogs) {
+                        recordDialogHistory(replaced, ScriptDialogHistoryOutcome.SUPERSEDED)
                         resolveNotificationsByReference(
                             referenceId = scriptDialogRefId(replaced),
                             status = NotificationStatus.EXPIRED,
@@ -375,6 +376,7 @@ internal class ViewerSessionMessageSyncHandler(
                         )
                     }
                     recordScriptDialogNotification(queuedDialog)
+                    handleScriptDialogMacroIncoming(queuedDialog)
                 }
 
                 is Incoming.AlertMessage -> {

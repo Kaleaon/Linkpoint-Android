@@ -1098,6 +1098,7 @@
     <string name="world_action_attach_blocked_rlva">Indossamento bloccato da RLVa</string>
     <string name="world_action_attached_object">Indossato %1$s</string>
     <string name="world_action_backup_object_chip">Backup oggetto</string>
+    <string name="world_action_block_particle_owner">Blocca proprietario particelle</string>
     <string name="world_action_build_chip">Costruisci</string>
     <string name="world_action_buy_linden">Acquista L$%1$d</string>
     <string name="world_action_buy_linden_price">Acquista L$%1$d</string>
@@ -1111,6 +1112,8 @@
     <string name="world_action_object_blocked">Oggetto bloccato</string>
     <string name="world_action_object_unblocked">Oggetto sbloccato</string>
     <string name="world_action_owner_fallback">Proprietario</string>
+    <string name="world_action_particle_owner_blocked">Le particelle di %1$s saranno nascoste</string>
+    <string name="world_action_particle_owner_unblocked">Particelle di %1$s consentite</string>
     <string name="world_action_render_override_always_render">Renderizza sempre</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1164,6 +1167,7 @@
     <string name="world_action_texture_refresh">Aggiorna texture</string>
     <string name="world_action_touch_fallback">Tocca</string>
     <string name="world_action_touched_object">Oggetto toccato</string>
+    <string name="world_action_unblock_particle_owner">Sblocca proprietario particelle</string>
     <string name="world_action_unpack_chip">Estrai</string>
     <string name="world_always_run_locked_cd">Corsa continua bloccata da RLVa</string>
     <string name="world_always_run_off_cd">Corsa continua disattiva. Tocca per correre</string>
@@ -1834,6 +1838,21 @@
     <string name="world_build_rez_studio_plan_title">Rezza piano studio qui</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Carica texture locali referenziate</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promuovi le texture locali ad asset di griglia prima del rez; altrimenti gli UUID locali sintetici vengono rimossi.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">%1$d linkset è stato saltato perché un prim è ancora collegato a un\'altra radice.</item>
+        <item quantity="many">%1$d linkset sono stati saltati perché un prim è ancora collegato a un\'altra radice.</item>
+        <item quantity="other">%1$d linkset sono stati saltati perché un prim è ancora collegato a un\'altra radice.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">Impossibile confermare lo scollegamento di %1$d prim.</item>
+        <item quantity="many">Impossibile confermare lo scollegamento di %1$d prim.</item>
+        <item quantity="other">Impossibile confermare lo scollegamento di %1$d prim.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">Il collegamento di %1$d linkset non è stato confermato dal simulatore.</item>
+        <item quantity="many">Il collegamento di %1$d linkset non è stato confermato dal simulatore.</item>
+        <item quantity="other">Il collegamento di %1$d linkset non è stato confermato dal simulatore.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Selezione multipla e collegamento</string>
     <string name="world_build_section_prim_flags">Flag primitiva</string>
     <string name="world_build_section_prim_type_preset">Preset tipo primitiva</string>

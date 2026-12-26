@@ -1164,6 +1164,7 @@
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_backup_object_chip">نسخ احتياطي للكائن</string>
+    <string name="world_action_block_particle_owner">حظر مالك الجسيمات</string>
     <string name="world_action_build_chip">بناء</string>
     <string name="world_action_buy_linden">شراء &#x2066;L$%1$d&#x2069;</string>
     <string name="world_action_buy_linden_price">شراء بـ &#x2066;L$%1$d&#x2069;</string>
@@ -1177,6 +1178,8 @@
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_owner_fallback">المالك</string>
+    <string name="world_action_particle_owner_blocked">سيتم إخفاء الجسيمات من %1$s</string>
+    <string name="world_action_particle_owner_unblocked">تم السماح بالجسيمات من %1$s</string>
     <string name="world_action_render_override_always_render">عرض دائمًا</string>
     <string name="world_action_render_override_auto">تلقائي</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1233,6 +1236,7 @@
     <string name="world_action_texture_refresh">تحديث الخامات</string>
     <string name="world_action_touch_fallback">لمس</string>
     <string name="world_action_touched_object">تم لمس الكائن</string>
+    <string name="world_action_unblock_particle_owner">إلغاء حظر مالك الجسيمات</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
     <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
@@ -2089,6 +2093,30 @@
     <string name="world_build_rez_studio_plan_title">إنشاء خطة الاستوديو هنا</string>
     <string name="world_build_rez_studio_plan_upload_toggle">رفع الأنسجة المحلية المشار إليها</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">ترقية الأنسجة المحلية إلى أصول الشبكة قبل الإنشاء؛ وإلا تُزال معرفات UUID المحلية الاصطناعية.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="zero">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
+        <item quantity="one">تم تخطي مجموعة مرتبطة واحدة (%1$d) لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
+        <item quantity="two">تم تخطي مجموعتين مرتبطتين (%1$d) لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
+        <item quantity="few">تم تخطي %1$d مجموعات مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
+        <item quantity="many">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
+        <item quantity="other">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="zero">تعذر تأكيد فك ارتباط %1$d كائن.</item>
+        <item quantity="one">تعذر تأكيد فك ارتباط كائن واحد (%1$d).</item>
+        <item quantity="two">تعذر تأكيد فك ارتباط كائنين (%1$d).</item>
+        <item quantity="few">تعذر تأكيد فك ارتباط %1$d كائنات.</item>
+        <item quantity="many">تعذر تأكيد فك ارتباط %1$d كائنًا.</item>
+        <item quantity="other">تعذر تأكيد فك ارتباط %1$d كائن.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="zero">لم يؤكد المحاكي ربط %1$d مجموعة مرتبطة.</item>
+        <item quantity="one">لم يؤكد المحاكي ربط مجموعة مرتبطة واحدة (%1$d).</item>
+        <item quantity="two">لم يؤكد المحاكي ربط مجموعتين مرتبطتين (%1$d).</item>
+        <item quantity="few">لم يؤكد المحاكي ربط %1$d مجموعات مرتبطة.</item>
+        <item quantity="many">لم يؤكد المحاكي ربط %1$d مجموعة مرتبطة.</item>
+        <item quantity="other">لم يؤكد المحاكي ربط %1$d مجموعة مرتبطة.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">التحديد المتعدد والربط</string>
     <string name="world_build_section_prim_flags">خصائص العنصر الأولي</string>
     <string name="world_build_section_prim_type_preset">إعداد نوع العنصر الأولي</string>
