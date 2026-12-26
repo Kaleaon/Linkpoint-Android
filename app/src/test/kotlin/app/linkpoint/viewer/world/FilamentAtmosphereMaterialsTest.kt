@@ -99,7 +99,11 @@ class FilamentAtmosphereMaterialsTest {
         for (name in names) {
             val source = readCanonicalMat(name)
             val parsed = MatFileParser.parse(source)
-            assertTrue("$name must enable hardware depthCulling", parsed.depthCulling)
+            if (name == "god_rays.mat") {
+                assertFalse("$name must disable hardware depthCulling for foreground radial depth-occluded overlay", parsed.depthCulling)
+            } else {
+                assertTrue("$name must enable hardware depthCulling", parsed.depthCulling)
+            }
             assertEquals("$name must disable depthWrite", false, parsed.depthWrite)
             assertEquals("$name must use world vertex domain", "world", parsed.vertexDomain)
             val vertexCode = parsed.vertexCode
@@ -217,6 +221,13 @@ class FilamentAtmosphereMaterialsTest {
 
         val godRays = MatFileParser.parse(readCanonicalMat("god_rays.mat"))
         assertTrue(godRays.vertexCode!!.contains("getWorldCameraPosition() + p * 1030.0"))
+        assertFalse(godRays.depthCulling)
+        assertEquals(false, godRays.depthWrite)
+        assertEquals("add", godRays.blending)
+        assertTrue(godRays.parameters.any { it.name == "uSceneDepthMap" && it.type == "sampler2d" })
+        assertTrue(godRays.parameters.any { it.name == "uUseSceneDepth" })
+        assertTrue(godRays.parameters.any { it.name == "uDepthNear" })
+        assertTrue(godRays.parameters.any { it.name == "uDepthFar" })
         assertTrue(godRays.fragmentCode.contains("getNormalizedViewportCoord().xy"))
         assertTrue(godRays.fragmentCode.contains("if (materialParams.uRayStrength <= 0.005)"))
         assertTrue(godRays.fragmentCode.contains("0.0, 0.45"))

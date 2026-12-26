@@ -3712,6 +3712,7 @@ class WorldRenderer(
         force: Boolean = false,
     ) = environmentDelegate.applyParticleDepthBinding(slot, depthTexture, force)
     internal fun bindParticleSceneDepthMap(depthTexture: Texture?) = environmentDelegate.bindParticleSceneDepthMap(depthTexture)
+    internal fun bindGodRaysSceneDepthMap(depthTexture: Texture?) = environmentDelegate.bindGodRaysSceneDepthMap(depthTexture)
     internal fun unbindPlanarMirrorForNonMonoPass() = environmentDelegate.unbindPlanarMirrorForNonMonoPass()
     internal fun unbindWaterPlanarReflectionForNonMonoPass() = environmentDelegate.unbindWaterPlanarReflectionForNonMonoPass()
     internal fun applyReadyReflections() {

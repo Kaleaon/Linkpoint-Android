@@ -387,6 +387,9 @@ internal class WorldRendererHudDelegate(
             ) {
                 bindParticleSceneDepthMap(null)
             }
+            if (environmentRenderer.isGodRaysSceneDepthBoundTo(refractionPass.depthTexture)) {
+                bindGodRaysSceneDepthMap(null)
+            }
             refractionPass.releaseTarget()
             refractionPassLeft?.releaseTarget()
             refractionPassRight?.releaseTarget()
@@ -445,6 +448,9 @@ internal class WorldRendererHudDelegate(
             val boundParticleDepth = activeParticleSceneDepthTexture
             if (boundParticleDepth != null && boundParticleDepth === sceneDepthPass.depthTexture) {
                 bindParticleSceneDepthMap(null)
+            }
+            if (environmentRenderer.isGodRaysSceneDepthBoundTo(sceneDepthPass.depthTexture)) {
+                bindGodRaysSceneDepthMap(null)
             }
             if (sceneDepthPass.isReady) {
                 sceneDepthPass.releaseTarget()

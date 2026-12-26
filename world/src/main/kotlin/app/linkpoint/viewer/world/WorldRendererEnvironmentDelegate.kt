@@ -91,6 +91,20 @@ internal class WorldRendererEnvironmentDelegate(
             for (i in 0 until particleBatches.size) {
                 applyParticleDepthBinding(particleBatches[i], effective)
             }
+            if (depthTexture == null) {
+                environmentRenderer.bindGodRaysSceneDepthMap(null)
+            }
+        }
+    }
+
+    fun bindGodRaysSceneDepthMap(depthTexture: Texture?) {
+        with(host) {
+            val effective = resolveEffectiveParticleDepthTexture(depthTexture)
+            environmentRenderer.bindGodRaysSceneDepthMap(
+                depthTexture = effective,
+                near = CAMERA_NEAR,
+                far = CAMERA_FAR,
+            )
         }
     }
 

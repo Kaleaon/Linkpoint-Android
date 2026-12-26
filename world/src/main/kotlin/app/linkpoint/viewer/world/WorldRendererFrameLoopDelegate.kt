@@ -871,7 +871,7 @@ internal class WorldRendererFrameLoopDelegate(
                     moderateLoad = moderateLoad,
                 )
 
-            val particleSoftDepthAllowed = hasActiveParticlesThisFrame &&
+            val particleSoftDepthAllowed = (hasActiveParticlesThisFrame || environmentRenderer.isGodRaysActive) &&
                 postProcessingSupported &&
                 sceneDepthPass.hasViewportSize &&
                 shouldEnableParticleSoftDepthFade(
@@ -1060,11 +1060,13 @@ internal class WorldRendererFrameLoopDelegate(
                     redrawWaterPlanarReflection = redrawWaterPlanarReflection,
                     hasBoundParticleSceneDepthTexture = activeParticleSceneDepthTexture != null,
                     hasActiveParticles = hasActiveParticlesThisFrame,
+                    hasBoundGodRaysSceneDepthTexture = environmentRenderer.hasBoundGodRaysSceneDepth,
+                    hasActiveGodRays = environmentRenderer.isGodRaysActive,
                 )
             ) {
                 // Keep main-view depth unbound whenever RefractionPass redraws (preventing a
-                // depth read-write feedback loop) or when active particles need isolation during
-                // a redrawing probe, mirror, or water reflection pass.
+                // depth read-write feedback loop) or when consumers need isolation during a
+                // redrawing probe, mirror, or water reflection pass.
                 bindParticleSceneDepthMap(null)
             }
             WaterRefractionPassScope.renderMonoPasses(
@@ -1354,12 +1356,14 @@ internal class WorldRendererFrameLoopDelegate(
                             sceneDepthPass.isReady &&
                             sceneDepthPass.depthTexture != null &&
                             FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
+                        hasActiveGodRays = environmentRenderer.isGodRaysActive,
                     )
                     if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                         releaseSceneDepthTarget()
                     }
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
                         bindParticleSceneDepthMap(null)
+                        bindGodRaysSceneDepthMap(null)
                         sceneDepthPass.render(renderer)
                         sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
                         sceneDepthWasActive = true
@@ -1378,6 +1382,7 @@ internal class WorldRendererFrameLoopDelegate(
                         sceneDepthTexture = sceneDepthPass.depthTexture,
                     )
                     bindParticleSceneDepthMap(nextParticleDepth)
+                    bindGodRaysSceneDepthMap(if (environmentRenderer.isGodRaysActive) nextParticleDepth else null)
                     if (arCoreSessionActive) {
                         arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
                     }
