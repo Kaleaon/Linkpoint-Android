@@ -1262,6 +1262,8 @@ internal fun OfflineBuildStudioScreen(
             trimEventFlow = host?.buildStudioTrimEvent,
             registerAsActiveEngine = registerAsActiveEngine,
             unregisterAsActiveEngine = unregisterAsActiveEngine,
+            hasRequestedCameraPermission = host?.let { viewerHost -> { viewerHost.hasRequestedCameraPermission() } },
+            markCameraPermissionRequested = host?.let { viewerHost -> { viewerHost.markCameraPermissionRequested() } },
         )
     }
 

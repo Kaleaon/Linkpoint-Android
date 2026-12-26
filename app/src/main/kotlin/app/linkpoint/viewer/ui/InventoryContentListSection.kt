@@ -270,9 +270,11 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
                         isHighlighted = f.id == highlightedEntryId,
+                        isFocused = f.id == focusedEntryId,
                         busy = mutationBusy,
                         onOpen = {
                             clearActiveSelection()
@@ -322,6 +324,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = i.id in selectionState.selectedIds,
                         isHighlighted = i.id == highlightedEntryId,
+                        isFocused = i.id == focusedEntryId,
                         busy = mutationBusy,
                         enableCrossPaneDrag = enableCrossPaneDrag,
                         onPrimaryTap = { handlePrimaryItemTap(i) },

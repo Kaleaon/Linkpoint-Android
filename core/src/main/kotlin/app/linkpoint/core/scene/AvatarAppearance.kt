@@ -791,20 +791,79 @@ object AvatarAnimations {
         return null
     }
 
+    /**
+     * Classifies [activeAnimations] using only built-in Second Life locomotion UUIDs without
+     * allocating intermediate collections. Returns `null` when no built-in locomotion UUID is
+     * present (e.g. empty list or custom scripted HUD AO overrides).
+     */
+    fun classifyBuiltInOrNull(activeAnimations: List<UUID>, horizontalSpeedMps: Float): AvatarMotionPose? {
+        if (activeAnimations.isEmpty()) return null
+        var hasSitGround = false
+        var hasSit = false
+        var hasFly = false
+        var hasHover = false
+        var hasFall = false
+        var hasJump = false
+        var hasCrouch = false
+        var hasRun = false
+        var hasWalk = false
+        var hasGrounded = false
+        for (i in activeAnimations.indices) {
+            val id = activeAnimations[i]
+            if (id in SIT_GROUND_IDS) {
+                hasSitGround = true
+            } else if (id in SIT_IDS) {
+                hasSit = true
+            } else if (id in FLY_IDS || id in FLY_SLOW_IDS) {
+                hasFly = true
+            } else if (id in HOVER_IDS) {
+                hasHover = true
+            } else if (id in FALL_IDS) {
+                hasFall = true
+            } else if (id in JUMP_IDS || id in PRE_JUMP_IDS) {
+                hasJump = true
+            } else if (id in CROUCH_IDS || id in CROUCH_WALK_IDS) {
+                hasCrouch = true
+            } else if (id in RUN_IDS) {
+                hasRun = true
+            } else if (id in WALK_IDS) {
+                hasWalk = true
+            } else if (id in STAND_IDS || id in LAND_IDS || id in SOFT_LAND_IDS) {
+                hasGrounded = true
+            }
+        }
+        return when {
+            hasSitGround -> AvatarMotionPose.SIT_GROUND
+
+            hasSit -> AvatarMotionPose.SIT
+
+            hasFly -> AvatarMotionPose.FLY
+
+            hasHover -> AvatarMotionPose.HOVER
+
+            hasFall -> AvatarMotionPose.FALL
+
+            hasJump -> AvatarMotionPose.JUMP
+
+            hasCrouch -> AvatarMotionPose.CROUCH
+
+            hasRun -> AvatarMotionPose.RUN
+
+            hasWalk -> AvatarMotionPose.WALK
+
+            hasGrounded -> when {
+                horizontalSpeedMps > 3.6f -> AvatarMotionPose.RUN
+                horizontalSpeedMps > 0.25f -> AvatarMotionPose.WALK
+                else -> AvatarMotionPose.STAND
+            }
+
+            else -> null
+        }
+    }
+
     /** Classify the dominant posture from active simulator animations plus observed horizontal speed. */
     fun classify(activeAnimations: List<UUID>, horizontalSpeedMps: Float): AvatarMotionPose {
-        if (activeAnimations.isNotEmpty()) {
-            val active = activeAnimations.toHashSet()
-            if (active.any { it in SIT_GROUND_IDS }) return AvatarMotionPose.SIT_GROUND
-            if (active.any { it in SIT_IDS }) return AvatarMotionPose.SIT
-            if (active.any { it in FLY_IDS || it in FLY_SLOW_IDS }) return AvatarMotionPose.FLY
-            if (active.any { it in HOVER_IDS }) return AvatarMotionPose.HOVER
-            if (active.any { it in FALL_IDS }) return AvatarMotionPose.FALL
-            if (active.any { it in JUMP_IDS || it in PRE_JUMP_IDS }) return AvatarMotionPose.JUMP
-            if (active.any { it in CROUCH_IDS || it in CROUCH_WALK_IDS }) return AvatarMotionPose.CROUCH
-            if (active.any { it in RUN_IDS }) return AvatarMotionPose.RUN
-            if (active.any { it in WALK_IDS }) return AvatarMotionPose.WALK
-        }
+        classifyBuiltInOrNull(activeAnimations, horizontalSpeedMps)?.let { return it }
         return when {
             horizontalSpeedMps > 3.6f -> AvatarMotionPose.RUN
             horizontalSpeedMps > 0.25f -> AvatarMotionPose.WALK

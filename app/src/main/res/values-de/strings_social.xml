@@ -40,6 +40,8 @@
         <item quantity="other">%1$d ungelesen</item>
     </plurals>
     <string name="alt_monitor_you_label">Du</string>
+    <string name="camera_permission_recovery_ar_inspector_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zuzulassen und Objekte in AR zu platzieren und zu prüfen.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Kamerazugriff für den AR-Rauminspektor</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zum Aufnehmen von Live-Farben mit der Kamerapipette zuzulassen.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Kamerazugriff für Farbpipette</string>
     <string name="camera_permission_recovery_eep_lighting_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um Kamerazugriff zum Abtasten realer Beleuchtung für deinen EEP-Himmel zu erlauben.</string>

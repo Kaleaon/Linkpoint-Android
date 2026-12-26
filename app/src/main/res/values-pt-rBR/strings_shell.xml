@@ -111,6 +111,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Todos os filtros de gravidade estão desativados. Ative um nível ou limpe os filtros para ver os registros em buffer.</string>
     <string name="dest_grid_console_empty_filter_no_match">Nenhum registro em buffer corresponde aos filtros ativos de gravidade e busca.</string>
     <string name="dest_grid_console_empty_query_no_match">Nenhum registro em buffer corresponde a \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Nenhum registro de telemetria</string>
     <string name="dest_grid_console_errors_count">ERRO: %1$d</string>
     <string name="dest_grid_console_errors_empty">Nenhuma entrada de telemetria de erro registrada.</string>
     <string name="dest_grid_console_export_create_failed">O MediaStore recusou criar %1$s em Downloads.</string>
@@ -118,6 +119,7 @@
     <string name="dest_grid_console_export_unknown_error">Erro desconhecido</string>
     <string name="dest_grid_console_filter_label">Filtrar registros de telemetria</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_no_match_title">Nenhum registro correspondente</string>
     <string name="dest_grid_console_pause">PAUSAR</string>
     <string name="dest_grid_console_resume">RETOMAR</string>
     <plurals name="dest_grid_console_resume_buffered">
