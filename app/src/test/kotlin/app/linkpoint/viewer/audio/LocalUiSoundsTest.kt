@@ -2962,4 +2962,233 @@ class LocalUiSoundsTest {
         sounds.release()
         testScope.advanceUntilIdle()
     }
+
+    @Test
+    fun `onSettingsChanged stops active SoundPool streams and abandons focus when UI audio becomes disabled or inaudible`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 300_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = policyCoordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        // Start a SoundPool chime and verify it is active with focus held.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        testScope.runCurrent()
+        assertEquals(1, pool.playCalls.size)
+        val firstStreamId = pool.playCalls[0].streamId
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertTrue(pool.stoppedStreams.isEmpty())
+
+        // Disabling uiSoundsOn stops the active stream and abandons focus immediately.
+        val disabled = settings.value.copy(uiSoundsOn = false)
+        settings.value = disabled
+        sounds.onSettingsChanged(disabled)
+        testScope.runCurrent()
+        assertEquals(listOf(firstStreamId), pool.stoppedStreams)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(1, bridge.focusAbandonCount)
+
+        // Re-enable and start a second SoundPool chime, then drop uiSoundsVolume to 0f.
+        clock.advance(1_000L)
+        val reEnabled = settings.value.copy(uiSoundsOn = true, uiSoundsVolume = 0.7f)
+        settings.value = reEnabled
+        sounds.onSettingsChanged(reEnabled)
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        testScope.runCurrent()
+        assertEquals(2, pool.playCalls.size)
+        val secondStreamId = pool.playCalls[1].streamId
+        assertTrue(policyCoordinator.isFocusHeld)
+
+        val zeroVolume = reEnabled.copy(uiSoundsVolume = 0f)
+        settings.value = zeroVolume
+        sounds.onSettingsChanged(zeroVolume)
+        testScope.runCurrent()
+        assertEquals(listOf(firstStreamId, secondStreamId), pool.stoppedStreams)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(2, bridge.focusAbandonCount)
+
+        // Volume at MIN_AUDIBLE_VOLUME boundary also stops active playback.
+        clock.advance(1_000L)
+        val audible = zeroVolume.copy(uiSoundsVolume = 0.5f)
+        settings.value = audible
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        testScope.runCurrent()
+        assertEquals(3, pool.playCalls.size)
+        val thirdStreamId = pool.playCalls[2].streamId
+        assertTrue(policyCoordinator.isFocusHeld)
+
+        val atThreshold = audible.copy(uiSoundsVolume = LocalUiSounds.MIN_AUDIBLE_VOLUME)
+        settings.value = atThreshold
+        sounds.onSettingsChanged(atThreshold)
+        testScope.runCurrent()
+        assertEquals(listOf(firstStreamId, secondStreamId, thirdStreamId), pool.stoppedStreams)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(3, bridge.focusAbandonCount)
+
+        sounds.release()
+        testScope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `onSettingsChanged stops active custom tones and abandons focus when UI audio becomes disabled or inaudible`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 400_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = policyCoordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { ch ->
+                if (ch == BackgroundNotificationChannel.PRIVATE_IM) "content://media/internal/audio/media/99" else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // Start a custom notification tone and disable uiSoundsOn mid-playback.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers.size)
+        assertEquals(1, createdPlayers[0].startCount)
+        assertEquals(0, createdPlayers[0].stopCount)
+        assertEquals(0, createdPlayers[0].releaseCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+
+        val disabled = settings.value.copy(uiSoundsOn = false)
+        settings.value = disabled
+        sounds.onSettingsChanged(disabled)
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers[0].stopCount)
+        assertEquals(1, createdPlayers[0].releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(1, bridge.focusAbandonCount)
+
+        // Re-enable, start a second custom tone, and mute via uiSoundsVolume = 0f.
+        clock.advance(1_000L)
+        val reEnabled = disabled.copy(uiSoundsOn = true, uiSoundsVolume = 0.6f)
+        settings.value = reEnabled
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(2, createdPlayers.size)
+        assertEquals(1, createdPlayers[1].startCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+
+        val mutedVolume = reEnabled.copy(uiSoundsVolume = 0f)
+        settings.value = mutedVolume
+        sounds.onSettingsChanged(mutedVolume)
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers[1].stopCount)
+        assertEquals(1, createdPlayers[1].releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(2, bridge.focusAbandonCount)
+
+        sounds.release()
+        testScope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `onSettingsChanged is a no-op when masterMuted toggles, volume stays audible, or player is released`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterMuted = false, uiSoundsOn = true, uiSoundsVolume = 0.7f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 500_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = policyCoordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { ch ->
+                if (ch == BackgroundNotificationChannel.PRIVATE_IM) "content://media/internal/audio/media/42" else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // Start both a SoundPool chime and a custom notification tone.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(1, pool.playCalls.size)
+        assertEquals(1, createdPlayers.size)
+        assertTrue(policyCoordinator.isFocusHeld)
+
+        // Toggling masterMuted does not stop UI sounds or abandon focus (world audio is decoupled).
+        val worldMuted = settings.value.copy(masterMuted = true)
+        settings.value = worldMuted
+        sounds.onSettingsChanged(worldMuted)
+        testScope.runCurrent()
+        assertTrue(pool.stoppedStreams.isEmpty())
+        assertEquals(0, createdPlayers[0].stopCount)
+        assertEquals(0, createdPlayers[0].releaseCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(0, bridge.focusAbandonCount)
+
+        // Dragging uiSoundsVolume between audible nonzero values does not stop active playback.
+        val lowerAudible = worldMuted.copy(uiSoundsVolume = 0.25f)
+        settings.value = lowerAudible
+        sounds.onSettingsChanged(lowerAudible)
+        val slightlyAboveThreshold = lowerAudible.copy(uiSoundsVolume = 0.01f)
+        settings.value = slightlyAboveThreshold
+        sounds.onSettingsChanged(slightlyAboveThreshold)
+        testScope.runCurrent()
+        assertTrue(pool.stoppedStreams.isEmpty())
+        assertEquals(0, createdPlayers[0].stopCount)
+        assertEquals(0, createdPlayers[0].releaseCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(0, bridge.focusAbandonCount)
+
+        // Calling onSettingsChanged after release() is a safe no-op.
+        sounds.release()
+        testScope.runCurrent()
+        val stopsAfterRelease = pool.stoppedStreams.size
+        val abandonsAfterRelease = bridge.focusAbandonCount
+        sounds.onSettingsChanged(slightlyAboveThreshold.copy(uiSoundsOn = false))
+        sounds.onSettingsChanged(slightlyAboveThreshold.copy(uiSoundsVolume = 0f))
+        testScope.runCurrent()
+        assertEquals(stopsAfterRelease, pool.stoppedStreams.size)
+        assertEquals(abandonsAfterRelease, bridge.focusAbandonCount)
+    }
 }

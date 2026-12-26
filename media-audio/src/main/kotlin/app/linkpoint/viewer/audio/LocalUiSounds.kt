@@ -1109,6 +1109,18 @@ class LocalUiSounds constructor(
     }
 
     /**
+     * Notifies the player that [AudioSettings] changed, stopping active UI chimes, custom tones,
+     * pending loads, and audio focus leases immediately when UI audio becomes disabled or inaudible.
+     */
+    fun onSettingsChanged(settings: AudioSettings) {
+        val isReleased = synchronized(lock) { released }
+        if (isReleased) return
+        if (!settings.effectiveUiOn || settings.effectiveUiVolume <= MIN_AUDIBLE_VOLUME) {
+            stop()
+        }
+    }
+
+    /**
      * Stops active UI chimes, cancels pending playbacks and focus-release timers, and abandons
      * transient audio focus immediately when the app transitions to the background.
      */
