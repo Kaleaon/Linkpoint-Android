@@ -395,7 +395,8 @@ class RlvaEngine(
                     } else {
                         byObject[objectId]?.removeIf { it.contains(filter, ignoreCase = true) }
                         if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
-                        if ("setsphere".contains(filter, ignoreCase = true) || filter.contains("sphere", ignoreCase = true)) {
+                        // Only clear sphere parameters when the filter matches the actual restriction key.
+                        if ("setsphere".contains(filter, ignoreCase = true)) {
                             sphereParamsByObject.remove(objectId)
                         }
                     }
