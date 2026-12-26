@@ -862,84 +862,105 @@ fun WorldAoDrawer(
     }
 
     importResult?.let { result ->
-        ThemedDialog(
-            title = stringResource(R.string.world_world_ao_import_result_title),
-            onDismissRequest = { importResult = null },
-            modifier = Modifier.testTag("ao_import_result_dialog"),
-            scrollableBody = false,
-            confirmButton = {
-                ThemedButton(
-                    onClick = { importResult = null },
-                    modifier = Modifier.testTag("ao_import_result_done"),
-                ) { Text(stringResource(R.string.world_world_ao_done)) }
-            },
+        AoImportResultDialog(
+            setName = result.setName,
+            importedCount = result.importedCount,
+            populatedSlotCount = result.populatedSlotCount,
+            missingAnimations = result.missingAnimations,
+            onDismiss = { importResult = null },
+        )
+    }
+}
+
+@Composable
+internal fun AoImportResultDialog(
+    setName: String,
+    importedCount: Int,
+    populatedSlotCount: Int,
+    missingAnimations: List<String>,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedDialog(
+        title = stringResource(R.string.world_world_ao_import_result_title),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("ao_import_result_dialog"),
+        scrollableBody = false,
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("ao_import_result_done"),
+            ) { Text(stringResource(R.string.world_world_ao_done)) }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (result.importedCount > 0) {
-                    val animCountLabel =
-                        pluralStringResource(
-                            R.plurals.world_world_ao_animation_count,
-                            result.importedCount,
-                            result.importedCount,
+            if (importedCount > 0) {
+                val animCountLabel =
+                    pluralStringResource(
+                        R.plurals.world_world_ao_animation_count,
+                        importedCount,
+                        importedCount,
+                    )
+                val slotCountLabel =
+                    pluralStringResource(
+                        R.plurals.world_world_ao_slot_count,
+                        populatedSlotCount,
+                        populatedSlotCount,
+                    )
+                Text(
+                    text =
+                    stringResource(
+                        R.string.world_world_ao_import_summary,
+                        animCountLabel,
+                        slotCountLabel,
+                        setName,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.world_world_ao_import_none_matched, setName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.error,
+                )
+            }
+            if (missingAnimations.isNotEmpty()) {
+                Text(
+                    text =
+                    stringResource(
+                        R.string.world_world_ao_import_missing_heading,
+                        missingAnimations.size,
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Column(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 180.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ) {
+                    for (missingName in missingAnimations) {
+                        Text(
+                            text = "• $missingName",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
                         )
-                    val slotCountLabel =
-                        pluralStringResource(
-                            R.plurals.world_world_ao_slot_count,
-                            result.populatedSlotCount,
-                            result.populatedSlotCount,
-                        )
-                    Text(
-                        text =
-                        stringResource(
-                            R.string.world_world_ao_import_summary,
-                            animCountLabel,
-                            slotCountLabel,
-                            result.setName,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.world_world_ao_import_none_matched, result.setName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                    )
-                }
-                if (result.missingAnimations.isNotEmpty()) {
-                    Text(
-                        text =
-                        stringResource(
-                            R.string.world_world_ao_import_missing_heading,
-                            result.missingAnimations.size,
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
-                    )
-                    Column(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        for (missingName in result.missingAnimations) {
-                            Text(
-                                text = "• $missingName",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
                     }
-                    Text(
-                        text = stringResource(R.string.world_world_ao_import_missing_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
                 }
+                Text(
+                    text = stringResource(R.string.world_world_ao_import_missing_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
             }
         }
     }
