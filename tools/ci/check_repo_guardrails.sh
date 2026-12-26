@@ -4577,14 +4577,14 @@ else
   unless check_runs.include?("exit 1")
     errors << "publish.yml (job check-changes): must fail loud (exit 1) when unreleased non-docs changes are blocked"
   end
-  unless check_runs.include?("actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100")
-    errors << "publish.yml (job check-changes): must query ci.yml runs with branch=main&status=success&per_page=100 so cancelled runs do not hide green runs"
+  unless check_runs.include?("actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")
+    errors << "publish.yml (job check-changes): must query ci.yml runs for HEAD_SHA with branch=main&head_sha=${HEAD_SHA}&per_page=100"
   end
   if check_runs.include?("/commits?sha=")
-    errors << "publish.yml (job check-changes): must not rely on unpaginated /commits?sha= history scan; validate ancestry via /compare/ instead"
+    errors << "publish.yml (job check-changes): must not rely on unpaginated /commits?sha= history scan"
   end
-  unless check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}")
-    errors << "publish.yml (job check-changes): must validate candidate ancestry against HEAD_SHA via /compare/${candidate_sha}...${HEAD_SHA}"
+  if check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}") || check_runs.include?("SELECTED_SHA")
+    errors << "publish.yml (job check-changes): must not promote earlier ancestor commits; scheduled runs must target HEAD_SHA for SLSA OIDC parity"
   end
 end
 
@@ -4633,6 +4633,21 @@ if verify_job.is_a?(Hash)
   unless verify_runs.include?('!= "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule"')
     errors << "publish.yml (job verify): must allow verification_mode=reusable-verify for both workflow_dispatch and schedule events"
   end
+  has_verify_head_parity = verify_steps.any? do |step|
+    next false unless step.is_a?(Hash)
+    step_env = step["env"].is_a?(Hash) ? step["env"] : {}
+    run_text = step["run"].to_s
+    parity_idx = run_text.index('if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then')
+    mode_idx = run_text.index('if [ "${VERIFICATION_MODE:-}" = "reusable-verify" ]; then')
+    step_env["HEAD_SHA"].to_s.strip == "${{ github.sha }}" &&
+      step_env["TARGET_SHA"].to_s.strip == "${{ needs.check-changes.outputs.target_sha }}" &&
+      !parity_idx.nil? &&
+      !mode_idx.nil? &&
+      parity_idx < mode_idx
+  end
+  unless has_verify_head_parity
+    errors << "publish.yml (job verify): must enforce fail-closed target_sha == github.sha parity for all verification modes before branching on VERIFICATION_MODE"
+  end
 end
 
 %w[build build-wear].each do |job_id|
@@ -4654,11 +4669,49 @@ end
       end
     end
   end
+
+  build_cache_restore_steps = job_steps.select do |step|
+    next false unless step.is_a?(Hash)
+    uses = step["uses"].to_s
+    with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+    uses.start_with?("actions/cache/restore@") && with_cfg["path"].to_s.strip == "~/.gradle/caches/build-cache-1"
+  end
+  if build_cache_restore_steps.empty?
+    errors << "publish.yml (job #{job_id}): missing actions/cache/restore step for ~/.gradle/caches/build-cache-1"
+  else
+    build_cache_restore_steps.each do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_key = with_cfg["key"].to_s.strip
+      if !cache_key.include?("${{ needs.verify.outputs.target_sha }}") || cache_key.include?("${{ github.sha }}")
+        errors << "publish.yml (job #{job_id}): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }} (got #{with_cfg["key"].inspect})"
+      end
+    end
+  end
 end
 
 release_job = publish_jobs["release"]
 if release_job.is_a?(Hash)
   release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  attest_idx = release_steps.index do |step|
+    step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/attest-build-provenance@")
+  end
+  if attest_idx.nil?
+    errors << "publish.yml (job release): missing actions/attest-build-provenance step"
+  else
+    prior_steps = release_steps[0...attest_idx]
+    has_release_parity_guard = prior_steps.any? do |step|
+      next false unless step.is_a?(Hash)
+      step_env = step["env"].is_a?(Hash) ? step["env"] : {}
+      run_text = step["run"].to_s
+      step_env["TARGET_SHA"].to_s.strip == "${{ needs.verify.outputs.target_sha }}" &&
+        step_env["HEAD_SHA"].to_s.strip == "${{ github.sha }}" &&
+        run_text.include?('"$TARGET_SHA" != "$HEAD_SHA"') &&
+        run_text.include?("exit 1")
+    end
+    unless has_release_parity_guard
+      errors << "publish.yml (job release): must enforce fail-closed target_sha == github.sha parity before actions/attest-build-provenance"
+    end
+  end
   publish_release_steps = release_steps.select do |step|
     step.is_a?(Hash) && step["name"].to_s == "Publish GitHub Release"
   end

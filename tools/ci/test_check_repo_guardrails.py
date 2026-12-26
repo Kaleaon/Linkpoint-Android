@@ -1862,6 +1862,44 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_pub.returncode, 0)
         self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
 
+    def test_fails_when_publish_slsa_head_parity_or_build_cache_key_regresses(self) -> None:
+        cases = (
+            (
+                "verify_drops_head_parity",
+                '          if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then\n',
+                '          if false; then\n',
+                "publish.yml (job verify): must enforce fail-closed target_sha == github.sha parity for all verification modes",
+            ),
+            (
+                "release_drops_slsa_parity",
+                '          if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then\n            echo "ERROR: Refusing SLSA attestation',
+                '          if false; then\n            echo "ERROR: Refusing SLSA attestation',
+                "publish.yml (job release): must enforce fail-closed target_sha == github.sha parity before actions/attest-build-provenance",
+            ),
+            (
+                "build_reverts_cache_key_to_github_sha",
+                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+                "publish.yml (job build): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }}",
+            ),
+            (
+                "build_wear_reverts_cache_key_to_github_sha",
+                "key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}",
+                "publish.yml (job build-wear): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }}",
+            ),
+        )
+        for case_name, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                pub_path = fixture / ".github/workflows/publish.yml"
+                content = pub_path.read_text(encoding="utf-8")
+                self.assertIn(target, content, msg=f"Missing expected snippet for {case_name}")
+                pub_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+                res = self._run_guardrails(fixture)
+                self.assertNotEqual(res.returncode, 0, msg=f"Expected guardrail failure for {case_name}")
+                self.assertIn(expected_msg, res.stderr)
+
     def test_fails_when_core_workflows_drop_scoped_label_concurrency_or_job_guards(self) -> None:
         cases = (
             (
