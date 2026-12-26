@@ -793,6 +793,10 @@ fun evaluateStudioProjectPreflight(
                     primCount = members.size,
                     maxPrims = LinksetRules.MAX_LINKSET_PRIMS,
                 )
+                // The count blocker is sufficient. An imported project can contain up to
+                // 16,384 prims, so measuring every pair of an oversized group would make
+                // interactive preflight perform hundreds of millions of comparisons.
+                continue
             }
             if (members.size >= 2) {
                 val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(
