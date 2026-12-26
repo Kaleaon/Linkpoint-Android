@@ -4358,6 +4358,57 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     f"Expected parity check to report {rel_path} as uncovered when omitted, got: {uncovered}",
                 )
 
+    def test_ccache_matc_hardening_and_native_occlusion_wiring(self) -> None:
+        setup_ccache = self._load_workflow_yaml(".github/actions/setup-ccache/action.yml")
+        install_steps = [
+            step
+            for step in setup_ccache["runs"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "install-ccache"
+        ]
+        self.assertEqual(len(install_steps), 1)
+        self.assertIn("CCACHE_COMPILERCHECK=content", str(install_steps[0].get("run") or ""))
+
+        reusable = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
+        jobs = reusable["jobs"]
+
+        compile_steps = jobs["app-compile-debug"]["steps"]
+        compile_uses = [str(step.get("uses") or "") for step in compile_steps if isinstance(step, dict)]
+        self.assertIn("./.github/actions/setup-filament-matc", compile_uses)
+        compile_gradle = [
+            str(step.get("run") or "")
+            for step in compile_steps
+            if isinstance(step, dict) and step.get("id") == "app-compile-debug"
+        ]
+        self.assertEqual(len(compile_gradle), 1)
+        self.assertIn(":app:compileFilamentMaterials", compile_gradle[0])
+
+        checks_steps = jobs["app-checks"]["steps"]
+        checks_matc_steps = [
+            step
+            for step in checks_steps
+            if isinstance(step, dict) and step.get("uses") == "./.github/actions/setup-filament-matc"
+        ]
+        self.assertEqual(len(checks_matc_steps), 1)
+        self.assertEqual(
+            str(checks_matc_steps[0].get("if") or "").strip(),
+            "needs.detect-changes.outputs.filament_matc == 'true'",
+        )
+        checks_gradle = [
+            str(step.get("run") or "")
+            for step in checks_steps
+            if isinstance(step, dict) and step.get("id") == "app-checks"
+        ]
+        self.assertEqual(len(checks_gradle), 1)
+        self.assertIn(":app:testNativeOcclusion", checks_gradle[0])
+
+        spotless_apply = self._load_workflow_yaml(".github/workflows/spotless-apply.yml")
+        spotless_uses = [
+            str(step.get("uses") or "")
+            for step in spotless_apply["jobs"]["apply"]["steps"]
+            if isinstance(step, dict)
+        ]
+        self.assertNotIn("./.github/actions/setup-filament-matc", spotless_uses)
+
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
