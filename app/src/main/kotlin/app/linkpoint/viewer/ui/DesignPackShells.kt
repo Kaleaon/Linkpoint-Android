@@ -500,6 +500,7 @@ internal fun PipBoyConsoleShell(
                             modifier = Modifier
                                 .semantics { isTraversalGroup = true }
                                 .linkpointFocusable()
+                                // ui-audio-quiet: D-pad dock stepping delegates to destination selection callback
                                 .onKeyEvent { event ->
                                     if (event.type != KeyEventType.KeyDown) {
                                         false

@@ -2656,6 +2656,7 @@ fun SkinSlider(
 
     val sliderRipple = remember { ripple() }
     CompositionLocalProvider(LocalIndication provides sliderRipple) {
+        // ui-audio-primitive: SkinSlider wraps Material3 Slider for audio-aware ThemedSlider callers
         Slider(
             value = value,
             onValueChange = onValueChange,

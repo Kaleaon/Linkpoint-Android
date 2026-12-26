@@ -491,6 +491,7 @@ fun ThemedModalDialog(
     if (dimBehind) {
         RegisterBackdropBlurOverlay()
     }
+    // ui-audio-primitive: ThemedDialog wraps Compose Dialog with dialog open/close audio
     Dialog(
         onDismissRequest = {
             if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -566,6 +567,7 @@ fun ThemedModalDialog(
                             Box(
                                 modifier = if (safePane.isConstrained && properties.dismissOnClickOutside) {
                                     Modifier.pointerInput(Unit) {
+                                        // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
                                         detectTapGestures {}
                                     }
                                 } else {
@@ -867,6 +869,7 @@ internal fun ThemedDialog(
     }
 
     RegisterBackdropBlurOverlay()
+    // ui-audio-primitive: ThemedAlertDialog wraps Compose Dialog with dialog open/close audio
     Dialog(
         onDismissRequest = {
             if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -960,6 +963,7 @@ internal fun ThemedDialog(
                         .then(
                             if (safePane.isConstrained) {
                                 Modifier.pointerInput(Unit) {
+                                    // ui-audio-quiet: consumes interior alert dialog taps so backdrop scrim does not dismiss
                                     detectTapGestures {}
                                 }
                             } else {

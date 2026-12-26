@@ -628,6 +628,7 @@ fun ThemedButton(
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         when (variant) {
+            // ui-audio-primitive: ThemedButton PRIMARY variant wraps Material3 Button with UI audio
             ThemedButtonVariant.PRIMARY -> Button(
                 onClick = wrappedOnClick,
                 modifier = sizedModifier,
@@ -640,6 +641,7 @@ fun ThemedButton(
                 content = content,
             )
 
+            // ui-audio-primitive: ThemedButton TONAL variant wraps Material3 FilledTonalButton with UI audio
             ThemedButtonVariant.TONAL -> FilledTonalButton(
                 onClick = wrappedOnClick,
                 modifier = sizedModifier,
@@ -652,6 +654,7 @@ fun ThemedButton(
                 content = content,
             )
 
+            // ui-audio-primitive: ThemedButton OUTLINED variant wraps Material3 OutlinedButton with UI audio
             ThemedButtonVariant.OUTLINED -> OutlinedButton(
                 onClick = wrappedOnClick,
                 modifier = sizedModifier,
@@ -664,6 +667,7 @@ fun ThemedButton(
                 content = content,
             )
 
+            // ui-audio-primitive: ThemedButton TEXT variant wraps Material3 TextButton with UI audio
             ThemedButtonVariant.TEXT -> TextButton(
                 onClick = wrappedOnClick,
                 modifier = sizedModifier,
@@ -1999,6 +2003,7 @@ fun ThemedChip(
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (selected != null) {
+            // ui-audio-primitive: ThemedFilterChip wraps Material3 FilterChip with UI audio
             FilterChip(
                 selected = selected,
                 onClick = {
@@ -2047,6 +2052,7 @@ fun ThemedChip(
                 },
             )
         } else {
+            // ui-audio-primitive: ThemedAssistChip wraps Material3 AssistChip with UI audio
             AssistChip(
                 onClick = {
                     if (playInteractionSound) {
@@ -2280,6 +2286,7 @@ fun ThemedSwitch(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
+                // ui-audio-primitive: ThemedSwitch wraps Compose toggleable with toggle UI audio
                 .toggleable(
                     value = checked,
                     interactionSource = interactionSource,
@@ -2333,6 +2340,7 @@ fun ThemedCheckbox(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
+                // ui-audio-primitive: ThemedCheckbox wraps Compose toggleable with toggle UI audio
                 .toggleable(
                     value = checked,
                     interactionSource = interactionSource,
@@ -2902,6 +2910,7 @@ fun ThemedTab(
         }
     }
     CompositionLocalProvider(LocalFocusRingShape provides look.navIndicatorShape) {
+        // ui-audio-primitive: ThemedTab wraps Material3 Tab with selection UI audio
         Tab(
             selected = selected,
             onClick = {
@@ -4301,6 +4310,7 @@ fun ThemedCard(
         val performUiAudio = rememberUiAudioPerformer()
         val interactionSource = remember { MutableInteractionSource() }
         CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
+            // ui-audio-primitive: ThemedClickableSurface wraps clickable Surface with UI audio
             Surface(
                 onClick = {
                     if (playInteractionSound) {
@@ -4479,6 +4489,7 @@ fun ThemedIconButton(
 
     CompositionLocalProvider(LocalFocusRingShape provides buttonShape) {
         if (checked != null) {
+            // ui-audio-primitive: ThemedIconToggleButton wraps Material3 IconToggleButton with toggle UI audio
             IconToggleButton(
                 checked = checked,
                 onCheckedChange = {
@@ -4505,6 +4516,7 @@ fun ThemedIconButton(
             Box(
                 modifier = sizedModifier
                     .clip(buttonShape)
+                    // ui-audio-primitive: ThemedIconButton custom skin path wraps clickable with UI audio
                     .clickable(
                         interactionSource = resolvedInteractionSource,
                         indication = LocalIndication.current,
@@ -4522,6 +4534,7 @@ fun ThemedIconButton(
                 CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
             }
         } else {
+            // ui-audio-primitive: ThemedIconButton wraps Material3 IconButton with UI audio
             IconButton(
                 onClick = {
                     if (playInteractionSound) {
@@ -4744,6 +4757,7 @@ fun ThemedFilledTonalIconButton(
         )
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
+        // ui-audio-primitive: ThemedFilledTonalIconButton wraps Material3 FilledTonalIconButton with UI audio
         FilledTonalIconButton(
             onClick = {
                 if (playInteractionSound) {
@@ -5039,6 +5053,7 @@ fun ThemedDropdownMenu(
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    // ui-audio-primitive: ThemedDropdownMenu wraps Material3 DropdownMenu with menu audio
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = {
@@ -5139,6 +5154,7 @@ fun ThemedPopup(
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    // ui-audio-primitive: ThemedPopup wraps Compose Popup with overlay audio
     Popup(
         alignment = alignment,
         offset = offset,
@@ -5192,6 +5208,7 @@ fun ThemedExposedDropdownMenuBox(
     val performUiAudio = rememberUiAudioPerformer()
     val currentExpanded by rememberUpdatedState(expanded)
     val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
+    // ui-audio-primitive: ThemedExposedDropdownMenuBox wraps Material3 ExposedDropdownMenuBox with menu audio
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { nextExpanded ->
@@ -5259,6 +5276,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    // ui-audio-primitive: ThemedExposedDropdownMenu wraps Material3 ExposedDropdownMenu with menu audio
     ExposedDropdownMenu(
         expanded = expanded,
         onDismissRequest = {
@@ -5357,6 +5375,7 @@ fun ThemedDropdownMenuItem(
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)
 
     CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
+        // ui-audio-primitive: ThemedDropdownMenuItem wraps Material3 DropdownMenuItem with UI audio
         DropdownMenuItem(
             text = text,
             onClick = {
@@ -5523,6 +5542,7 @@ fun ThemedClickableSurface(
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = style.shape)
 
     CompositionLocalProvider(LocalFocusRingShape provides style.shape) {
+        // ui-audio-primitive: ThemedClickableCard wraps clickable Surface with UI audio
         Surface(
             onClick = {
                 if (playInteractionSound) {
@@ -5799,6 +5819,7 @@ fun RowScope.ThemedNavigationBarItem(
     suppressWhenSelected: Boolean = true,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    // ui-audio-primitive: ThemedNavigationBarItem wraps Material3 NavigationBarItem with nav UI audio
     NavigationBarItem(
         selected = selected,
         onClick = {
@@ -5841,6 +5862,7 @@ fun ThemedNavigationRailItem(
     suppressWhenSelected: Boolean = true,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    // ui-audio-primitive: ThemedNavigationRailItem wraps Material3 NavigationRailItem with nav UI audio
     NavigationRailItem(
         selected = selected,
         onClick = {
