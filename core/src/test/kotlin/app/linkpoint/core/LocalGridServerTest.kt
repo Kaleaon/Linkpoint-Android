@@ -6656,18 +6656,9 @@ class LocalGridServerTest {
             val agentId = UUID.fromString(login.agentId)
             session.connect(login)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
-            // Ensure RegionHandshake and initial avatar spawn ObjectUpdate have been processed
-            // (past the initial LayerData burst) before issuing a same-region teleport.
-            val _ = session.region.awaitState(what = "local region handshake") {
-                it?.name == LocalGridServer.REGION_NAME && it.handle != 0L
-            }
-            val _ = session.scene.awaitSceneValue(what = "initial avatar spawn ObjectUpdate") {
-                it.findByFullId(agentId)
-            }
-
             // CONNECTED waits for AgentMovementComplete, but the server sends the
             // RegionHandshake and initial scene afterward. Establish the local-region
-            // routing and scene baseline before issuing the named-region teleport.
+            // routing, scene baseline, and spawn position before issuing the named-region teleport.
             val _ = session.region.awaitStateValue(what = "initial local region handshake") { region ->
                 region?.takeIf {
                     it.handle == LocalGridServer.LOCAL_REGION_HANDLE && it.name == LocalGridServer.REGION_NAME
@@ -6685,6 +6676,9 @@ class LocalGridServerTest {
                     null
                 }
             }
+            val _ = session.agentPosition.awaitStateValue(what = "initial spawn position") { pos ->
+                pos?.takeIf { hypot(it.x - LocalGridServer.SPAWN_X, it.y - LocalGridServer.SPAWN_Y) <= 0.5f }
+            }
 
             // Teleport directly into the rotated child wall center at world (130, 131, terrain + 1).
             val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
@@ -6700,31 +6694,17 @@ class LocalGridServerTest {
                 rotation = childWorldRot,
             )
 
-            var landedPos: Vec3? = null
-            repeat(5) {
-                if (landedPos == null) {
-                    session.teleport(
-                        LocalGridServer.REGION_NAME,
-                        childWorldPos.x,
-                        childWorldPos.y,
-                        terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
-                    )
-                    landedPos = runCatching {
-                        session.scene.awaitSceneValue(
-                            timeoutMs = 2_000L,
-                            what = "avatar landed clear of rotated child wall",
-                        ) { scene ->
-                            val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
-                            if (hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) > 0.5f) {
-                                me.position
-                            } else {
-                                null
-                            }
-                        }
-                    }.getOrNull()
-                }
+            session.teleport(
+                LocalGridServer.REGION_NAME,
+                childWorldPos.x,
+                childWorldPos.y,
+                terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            )
+            // TeleportLocal reliably reports the simulator's resolved landing. The preceding
+            // scene ObjectUpdate is unreliable, and a stationary avatar need not emit it again.
+            val landed = session.agentPosition.awaitStateValue(what = "avatar landed clear of rotated child wall") { pos ->
+                pos?.takeIf { hypot(it.x - LocalGridServer.SPAWN_X, it.y - LocalGridServer.SPAWN_Y) > 0.5f }
             }
-            val landed = requireNotNull(landedPos) { "Timed out awaiting avatar landed clear of rotated child wall" }
             assertFalse(
                 "Teleport landing must not intersect the rotated linkset child OBB",
                 LocalSimPhysics.intersectsAnyCollider(
