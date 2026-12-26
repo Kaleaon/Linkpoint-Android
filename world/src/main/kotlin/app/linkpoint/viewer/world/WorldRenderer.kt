@@ -1326,7 +1326,11 @@ class WorldRenderer(
     @Volatile override var cubemapPoseOverride: CameraPose? = null
         set(value) {
             if (field != value) {
+                val previousPose = field
                 field = value
+                if (WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(previousPose, value)) {
+                    qualityPostDirty = true
+                }
                 if (cubemapCapture.onPoseOverrideChanged(value)) {
                     forceSync = true
                     framePacing.resetPresentedTimestamp()
@@ -2310,6 +2314,7 @@ class WorldRenderer(
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     internal var appliedPostFxCapped: Boolean = false
+    internal var appliedCubemapCaptureActive: Boolean = false
     internal var lastBudgetAllowSecondaryMaps: Boolean = true
     internal var sunShadowsDirty: Boolean = false
 
@@ -3372,10 +3377,7 @@ class WorldRenderer(
                         if (shaderPath.startsWith("prim_lit")) {
                             materials.registerStaticBatchLitInstance(dup)
                         } else {
-                            materials.registerStaticBatchUnlitInstance(
-                                dup,
-                                hasWaterFog = WorldRenderOptimization.isBlendShaderPath(shaderPath),
-                            )
+                            materials.registerStaticBatchUnlitInstance(dup)
                         }
                         val _ = ownedMaterialInstances.add(dup)
                     }
