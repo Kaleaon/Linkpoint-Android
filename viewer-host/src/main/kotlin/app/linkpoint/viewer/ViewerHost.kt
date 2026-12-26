@@ -3080,6 +3080,8 @@ class ViewerHost(
     val eventReadyKitCoordinator = EventReadyKitCoordinator(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
+        currentGridScope = { prefs.resolveGridScope(activeGridCacheKey.value) },
+        normalizeGridScope = prefs::resolveGridScope,
         currentRegionFlow = session.region,
         equipOutfit = { folderId, awaitWearablesSync ->
             shortcutOutfitEquipCoordinator.launchEquip(
@@ -9863,6 +9865,7 @@ class ViewerHost(
         voiceLiveCaptions.resetForDisconnect()
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
+        eventReadyKitCoordinator.cancelAll()
         withStreamingCacheResetLocked(
             resetStreamingCache = true,
             audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
@@ -11424,6 +11427,7 @@ class ViewerHost(
         return dispatchReminderAction(
             slurl = trimmedUri.ifEmpty { persistedReminder?.slurl.orEmpty() },
             reminder = persistedReminder,
+            expectedGridScopeOverride = normalizedReminderScope.ifEmpty { null },
         )
     }
 
@@ -11436,17 +11440,20 @@ class ViewerHost(
         val _ = dispatchReminderAction(
             slurl = prompt.slurl,
             reminder = persistedReminder,
+            expectedGridScopeOverride = prompt.activeGridScope,
         )
     }
 
     private fun dispatchReminderAction(
         slurl: String,
         reminder: ScheduledEventReminder?,
+        expectedGridScopeOverride: String? = null,
     ): Boolean {
         if (reminder != null && reminder.hasReadyKit) {
             val _ = eventReadyKitCoordinator.launch(
                 reminder = reminder,
                 slurlOverride = slurl.takeIf { it.isNotBlank() },
+                expectedGridScope = expectedGridScopeOverride,
             )
             return true
         }
@@ -16157,7 +16164,8 @@ class ViewerHost(
         )
     }
 
-    private fun finishCustomGridUpdate(
+    @androidx.annotation.VisibleForTesting
+    fun finishCustomGridUpdate(
         existingGrid: Grid,
         updatedGrid: Grid,
         updatedList: List<Grid>,
@@ -16181,6 +16189,7 @@ class ViewerHost(
                 context = app,
                 gridScope = oldCacheKey,
             )
+            eventReadyKitCoordinator.cancelQueuedForGridScopes(setOf(oldCacheKey))
             if (isSelectedOrActive) {
                 if (!isLindenSessionActiveOrReconnecting()) {
                     retainedGrid = null
@@ -16359,6 +16368,9 @@ class ViewerHost(
                     gridScope = removedCacheKey,
                     additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
                 )
+                eventReadyKitCoordinator.cancelQueuedForGridScopes(
+                    setOf(removedCacheKey, cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+                )
             } else {
                 val aliasScopes = buildSet {
                     if (cleanKey != removedCacheKey) add(cleanKey)
@@ -16371,6 +16383,7 @@ class ViewerHost(
                         gridScope = aliasScopes.first(),
                         additionalScopes = aliasScopes.drop(1).toSet(),
                     )
+                    eventReadyKitCoordinator.cancelQueuedForGridScopes(aliasScopes)
                 }
             }
             customGrids.value = updated

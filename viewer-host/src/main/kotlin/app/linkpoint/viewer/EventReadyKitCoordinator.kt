@@ -36,6 +36,8 @@ import java.util.UUID
 class EventReadyKitCoordinator(
     private val scope: CoroutineScope,
     private val isConnected: () -> Boolean,
+    private val currentGridScope: () -> String,
+    private val normalizeGridScope: (String) -> String,
     private val currentRegionFlow: StateFlow<RegionInfo?>,
     private val equipOutfit: (folderId: UUID, awaitWearablesSync: Boolean) -> Job,
     private val findLookPreset: (presetId: String) -> SavedLookPreset?,
@@ -62,6 +64,7 @@ class EventReadyKitCoordinator(
     private data class QueuedLaunch(
         val reminder: ScheduledEventReminder,
         val slurlOverride: String?,
+        val expectedGridScope: String,
     )
 
     private data class TargetLocation(
@@ -90,11 +93,17 @@ class EventReadyKitCoordinator(
     fun launch(
         reminder: ScheduledEventReminder,
         slurlOverride: String? = null,
+        expectedGridScope: String? = null,
     ): Job? {
         if (!reminder.hasReadyKit) return null
+        val normalizedExpectedScope = normalizeOptionalScope(expectedGridScope ?: reminder.gridScope)
         if (!isConnected()) {
             val previous = synchronized(lock) {
-                queuedLaunch = QueuedLaunch(reminder = reminder, slurlOverride = slurlOverride)
+                queuedLaunch = QueuedLaunch(
+                    reminder = reminder,
+                    slurlOverride = slurlOverride,
+                    expectedGridScope = normalizedExpectedScope,
+                )
                 val prev = activeJob
                 activeJob = null
                 prev
@@ -115,6 +124,8 @@ class EventReadyKitCoordinator(
     /**
      * Flushes any cold-start queued Ready Kit once the session reaches `CONNECTED`, ensuring
      * [ShortcutOutfitEquipCoordinator.launchEquip] waits for `AgentWearablesUpdate` sync first.
+     * Drops the queued launch if its non-blank [QueuedLaunch.expectedGridScope] does not match
+     * the currently connected grid scope.
      */
     fun onConnected(): Job? {
         val pending = synchronized(lock) {
@@ -123,11 +134,44 @@ class EventReadyKitCoordinator(
             next
         } ?: return null
         if (!isConnected()) return null
+        if (pending.expectedGridScope.isNotEmpty()) {
+            val activeScope = normalizeOptionalScope(currentGridScope())
+            if (!pending.expectedGridScope.equals(activeScope, ignoreCase = true)) {
+                return null
+            }
+        }
         return startExecution(
             reminder = pending.reminder,
             slurlOverride = pending.slurlOverride,
             awaitWearablesSync = true,
         )
+    }
+
+    /**
+     * Clears any queued cold-start Ready Kit whose normalized [QueuedLaunch.expectedGridScope]
+     * matches one of [scopes]. Preserves active jobs and queued launches belonging to other grids.
+     */
+    fun cancelQueuedForGridScopes(scopes: Set<String>) {
+        if (scopes.isEmpty()) return
+        val normalizedScopes = scopes.mapNotNull { raw ->
+            normalizeOptionalScope(raw).takeIf { it.isNotEmpty() }
+        }
+        if (normalizedScopes.isEmpty()) return
+        synchronized(lock) {
+            val pending = queuedLaunch ?: return
+            val pendingScope = pending.expectedGridScope
+            if (pendingScope.isNotEmpty() &&
+                normalizedScopes.any { it.equals(pendingScope, ignoreCase = true) }
+            ) {
+                queuedLaunch = null
+            }
+        }
+    }
+
+    private fun normalizeOptionalScope(rawScope: String): String {
+        val trimmed = rawScope.trim()
+        if (trimmed.isEmpty()) return ""
+        return normalizeGridScope(trimmed).trim()
     }
 
     /** Cancels any in-flight Ready Kit job (e.g. on disconnect) without discarding a queued cold-start kit. */
