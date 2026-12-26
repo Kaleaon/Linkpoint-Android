@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.JoystickContrastColors
@@ -152,7 +155,13 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     colorScheme: ColorScheme,
     isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.background) > 0.35,
     trackOutline: Color = colorScheme.outlineVariant,
+    highContrast: Boolean = false,
 ): PipBoyRuntimeContrastTokens {
+    val chromeFloor = if (highContrast) {
+        LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_CHROME
+    }
     val bg = colorScheme.background.copy(alpha = 1f)
     val surface = colorScheme.surface.copy(alpha = 1f)
     val primary = colorScheme.primary.copy(alpha = 1f)
@@ -166,19 +175,19 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val incomingRowBorder = ColorContrast.ensureMinContrast(
         fg = incomingBorderSeed,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val outgoingHistoricalBorderSeed = ColorContrast.blend(bg, primary, if (isLight) 0.82f else 0.52f)
     val outgoingHistoricalRowBorder = ColorContrast.ensureMinContrast(
         fg = outgoingHistoricalBorderSeed,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val outgoingLiveBorderSeed = ColorContrast.blend(bg, primary, if (isLight) 0.94f else 0.65f)
     val outgoingLiveRowBorder = ColorContrast.ensureMinContrast(
         fg = outgoingLiveBorderSeed,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val incomingHistoricalRowFill = ColorContrast.compositeOver(
@@ -224,7 +233,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val linkGaugeEmptyBar = ColorContrast.ensureMinContrastAgainstAll(
         fg = gaugeEmptySeed,
         backgrounds = gaugeBackdrops,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val mapTerrainScrim = pipBoyMapTerrainScrimColor(
@@ -237,17 +246,17 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val scopeCardinalTick = ColorContrast.ensureMinContrast(
         fg = primary,
         bg = scopeHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val scopeMinorTick = ColorContrast.ensureMinContrast(
         fg = ColorContrast.compositeOver(trackOutline, scopeHalo),
         bg = scopeHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val scopeCrosshair = ColorContrast.ensureMinContrast(
         fg = ColorContrast.compositeOver(trackOutline.copy(alpha = PIP_BOY_CROSSHAIR_ALPHA), scopeHalo),
         bg = scopeHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val inactiveBorder = ColorContrast.ensureMinContrastAgainstAll(
@@ -257,7 +266,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
             fraction = if (isLight) 0.72f else 0.55f,
         ),
         backgrounds = chromeSurfaces,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val sectionDivider = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(
@@ -266,7 +275,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
             fraction = if (isLight) 0.68f else 0.48f,
         ),
         backgrounds = chromeSurfaces,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val telemetryIdleBar = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(
@@ -275,7 +284,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
             fraction = if (isLight) 0.68f else 0.45f,
         ),
         backgrounds = chromeSurfaces,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val badgeBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(
@@ -284,7 +293,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
             fraction = if (isLight) 0.72f else 0.60f,
         ),
         backgrounds = chromeSurfaces,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     return PipBoyRuntimeContrastTokens(
@@ -561,11 +570,13 @@ internal fun PipBoyHeaderTelemetryRule(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-    )
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
     val opaqueSurface = surfaceBackground.copy(alpha = 1f)
     val resolvedAccent = resolvePipBoyTacticalAccentColor(
         accentColor = accentColor,
@@ -909,6 +920,7 @@ internal fun PipBoyTerminalLogRow(
     actionsRowTestTag: String,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
+    border: BorderStroke? = null,
     badges: (@Composable RowScope.() -> Unit)? = null,
     bodyContent: @Composable () -> Unit,
 ) {
@@ -916,11 +928,14 @@ internal fun PipBoyTerminalLogRow(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-    )
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = look.highContrast,
+        )
+    }
     val effectiveContainerColor = when {
         isKeywordMatch -> containerColor
         isOutgoing && isHistorical -> contrastTokens.outgoingHistoricalRowFill
@@ -936,9 +951,23 @@ internal fun PipBoyTerminalLogRow(
         else -> contrastTokens.incomingRowBorder
     }
     val borderWidth = if (isActiveSearchMessage || isKeywordMatch) {
-        look.controlBorderWidth.coerceAtLeast(2.dp)
+        look.emphasisBorderWidth()
     } else {
         look.controlBorderWidth.coerceAtLeast(1.dp)
+    }
+    val effectiveBorder = border ?: if (!isActiveSearchMessage && !look.highContrast) {
+        look.borderStroke(
+            color = effectiveBorderColor,
+            width = borderWidth,
+            enforceContrast = false,
+        )
+    } else {
+        look.borderStroke(
+            color = effectiveBorderColor,
+            width = borderWidth,
+            containerColor = if (look.highContrast) effectiveContainerColor else null,
+            extraBackgrounds = if (look.highContrast) listOf(cs.background) else emptyList(),
+        )
     }
 
     val rowShape = if (look.navChrome == NavChrome.PIP_BOY) RectangleShape else look.cardShape
@@ -947,7 +976,7 @@ internal fun PipBoyTerminalLogRow(
         role = ThemedSurfaceRole.CARD,
         shape = rowShape,
         containerColor = effectiveContainerColor,
-        border = look.borderStroke(color = effectiveBorderColor, width = borderWidth),
+        border = effectiveBorder,
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)

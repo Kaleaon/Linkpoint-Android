@@ -129,6 +129,92 @@ class MediaPlaybackTest {
         assertFalse(ObjectMediaPlayback.isNavigationAllowed(ownerOnly, "https://example.com/page", isOwner = false, isGroupMember = false))
     }
 
+    @Test fun whitelistSupportsPathGlobsAndTrailingSlashPrefixes() {
+        val pathGlob = entry.copy(whitelistEnable = true, whitelist = listOf("https://example.org/*"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(pathGlob, "https://example.org"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(pathGlob, "https://example.org/"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(pathGlob, "https://example.org/app/page?tab=1"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(pathGlob, "http://example.org/app/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(pathGlob, "https://example.org.evil.test/app/page"))
+
+        val scopedGlob = entry.copy(whitelistEnable = true, whitelist = listOf("https://example.org/app/*"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(scopedGlob, "https://example.org/app/"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(scopedGlob, "https://example.org/app/v1/index.html"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(scopedGlob, "https://example.org/app2/index.html"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(scopedGlob, "https://example.org/app/../secret"))
+
+        val trailingSlash = entry.copy(whitelistEnable = true, whitelist = listOf("https://example.com/"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(trailingSlash, "https://example.com"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(trailingSlash, "https://example.com/"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(trailingSlash, "https://example.com/nested/path?q=1"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(trailingSlash, "https://example.com.evil.test/nested"))
+
+        val exactDir = entry.copy(whitelistEnable = true, whitelist = listOf("https://example.com/app"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(exactDir, "https://example.com/app"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(exactDir, "https://example.com/app/child"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(exactDir, "https://example.com/app?k=v"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(exactDir, "https://example.com/app2"))
+    }
+
+    @Test fun whitelistSupportsSubdomainWildcardsAndSchemelessDomains() {
+        val wildcardDomain = entry.copy(whitelistEnable = true, whitelist = listOf("*.example.com"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(wildcardDomain, "https://sub.example.com/page"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(wildcardDomain, "http://a.b.example.com/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(wildcardDomain, "https://example.com/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(wildcardDomain, "https://evil-example.com/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(wildcardDomain, "https://sub.example.com.evil.test/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(wildcardDomain, "ftp://sub.example.com/page"))
+
+        val wildcardWithSchemeAndPath = entry.copy(whitelistEnable = true, whitelist = listOf("https://*.example.com/app/*"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(wildcardWithSchemeAndPath, "https://hud.example.com/app/main"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(wildcardWithSchemeAndPath, "https://eu.hud.example.com/app/main?x=1"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(wildcardWithSchemeAndPath, "http://hud.example.com/app/main"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(wildcardWithSchemeAndPath, "https://hud.example.com/other/main"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(wildcardWithSchemeAndPath, "https://example.com/app/main"))
+
+        val schemeless = entry.copy(whitelistEnable = true, whitelist = listOf("example.com"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(schemeless, "https://example.com/page"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(schemeless, "http://example.com/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(schemeless, "https://sub.example.com/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(schemeless, "https://example.com.evil.test/"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(schemeless, "javascript:alert(1)"))
+    }
+
+    @Test fun whitelistHandlesCaseInsensitiveHostsPortsSpoofingAndMalformedEntries() {
+        val caseAndDot = entry.copy(whitelistEnable = true, whitelist = listOf("HTTPS://Example.COM/"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(caseAndDot, "https://EXAMPLE.com./page"))
+
+        val explicitPort = entry.copy(whitelistEnable = true, whitelist = listOf("https://example.com:8443/app/*"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(explicitPort, "https://example.com:8443/app/index"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(explicitPort, "https://example.com/app/index"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(explicitPort, "https://example.com:9443/app/index"))
+
+        val defaultPort = entry.copy(whitelistEnable = true, whitelist = listOf("https://example.com:443/"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(defaultPort, "https://example.com/page"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(defaultPort, "https://example.com:443/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(defaultPort, "https://example.com:8443/page"))
+
+        val bareOrigin = entry.copy(whitelistEnable = true, whitelist = listOf("https://example.com"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(bareOrigin, "https://example.com/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(bareOrigin, "https://example.com.evil.test/"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(bareOrigin, "https://example.com@evil.test/"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(bareOrigin, "https://user:pass@example.com/"))
+
+        val emptyEnabled = entry.copy(whitelistEnable = true, whitelist = emptyList())
+        assertFalse(ObjectMediaPlayback.passesWhitelist(emptyEnabled, "https://example.com/page"))
+
+        val malformedAndBlank = entry.copy(
+            whitelistEnable = true,
+            whitelist = listOf("", "   ", "://bad", "https://*", "https://example.com:notaport/", "https://user@example.com/"),
+        )
+        assertFalse(ObjectMediaPlayback.passesWhitelist(malformedAndBlank, "https://example.com/page"))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(bareOrigin, ""))
+        assertFalse(ObjectMediaPlayback.passesWhitelist(bareOrigin, "not a url"))
+
+        val disabled = entry.copy(whitelistEnable = false, whitelist = emptyList())
+        assertTrue(ObjectMediaPlayback.passesWhitelist(disabled, "https://anything.example/page"))
+    }
+
     @Test fun firstClickNeedsFocusOrFlagAndSetting() {
         assertTrue(ObjectMediaPlayback.firstClickShouldInteract(focused = true, firstClickInteract = false, settingAllows = false))
         assertTrue(ObjectMediaPlayback.firstClickShouldInteract(focused = false, firstClickInteract = true, settingAllows = true))

@@ -11,6 +11,10 @@ Verifies across all files in ``.github/workflows/`` that:
 3. Every ``always()`` ccache ``actions/cache/save`` step is preceded by a
    ``check-ccache`` step and gated on
    ``steps.check-ccache.outputs.has_entries == 'true'``.
+4. Every non-Spotless ``./gradlew`` invocation that runs with Gradle
+   configuration cache enabled passes ``-Plinkpoint.enableSpotless=false``
+   (excluding intentional exemptions: ``spotlessCheck``, ``spotlessApply``,
+   ``--no-configuration-cache``, ``--stop``, and ``import-build``).
 """
 
 from __future__ import annotations
@@ -32,6 +36,11 @@ _STEP_CACHE_KEY_REF_RE = re.compile(
 _MATRIX_PIN_CLAUSE_RE = re.compile(
     r"^matrix\.([A-Za-z0-9_-]+)\s*==\s*(?:'[^']+'|\"[^\"]+\")$"
 )
+_GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
+_ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
+_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=])spotless(?:Check|Apply)(?=$|[\s'\")])")
+_STOP_FLAG_RE = re.compile(r"(?:^|[\s'\"])--stop(?=$|[\s'\"|;&])")
+_NO_CONFIG_CACHE_RE = re.compile(r"(?:^|[\s'\"])--no-configuration-cache(?=$|[\s'\"|;&])")
 
 
 def _strip_gh_expr(expr: str) -> str:
@@ -160,6 +169,12 @@ def _resolve_effective_cache_key(job: dict, step: dict) -> str:
                 f"gradle-config-cache-{key_version}-${{{{ runner.os }}}}-"
                 f"{scope}-import:{include_import}{suffix_part}"
             )
+        if uses == "./.github/actions/setup-ccache":
+            with_cfg = candidate.get("with") or {}
+            profile = str(with_cfg.get("profile") or "").strip()
+            ndk_version = str(with_cfg.get("ndk_version") or "28.2.13676358").strip()
+            native_hash = str(with_cfg.get("native_hash") or "${{ hashFiles('app/src/main/cpp/**') }}").strip()
+            return f"ccache-v2-${{{{ runner.os }}}}-{profile}-ndk-{ndk_version}-{native_hash}"
     return raw_key
 
 
@@ -327,11 +342,73 @@ def find_unguarded_always_ccache_saves(workflow_name: str, workflow: dict) -> li
     return errors
 
 
+def _extract_gradlew_invocations(run_script: str) -> list[str]:
+    unfolded = re.sub(r"\\\r?\n", " ", run_script)
+    invocations: list[str] = []
+    for raw_line in unfolded.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if _GRADLEW_CMD_RE.search(stripped):
+            invocations.append(" ".join(stripped.split()))
+    return invocations
+
+
+def _array_handles_spotless(run_script: str, array_name: str) -> bool:
+    opt_out_re = re.compile(
+        rf"\b{re.escape(array_name)}\+=\([^)]*-Plinkpoint\.enableSpotless=false"
+    )
+    return bool(opt_out_re.search(run_script))
+
+
+def find_missing_spotless_opt_outs(workflow_name: str, workflow: dict) -> list[str]:
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            run_script = str(step.get("run") or "")
+            if "./gradlew" not in run_script:
+                continue
+            working_dir = str(step.get("working-directory") or "")
+            step_targets_import_build = (
+                "import-build" in working_dir or "import-build" in run_script
+            )
+            step_name = str(step.get("name") or "<unnamed>")
+            for invocation in _extract_gradlew_invocations(run_script):
+                if (
+                    _SPOTLESS_TASK_RE.search(invocation)
+                    or _NO_CONFIG_CACHE_RE.search(invocation)
+                    or _STOP_FLAG_RE.search(invocation)
+                    or step_targets_import_build
+                ):
+                    continue
+                if "-Plinkpoint.enableSpotless=false" in invocation:
+                    continue
+                array_vars = _ARRAY_EXPANSION_RE.findall(invocation)
+                if any(_array_handles_spotless(run_script, var) for var in array_vars):
+                    continue
+                errors.append(
+                    f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                    f"non-Spotless ./gradlew invocation must pass "
+                    f"-Plinkpoint.enableSpotless=false (or --no-configuration-cache): "
+                    f"{invocation}"
+                )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
         + find_matrix_cache_save_races(workflow_name, workflow)
         + find_unguarded_always_ccache_saves(workflow_name, workflow)
+        + find_missing_spotless_opt_outs(workflow_name, workflow)
     )
 
 
@@ -355,20 +432,71 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             msg="Workflow cache safety contract violations:\n" + "\n".join(errors),
         )
 
+    def test_all_config_cache_restores_are_content_addressed_and_single_setup_gradle_writer_disables_cleanup(
+        self,
+    ) -> None:
+        paths = sorted(
+            list(WORKFLOWS_DIR.glob("*.yml")) + list(WORKFLOWS_DIR.glob("*.yaml"))
+        )
+        workflows = _load_workflows(paths)
+        config_cache_count = 0
+        non_readonly_setup_gradle: list[tuple[str, str, dict]] = []
+
+        for wf_name, wf in sorted(workflows.items()):
+            jobs = wf.get("jobs")
+            if not isinstance(jobs, dict):
+                continue
+            for job_id, job in jobs.items():
+                if not isinstance(job, dict):
+                    continue
+                for step in job.get("steps") or []:
+                    if not isinstance(step, dict):
+                        continue
+                    uses = str(step.get("uses") or "")
+                    with_cfg = step.get("with") or {}
+                    if uses == "./.github/actions/setup-gradle-config-cache":
+                        config_cache_count += 1
+                        with self.subTest(workflow=wf_name, job=job_id):
+                            self.assertEqual(
+                                str(with_cfg.get("key-version") or "v3").strip(),
+                                "v3",
+                            )
+                            self.assertEqual(
+                                str(with_cfg.get("key-suffix") or "").strip(),
+                                "",
+                                f"{wf_name}:{job_id} must omit key-suffix so v3 config-cache keys are content-addressed",
+                            )
+                    elif uses.startswith("gradle/actions/setup-gradle@"):
+                        with self.subTest(workflow=wf_name, job=job_id, check="gradle-home-cache-excludes"):
+                            self.assertEqual(
+                                with_cfg.get("gradle-home-cache-excludes"),
+                                "caches/build-cache-1",
+                                f"{wf_name}:{job_id} setup-gradle must exclude caches/build-cache-1",
+                            )
+                        if with_cfg.get("cache-read-only") is not True:
+                            non_readonly_setup_gradle.append((wf_name, job_id, with_cfg))
+
+        self.assertGreater(config_cache_count, 0)
+        self.assertEqual(
+            [(wf, job) for wf, job, _ in non_readonly_setup_gradle],
+            [("reusable-verify.yml", "app-checks")],
+            "Expected reusable-verify.yml:app-checks to be the sole writable setup-gradle job",
+        )
+        writer_with = non_readonly_setup_gradle[0][2]
+        self.assertEqual(
+            writer_with.get("cache-read-only"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+        self.assertEqual(writer_with.get("cache-cleanup"), "never")
+
     def test_physical_device_lab_isolates_debug_and_benchmark_arm64_ccache_keys(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
         jobs = wf["jobs"]
         expected = {
-            "build-instrumentation-apks": (
-                "ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-"
-                "${{ hashFiles('app/src/main/cpp/**') }}"
-            ),
-            "build-benchmark-apks": (
-                "ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-"
-                "${{ hashFiles('app/src/main/cpp/**') }}"
-            ),
+            "build-instrumentation-apks": "debug-arm64",
+            "build-benchmark-apks": "benchmark-arm64",
         }
-        for job_id, expected_key in expected.items():
+        for job_id, expected_profile in expected.items():
             with self.subTest(job=job_id):
                 steps = jobs[job_id]["steps"]
                 restore_steps = [
@@ -382,8 +510,70 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 ]
                 self.assertEqual(len(restore_steps), 1)
                 self.assertEqual(len(save_steps), 1)
-                self.assertEqual(restore_steps[0]["with"]["key"], expected_key)
-                self.assertEqual(save_steps[0]["with"]["key"], expected_key)
+                self.assertEqual(restore_steps[0]["with"]["profile"], expected_profile)
+                self.assertEqual(
+                    save_steps[0]["with"]["key"],
+                    "${{ steps.restore-ccache.outputs.cache-key }}",
+                )
+
+    def test_physical_device_lab_restores_reachable_gradle_build_cache_keys(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
+        jobs = wf["jobs"]
+        expected = {
+            "build-instrumentation-apks": (
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                [
+                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                    "gradle-build-cache-v2-${{ runner.os }}-core-",
+                ],
+            ),
+            "build-benchmark-apks": (
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+                [
+                    "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-core-",
+                ],
+            ),
+        }
+        for job_id, (expected_key, expected_restore_keys) in expected.items():
+            with self.subTest(job=job_id):
+                steps = jobs[job_id]["steps"]
+                restore_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and str(s.get("uses") or "").startswith("actions/cache/restore@")
+                    and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+                ]
+                self.assertEqual(len(restore_steps), 1)
+                with_cfg = restore_steps[0]["with"]
+                self.assertEqual(with_cfg["key"], expected_key)
+                actual_restore_keys = [
+                    line.strip()
+                    for line in str(with_cfg.get("restore-keys") or "").splitlines()
+                    if line.strip()
+                ]
+                self.assertEqual(actual_restore_keys, expected_restore_keys)
+                for key_str in [with_cfg["key"], *actual_restore_keys]:
+                    self.assertNotIn("arm64", key_str)
+
+    def test_emulator_smoke_apk_restores_debug_x86_64_ccache_read_only(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "emulator-smoke-apk.yml"])["emulator-smoke-apk.yml"]
+        steps = wf["jobs"]["build"]["steps"]
+        restore_steps = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
+        ]
+        save_steps = [
+            s for s in steps
+            if _is_cache_save_step(s)
+            and (s.get("with") or {}).get("path") == "~/.cache/ccache"
+        ]
+        self.assertEqual(len(restore_steps), 1)
+        self.assertEqual(restore_steps[0]["with"]["profile"], "debug-x86_64")
+        self.assertEqual(len(save_steps), 0)
 
     def test_synthetic_parallel_job_cache_collision_fails_and_safe_variants_pass(self) -> None:
         colliding_wf = {
@@ -583,6 +773,168 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             errors = audit_workflow_dir(Path(tmpdir))
             self.assertEqual(len(errors), 1)
             self.assertIn("bad.yml", errors[0])
+
+    def test_synthetic_missing_spotless_opt_out_fails_and_exemptions_pass(self) -> None:
+        missing_multiline_wf = {
+            "jobs": {
+                "refresh": {
+                    "steps": [
+                        {
+                            "name": "Run instrumentation",
+                            "run": (
+                                "set -euo pipefail\n"
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  --dependency-verification=strict \\\n"
+                                "  --build-cache\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        errors = find_missing_spotless_opt_outs("synthetic-missing.yml", missing_multiline_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("synthetic-missing.yml", errors[0])
+        self.assertIn("-Plinkpoint.enableSpotless=false", errors[0])
+
+        # Multi-invocation step: spotlessCheck is exempt, but a second non-Spotless
+        # invocation in the same step must still opt out.
+        mixed_step_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Mixed Gradle invocations",
+                            "run": (
+                                "./gradlew spotlessCheck --no-configuration-cache\n"
+                                "./gradlew :core:test --dependency-verification=strict\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        mixed_errors = find_missing_spotless_opt_outs("synthetic-mixed.yml", mixed_step_wf)
+        self.assertEqual(len(mixed_errors), 1)
+        self.assertIn(":core:test", mixed_errors[0])
+
+        # Array-based invocation without -Plinkpoint.enableSpotless=false in the array must fail.
+        missing_array_wf = {
+            "jobs": {
+                "array-job": {
+                    "steps": [
+                        {
+                            "name": "Array Gradle",
+                            "run": (
+                                "GRADLE_ARGS=(:core:test)\n"
+                                './gradlew "${GRADLE_ARGS[@]}" --build-cache\n'
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        self.assertEqual(
+            len(find_missing_spotless_opt_outs("synthetic-array-bad.yml", missing_array_wf)),
+            1,
+        )
+
+        # Safe variants and intentional exemptions must all pass.
+        safe_wf = {
+            "jobs": {
+                "safe-job": {
+                    "steps": [
+                        {
+                            "name": "Explicit opt-out",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:assembleDebug \\\n"
+                                "  -Plinkpoint.enableSpotless=false \\\n"
+                                "  --build-cache\n"
+                            ),
+                        },
+                        {
+                            "name": "Spotless check",
+                            "run": "./gradlew spotlessCheck -PspotlessRatchetFrom=HEAD",
+                        },
+                        {
+                            "name": "Spotless apply",
+                            "run": "./gradlew spotlessApply -Plinkpoint.enableSpotless=true",
+                        },
+                        {
+                            "name": "No config cache",
+                            "run": "./gradlew :app:assembleDebug --no-configuration-cache",
+                        },
+                        {
+                            "name": "Daemon stop hook",
+                            "run": "trap './gradlew --stop || true' EXIT\n./gradlew --stop || true\n",
+                        },
+                        {
+                            "name": "Import build",
+                            "run": (
+                                'cd "${RUNNER_TEMP}/import-build-verify/import-build"\n'
+                                "./gradlew :app:assembleDebug --build-cache\n"
+                            ),
+                        },
+                        {
+                            "name": "Conditional Spotless array",
+                            "run": (
+                                'if [ "${RUN_SPOTLESS}" = "true" ]; then\n'
+                                '  GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=HEAD")\n'
+                                "else\n"
+                                "  GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)\n"
+                                "fi\n"
+                                './gradlew "${GRADLE_ARGS[@]}" --build-cache\n'
+                            ),
+                        },
+                        {
+                            "name": "Commented out gradlew",
+                            "run": "# ./gradlew :app:assembleDebug\necho ok\n",
+                        },
+                    ]
+                }
+            }
+        }
+        self.assertEqual(find_missing_spotless_opt_outs("synthetic-safe.yml", safe_wf), [])
+
+        # Verify folded YAML scalar (>-) loaded via _load_workflows is checked accurately.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folded_bad = Path(tmpdir) / "folded-bad.yml"
+            folded_bad.write_text(
+                "name: Folded Bad\n"
+                "on: workflow_dispatch\n"
+                "jobs:\n"
+                "  build:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - name: Build APK\n"
+                "        run: >-\n"
+                "          ./gradlew\n"
+                "          :app:assembleDebug\n"
+                "          --build-cache\n",
+                encoding="utf-8",
+            )
+            folded_errors = audit_workflow_dir(Path(tmpdir))
+            self.assertEqual(len(folded_errors), 1)
+            self.assertIn("folded-bad.yml", folded_errors[0])
+
+            folded_bad.write_text(
+                "name: Folded Good\n"
+                "on: workflow_dispatch\n"
+                "jobs:\n"
+                "  build:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - name: Build APK\n"
+                "        run: >-\n"
+                "          ./gradlew\n"
+                "          :app:assembleDebug\n"
+                "          -Plinkpoint.enableSpotless=false\n"
+                "          --build-cache\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(audit_workflow_dir(Path(tmpdir)), [])
 
 
 if __name__ == "__main__":
