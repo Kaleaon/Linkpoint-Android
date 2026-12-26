@@ -56,6 +56,7 @@ internal class GpuMemoryBreakdown {
             splitTransmissionThicknessTextureBytes: Long = 0L,
             refractionTargetBytes: Long = 0L,
             sceneDepthTargetBytes: Long = 0L,
+            projectorGoboAtlasTargetBytes: Long = 0L,
         ): GpuMemoryBreakdown = out.update(
             textureBytes =
             cachedTextureBytes.coerceAtLeast(0L) +
@@ -80,7 +81,8 @@ internal class GpuMemoryBreakdown {
                 localProbeTargetBytes.coerceAtLeast(0L) +
                 planarMirrorTargetBytes.coerceAtLeast(0L) +
                 refractionTargetBytes.coerceAtLeast(0L) +
-                sceneDepthTargetBytes.coerceAtLeast(0L),
+                sceneDepthTargetBytes.coerceAtLeast(0L) +
+                projectorGoboAtlasTargetBytes.coerceAtLeast(0L),
         )
     }
 }

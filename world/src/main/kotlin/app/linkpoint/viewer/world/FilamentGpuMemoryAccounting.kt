@@ -77,6 +77,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     val planarMirrorTargetBytes = estimateFilamentPlanarMirrorTargetBytes()
     val refractionTargetBytes = estimateFilamentRefractionTargetBytes()
     val sceneDepth: SceneDepthPass? = sceneDepthPass
+    val goboAtlas: ProjectorGoboAtlasPass? = projectorGoboAtlasPass
 
     return GpuMemoryBreakdown.populate(
         out = out,
@@ -101,6 +102,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         planarMirrorTargetBytes = planarMirrorTargetBytes,
         refractionTargetBytes = refractionTargetBytes,
         sceneDepthTargetBytes = sceneDepth?.allocatedTargetBytes ?: 0L,
+        projectorGoboAtlasTargetBytes = goboAtlas?.allocatedTargetBytes ?: 0L,
     )
 }
 
@@ -136,10 +138,7 @@ internal fun WorldRenderer.estimateFilamentShadowTargetBytes(): Long {
         bytes += scaled * scaled * 4L * cascades
     }
     val projPass: ProjectorShadowPass? = projectorShadowPass
-    if (projPass?.isReady == true) {
-        // Ping-pong depth targets (2 x 1024x1024 x 4 bytes).
-        bytes += 2L * 1024L * 1024L * 4L
-    }
+    bytes += projPass?.allocatedTargetBytes ?: 0L
     return bytes
 }
 
