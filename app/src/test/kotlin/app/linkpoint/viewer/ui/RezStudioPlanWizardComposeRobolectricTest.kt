@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -129,6 +130,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
         val deletedCalls = ArrayList<Long>()
         var autoEmitObjectUpdate: Boolean = true
         var autoUpdateSceneOnDelink: Boolean = true
+        var autoApplyLinkToScene: Boolean = true
         var onRezPrim: ((Int, Long) -> Unit)? = null
         var onRequestTextureUploadQuote: (suspend (String) -> Unit)? = null
         private var nextLocalId = 5001L
@@ -241,6 +243,18 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override fun updateObjectClickAction(localId: Long, clickAction: Int) {}
         override fun linkObjects(localIds: List<Long>) {
             linkedCalls += localIds
+            if (autoApplyLinkToScene && localIds.size >= 2) {
+                val rootId = localIds.first()
+                for (childId in localIds.drop(1)) {
+                    val existing = scene.get(childId) ?: continue
+                    emitPrimUpdate(
+                        localId = existing.localId,
+                        updateFlags = existing.updateFlags,
+                        parentId = rootId,
+                        fullId = existing.fullId ?: UUID.randomUUID(),
+                    )
+                }
+            }
         }
 
         override fun delinkObjects(localIds: List<Long>) {
@@ -1129,6 +1143,78 @@ class RezStudioPlanWizardComposeRobolectricTest {
     }
 
     @Test
+    fun unconfirmedLinksetDisplaysWarningBannerInOutcomeSection() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.autoApplyLinkToScene = false
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-unconfirmed-link", projectName = "Unconfirmed Linkset"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Child",
+                    x = 1f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                    rezObjectTimeoutMs = 50L,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("rez_studio_plan_outcome_linkset_warning_banner")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_outcome_linkset_warning_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("1", substring = true)
+    }
+
+    @Test
     fun aggressiveTrimMemoryEvictsIdleSelectedProjectAndShowsReloadNotice() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sandboxParcel = ParcelInfo(
@@ -1421,6 +1507,72 @@ class RezStudioPlanWizardComposeRobolectricTest {
     @Test
     fun quoteAssetUploadsUsesFourParallelRequestsOnStandardTier() {
         assertEquals(4, measureStudioQuotePeakConcurrency(DeviceTierDefaults.STANDARD))
+    }
+
+    @Test
+    fun legacyMaterialsUnsupportedShowsWarningAndExcludesLegacyOnlyTexturesFromCount() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Legacy Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.capabilities.value = session.capabilities.value - StudioPlanRezSession.CAP_RENDER_MATERIALS
+        val legacyOnlyNormId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000001")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-legacy-warn", projectName = "Legacy Wall"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Wall",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    faceLegacyMaterials = mapOf(
+                        0 to app.linkpoint.core.scene.LegacyMaterial(normMap = legacyOnlyNormId),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                legacyOnlyNormId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = legacyOnlyNormId,
+                    extension = "png",
+                    bytes = byteArrayOf(1, 2, 3),
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_compat_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("legacy", substring = true, ignoreCase = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("rez_studio_plan_quote_button").assertDoesNotExist()
     }
 
     companion object {

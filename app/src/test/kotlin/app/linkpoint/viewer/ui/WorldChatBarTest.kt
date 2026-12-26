@@ -1500,6 +1500,65 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun retroBevelWorldChatAndToastsDelegateSinglePassBevelToThemedSurface() {
+        val cases = listOf(
+            Triple(LayoutPacks.WIN95, 2.dp, true),
+            Triple(LayoutPacks.WINAMP, 1.25.dp, false),
+        )
+        val palette = Palettes.ALL.first()
+
+        assertEquals(NavChrome.WIN95_CLASSIC, LayoutPacks.WIN95.navChrome)
+        assertEquals(NavChrome.WINAMP_CLASSIC, LayoutPacks.WINAMP.navChrome)
+
+        for ((pack, expectedThickness, expectedDoubleBevel) in cases) {
+            val chrome = LookResolver.worldChatChromeFor(pack.navChrome)
+            assertEquals(
+                "${pack.key} WorldChatBar must use BEVEL_3D chrome",
+                WorldChatBarChromeStyle.BEVEL_3D,
+                chrome.barChromeStyle,
+            )
+            assertEquals(
+                "${pack.key} NearbyChatOverlayStrip must use BEVEL_3D toast chrome",
+                NearbyChatToastChromeStyle.BEVEL_3D,
+                chrome.toastChromeStyle,
+            )
+
+            // Both overlays must delegate retro bevel exclusively to ThemedSurface (no stacked outer modifier).
+            assertTrue(
+                "${pack.key} WorldChatBar BEVEL_3D must delegate bevel to ThemedSurface",
+                worldChatBarChromeDelegatesToSurfaceTreatment(chrome.barChromeStyle),
+            )
+            assertTrue(
+                "${pack.key} NearbyChatOverlayStrip BEVEL_3D must delegate bevel to ThemedSurface",
+                nearbyChatToastChromeDelegatesToSurfaceTreatment(chrome.toastChromeStyle),
+            )
+            assertTrue(
+                "${pack.key} NearbyChatOverlayStrip must keep applySurfaceTreatment enabled",
+                resolveNearbyChatToastApplySurfaceTreatment(pack.navChrome),
+            )
+
+            val retroBevel = LookResolver.retroControlBevelFor(pack)
+            assertTrue("${pack.key} retro bevel must remain enabled", retroBevel.enabled)
+            assertEquals("${pack.key} retro bevel thickness", expectedThickness, retroBevel.thickness)
+            assertEquals("${pack.key} retro bevel doubleBevel", expectedDoubleBevel, retroBevel.doubleBevel)
+
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val toastBorder = resolveNearbyChatToastBorder(
+                pack = pack,
+                look = look,
+                borderAlpha = 0.55f,
+            )
+            assertEquals(
+                "${pack.key} nearby chat toast must retain transparent 0.5dp border so no extra stroke competes with the bevel",
+                look.borderStroke(Color.Transparent, width = 0.5.dp),
+                toastBorder,
+            )
+        }
+    }
+
+    @Test
     fun macAquaChatBarUsesPorcelainSurfaceAndPreservesFocusBorders() {
         val aquaPack = LayoutPacks.MAC_AQUA
         val lightPalette = Palettes.ALL.first { it.light }
