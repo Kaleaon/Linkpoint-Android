@@ -1784,6 +1784,114 @@ class UiLocalizationCoverageTest {
     private val time24HourRegex = Regex("""\b\d{1,2}:\d{2}\b""")
     private val xmlNameAttrRegex = Regex("""\bname\s*=\s*"([^"]+)"""")
 
+    // Kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
+    private val longProseMinRatioByLocale = mapOf(
+        "values-es" to 0.70,
+        "values-pt-rBR" to 0.70,
+        "values-fr" to 0.70,
+        "values-de" to 0.70,
+        "values-it" to 0.70,
+        "values-ru" to 0.70,
+        "values-ar" to 0.55,
+        "values-ja" to 0.30,
+        "values-ko" to 0.30,
+        "values-zh-rCN" to 0.20,
+    )
+    private val singleSentenceIdiomAllowlist = mapOf(
+        "values-es" to setOf("error_recovery_reconnecting"),
+        "values-pt-rBR" to setOf("error_recovery_reconnecting"),
+    )
+    private val sentenceNumPrefixRegex = Regex("""^\s*\d+\.\s+""")
+    private val sentenceUrlRegex = Regex(
+        """\b(?:https?|wss?|sl|secondlife)://[^\s]*?(?=[.!?。！？؟)]*(?:\s|$))""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val sentenceDomainRegex = Regex(
+        """(?:\*?\.|\b)(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|club|edu|gov|gg|me|info)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val sentenceFileExtRegex = Regex("""(?<!\w)\.[a-z0-9]{1,8}\b""", RegexOption.IGNORE_CASE)
+    private val sentenceIpv4OrDecimalRegex = Regex("""\b[vV]?\d+(?:\.\d+)+\b""")
+    private val sentenceEllipsisRegex = Regex("""\.\.\.|…""")
+    private val sentenceAbbrevRegex = Regex(
+        """\b(?:e\.g|i\.e|vs|etc|approx|est|min|max|sec|hr|hrs|no|L|R|Mr|Mrs|Ms|Dr|St)\.""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val sentenceQuotedSpanRegex = Regex(
+        """(?:^|\s)(?:\\'|'|\\"|“|«)[^'"”»\n]{2,80}(?:\\'|'|\\"|”|»)(?=\s|$|[.,;:!?)])""",
+    )
+    private val sentenceTerminatorRegex = Regex("""[.!?。！？؟]+""")
+    private val sentenceWordCharRegex = Regex("""[\p{L}\p{N}]""")
+
+    internal fun countSentences(text: String): Int {
+        var cleaned = text.trim()
+        if (cleaned.isEmpty()) return 0
+        cleaned = sentenceNumPrefixRegex.replace(cleaned, "")
+        cleaned = sentenceUrlRegex.replace(cleaned, " ")
+        cleaned = sentenceDomainRegex.replace(cleaned, " ")
+        cleaned = sentenceFileExtRegex.replace(cleaned, " ")
+        cleaned = formatPlaceholderStripRegex.replace(cleaned, " ")
+        cleaned = sentenceIpv4OrDecimalRegex.replace(cleaned, " ")
+        cleaned = sentenceEllipsisRegex.replace(cleaned, " ")
+        cleaned = sentenceAbbrevRegex.replace(cleaned, " ")
+        cleaned = sentenceQuotedSpanRegex.replace(cleaned, " quoted ")
+        return sentenceTerminatorRegex.split(cleaned).count { part ->
+            sentenceWordCharRegex.find(part.trim()) != null
+        }
+    }
+
+    internal fun cleanProseLength(text: String): Int {
+        val withoutPlaceholders = formatPlaceholderStripRegex.replace(text, "")
+        return passthroughWhitespaceRegex.replace(withoutPlaceholders, " ").trim().length
+    }
+
+    internal fun findTruncationReason(
+        localeDirName: String,
+        stringName: String,
+        baseText: String,
+        localizedText: String,
+    ): String? {
+        val baseSentences = countSentences(baseText)
+        if (baseSentences < 2) return null
+        val baseLen = cleanProseLength(baseText)
+        if (baseLen < 30) return null
+        val locSentences = countSentences(localizedText)
+        val locLen = cleanProseLength(localizedText)
+        val ratio = if (baseLen > 0) locLen.toDouble() / baseLen.toDouble() else 1.0
+
+        val idiomAllowed = singleSentenceIdiomAllowlist[localeDirName].orEmpty()
+        if (locSentences < baseSentences && stringName !in idiomAllowed) {
+            when (localeDirName) {
+                "values-zh-rCN" -> {
+                    if (("，" !in localizedText && "," !in localizedText) || ratio < 0.22) {
+                        return "dropped sentence(s): expected>=$baseSentences actual=$locSentences " +
+                            "ratio=${"%.2f".format(Locale.ROOT, ratio)}"
+                    }
+                }
+
+                "values-ar" -> {
+                    if (ratio < 0.72) {
+                        return "dropped sentence(s): expected>=$baseSentences actual=$locSentences " +
+                            "ratio=${"%.2f".format(Locale.ROOT, ratio)}"
+                    }
+                }
+
+                else -> {
+                    return "dropped sentence(s): expected>=$baseSentences actual=$locSentences " +
+                        "ratio=${"%.2f".format(Locale.ROOT, ratio)}"
+                }
+            }
+        }
+
+        val minLongRatio = longProseMinRatioByLocale[localeDirName]
+        if (minLongRatio != null && baseLen >= 120 && ratio < minLongRatio) {
+            return "short multi-sentence translation: ratio=${"%.2f".format(Locale.ROOT, ratio)} < " +
+                "${"%.2f".format(Locale.ROOT, minLongRatio)} (base_len=$baseLen, loc_len=$locLen)"
+        }
+
+        return null
+    }
+
     private fun hasUnescapedDoubleQuote(body: String): Boolean {
         val target = if (body.length >= 2 &&
             body.startsWith("\"") &&
@@ -1987,7 +2095,21 @@ class UiLocalizationCoverageTest {
             violations += "$localeDirName/$fileName:$resourceLabel [english_safety_phrase] (\"$localizedText\")"
         }
 
-        // 11. Hallucinated Arabic "(أ)" list prefix absent from base English text
+        // 11. Multi-sentence truncation (dropped sentences or severe length-ratio drop on long prose)
+        if (!isAllowlisted && resourceLabel.startsWith("string:")) {
+            val stringName = resourceLabel.removePrefix("string:")
+            val truncationReason = findTruncationReason(
+                localeDirName = localeDirName,
+                stringName = stringName,
+                baseText = baseText,
+                localizedText = localizedText,
+            )
+            if (truncationReason != null) {
+                violations += "$localeDirName/$fileName:$resourceLabel [truncated_translation] ($truncationReason: \"$localizedText\")"
+            }
+        }
+
+        // 12. Hallucinated Arabic "(أ)" list prefix absent from base English text
         if (localeDirName == "values-ar" &&
             arabicHallucinatedAlifPrefixRegex.find(localizedText) != null &&
             baseLetterAPrefixRegex.find(baseText) == null &&
@@ -1996,7 +2118,7 @@ class UiLocalizationCoverageTest {
             violations += "$localeDirName/$fileName:$resourceLabel [arabic_hallucinated_alif_prefix] (\"$localizedText\")"
         }
 
-        // 12. Base-text-conditioned domain glossary and NMT jargon guardrails
+        // 13. Base-text-conditioned domain glossary and NMT jargon guardrails
         for (rule in glossaryRules) {
             if (rule.localeDirName != localeDirName) continue
             if (rule.basePattern.find(baseText) == null) continue
@@ -2061,6 +2183,8 @@ class UiLocalizationCoverageTest {
                     manyForm == otherForm
                 ) {
                     violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_non_singular] (\"$twoForm\")"
+                } else if (distinctForms.size <= 2) {
+                    violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_plural_forms] (\"${distinctForms.joinToString(" | ")}\")"
                 }
             }
             if (localeDirName == "values-ru" &&
@@ -3042,6 +3166,14 @@ class UiLocalizationCoverageTest {
                     "many" to "%1\$d قيدًا نشطًا",
                     "other" to "%1\$d قيد نشط",
                 ),
+                "bad_collapsed_two_forms" to mapOf(
+                    "zero" to "%1\$d غير مقروءة",
+                    "one" to "%1\$d غير مقروءة",
+                    "two" to "%1\$d غير مقروءتين",
+                    "few" to "%1\$d غير مقروءة",
+                    "many" to "%1\$d غير مقروءة",
+                    "other" to "%1\$d غير مقروءة",
+                ),
                 "chat_ai_digest_slurls_badge" to mapOf(
                     "zero" to "%1\$d SLURL",
                     "one" to "%1\$d SLURL",
@@ -3056,16 +3188,18 @@ class UiLocalizationCoverageTest {
                 "bad_collapsed" to "%1\$d active restrictions",
                 "bad_collapsed_dual" to "Catch-up (%1\$d messages)",
                 "bad_collapsed_non_singular" to "Started %1\$d scripts in %2\$s",
+                "bad_collapsed_two_forms" to "%1\$d unread",
                 "chat_conference_invite_sent" to "Invited %1\$d participants",
                 "good_distinct" to "%1\$d active restrictions",
                 "chat_ai_digest_slurls_badge" to "%1\$d SLURLs",
             ),
             allowlist = mapOf("global" to setOf("plurals:chat_ai_digest_slurls_badge")),
         )
-        assertEquals(3, arPluralViolations.size)
+        assertEquals(4, arPluralViolations.size)
         assertTrue(arPluralViolations.any { "[collapsed_arabic_plural]" in it && "bad_collapsed" in it })
         assertTrue(arPluralViolations.any { "[collapsed_arabic_dual]" in it && "bad_collapsed_dual" in it })
         assertTrue(arPluralViolations.any { "[collapsed_arabic_non_singular]" in it && "bad_collapsed_non_singular" in it })
+        assertTrue(arPluralViolations.any { "[collapsed_arabic_plural_forms]" in it && "bad_collapsed_two_forms" in it })
 
         // 3b. Russian plural inflection guards vs valid inflected, invariant, and allowlisted plurals
         val ruPluralViolations = findSemanticQualityViolations(
@@ -3868,9 +4002,11 @@ class UiLocalizationCoverageTest {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val privacyShieldFile = resolveAppFile("../media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
         val sceneDiagnosticsFile = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
+        val parcelBudgetModelsFile = resolveAppFile("../core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt")
         assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
         assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)
+        assertTrue("ParcelBudgetModels.kt must exist: ${parcelBudgetModelsFile.path}", parcelBudgetModelsFile.isFile)
 
         val forbiddenPatterns = listOf(
             "direct_float_format" to Regex(""""[^"\n]*%[+-]?\d*\.\d+f[^"\n]*"\s*\.format\s*\("""),
@@ -3882,6 +4018,7 @@ class UiLocalizationCoverageTest {
         // Explicit technical allowlist for ASCII tokens, test tags, ISO codes, hex colors,
         // MIME/URL matching, slash-command parsing, and CSV filename timestamps.
         val technicalAllowlist: Map<String, Set<String>> = mapOf(
+            "core/scene/ParcelBudgetModels.kt" to setOf("locale_root"),
             "viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
             "viewer/ui/ChatMenusAndVoiceCall.kt" to setOf("locale_root"),
             "viewer/ui/ChatScreen.kt" to setOf("locale_root"),
@@ -3906,6 +4043,7 @@ class UiLocalizationCoverageTest {
             }
             add("viewer/PrivacyShield.kt" to privacyShieldFile)
             add("viewer/world/shared/SharedSceneDiagnostics.kt" to sceneDiagnosticsFile)
+            add("core/scene/ParcelBudgetModels.kt" to parcelBudgetModelsFile)
         }
 
         val violations = mutableListOf<String>()
@@ -5687,15 +5825,14 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|notices?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|linksets?|notices?|overrides?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b""",
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
+            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|linksets|notices|overrides|prims|seconds|sliders|slots|steps|swatches|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
-            "settings_outfits_appearance_xml_import_counts",
             "world_build_rez_studio_plan_failed_missing_asset_payload",
             "world_lsl_preproc_diag_output_size_limit_exceeded",
             "world_oxp_backup_cancelled_summary",
@@ -5889,5 +6026,90 @@ class UiLocalizationCoverageTest {
             emptyList<String>(),
             violations,
         )
+    }
+
+    @Test
+    fun truncationGuardrailFlagsDroppedSentencesAndRespectsCjkLengthRatios() {
+        val baseStrings = mapOf(
+            "rotate_token" to "Immediately invalidates the current Bearer token. Connected MCP clients will need the new token to reconnect.",
+            "ptt_hint" to "Active during spatial voice when Push-to-Talk is enabled. Headset Button works in the background; Volume Down and Volume Up work in the foreground only, and the other volume button keeps normal system volume.",
+        )
+
+        val ptViolations = findSemanticQualityViolations(
+            localeDirName = "values-pt-rBR",
+            fileName = "strings_settings.xml",
+            localizedStrings = mapOf(
+                "rotate_token" to "Os clientes conectados do MCP precisarão do novo token para se reconectar.",
+                "ptt_hint" to "Ativo durante a voz espacial quando Pressionar para falar está ativado. O outro botão de volume mantém o volume normal do sistema.",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = baseStrings,
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertTrue(
+            "Expected dropped sentence violation for rotate_token, got: $ptViolations",
+            ptViolations.any { "string:rotate_token [truncated_translation]" in it },
+        )
+        assertTrue(
+            "Expected short multi-sentence violation for ptt_hint, got: $ptViolations",
+            ptViolations.any { "string:ptt_hint [truncated_translation]" in it },
+        )
+
+        val zhViolations = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_social.xml",
+            localizedStrings = mapOf(
+                "rotate_token" to "立即使当前 Bearer 令牌失效。已连接的 MCP 客户端需要新令牌才能重新连接。",
+                "ptt_hint" to "启用按键通话时在空间语音中生效。耳机按键在后台也可用；音量减和音量加仅在前台生效，另一个音量键保持正常的系统音量控制。",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = baseStrings,
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            "Concise complete CJK translations must pass truncation guardrails",
+            emptyList<String>(),
+            zhViolations,
+        )
+    }
+
+    @Test
+    fun repairedTier1SafetyWarningsPreserveCompleteClausesAndMeaning() {
+        val resDir = resolveAppFile("src/main/res")
+        val factory = DocumentBuilderFactory.newInstance()
+
+        fun loadString(localeDirName: String, catalogName: String, key: String): String {
+            val xmlFile = resolveLocaleCatalogFile(resDir, localeDirName, catalogName)
+            assertTrue("Expected XML catalog: ${xmlFile.path}", xmlFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName == "string" && node.getAttribute("name") == key) {
+                    return (node.textContent ?: "").trim()
+                }
+            }
+            error("Missing <string name=\"$key\"> in $localeDirName/$catalogName")
+        }
+
+        // Arabic irreversibility notices must say "cannot be undone", never "unintentional" / "incorrect".
+        val arGroupReturn = loadString("values-ar", "strings_settings.xml", "settings_parcel_admin_confirm_return_group_message")
+        val arOthersReturn = loadString("values-ar", "strings_settings.xml", "settings_parcel_admin_confirm_return_others_message")
+        val arDeleteChat = loadString("values-ar", "strings_social.xml", "social_presence_and_logs_delete_all_stored_local_chat")
+        for (text in listOf(arGroupReturn, arOthersReturn, arDeleteChat)) {
+            assertTrue("Expected Arabic irreversibility notice in: $text", "لا يمكن التراجع" in text)
+            assertFalse("Must not contain inverted 'غير مقصود' in: $text", "غير مقصود" in text)
+            assertFalse("Must not contain inverted 'غير صحيح' in: $text", "غير صحيح" in text)
+        }
+
+        // Arabic Trash deletion dialog must mention Trash (سلة المهملات).
+        val arEmptyTrash = loadString("values-ar", "strings_social.xml", "social_info_permanently_delete_all_folders_and")
+        assertTrue("Expected Trash reference in Arabic empty-trash dialog: $arEmptyTrash", "سلة المهملات" in arEmptyTrash)
+
+        // Wi-Fi encryption warning in pt-rBR and es must have all 3 sentences.
+        assertTrue(countSentences(loadString("values-pt-rBR", "strings_shell.xml", "shell_more_add_this_login_url_as")) >= 3)
+        assertTrue(countSentences(loadString("values-es", "strings_shell.xml", "shell_more_add_this_login_url_as")) >= 3)
     }
 }

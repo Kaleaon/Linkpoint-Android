@@ -2653,6 +2653,22 @@
     <string name="render_fallback_dismiss_cd">إشعار بفقدان الصلاحية</string>
     <string name="render_fallback_settings_action">إعدادات الرسوميات</string>
     <string name="render_fallback_title">تم التبديل إلى OpenGL ES</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="zero">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+        <item quantity="one">اكتمل الماكرو %1$s (خطوة واحدة: %2$d).</item>
+        <item quantity="two">اكتمل الماكرو %1$s (خطوتان: %2$d).</item>
+        <item quantity="few">اكتمل الماكرو %1$s (%2$d خطوات).</item>
+        <item quantity="many">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+        <item quantity="other">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="zero">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+        <item quantity="one">تسجيل الماكرو: خطوة واحدة (%1$d / %2$d)</item>
+        <item quantity="two">تسجيل الماكرو: خطوتان (%1$d / %2$d)</item>
+        <item quantity="few">تسجيل الماكرو: %1$d / %2$d خطوات</item>
+        <item quantity="many">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+        <item quantity="other">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+    </plurals>
     <string name="service_action_disconnect">قطع الاتصال</string>
     <string name="service_action_mute_readout">كتم القراءة</string>
     <string name="service_action_return">عودة</string>

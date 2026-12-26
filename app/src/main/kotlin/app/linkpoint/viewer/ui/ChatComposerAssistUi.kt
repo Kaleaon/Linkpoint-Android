@@ -557,6 +557,7 @@ private fun buildMentionCandidates(
 internal fun ChatComposerAssistStrip(
     controller: ChatComposerAssistController,
     modifier: Modifier = Modifier,
+    surfaceRole: ThemedSurfaceRole = ThemedSurfaceRole.TILE,
 ) {
     val showMentions = controller.mentionSuggestions.isNotEmpty()
     val showEmojis = !showMentions && controller.emojiSuggestions.isNotEmpty()
@@ -566,7 +567,7 @@ internal fun ChatComposerAssistStrip(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+        role = surfaceRole,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
         tonalElevation = 0.dp,
@@ -897,7 +898,7 @@ internal fun WorldChatBarBanners(
     val cs = MaterialTheme.colorScheme
     commandError?.let { err ->
         ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = MaterialTheme.shapes.small,
             containerColor = cs.errorContainer,
             contentColor = cs.onErrorContainer,
@@ -930,5 +931,6 @@ internal fun WorldChatBarBanners(
 
     ChatComposerAssistStrip(
         controller = composerAssist,
+        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
     )
 }
