@@ -2987,13 +2987,7 @@ internal class WorldRendererSceneSyncDelegate(
                             anisotropyKhr = extAnisotropyKhr,
                             stripTint = canonicalUntinted,
                             localProbeId = localProbeId,
-                        ) to WorldRenderOptimization.selectLitExtShaderPath(
-                            baseShaderPath = "prim_lit_mask",
-                            hasExtendedTexture = hasExtPbrTextures,
-                            extMaterialReady = materials.isPrimLitExtMaskReady,
-                            hasAnisotropyTexture = extAnisotropyTex != null,
-                            extProbeMaterialReady = materials.isPrimLitExtProbeMaskReady,
-                        )
+                        ) to materials.selectExtShaderPath("prim_lit_mask", hasExtPbrTextures, extAnisotropyTex != null)
                     }
 
                 WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
@@ -3067,13 +3061,7 @@ internal class WorldRendererSceneSyncDelegate(
                             anisotropyKhr = extAnisotropyKhr,
                             stripTint = canonicalUntinted,
                             localProbeId = localProbeId,
-                        ) to WorldRenderOptimization.selectLitExtShaderPath(
-                            baseShaderPath = "prim_lit",
-                            hasExtendedTexture = hasExtPbrTextures,
-                            extMaterialReady = materials.isPrimLitExtReady,
-                            hasAnisotropyTexture = extAnisotropyTex != null,
-                            extProbeMaterialReady = materials.isPrimLitExtProbeReady,
-                        )
+                        ) to materials.selectExtShaderPath("prim_lit", hasExtPbrTextures, extAnisotropyTex != null)
                     }
 
                 WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
@@ -3114,13 +3102,7 @@ internal class WorldRendererSceneSyncDelegate(
                         anisotropyKhr = extAnisotropyKhr,
                         stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
-                    ) to WorldRenderOptimization.selectLitExtShaderPath(
-                        baseShaderPath = baseBlendLabel,
-                        hasExtendedTexture = hasExtPbrTextures,
-                        extMaterialReady = materials.isPrimLitExtBlendReady,
-                        hasAnisotropyTexture = extAnisotropyTex != null,
-                        extProbeMaterialReady = materials.isPrimLitExtProbeBlendReady,
-                    )
+                    ) to materials.selectExtShaderPath(baseBlendLabel, hasExtPbrTextures, extAnisotropyTex != null)
                 }
 
                 WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
@@ -3886,10 +3868,9 @@ internal class WorldRendererSceneSyncDelegate(
                 matSig = matSig * 31 + miHandle.hashCode()
                 matSig = matSig * 31 + shaderLabel.hashCode()
             }
-            // Route all-alpha-blend candidates to the per-object buildDrawn path so Filament sorts
-            // individual transparent instances back-to-front and Issue #51 hiding stays exact.
-            // Mixed-blend candidates (at least one opaque/masked/hidden face + blended face(s))
-            // proceed into resolveSplitRenderablePlan with a companion blendEntity.
+            // A static batch has a shared union bound and stable instance order, not a depth-sorted
+            // transparent draw for each member. Reject any blended face so the per-object split
+            // path retains transparent ordering across objects and all-blend Issue #51 hiding.
             if (!StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths)) {
                 preparedStaticCandidateCache.remove(o.localId)
                 return null

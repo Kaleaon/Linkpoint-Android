@@ -51,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -246,6 +247,7 @@ internal fun rememberNotificationTonePickerCoordinator(
             if (!requiresReadabilityCheck) {
                 applyTone(mappedTone)
             } else {
+                SafReadGrantOwnership.process.retainForOtherConsumer(pickedUri.toString())
                 validationJob = scope.launch {
                     val readable = withContext(currentIoDispatcher) {
                         val canRead = NotificationToneUriValidator.isReadable(appContext, pickedUri)

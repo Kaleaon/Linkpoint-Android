@@ -163,6 +163,9 @@ class BackgroundAssetCacheEngine(
                         data = req.data,
                         timestampMs = req.timestampMs,
                         expectedDirGeneration = req.dirGeneration,
+                        canPublish = {
+                            req.generation == cacheGeneration.get() && pendingWrites[pk] === req.data
+                        },
                     )
                     if (committed) {
                         completedWrites.incrementAndGet()

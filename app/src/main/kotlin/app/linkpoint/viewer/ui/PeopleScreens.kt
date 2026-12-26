@@ -222,8 +222,10 @@ internal fun filterAndSortFriends(
     } else {
         setFiltered.filter { friend ->
             val alias = ContactSets.aliasFor(contactSetState, friend.id)
+            val note = ContactSets.resolvedNoteFor(contactSetState, friend.id)
             (friend.name?.contains(normalizedQuery, ignoreCase = true) == true) ||
                 (alias?.contains(normalizedQuery, ignoreCase = true) == true) ||
+                (note?.contains(normalizedQuery, ignoreCase = true) == true) ||
                 friend.id.toString().contains(normalizedQuery, ignoreCase = true)
         }
     }
@@ -507,6 +509,7 @@ fun FriendsScreen(
     val pendingFriendOffers = remember(offers) { offers.filterIsInstance<PendingOffer.Friend>() }
     val contacts by host.contacts.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val activeRally by host.activeTeleportRally.collectAsStateWithLifecycle()
     var showRallySheet by remember { mutableStateOf(false) }
@@ -841,23 +844,11 @@ fun FriendsScreen(
                                             friendLocations = friendLocations,
                                             mapBlocks = mapBlocks,
                                         )
-                                        Box(
-                                            modifier = Modifier.padding(
-                                                start = LocalLinkpointDensity.current.screenPadding,
-                                                end = LocalLinkpointDensity.current.screenPadding,
-                                                top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing,
-                                            ),
-                                        ) {
+                                        Box(modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing)) {
                                             FriendListCard(
-                                                friend = f,
-                                                selfId = host.session.selfId,
-                                                isConnected = isConnected,
-                                                blocked = blocked,
-                                                resolvedSet = resolvedSet,
-                                                onlineLocation = onlineLocation,
-                                                conferenceSelectMode = conferenceSelectMode,
-                                                isConferenceSelected = isConferenceSelected,
-                                                isSelected = isSelected,
+                                                friend = f, selfId = host.session.selfId, isConnected = isConnected, blocked = blocked,
+                                                resolvedSet = resolvedSet, contactSetState = contactSetState, knownNames = knownNames, onlineLocation = onlineLocation,
+                                                conferenceSelectMode = conferenceSelectMode, isConferenceSelected = isConferenceSelected, isSelected = isSelected,
                                                 onRowClick = {
                                                     if (conferenceSelectMode) {
                                                         if (f.id != host.session.selfId) {
@@ -1287,6 +1278,8 @@ private fun FriendListCard(
     isConnected: Boolean,
     blocked: Boolean,
     resolvedSet: ResolvedContactSetInfo,
+    contactSetState: ContactSetState,
+    knownNames: Map<UUID, String>,
     onlineLocation: FriendOnlineLocation?,
     conferenceSelectMode: Boolean,
     isConferenceSelected: Boolean,
@@ -1377,13 +1370,9 @@ private fun FriendListCard(
                             }
                         }
                         if (onlineLocation != null) {
-                            FriendOnlineLocationRow(
-                                friend = friend,
-                                location = onlineLocation,
-                                residentFallback = residentFallback,
-                                onLocateOnMap = onLocateOnMap,
-                            )
+                            FriendOnlineLocationRow(friend = friend, location = onlineLocation, residentFallback = residentFallback, onLocateOnMap = onLocateOnMap)
                         }
+                        ResidentIdentityContextSummary(residentId = friend.id, resolved = resolvedSet, contactSetState = contactSetState, knownNames = knownNames)
                     }
                 },
                 leadingContent = {
@@ -4918,7 +4907,7 @@ private fun RadarAvatarCard(
         ) {
             val fontScale = currentEffectiveFontScale()
             val showComplexityControls = complexityReport != null && a.id != host.session.selfId
-            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls
+            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls || (!hideNames && (resolvedSet.hasLinkedAlts || resolvedSet.hasPrivateNote))
             val statusBadgesRow: @Composable () -> Unit = {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -4926,28 +4915,20 @@ private fun RadarAvatarCard(
                 ) {
                     if (isFriend) {
                         val friendLabel = stringResource(R.string.social_people_badge_friend)
-                        ThemedStatusBadge(
-                            label = friendLabel,
-                            icon = LinkpointIcons.Status.Confirm,
-                            tone = StatusBadgeTone.POSITIVE,
-                            stateDescriptionText = friendLabel,
-                        )
+                        ThemedStatusBadge(label = friendLabel, icon = LinkpointIcons.Status.Confirm, tone = StatusBadgeTone.POSITIVE, stateDescriptionText = friendLabel)
                     }
                     if (blocked) {
                         val blockedLabel = stringResource(R.string.social_people_badge_blocked)
-                        ThemedStatusBadge(
-                            label = blockedLabel,
-                            icon = LinkpointIcons.Action.BlockBan,
-                            tone = StatusBadgeTone.ERROR,
-                            stateDescriptionText = blockedLabel,
-                        )
+                        ThemedStatusBadge(label = blockedLabel, icon = LinkpointIcons.Action.BlockBan, tone = StatusBadgeTone.ERROR, stateDescriptionText = blockedLabel)
                     } else {
                         for (set in resolvedSet.sets.take(2)) {
-                            ContactSetBadge(
-                                set = set,
-                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id),
-                            )
+                            ContactSetBadge(set = set, modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id))
                         }
+                    }
+                    if (!hideNames) {
+                        val radarKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
+                        LinkedAltBadge(residentId = a.id, resolved = resolvedSet, contactSetState = contactSetState, knownNames = radarKnownNames)
+                        PrivateNotePreview(residentId = a.id, note = resolvedSet.privateNote)
                     }
                     if (showComplexityControls) {
                         RadarAvatarComplexityControls(
