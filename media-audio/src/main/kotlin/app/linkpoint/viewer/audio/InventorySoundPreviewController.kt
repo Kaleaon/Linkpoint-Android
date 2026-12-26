@@ -334,7 +334,7 @@ class InventorySoundPreviewController internal constructor(
             stopInternal(cancelDeferred = false)
             return
         }
-        if (!policyGate.allowsTonePreview()) {
+        if (!policyGate.allowsTonePreview(refreshIfCold = false)) {
             stop()
         }
     }

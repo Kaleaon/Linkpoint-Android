@@ -807,6 +807,7 @@ object WorldRenderOptimization {
         val terrainTriplanarFadeEndMeters: Float = 0f,
         val cloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
         val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
+        val screenSpaceRefractionEnabled: Boolean = false,
     ) {
         val taaPreventFlickering: Boolean
             get() = taaPlan.preventFlickering
@@ -873,6 +874,8 @@ object WorldRenderOptimization {
         fxaaSupported: Boolean = true,
         postProcessingSupported: Boolean = true,
         directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level) >= GraphicsPreset.HIGH.level,
+        conserveMode: Boolean = false,
+        hasRefractiveMaterials: Boolean = true,
         cubemapCaptureActive: Boolean = false,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -1000,6 +1003,15 @@ object WorldRenderOptimization {
             SsaoQuality.HIGH -> 0.04f
         }
 
+        val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+            postProcessingSupported = postProcessingSupported,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            conserveMode = conserveMode,
+            hasRefractiveMaterials = hasRefractiveMaterials,
+        )
+
         return QualityPostOptionsProfile(
             fxaaEnabled = fxaaEnabled,
             taaEnabled = taaEnabled,
@@ -1030,6 +1042,7 @@ object WorldRenderOptimization {
             terrainTriplanarFadeEndMeters = terrainTriplanarFadeEndMeters,
             cloudShadingTier = cloudShadingTier,
             taaPlan = taaPlan,
+            screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
         )
     }
 
@@ -1803,6 +1816,9 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND
+    const val SHADER_PATH_PRIM_LIT_EXT_PROJ = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ
+    const val SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK
+    const val SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND
     const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
     const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
@@ -1848,7 +1864,7 @@ object WorldRenderOptimization {
 
     /**
      * Whether lit screen-space refraction (`prim_lit_refract`) is permitted under the current
-     * post-processing, power, frame-budget, device-tier, and material-readiness state.
+     * post-processing, power, thermal, frame-budget, device-tier, and material-readiness state.
      */
     fun isLitRefractionAllowed(
         postProcessingSupported: Boolean,
@@ -1856,11 +1872,15 @@ object WorldRenderOptimization {
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         primLitRefractReady: Boolean = true,
-    ): Boolean = postProcessingSupported &&
-        !batterySaverActive &&
-        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
-        tierPolicy.allowScreenSpaceRefraction &&
-        primLitRefractReady
+        thermalThrottling: Boolean = false,
+    ): Boolean = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = tierPolicy.tier,
+        batterySaverEnabled = batterySaverActive,
+        thermalThrottling = thermalThrottling,
+        conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        hasRefractiveMaterials = primLitRefractReady,
+    ) && tierPolicy.allowScreenSpaceRefraction
 
     /**
      * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
@@ -1895,39 +1915,30 @@ object WorldRenderOptimization {
         else -> false
     }
 
-    /**
-     * Resolve the effective lit shader label, routing to the 9-sampler probe-capable extended PBR
-     * variant (`prim_lit_ext_probe*`) when an extension texture is present without an anisotropy
-     * texture and its deferred bundle is loaded, or to `prim_lit_ext*` when an anisotropy texture
-     * is bound (or as fallback while `prim_lit_ext_probe*` is not yet ready).
-     */
+    /** Resolve the effective lit shader label across extended PBR projector/probe/anisotropy variants. */
     fun selectLitExtShaderPath(
         baseShaderPath: String,
         hasExtendedTexture: Boolean,
         extMaterialReady: Boolean,
         hasAnisotropyTexture: Boolean = false,
         extProbeMaterialReady: Boolean = false,
-    ): String {
-        if (!hasExtendedTexture) return baseShaderPath
-        val useProbeVariant = !hasAnisotropyTexture && extProbeMaterialReady
-        if (!useProbeVariant && !extMaterialReady) return baseShaderPath
-        return when (baseShaderPath) {
-            "prim_lit" -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE else SHADER_PATH_PRIM_LIT_EXT
-
-            "prim_lit_mask" -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK else SHADER_PATH_PRIM_LIT_EXT_MASK
-
-            SHADER_PATH_PRIM_LIT_BLEND,
-            SHADER_PATH_PRIM_LIT_BLEND_2PASS,
-            -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND else SHADER_PATH_PRIM_LIT_EXT_BLEND
-
-            else -> baseShaderPath
-        }
-    }
+        hasActiveProjector: Boolean = false,
+        extProjMaterialReady: Boolean = false,
+    ): String = selectLitExtShaderPathImpl(
+        baseShaderPath,
+        hasExtendedTexture,
+        extMaterialReady,
+        hasAnisotropyTexture,
+        extProbeMaterialReady,
+        hasActiveProjector,
+        extProjMaterialReady,
+    )
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
      * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend`,
-     * `prim_lit_ext_probe_blend`), and the unlit Highlight Transparent diagnostic shader (`prim_blend_highlight`).
+     * `prim_lit_ext_probe_blend`, `prim_lit_ext_proj_blend`), and the unlit Highlight Transparent
+     * diagnostic shader (`prim_blend_highlight`).
      */
     fun isBlendShaderPath(path: String): Boolean = path == SHADER_PATH_PRIM_BLEND ||
         path == SHADER_PATH_PRIM_LIT_BLEND ||
@@ -1935,6 +1946,7 @@ object WorldRenderOptimization {
         path == SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
         path == SHADER_PATH_PRIM_LIT_EXT_BLEND ||
         path == SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND ||
+        path == SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND ||
         path == SHADER_PATH_PRIM_BLEND_HIGHLIGHT
 
     /**

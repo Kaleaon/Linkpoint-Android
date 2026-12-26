@@ -191,9 +191,14 @@ internal fun resolveArSpatialInspectorRenderProfile(
         postProcessingSupported = postProcessingSupported,
         reducedQuality = reducedQuality,
     )
-    val screenSpaceRefractionEnabled = postProcessingSupported &&
-        tierPolicy.allowScreenSpaceRefraction &&
-        !reducedQuality
+    val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = deviceTier,
+        batterySaverEnabled = effectiveBatteryEco,
+        thermalThrottling = thermalThrottled,
+        conserveMode = false,
+        hasRefractiveMaterials = true,
+    )
     return ArSpatialInspectorRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,

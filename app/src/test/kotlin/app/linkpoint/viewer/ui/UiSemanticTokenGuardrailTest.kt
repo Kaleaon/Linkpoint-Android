@@ -378,7 +378,7 @@ class UiSemanticTokenGuardrailTest {
         "AnimationExplorerPanel.kt" to 1,
         "AppearancePicker.kt" to 6,
         "ArSpatialInspectorSheet.kt" to 5,
-        "AreaSearchPanel.kt" to 3,
+        "AreaSearchPanel.kt" to 2,
         "AssetUploadPreviewCards.kt" to 1,
         "AvatarHealthSheet.kt" to 4,
         "AvatarRenderSettingsScreen.kt" to 2,
@@ -394,14 +394,13 @@ class UiSemanticTokenGuardrailTest {
         "BuildStudioTextureTab.kt" to 4,
         "BuyLandModal.kt" to 2,
         "CalendarScreen.kt" to 1,
-        "CanonicalPackShells.kt" to 12,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatComposer.kt" to 2,
         "ChatComposerAssistUi.kt" to 3,
         "ChatIntelligenceUi.kt" to 4,
         "ChatMenusAndVoiceCall.kt" to 1,
         "ChatRichContent.kt" to 7,
-        "ChatScreen.kt" to 12,
+        "ChatScreen.kt" to 9,
         "ChatTranscriptList.kt" to 1,
         "ChatTranslationComponents.kt" to 1,
         "ChatTranslationSettingsSection.kt" to 1,
@@ -411,14 +410,11 @@ class UiSemanticTokenGuardrailTest {
         "ContactSetsUi.kt" to 5,
         "ControllerMappingDiagram.kt" to 4,
         "ControlsSettingsScreen.kt" to 1,
-        "DesignPackShells.kt" to 16,
         "DesktopCameraHud.kt" to 2,
-        "DesktopChrome.kt" to 3,
         "DestinationScreens.kt" to 2,
         "EepEditorDialog.kt" to 5,
         "EstateAdminTabs.kt" to 1,
         "EstateTelehubDialog.kt" to 1,
-        "FloaterWindowFrame.kt" to 1,
         "GestureEditorDialog.kt" to 2,
         "GesturesScreen.kt" to 1,
         "GraphicsSettingsSection.kt" to 5,
@@ -491,7 +487,7 @@ class UiSemanticTokenGuardrailTest {
         "RecentPeopleScreen.kt" to 1,
         "RegionRestartEvacuationUi.kt" to 1,
         "ResourceInfoComponents.kt" to 1,
-        "RoleplayStudioUi.kt" to 6,
+        "RoleplayStudioUi.kt" to 4,
         "SavedOutfitContentsList.kt" to 4,
         "SavedOutfitLookbookCard.kt" to 2,
         "ScriptDebugConsoleSheet.kt" to 10,
@@ -499,7 +495,6 @@ class UiSemanticTokenGuardrailTest {
         "SettingsThemeStyle.kt" to 2,
         "ShapeXmlImportPreviewSheet.kt" to 1,
         "SharedMediaSheet.kt" to 2,
-        "ShellChromePrimitives.kt" to 5,
         "SnapshotPreviewSheet.kt" to 1,
         "SocialAndRlvaUi.kt" to 1,
         "SoftKeyHost.kt" to 1,
@@ -522,7 +517,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMapPhotoMemorySheet.kt" to 3,
         "WorldMapSimInfoCard.kt" to 2,
-        "WorldMinimapOverlay.kt" to 4,
+        "WorldMinimapOverlay.kt" to 3,
         "WorldModeBanners.kt" to 4,
         "WorldOverlaySheetHost.kt" to 3,
         "WorldRadialPieMenu.kt" to 1,
@@ -532,19 +527,13 @@ class UiSemanticTokenGuardrailTest {
         "WorldViewportSurface.kt" to 1,
         "WorldWornHudSheets.kt" to 1,
         "WornAttachmentRowCard.kt" to 1,
-        "components/AccessibleControls.kt" to 4,
         "components/BlockKeypad.kt" to 1,
-        "components/DesktopChromeControls.kt" to 4,
         "components/KeywordAlertBadge.kt" to 1,
         "components/LcarsPrimitives.kt" to 1,
         "components/LinkpointBadge.kt" to 1,
         "components/LiquidGlassShaders.kt" to 1,
         "components/ParcelAudioBar.kt" to 1,
         "components/QuickReplyToastHost.kt" to 1,
-        "components/SkinNativeControls.kt" to 6,
-        "components/ThemedBottomSheet.kt" to 2,
-        "components/ThemedDialog.kt" to 1,
-        "components/ThemedToolChrome.kt" to 1,
         "components/TranscriptSearch.kt" to 7,
         "components/UndoSnackbar.kt" to 1,
         "logo/LinkpointLogo.kt" to 1,
@@ -567,15 +556,12 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacyLiteralContentPaddingAllowlist = mapOf(
         "BodyShapeStudio.kt" to 7,
-        "CanonicalPackShells.kt" to 5,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatComposer.kt" to 1,
         "ChatRichContent.kt" to 7,
         "ChatTranslationComponents.kt" to 2,
         "CommandPaletteSheet.kt" to 2,
         "ContactSetsUi.kt" to 2,
-        "DesignPackShells.kt" to 3,
-        "DesktopChrome.kt" to 1,
         "ErrorRecoveryComponents.kt" to 1,
         "FavoritesBar.kt" to 1,
         "GridSplashPanel.kt" to 1,
@@ -644,7 +630,7 @@ class UiSemanticTokenGuardrailTest {
         "ContactsScreen.kt" to 1,
         "ControllerMappingDiagram.kt" to 2,
         "ControlsSettingsScreen.kt" to 1,
-        "DestinationScreens.kt" to 8,
+        "DestinationScreens.kt" to 7,
         "EepCameraLightingCaptureDialog.kt" to 4,
         "EepEditorDialog.kt" to 6,
         "ErrorRecoveryComponents.kt" to 1,
@@ -742,11 +728,9 @@ class UiSemanticTokenGuardrailTest {
         "WorldTouchCockpit.kt" to 7,
         "WorldWornHudSheets.kt" to 2,
         "WornHudPanel.kt" to 12,
-        "components/AccessibleControls.kt" to 1,
         "components/AdaptiveActionBarPrimitives.kt" to 1,
         "components/BlockKeypad.kt" to 1,
         "components/StatePrimitives.kt" to 1,
-        "components/ThemedToolChrome.kt" to 3,
         "components/TranscriptAutoScroll.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 7,
         "logo/LinkpointLogo.kt" to 1,
@@ -877,8 +861,7 @@ class UiSemanticTokenGuardrailTest {
      * skin-native controls only. Zero non-shell UI screens may appear here.
      */
     private val circularBoxAllowlist = mapOf(
-        // Geometric viewport optics (3 files)
-        "VirtualTouchJoystick.kt" to 1,
+        // Geometric viewport optics (2 files)
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
@@ -1702,11 +1685,11 @@ class UiSemanticTokenGuardrailTest {
             rejectedMapPinViolations.size,
         )
         val allowedOpticsBoxViolations = findAdHocCircleShapeViolations(
-            relPath = "VirtualTouchJoystick.kt",
+            relPath = "WorldRadialPieMenu.kt",
             lines = listOf("Box(modifier = Modifier.clip(CircleShape)) {}"),
         )
         assertTrue(
-            "Expected geometric optics CircleShape in VirtualTouchJoystick.kt to remain allowlisted, got: $allowedOpticsBoxViolations",
+            "Expected geometric optics CircleShape in WorldRadialPieMenu.kt to remain allowlisted, got: $allowedOpticsBoxViolations",
             allowedOpticsBoxViolations.isEmpty(),
         )
         val helperExpressionViolations = findNonShellCircleShapeExpressionViolations(
@@ -6307,6 +6290,326 @@ class UiSemanticTokenGuardrailTest {
         )
     }
 
+    private val nonScrollableModalCallStartRegex = Regex(
+        """(?<![A-Za-z0-9_.])(ThemedDialog|ThemedBottomSheet)\s*\(""",
+    )
+    private val scrollableBodyFalseArgRegex = Regex("""\bscrollableBody\s*=\s*false\b""")
+    private val modalScrollableContainerCallRegex = Regex(
+        """(?<![A-Za-z0-9_.])(Column|LazyColumn|LazyVerticalGrid|LazyVerticalStaggeredGrid)\s*\(""",
+    )
+    private val verticalScrollModifierRegex = Regex("""\.verticalScroll\s*\(""")
+    private val heightInMaxModifierRegex = Regex("""\.heightIn\s*\([^)]*\bmax\s*=""")
+    private val weightModifierRegex = Regex("""\.weight\s*\(""")
+    private val composableCallOrControlFlowStartRegex = Regex("""^[A-Z][A-Za-z0-9_]*\s*[({]""")
+
+    private fun stripCommentsPreservingLineCount(lines: List<String>): String {
+        val out = StringBuilder()
+        var inBlockComment = false
+        lines.forEachIndexed { lineIndex, line ->
+            if (lineIndex > 0) out.append('\n')
+            var i = 0
+            var inString = false
+            while (i < line.length) {
+                val ch = line[i]
+                val next = if (i + 1 < line.length) line[i + 1] else '\u0000'
+                if (inBlockComment) {
+                    if (ch == '*' && next == '/') {
+                        out.append("  ")
+                        inBlockComment = false
+                        i += 2
+                    } else {
+                        out.append(' ')
+                        i++
+                    }
+                } else if (inString) {
+                    out.append(ch)
+                    if (ch == '\\' && i + 1 < line.length) {
+                        out.append(next)
+                        i += 2
+                    } else {
+                        if (ch == '"') inString = false
+                        i++
+                    }
+                } else if (ch == '/' && next == '/') {
+                    while (i < line.length) {
+                        out.append(' ')
+                        i++
+                    }
+                } else if (ch == '/' && next == '*') {
+                    out.append("  ")
+                    inBlockComment = true
+                    i += 2
+                } else {
+                    if (ch == '"') inString = true
+                    out.append(ch)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    private fun skipWhitespace(text: String, startIndex: Int): Int {
+        var i = startIndex
+        while (i < text.length && text[i].isWhitespace()) i++
+        return i
+    }
+
+    private fun lineNumberAtOffset(text: String, offset: Int): Int {
+        var line = 1
+        val limit = offset.coerceAtMost(text.length)
+        for (i in 0 until limit) {
+            if (text[i] == '\n') line++
+        }
+        return line
+    }
+
+    private fun hasTopLevelScrollableBodyFalse(argsText: String): Boolean {
+        var parenDepth = 0
+        var braceDepth = 0
+        var inString = false
+        val topLevel = StringBuilder(argsText.length)
+        var i = 0
+        while (i < argsText.length) {
+            val ch = argsText[i]
+            if (inString) {
+                if (ch == '\\' && i + 1 < argsText.length) {
+                    topLevel.append("  ")
+                    i += 2
+                    continue
+                }
+                if (ch == '"') inString = false
+                topLevel.append(' ')
+            } else {
+                when (ch) {
+                    '"' -> {
+                        inString = true
+                        topLevel.append(' ')
+                    }
+
+                    '(' -> {
+                        parenDepth++
+                        topLevel.append(' ')
+                    }
+
+                    ')' -> {
+                        parenDepth--
+                        topLevel.append(' ')
+                    }
+
+                    '{' -> {
+                        braceDepth++
+                        topLevel.append(' ')
+                    }
+
+                    '}' -> {
+                        braceDepth--
+                        topLevel.append(' ')
+                    }
+
+                    else -> topLevel.append(if (parenDepth == 0 && braceDepth == 0) ch else ' ')
+                }
+            }
+            i++
+        }
+        return scrollableBodyFalseArgRegex.find(topLevel.toString()) != null
+    }
+
+    private fun hasTrailingSiblingComposableInSameBlock(bodyText: String, afterContainerEnd: Int): Boolean {
+        var i = skipWhitespace(bodyText, afterContainerEnd)
+        var braceDepth = 0
+        var parenDepth = 0
+        var inString = false
+        while (i < bodyText.length) {
+            val ch = bodyText[i]
+            if (inString) {
+                if (ch == '\\' && i + 1 < bodyText.length) {
+                    i += 2
+                    continue
+                }
+                if (ch == '"') inString = false
+                i++
+                continue
+            }
+            when (ch) {
+                '"' -> {
+                    inString = true
+                    i++
+                }
+
+                '(' -> {
+                    parenDepth++
+                    i++
+                }
+
+                ')' -> {
+                    if (parenDepth > 0) parenDepth--
+                    i++
+                }
+
+                '{' -> {
+                    braceDepth++
+                    i++
+                }
+
+                '}' -> {
+                    if (braceDepth == 0) return false
+                    braceDepth--
+                    i++
+                }
+
+                else -> {
+                    if (braceDepth == 0 && parenDepth == 0 && !ch.isWhitespace() && ch != ';') {
+                        val remaining = bodyText.slice(i until bodyText.length)
+                        if (composableCallOrControlFlowStartRegex.find(remaining) != null) {
+                            return true
+                        }
+                    }
+                    i++
+                }
+            }
+        }
+        return false
+    }
+
+    private fun findUnweightedMaxHeightScrollableInNonScrollableModalViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val code = stripCommentsPreservingLineCount(lines)
+        val violations = mutableListOf<String>()
+        var modalMatch = nonScrollableModalCallStartRegex.find(code)
+        while (modalMatch != null) {
+            val modalName = modalMatch.groupValues[1]
+            val openParenIdx = modalMatch.range.last
+            val closeParenIdx = findMatchingDelimiter(code, openParenIdx, '(', ')')
+            if (closeParenIdx > openParenIdx) {
+                val argsText = code.slice((openParenIdx + 1) until closeParenIdx)
+                if (hasTopLevelScrollableBodyFalse(argsText)) {
+                    val afterParen = skipWhitespace(code, closeParenIdx + 1)
+                    if (afterParen < code.length && code[afterParen] == '{') {
+                        val closeBodyIdx = findMatchingDelimiter(code, afterParen, '{', '}')
+                        if (closeBodyIdx > afterParen) {
+                            val bodyText = code.slice((afterParen + 1) until closeBodyIdx)
+                            var containerMatch = modalScrollableContainerCallRegex.find(bodyText)
+                            while (containerMatch != null) {
+                                val containerName = containerMatch.groupValues[1]
+                                val cOpenParen = containerMatch.range.last
+                                val cCloseParen = findMatchingDelimiter(bodyText, cOpenParen, '(', ')')
+                                if (cCloseParen > cOpenParen) {
+                                    val cArgs = bodyText.slice((cOpenParen + 1) until cCloseParen)
+                                    val isScrollable = containerName != "Column" ||
+                                        verticalScrollModifierRegex.find(cArgs) != null
+                                    val hasMaxHeight = heightInMaxModifierRegex.find(cArgs) != null
+                                    val hasWeight = weightModifierRegex.find(cArgs) != null
+                                    if (isScrollable && hasMaxHeight && !hasWeight) {
+                                        val afterCArgs = skipWhitespace(bodyText, cCloseParen + 1)
+                                        val containerEnd = if (afterCArgs < bodyText.length && bodyText[afterCArgs] == '{') {
+                                            val cCloseBrace = findMatchingDelimiter(bodyText, afterCArgs, '{', '}')
+                                            if (cCloseBrace > afterCArgs) cCloseBrace + 1 else cCloseParen + 1
+                                        } else {
+                                            cCloseParen + 1
+                                        }
+                                        if (hasTrailingSiblingComposableInSameBlock(bodyText, containerEnd)) {
+                                            val absOffset = afterParen + 1 + containerMatch.range.first
+                                            val lineNo = lineNumberAtOffset(code, absOffset)
+                                            violations += "$relPath:$lineNo: unweighted heightIn(max = ...) $containerName " +
+                                                "before trailing sibling inside $modalName(scrollableBody = false)"
+                                        }
+                                    }
+                                }
+                                containerMatch = containerMatch.next()
+                            }
+                        }
+                    }
+                }
+            }
+            modalMatch = modalMatch.next()
+        }
+        return violations
+    }
+
+    @Test
+    fun noUnweightedMaxHeightScrollableBeforeTrailingSiblingsInNonScrollableModals() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findUnweightedMaxHeightScrollableInNonScrollableModalViolations(
+                relPath = relPath,
+                lines = readSourceLines(file),
+            )
+        }
+        assertTrue(
+            "Found unweighted heightIn(max = ...) scrollable container before trailing sibling(s) " +
+                "inside ThemedDialog/ThemedBottomSheet with scrollableBody = false. Move action rows " +
+                "into pinned confirmButton/dismissButton/footer slots and apply Modifier.weight(1f, fill = false) " +
+                "so trailing siblings are never clipped in compact viewports or at 200% font scale:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun unweightedMaxHeightScrollableModalGuardrailFlagsStarvingSiblingsAndAllowsSafeLayouts() {
+        val sampleLines = listOf(
+            "@Composable",
+            "fun SampleModals() {",
+            "    ThemedDialog(title = \"Bad\", onDismissRequest = {}, scrollableBody = false) {",
+            "        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {",
+            "            Text(\"Description\")",
+            "        }",
+            "        FlowRow(modifier = Modifier.fillMaxWidth()) {",
+            "            ThemedButton(onClick = {}) { Text(\"Action\") }",
+            "        }",
+            "    }",
+            "    ThemedBottomSheet(onDismissRequest = {}, title = \"BadSheet\", scrollableBody = false) {",
+            "        Column(modifier = Modifier.fillMaxWidth()) {",
+            "            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {",
+            "                item { Text(\"Row\") }",
+            "            }",
+            "            Text(\"Trailing hint\")",
+            "        }",
+            "    }",
+            "    ThemedDialog(",
+            "        title = \"SafeWeighted\",",
+            "        onDismissRequest = {},",
+            "        scrollableBody = false,",
+            "        confirmButton = { ThemedButton(onClick = {}) { Text(\"Done\") } },",
+            "    ) {",
+            "        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {",
+            "            Text(\"List\")",
+            "        }",
+            "        Text(\"Always visible hint\")",
+            "    }",
+            "    ThemedDialog(",
+            "        title = \"SafePinnedFooter\",",
+            "        onDismissRequest = {},",
+            "        scrollableBody = false,",
+            "        confirmButton = { ThemedButton(onClick = {}) { Text(\"Teleport\") } },",
+            "    ) {",
+            "        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {",
+            "            Text(\"Only child\")",
+            "        }",
+            "    }",
+            "    ThemedDialog(title = \"ScrollableOuter\", onDismissRequest = {}, scrollableBody = true) {",
+            "        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {",
+            "            Text(\"Description\")",
+            "        }",
+            "        Text(\"Trailing\")",
+            "    }",
+            "}",
+        )
+        val violations = findUnweightedMaxHeightScrollableInNonScrollableModalViolations("SampleModals.kt", sampleLines)
+        assertEquals(
+            "Expected only the two unweighted scrollable-before-sibling modals to be flagged, got: $violations",
+            listOf(
+                "SampleModals.kt:4: unweighted heightIn(max = ...) Column before trailing sibling inside ThemedDialog(scrollableBody = false)",
+                "SampleModals.kt:13: unweighted heightIn(max = ...) LazyColumn before trailing sibling inside ThemedBottomSheet(scrollableBody = false)",
+            ),
+            violations,
+        )
+    }
+
     private val screenConfigDimensionsRegex = Regex(
         """\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b""",
     )
@@ -6371,7 +6674,6 @@ class UiSemanticTokenGuardrailTest {
         "HudOverlayLayoutControls.kt" to 1,
         "InventoryShoppingToolsUi.kt" to 1,
         "OfflineBuildStudioScreen.kt" to 1,
-        "ShellChromePrimitives.kt" to 1,
         "components/StatePrimitives.kt" to 1,
         "poser/PoseCaptureDialog.kt" to 3,
     )

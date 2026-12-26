@@ -338,8 +338,13 @@ internal fun CustomThemeStudioTabContent(
 
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
+    val inSplitCockpitPane = LocalInSplitCockpitPane.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+        val useTwoColumn = windowLayoutClass.canUseInternalTwoPaneSplit(
+            containerWidthDp = maxWidth,
+            splitSelection = splitSelection,
+            inSplitCockpitPane = inSplitCockpitPane,
+        )
         if (useTwoColumn) {
             Row(
                 modifier = Modifier

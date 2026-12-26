@@ -44,6 +44,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.util.Collections
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -148,7 +149,7 @@ class StudioPlanRezzerTest {
             onUploadTexture?.invoke(name, imageBytes)
             val seq = uploadSeq.incrementAndGet()
             return UploadedAssetResult(
-                assetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-${String.format("%012d", seq)}"),
+                assetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-${String.format(Locale.ROOT, "%012d", seq)}"),
                 inventoryItemId = UUID.randomUUID(),
                 folderId = UUID.randomUUID(),
             )
@@ -184,7 +185,7 @@ class StudioPlanRezzerTest {
             onUploadMaterial?.invoke(name, gltfMaterialBytes)
             val seq = uploadSeq.incrementAndGet()
             return UploadedAssetResult(
-                assetId = UUID.fromString("bbbbbbbb-cccc-4ddd-8eee-${String.format("%012d", seq)}"),
+                assetId = UUID.fromString("bbbbbbbb-cccc-4ddd-8eee-${String.format(Locale.ROOT, "%012d", seq)}"),
                 inventoryItemId = UUID.randomUUID(),
                 folderId = UUID.randomUUID(),
             )
@@ -2071,10 +2072,10 @@ class StudioPlanRezzerTest {
         materialCount: Int,
     ): Triple<PrimforgeProject, List<UUID>, List<UUID>> {
         val texIds = (0 until textureCount).map { idx ->
-            UUID.fromString("10000000-0000-4000-8000-${String.format("%012d", idx + 1)}")
+            UUID.fromString("10000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", idx + 1)}")
         }
         val matIds = (0 until materialCount).map { idx ->
-            UUID.fromString("20000000-0000-4000-8000-${String.format("%012d", idx + 1)}")
+            UUID.fromString("20000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", idx + 1)}")
         }
         val assets = LinkedHashMap<UUID, PfsBundledAsset>()
         for ((idx, texId) in texIds.withIndex()) {
@@ -2833,7 +2834,7 @@ class StudioPlanRezzerTest {
                 localId = idx.toLong(),
                 name = "Prim $idx",
                 parentId = if (idx == 1) 0L else 1L,
-            )
+            ).let { prim -> if (idx == 256) prim.copy(x = 256f) else prim }
         }
         val oversizedProject = PrimforgeProject(
             manifest = PfsManifest(projectId = "proj-oversized", projectName = "Oversized Linkset"),
@@ -2853,6 +2854,9 @@ class StudioPlanRezzerTest {
             "Expected LinksetLimitExceeded(256, 255), got ${blocked.blockers}",
             blocked.blockers.contains(StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = 256, maxPrims = 255)),
         )
+
+        // An already-blocked oversized group must not enter the quadratic distance check.
+        assertTrue(blocked.blockers.none { it is StudioPlanPreflightBlocker.LinksetDistanceExceeded })
 
         // Two independent 150-prim linksets (300 prims total) stay under 255 per linkset and pass.
         val twoLinksets = buildList {

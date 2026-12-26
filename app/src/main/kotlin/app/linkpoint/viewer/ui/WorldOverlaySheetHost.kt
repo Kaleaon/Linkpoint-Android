@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.CompactDockedScrollableBody
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -1087,6 +1088,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 onDismissDockedTool = ::dismissDockedTool,
                 backPreviewProgress = worldBackPreviewState.progress,
                 reducedMotion = worldReducedMotion,
+                scrollableBody = !camControlsExpanded && activeTool == ActiveWorldTool.TERRAIN_SCULPT,
             ) {
                 Column(
                     modifier = Modifier
@@ -1373,45 +1375,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                             }
 
                             activeTool == ActiveWorldTool.TERRAIN_SCULPT -> {
-                                val terrainParcel = host.session.parcel.collectAsStateWithLifecycle().value
-                                val terrainRegion = host.session.region.collectAsStateWithLifecycle().value
-                                val terrainCanTerraform = host.session.canTerraformCurrentParcel(
-                                    parcel = terrainParcel,
-                                    region = terrainRegion,
-                                )
-                                TerrainSculptDockedPanel(
-                                    action = terrainSculptAction,
-                                    brushSize = terrainSculptBrushSize,
-                                    radiusMeters = terrainSculptRadiusMeters,
-                                    strengthFraction = terrainSculptStrength,
-                                    cameraMode = terrainSculptCameraMode,
-                                    sampleMode = terrainSculptSampleMode,
-                                    lockedHeightMeters = terrainSculptLockedHeight,
-                                    canTerraform = terrainCanTerraform,
-                                    regionBlocksTerraform = terrainRegion?.blockTerraform == true,
-                                    onSelectAction = { nextAction ->
-                                        terrainSculptAction = nextAction
-                                        if (nextAction != app.linkpoint.core.model.TerraformAction.FLATTEN) {
-                                            terrainSculptSampleMode = false
-                                        }
-                                    },
-                                    onSelectBrushSize = { nextSize ->
-                                        terrainSculptBrushSize = nextSize.coerceIn(0, 2)
-                                        terrainSculptRadiusMeters = terrainBrushSizeDefaultRadius(nextSize)
-                                    },
-                                    onRadiusChange = { terrainSculptRadiusMeters = it.coerceIn(2f, 12f) },
-                                    onStrengthChange = { terrainSculptStrength = it.coerceIn(0.05f, 1.0f) },
-                                    onCameraModeChange = { terrainSculptCameraMode = it },
-                                    onToggleSampleMode = {
-                                        terrainSculptSampleMode = !terrainSculptSampleMode
-                                        if (terrainSculptSampleMode) {
-                                            terrainSculptCameraMode = false
-                                        }
-                                    },
-                                    onClearLockedHeight = { terrainSculptLockedHeight = null },
-                                    onHaptic = performHaptic,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                WorldTerrainSculptDockedPanelHost(modifier = Modifier.fillMaxWidth())
                             }
 
                             activeTool == ActiveWorldTool.SCRIPT_DEBUG -> {
@@ -1448,11 +1412,7 @@ internal fun worldDockedViewportHostShapeFor(
     pack: LayoutPack,
     panelShape: Shape,
     dockedTrailingDrawerActive: Boolean,
-): Shape = if (dockedTrailingDrawerActive) {
-    panelShape
-} else {
-    sheetTopShapeFor(pack)
-}
+): Shape = if (dockedTrailingDrawerActive) panelShape else sheetTopShapeFor(pack)
 
 @Composable
 internal fun WorldDockedViewportHostFrame(
@@ -1470,6 +1430,7 @@ internal fun WorldDockedViewportHostFrame(
     modifier: Modifier = Modifier,
     backPreviewProgress: Float = 0f,
     reducedMotion: Boolean = false,
+    scrollableBody: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1608,7 +1569,7 @@ internal fun WorldDockedViewportHostFrame(
                 }
             }
         },
-        content = content,
+        content = { CompactDockedScrollableBody(scrollable = scrollableBody, content = content) },
     )
 }
 

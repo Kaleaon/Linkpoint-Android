@@ -56,7 +56,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -2348,7 +2347,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsAreaSearchScreenTo520dpOn1024dpViewport() {
+    fun pressMeasureAllowsAreaSearchScreenToExpandFullWorkspaceOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.pendingMoreNavigation.value = 9002L to MoreScreen.AREA_SEARCH.name
         try {
@@ -2363,7 +2362,14 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     .isNotEmpty()
             }
             composeRule.waitForIdle()
-            assertNodeWidthAtMost("area_search_panel", 520f)
+            val widthDp = composeRule.onNodeWithTag("area_search_panel", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH ($widthDp) to expand past 760.dp under FULL_WORKSPACE",
+                widthDp > 760.dp,
+            )
         } finally {
             app.host.pendingMoreNavigation.value = null
         }
@@ -2804,8 +2810,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h1200dp-port")
     fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt840dp() {
+        // The exact foldable edge case is intentionally not a shared sandbox configuration.
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
@@ -3021,7 +3028,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             initialTopBarColors.contains(unscrolledColor),
         )
 
-        val _ = composeRule.onNodeWithTag("m3_scroll_list").performScrollToIndex(20)
+        val _ = composeRule.onNodeWithTag("m3_scroll_list").performTouchInput { swipeUp() }
         composeRule.waitForIdle()
 
         val scrolledTopBarColors = extractModifierBackgroundColors(
@@ -3519,7 +3526,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     fun bookPosture840dpRendersWideNavRailSubtractsContainerOriginAndHonorsMinPaneWidth() {
-        RuntimeEnvironment.setQualifiers("w840dp-h1200dp-port")
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var observedIsWide = false
         var observedOriginX = -1f

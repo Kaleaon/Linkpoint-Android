@@ -35,6 +35,14 @@ class ScriptControlHudTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -257,7 +265,7 @@ class ScriptControlHudTest {
             "ContextualFireButton must delegate to ThemedHoldActionButton",
             fireButtonBody.contains("ThemedHoldActionButton("),
         )
-        val accessibleControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt")
+        val accessibleControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHoldActionButton.kt")
         val holdButtonBody = accessibleControls.substringAfter("fun ThemedHoldActionButton(")
         assertTrue(
             "ThemedHoldActionButton must consume pointer down and tracked pointer events for down.id",

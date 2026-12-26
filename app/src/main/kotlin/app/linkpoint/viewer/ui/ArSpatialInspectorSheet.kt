@@ -545,6 +545,7 @@ internal fun ArSpatialInspectorContent(
                     },
                 )
                 .pointerInput(state.isArMode) {
+                    // ui-audio-quiet: 3D AR viewport surface tap delegates anchor placement to caller
                     detectTapGestures(
                         onTap = { offset -> onTapAnchor(offset.x, offset.y) },
                     )

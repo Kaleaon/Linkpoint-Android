@@ -109,12 +109,12 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
@@ -868,61 +868,25 @@ private fun TouchCockpitTabStrip(
     selectedTab: TouchCockpitTab,
     onSelectTab: (TouchCockpitTab) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    ThemedFlowActionRow(
-        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        for (tab in TouchCockpitTab.entries) {
-            val selected = tab == selectedTab
-            val label = stringResource(tab.labelRes)
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = look.chipShape,
-                containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer,
-                contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
-                border = if (look.look.card == CardStyle.TONAL) {
-                    null
-                } else {
-                    look.borderStroke(
-                        color = if (selected) cs.primary else look.controlBorder,
-                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(look.chipShape)
-                    .audioClickable(
-                        role = Role.Tab,
-                        sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
-                        hapticEffect = if (selected) null else HapticEffect.SELECTION_TICK,
-                        onClick = { onSelectTab(tab) },
-                    )
-                    .testTag("world_touch_cockpit_tab_${tab.name.lowercase()}"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
+    val density = LocalLinkpointDensity.current
+    ThemedSegmentedSelector(
+        options = TouchCockpitTab.entries.map { tab ->
+            ThemedSegmentedOption(
+                value = tab,
+                label = stringResource(tab.labelRes),
+                icon = tab.icon,
+                testTag = "world_touch_cockpit_tab_${tab.name.lowercase()}",
+            )
+        },
+        selectedValue = selectedTab,
+        onSelect = onSelectTab,
+        compact = true,
+        scrollable = true,
+        modifier = Modifier.padding(
+            horizontal = density.textButtonHorizontalPadding,
+            vertical = 6.dp,
+        ),
+    )
 }
 
 @Composable

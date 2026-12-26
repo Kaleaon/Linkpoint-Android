@@ -1104,7 +1104,10 @@ class SoundController(
             activeJob: AtomicReference<Job?>,
             activeFocusCleanup: AtomicReference<(() -> Unit)?>? = null,
         ) {
-            if (policyGate != null && (!policyGate.policyState.value.isCacheWarm || !policyGate.allowsTonePreview())) {
+            if (
+                policyGate != null &&
+                (!policyGate.policyState.value.isCacheWarm || !policyGate.allowsTonePreview(refreshIfCold = false))
+            ) {
                 cancelStereoPanTest(activeJob, activeFocusCleanup)
             }
         }

@@ -1798,6 +1798,15 @@ internal class ViewerSessionOutfitAppearanceHandler(
         }
     }
 
+    fun classifyAttachmentSlot(
+        itemId: UUID,
+        targetId: UUID = itemId,
+    ): AttachmentSlotKind {
+        val resolvedPointId = resolveAttachmentPointId(targetId)
+            ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
+        return WornAttachmentTracker.classifyPointId(resolvedPointId)
+    }
+
     fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> {
         with(session) {
             if (raw.isEmpty()) return emptyMap()
@@ -4896,4 +4905,13 @@ internal class ViewerSessionOutfitAppearanceHandler(
             "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
         }
     }
+}
+
+internal fun ViewerSession.classifyAttachmentSlot(
+    itemId: UUID,
+    targetId: UUID = itemId,
+): AttachmentSlotKind {
+    val resolvedPointId = resolveAttachmentPointId(targetId)
+        ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
+    return WornAttachmentTracker.classifyPointId(resolvedPointId)
 }
