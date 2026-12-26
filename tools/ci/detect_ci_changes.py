@@ -117,7 +117,8 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|viewer-data/"
     r"|media-audio/"
     r"|viewer-host/"
-    r"|wear-contract/"
+    r"|wear-contract/src/main/"
+    r"|wear-contract/build\.gradle"
     r"|core/src/main/"
     r"|core/src/mcpSchema/"
     r"|core/src/testFixtures/"
@@ -460,6 +461,8 @@ PRECOMMIT_ROBORAZZI_APP_PATHS_RE = re.compile(
     r"|app/src/test/"
     r"|app/build\.gradle\.kts$"
     r"|gradle/libs\.versions\.toml$"
+    r"|wear-contract/src/main/"
+    r"|wear-contract/build\.gradle"
     r")"
 )
 
