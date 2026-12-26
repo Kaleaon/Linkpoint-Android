@@ -4450,13 +4450,11 @@ class ViewerSession(
         inv: InventoryState,
         recordOptimisticCofAdds: Boolean = false,
         attachmentPointByItemId: Map<UUID, Int> = emptyMap(),
-        forceRezTargetIds: Set<UUID> = emptySet(),
     ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(
         attachmentItems = attachmentItems,
         inv = inv,
         recordOptimisticCofAdds = recordOptimisticCofAdds,
         attachmentPointByItemId = attachmentPointByItemId,
-        forceRezTargetIds = forceRezTargetIds,
     )
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = groupNotecardHandler.copyTaskInventoryToFolder(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = shapeAppearanceHandler.sendAnimations(updates)

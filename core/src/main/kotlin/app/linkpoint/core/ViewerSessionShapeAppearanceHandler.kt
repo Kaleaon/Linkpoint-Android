@@ -809,7 +809,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                                     }
                                 }
                                 restoredAttachmentItems += items
-                                optimisticCofAddIds += transmitBatchAttachments(
+                                optimisticCofAddIds += groupNotecardHandler.transmitBatchAttachments(
                                     items,
                                     inv,
                                     recordOptimisticCofAdds = true,
