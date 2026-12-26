@@ -8,6 +8,8 @@ material {
     depthWrite : false,
     variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
     parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
         { type : float,     name : uUseTexture },
         { type : sampler2d, name : uTexture },
         { type : sampler2d, name : uSceneDepthMap },
@@ -54,9 +56,18 @@ fragment {
             c.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
         }
         // Multiply transmittance is dimensionless on the already pre-exposed HDR framebuffer;
-        // omit camera exposure and clamp to [0, 1], fading transparent texels toward neutral white (1.0).
+        // omit camera exposure and clamp to [0, 1], fading transparent texels and distant fogged
+        // particles toward neutral white (1.0).
         float alpha = clamp(c.a, 0.0, 1.0);
         vec3 transmittance = clamp(c.rgb, vec3(0.0), vec3(1.0));
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            transmittance = mix(transmittance, vec3(1.0), fogFactor);
+        } else {
+//!include pbr_water_fog.glsl
+            transmittance = mix(transmittance, vec3(1.0), clamp(1.0 - D, 0.0, 1.0));
+        }
         material.baseColor = vec4(mix(vec3(1.0), transmittance, alpha), alpha);
     }
 }

@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -473,6 +474,21 @@ class ExportSyncBranchesTest(unittest.TestCase):
             result.tests_only_files,
             msg="tests-only export must retain tools/ci/macrobenchmark_baseline_physical.json",
         )
+        for required_ci_runtime in (
+            "tools/ci/canonical_workloads.json",
+            "tools/ci/report_junit.py",
+            "tools/ci/strict_json.py",
+        ):
+            self.assertIn(
+                required_ci_runtime,
+                result.tests_only_files,
+                msg=f"tests-only export must retain {required_ci_runtime}",
+            )
+            self.assertNotIn(
+                required_ci_runtime,
+                result.import_build_files,
+                msg=f"import-build export must exclude {required_ci_runtime}",
+            )
         self.assertTrue(
             any(rel.startswith("tools/opensim/") for rel in result.tests_only_files),
             msg="tests-only export must retain tools/opensim/ harness files",
@@ -503,6 +519,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/ci/macrobenchmark_baseline_physical.json",
             manifest["included_exact_files"],
         )
+        for required_ci_runtime in (
+            "tools/ci/canonical_workloads.json",
+            "tools/ci/report_junit.py",
+            "tools/ci/strict_json.py",
+        ):
+            self.assertIn(required_ci_runtime, manifest["included_exact_files"])
 
     def test_directory_bucket_reports_wear_source_sets(self) -> None:
         self.assertEqual(
@@ -1374,11 +1396,17 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(end_sep, msg="Expected heredoc terminator for shader verification snippet")
         return textwrap.dedent(script_body)
 
-    def _write_apk_with_entries(self, apk_path: Path, entries: tuple[str, ...]) -> None:
+    def _write_apk_with_entries(
+        self,
+        apk_path: Path,
+        entries: tuple[str, ...],
+        payloads: dict[str, bytes] | None = None,
+    ) -> None:
         apk_path.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(apk_path, "w") as zf:
             for entry in entries:
-                zf.writestr(entry, b"stub")
+                data = payloads.get(entry, b"stub") if payloads is not None else b"stub"
+                zf.writestr(entry, data)
 
     def test_verify_import_build_shader_step_handles_unsigned_and_signed_release_apks(self) -> None:
         script = self._extract_verify_import_build_shader_script()
@@ -1452,6 +1480,46 @@ class ExportSyncBranchesTest(unittest.TestCase):
             check=False,
         )
         self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("assets/materials/prim.filamat", proc.stderr)
+
+        # 5. Debug APK with zero-byte compiled shader -> fails clearly.
+        ws_empty_debug_shader = setup_workspace()
+        self._write_apk_with_entries(
+            ws_empty_debug_shader / "app/build/outputs/apk/debug/app-debug.apk",
+            ("assets/materials/prim.filamat",),
+            payloads={"assets/materials/prim.filamat": b""},
+        )
+        self._write_apk_with_entries(
+            ws_empty_debug_shader / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/materials/prim.filamat",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_empty_debug_shader,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("app-debug.apk", proc.stderr)
+        self.assertIn("assets/materials/prim.filamat", proc.stderr)
+
+        # 6. Release APK with zero-byte compiled shader -> fails clearly.
+        ws_empty_release_shader = setup_workspace()
+        self._write_apk_with_entries(
+            ws_empty_release_shader / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/materials/prim.filamat",),
+            payloads={"assets/materials/prim.filamat": b""},
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_empty_release_shader,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("app-release-unsigned.apk", proc.stderr)
         self.assertIn("assets/materials/prim.filamat", proc.stderr)
 
     def test_import_build_tunes_gradle_xmx_while_main_keeps_5120m(self) -> None:
@@ -2014,6 +2082,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "import unittest\n", encoding="utf-8"
         )
         (work / "tools/ci/benchmark_baseline.json").write_text("{}\n", encoding="utf-8")
+        (work / "tools/ci/canonical_workloads.json").write_text('{"schemaVersion": 1}\n', encoding="utf-8")
+        (work / "tools/ci/report_junit.py").write_text("# junit helper\n", encoding="utf-8")
+        (work / "tools/ci/strict_json.py").write_text("# strict json helper\n", encoding="utf-8")
         (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
             "# allowlist\n", encoding="utf-8"
         )
@@ -2022,6 +2093,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "add",
             "tools/ci/test_sample_guardrail.py",
             "tools/ci/benchmark_baseline.json",
+            "tools/ci/canonical_workloads.json",
+            "tools/ci/report_junit.py",
+            "tools/ci/strict_json.py",
             "tools/ci/source_scraping_test_allowlist.txt",
         )
         self._git(work, "commit", "-m", "add ci test suite and baselines")
@@ -2031,6 +2105,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.tests_only_files)
         self.assertIn("tools/ci/benchmark_baseline.json", result.tests_only_files)
+        self.assertIn("tools/ci/canonical_workloads.json", result.tests_only_files)
+        self.assertIn("tools/ci/report_junit.py", result.tests_only_files)
+        self.assertIn("tools/ci/strict_json.py", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
         self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
@@ -2040,6 +2117,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(result.import_build_count, 30)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
+        self.assertNotIn("tools/ci/canonical_workloads.json", result.import_build_files)
+        self.assertNotIn("tools/ci/report_junit.py", result.import_build_files)
+        self.assertNotIn("tools/ci/strict_json.py", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
@@ -2049,9 +2129,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 12)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 15)
 
-        # Verify against the real repository: all 12 exact baseline/allowlist files and all
+        # Verify against the real repository: all 15 exact baseline/allowlist/runtime files and all
         # raw_material_icons_allowlist shards export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
@@ -2374,6 +2454,104 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 self._git(legacy_ext_remote, "rev-parse", "refs/heads/main^"),
                 legacy_commit,
             )
+
+    def test_overlaid_import_build_and_tests_only_runs_opensim_tests_and_imports_report_junit(
+        self,
+    ) -> None:
+        result = self._repo_export_result
+        overlay_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "overlay"
+
+        self.assertEqual(
+            set(result.import_build_files) & set(result.tests_only_files),
+            set(),
+            msg="import-build and tests-only exports must remain disjoint before overlay",
+        )
+
+        shutil.copytree(result.import_build_dir, overlay_dir, symlinks=True)
+        shutil.copytree(result.tests_only_dir, overlay_dir, dirs_exist_ok=True, symlinks=True)
+
+        for required_rel in (
+            "tools/ci/canonical_workloads.json",
+            "tools/ci/report_junit.py",
+            "tools/ci/strict_json.py",
+        ):
+            self.assertTrue(
+                (overlay_dir / required_rel).is_file(),
+                msg=f"merged overlay missing required runtime file: {required_rel}",
+            )
+
+        manifest = json.loads((overlay_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
+        for required_rel in (
+            "tools/ci/canonical_workloads.json",
+            "tools/ci/report_junit.py",
+            "tools/ci/strict_json.py",
+        ):
+            self.assertIn(required_rel, manifest["included_exact_files"])
+
+        overlay_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+
+        import_check = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import importlib.util, pathlib; "
+                    "p = pathlib.Path('tools/opensim/report_junit.py').resolve(); "
+                    "spec = importlib.util.spec_from_file_location('overlay_opensim_report_junit', p); "
+                    "assert spec is not None and spec.loader is not None; "
+                    "mod = importlib.util.module_from_spec(spec); "
+                    "spec.loader.exec_module(mod); "
+                    "assert callable(mod.parse_junit_reports); "
+                    "assert callable(mod.load_latency_baseline)"
+                ),
+            ],
+            cwd=overlay_dir,
+            env=overlay_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            import_check.returncode,
+            0,
+            msg=(
+                "importing tools/opensim/report_junit.py failed on overlaid tree:\n"
+                f"stdout:\n{import_check.stdout}\nstderr:\n{import_check.stderr}"
+            ),
+        )
+
+        for test_script in (
+            "tools/opensim/test_live.py",
+            "tools/opensim/test_live_harness.py",
+        ):
+            with self.subTest(test_script=test_script):
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "unittest",
+                        "discover",
+                        "-s",
+                        "tools/opensim",
+                        "-p",
+                        Path(test_script).name,
+                        "-t",
+                        "tools/opensim",
+                    ],
+                    cwd=overlay_dir,
+                    env=overlay_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    proc.returncode,
+                    0,
+                    msg=(
+                        f"{test_script} failed on overlaid import-build + tests-only tree:\n"
+                        f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+                    ),
+                )
 
 
 if __name__ == "__main__":
