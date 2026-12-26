@@ -467,6 +467,10 @@ internal fun ColumnScope.InventoryContentListSection(
                 onMove = {
                     showBulkMovePicker = true
                 },
+                onCreateFolderFromSelection = {
+                    bulkCreateFolderName = ""
+                    showBulkCreateFolderDialog = true
+                },
                 onDeleteToTrash = { confirmBulkDelete = true },
                 onRestoreFromTrash = {
                     val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
@@ -587,6 +591,7 @@ internal fun InventoryBulkActionBar(
     canCopySelection: Boolean,
     onCopySelection: () -> Unit,
     onMove: () -> Unit,
+    onCreateFolderFromSelection: () -> Unit = {},
     onDeleteToTrash: () -> Unit,
     onRestoreFromTrash: () -> Unit,
     onRestoreToWorld: () -> Unit = {},
@@ -717,6 +722,24 @@ internal fun InventoryBulkActionBar(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_inventory_restore_to_world))
+                        }
+                    }
+                    if (capabilities.canCreateFolderFromSelection) {
+                        ThemedButton(
+                            onClick = onCreateFolderFromSelection,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_new_folder"),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Inventory.FolderCreate,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.social_info_new_folder))
                         }
                     }
                     ThemedButton(
