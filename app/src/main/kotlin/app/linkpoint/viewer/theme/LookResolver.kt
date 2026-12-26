@@ -537,17 +537,6 @@ data class SectionTitleChromeTokens(
 )
 
 /**
- * Semantic surface treatment descriptor resolved from [NavChrome] per `skin-contracts.v1.json`.
- */
-enum class SurfaceTreatment {
-    STANDARD,
-    BEVEL,
-    GLOSS,
-    FROSTED,
-    AQUA_PORCELAIN,
-}
-
-/**
  * Semantic box/terminal chrome treatment resolved from [NavChrome] by [LookResolver.chromeProfileFor].
  *
  * Separates ornamented Terminal/CRT chrome (`BOTTOM_TERMINAL`, `PIP_BOY`) from raw flat Brutalist
