@@ -40,6 +40,8 @@
       "paths": [
         "app/src/main/kotlin/app/linkpoint/viewer/security/",
         "viewer-host/src/main/kotlin/app/linkpoint/viewer/security/",
+        "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt",
         ".github/workflows/",
         ".github/actions/",
         ".github/rulesets/",

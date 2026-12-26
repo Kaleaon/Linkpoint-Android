@@ -823,12 +823,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ci_concurrency = ci_wf.get("concurrency") or {}
         self.assertEqual(
             " ".join(str(ci_concurrency.get("group") or "").split()),
-            (
-                "${{ (github.event_name == 'pull_request' && "
-                "(github.event.action == 'labeled' || github.event.action == 'unlabeled') && "
-                "github.event.label.name != 'duplicate-pr') && format('ci-noop-{0}', github.run_id) || "
-                "format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
-            ),
+            "${{ format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}",
         )
         self.assertEqual(
             ci_concurrency.get("cancel-in-progress"),

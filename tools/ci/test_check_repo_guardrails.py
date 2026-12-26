@@ -1804,18 +1804,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_core_workflows_drop_scoped_label_concurrency_or_job_guards(self) -> None:
         cases = (
             (
-                "ci_noop_concurrency",
+                "ci_label_event",
                 ".github/workflows/ci.yml",
-                "format('ci-noop-{0}', github.run_id)",
-                "format('ci-shared-{0}', github.event.pull_request.number)",
-                "ci.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+                "types: [opened, synchronize, reopened, ready_for_review, closed]",
+                "types: [opened, synchronize, reopened, ready_for_review, labeled, closed]",
+                "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events",
             ),
             (
-                "ci_verify_label_guard",
+                "ci_verify_label_skip",
                 ".github/workflows/ci.yml",
-                " && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
-                "",
-                "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events",
+                "&& !github.event.pull_request.merged)",
+                "&& !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))",
+                "ci.yml (job verify): open non-draft code events must run required verification independently of labels",
             ),
             (
                 "opensim_noop_concurrency",

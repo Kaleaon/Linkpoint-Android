@@ -21,6 +21,8 @@
 # security
 /app/src/main/kotlin/app/linkpoint/viewer/security/ @Kaleaon
 /viewer-host/src/main/kotlin/app/linkpoint/viewer/security/ @Kaleaon
+/app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt @Kaleaon
+/viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt @Kaleaon
 /.github/workflows/ @Kaleaon
 /.github/actions/ @Kaleaon
 /.github/rulesets/ @Kaleaon

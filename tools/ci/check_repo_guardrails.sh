@@ -3368,9 +3368,8 @@ config_cache_saves_by_key.each do |cache_key, entries|
 end
 
 # 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions,
-#     except the strict 4-entry allowlist of git-pushing checkout steps.
+#     except the strict 3-entry allowlist of git-pushing checkout steps.
 allowed_persisted_checkout_steps = [
-  [".github/workflows/branch-hygiene.yml", "prune-branches", "Check out repository"],
   [".github/workflows/promote-device-baselines.yml", "open-promotion-pr", "Check out main"],
   [".github/workflows/refresh-verification-metadata.yml", "commit-and-comment", "Check out PR commit"],
   [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],
@@ -3975,17 +3974,17 @@ ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
 unless ci_cancel.is_a?(String) && ci_cancel.strip == "${{ github.event_name == 'pull_request' }}"
   errors << "ci.yml: concurrency.cancel-in-progress must be \"${{ github.event_name == 'pull_request' }}\" so main pushes finish without self-cancellation while pull_request runs cancel superseded runs (got #{ci_cancel.inspect})"
 end
-unless ci_group.include?("format('ci-noop-{0}', github.run_id)") &&
-       ci_group.include?("github.event.action == 'labeled'") &&
-       ci_group.include?("github.event.action == 'unlabeled'") &&
-       ci_group.include?("github.event.label.name != 'duplicate-pr'")
-  errors << "ci.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('ci-noop-{0}', github.run_id) (got #{ci_group.inspect})"
+ci_on = ci_wf.is_a?(Hash) ? (ci_wf["on"] || ci_wf[true]) : nil
+ci_pr_types = ci_on.is_a?(Hash) && ci_on["pull_request"].is_a?(Hash) ? ci_on["pull_request"]["types"] : nil
+unless ci_pr_types.is_a?(Array) && ci_pr_types.sort == %w[opened synchronize reopened ready_for_review closed].sort
+  errors << "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events (got #{ci_pr_types.inspect})"
+end
+unless ci_group.strip == "${{ format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
+  errors << "ci.yml: concurrency.group must use the stable workflow/PR-or-ref key for code events (got #{ci_group.inspect})"
 end
 ci_verify_if = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) && ci_wf["jobs"]["verify"].is_a?(Hash) ? ci_wf["jobs"]["verify"]["if"].to_s : ""
-unless ci_verify_if.include?("github.event.action != 'labeled'") &&
-       ci_verify_if.include?("github.event.action != 'unlabeled'") &&
-       ci_verify_if.include?("github.event.label.name == 'duplicate-pr'")
-  errors << "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events (got #{ci_verify_if.inspect})"
+unless ci_verify_if.strip == "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)"
+  errors << "ci.yml (job verify): open non-draft code events must run required verification independently of labels (got #{ci_verify_if.inspect})"
 end
 
 opensim_path = File.join(repo_root, ".github", "workflows", "opensim-live.yml")
@@ -3997,6 +3996,11 @@ unless opensim_group.include?("format('opensim-live-noop-{0}', github.run_id)") 
        opensim_group.include?("github.event.label.name != 'duplicate-pr'") &&
        opensim_group.include?("github.event.label.name != 'run-opensim-benchmarks'")
   errors << "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events to format('opensim-live-noop-{0}', github.run_id) while preserving duplicate-pr and run-opensim-benchmarks (got #{opensim_group.inspect})"
+end
+opensim_on = opensim_wf.is_a?(Hash) ? (opensim_wf["on"] || opensim_wf[true]) : nil
+opensim_pr_types = opensim_on.is_a?(Hash) && opensim_on["pull_request"].is_a?(Hash) ? opensim_on["pull_request"]["types"] : nil
+unless opensim_pr_types.is_a?(Array) && %w[labeled unlabeled].all? { |event| opensim_pr_types.include?(event) }
+  errors << "opensim-live.yml: duplicate gate must still evaluate labeled and unlabeled events"
 end
 opensim_gate_if = opensim_wf.is_a?(Hash) && opensim_wf["jobs"].is_a?(Hash) && opensim_wf["jobs"]["opensim-live-gate"].is_a?(Hash) ? opensim_wf["jobs"]["opensim-live-gate"]["if"].to_s : ""
 if opensim_gate_if.include?("labeled") || opensim_gate_if.include?("duplicate-pr")
@@ -4011,6 +4015,11 @@ unless sensitive_group.include?("format('sensitive-path-gate-noop-{0}', github.r
        sensitive_group.include?("github.event.action == 'unlabeled'") &&
        sensitive_group.include?("github.event.label.name != 'duplicate-pr'")
   errors << "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('sensitive-path-gate-noop-{0}', github.run_id) (got #{sensitive_group.inspect})"
+end
+sensitive_on = sensitive_wf.is_a?(Hash) ? (sensitive_wf["on"] || sensitive_wf[true]) : nil
+sensitive_pr_types = sensitive_on.is_a?(Hash) && sensitive_on["pull_request"].is_a?(Hash) ? sensitive_on["pull_request"]["types"] : nil
+unless sensitive_pr_types.is_a?(Array) && %w[labeled unlabeled].all? { |event| sensitive_pr_types.include?(event) }
+  errors << "sensitive-path-gate.yml: duplicate gate must still evaluate labeled and unlabeled events"
 end
 sensitive_gate_if = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) && sensitive_wf["jobs"]["sensitive-path-gate"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"]["if"].to_s : ""
 if sensitive_gate_if.include?("labeled") || sensitive_gate_if.include?("duplicate-pr")
