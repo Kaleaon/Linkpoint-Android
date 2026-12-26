@@ -546,33 +546,12 @@ internal class ViewerSessionShapeAppearanceHandler(
                         val baseRec = snapshot.attachmentsByItemId[itemId]
                         val isMovedBaseline = baseRec != null && TryOnOutfitSandbox.isMovedAttachmentPoint(baseRec, curRec)
                         if (baseRec != null && !isMovedBaseline) continue
-                        val movedRestoreCandidate = if (isMovedBaseline) {
-                            val invItem = inv.findItem(itemId)
-                                ?.let { inv.resolveItem(it) }
-                                ?.takeUnless { it.assetType == AT_LINK }
-                            if (invItem == null) {
-                                unresolvedItems += TryOnUnresolvedItem(
-                                    itemId = itemId,
-                                    label = baseRec.name.ifBlank { baseRec.pointLabel },
-                                )
-                                continue
-                            }
-                            val sanitizedBasePt = TryOnOutfitSandbox.sanitizeAttachmentPointId(baseRec.pointId)
-                            val attachGate = attachmentRlvaGate.canAttachInventoryItem(
-                                itemId = invItem.id,
-                                targetId = itemId,
-                                attachmentPt = sanitizedBasePt,
-                                add = true,
-                            )
-                            if (attachGate is AttachmentRlvaGate.Decision.Blocked) {
-                                blockedSlots += TryOnBlockedSlot(
-                                    slotLabel = baseRec.pointLabel,
-                                    reason = attachGate.reason,
-                                    pointId = sanitizedBasePt,
-                                )
-                                continue
-                            }
-                            invItem to sanitizedBasePt
+                        val movedInvItem = if (isMovedBaseline) {
+                            inv.findItem(itemId)?.let { inv.resolveItem(it) }?.takeUnless { it.assetType == AT_LINK }
+                                ?: run {
+                                    unresolvedItems += TryOnUnresolvedItem(itemId, baseRec.name.ifBlank { baseRec.pointLabel })
+                                    continue
+                                }
                         } else {
                             null
                         }
@@ -590,6 +569,26 @@ internal class ViewerSessionShapeAppearanceHandler(
                                 pointId = sanitizedCurPt,
                             )
                             continue
+                        }
+                        val movedRestoreCandidate = if (movedInvItem != null && baseRec != null) {
+                            val sanitizedBasePt = TryOnOutfitSandbox.sanitizeAttachmentPointId(baseRec.pointId)
+                            val attachGate = attachmentRlvaGate.canAttachInventoryItem(
+                                itemId = movedInvItem.id,
+                                targetId = itemId,
+                                attachmentPt = sanitizedBasePt,
+                                add = true,
+                            )
+                            if (attachGate is AttachmentRlvaGate.Decision.Blocked) {
+                                blockedSlots += TryOnBlockedSlot(
+                                    slotLabel = baseRec.pointLabel,
+                                    reason = attachGate.reason,
+                                    pointId = sanitizedBasePt,
+                                )
+                                continue
+                            }
+                            movedInvItem to sanitizedBasePt
+                        } else {
+                            null
                         }
                         val detachResult = detachInventoryItemInternal(
                             itemId = itemId,
