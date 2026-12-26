@@ -2966,6 +2966,10 @@
     <string name="world_hud_loupe_toggle">4x Loupe</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Delete HUD macro</string>
+    <string name="world_hud_macro_delete_confirm_action">Delete</string>
+    <string name="world_hud_macro_delete_confirm_body">Delete the HUD macro \"%1$s\"? You will need to record it again if you want to restore it.</string>
+    <string name="world_hud_macro_delete_confirm_title">Delete HUD macro?</string>
+    <string name="world_hud_macro_deleted_status">Deleted HUD macro: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Target HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Move macro down</string>
     <string name="world_hud_macro_move_up_cd">Move macro up</string>

@@ -2859,6 +2859,10 @@
     <string name="world_hud_loupe_toggle">4倍ルーペ</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">HUDマクロを削除</string>
+    <string name="world_hud_macro_delete_confirm_action">削除</string>
+    <string name="world_hud_macro_delete_confirm_body">HUDマクロ「%1$s」を削除しますか？元に戻すには再度記録する必要があります。</string>
+    <string name="world_hud_macro_delete_confirm_title">HUDマクロを削除しますか？</string>
+    <string name="world_hud_macro_deleted_status">HUDマクロを削除しました: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">対象HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">マクロを下へ移動</string>
     <string name="world_hud_macro_move_up_cd">マクロを上へ移動</string>

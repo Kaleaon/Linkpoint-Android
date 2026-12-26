@@ -111,6 +111,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Tutti i filtri di gravità sono disattivati. Attiva un livello o cancella i filtri per visualizzare i registri nel buffer.</string>
     <string name="dest_grid_console_empty_filter_no_match">Nessun registro nel buffer corrisponde ai filtri di gravità e ricerca attivi.</string>
     <string name="dest_grid_console_empty_query_no_match">Nessun registro nel buffer corrisponde a \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Nessun registro di telemetria</string>
     <string name="dest_grid_console_errors_count">ERRORI: %1$d</string>
     <string name="dest_grid_console_errors_empty">Nessun errore di telemetria registrato.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore ha rifiutato di creare %1$s in Download.</string>
@@ -118,6 +119,7 @@
     <string name="dest_grid_console_export_unknown_error">Errore sconosciuto</string>
     <string name="dest_grid_console_filter_label">Filtra registri di telemetria</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_no_match_title">Nessun registro corrispondente</string>
     <string name="dest_grid_console_pause">PAUSA</string>
     <string name="dest_grid_console_resume">RIPRENDI</string>
     <plurals name="dest_grid_console_resume_buffered">
