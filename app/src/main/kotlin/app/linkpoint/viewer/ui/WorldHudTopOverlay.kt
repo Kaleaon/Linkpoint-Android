@@ -160,6 +160,41 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             effectiveFontScale = effectiveFontScale,
             densityProfile = densityProfile,
         )
+        // Script-captured controls need an escape control even when the user has scrolled
+        // the regular HUD actions to the opposite end of the strip.
+        val pinReleaseKeys = !vertical && singleRowTopEssentials && shouldShowReleaseKeysChip(scriptControls)
+        val releaseKeysControl: @Composable (Boolean) -> Unit = { compact ->
+            val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+            val onReleaseKeys: () -> Unit = {
+                performHaptic(HapticEffect.CHIP_TAP)
+                host.session.releaseScriptControls()
+            }
+            val releaseModifier = Modifier
+                .semantics { contentDescription = releaseKeysCd }
+                .testTag("world_release_keys_chip")
+            if (compact) {
+                ThemedHudIconButton(
+                    onClick = onReleaseKeys,
+                    active = true,
+                    accent = cs.primary,
+                    modifier = releaseModifier.size(topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)),
+                ) {
+                    Icon(imageVector = WORLD_RELEASE_KEYS_ICON, contentDescription = null)
+                }
+            } else {
+                ThemedHudChip(
+                    label = stringResource(R.string.world_release_keys_chip),
+                    icon = WORLD_RELEASE_KEYS_ICON,
+                    active = true,
+                    accent = cs.primary,
+                    onClick = onReleaseKeys,
+                    modifier = releaseModifier.defaultMinSize(
+                        minWidth = HUD_MIN_TOUCH_TARGET,
+                        minHeight = topEssentialsChipMinHeight,
+                    ),
+                )
+            }
+        }
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
                 AudioMuteHudChip(
@@ -467,21 +502,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 }
             }
             if (shouldShowReleaseKeysChip(scriptControls)) {
-                val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
-                ThemedHudChip(
-                    label = stringResource(R.string.world_release_keys_chip),
-                    icon = WORLD_RELEASE_KEYS_ICON,
-                    active = true,
-                    accent = cs.primary,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        host.session.releaseScriptControls()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
-                        .semantics { contentDescription = releaseKeysCd }
-                        .testTag("world_release_keys_chip"),
-                )
+                if (!pinReleaseKeys) releaseKeysControl(false)
             }
             if (activeBeacon != null) {
                 ThemedHudChip(
@@ -529,66 +550,73 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 }
             }
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            Box(
+            Row(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
-                contentAlignment = Alignment.CenterStart,
+                horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                LinkpointHorizontalScrollStrip(
-                    scrollState = scrollState,
-                    modifier = if (showTrailingOverflow) {
-                        Modifier
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                val fadeWidthPx = 20.dp.toPx().coerceAtMost(size.width * 0.25f)
-                                if (fadeWidthPx > 0f) {
-                                    if (layoutDirection == LayoutDirection.Rtl) {
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(Color.Transparent, Color.Black),
-                                                startX = 0f,
-                                                endX = fadeWidthPx,
-                                            ),
-                                            topLeft = Offset.Zero,
-                                            size = Size(fadeWidthPx, size.height),
-                                            blendMode = BlendMode.DstIn,
-                                        )
-                                    } else {
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(Color.Black, Color.Transparent),
-                                                startX = size.width - fadeWidthPx,
-                                                endX = size.width,
-                                            ),
-                                            topLeft = Offset(size.width - fadeWidthPx, 0f),
-                                            size = Size(fadeWidthPx, size.height),
-                                            blendMode = BlendMode.DstIn,
-                                        )
+                if (pinReleaseKeys) releaseKeysControl(true)
+                Box(
+                    modifier = Modifier.weight(1f, fill = false),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    LinkpointHorizontalScrollStrip(
+                        scrollState = scrollState,
+                        modifier = if (showTrailingOverflow) {
+                            Modifier
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val fadeWidthPx = 20.dp.toPx().coerceAtMost(size.width * 0.25f)
+                                    if (fadeWidthPx > 0f) {
+                                        if (layoutDirection == LayoutDirection.Rtl) {
+                                            drawRect(
+                                                brush = Brush.horizontalGradient(
+                                                    colors = listOf(Color.Transparent, Color.Black),
+                                                    startX = 0f,
+                                                    endX = fadeWidthPx,
+                                                ),
+                                                topLeft = Offset.Zero,
+                                                size = Size(fadeWidthPx, size.height),
+                                                blendMode = BlendMode.DstIn,
+                                            )
+                                        } else {
+                                            drawRect(
+                                                brush = Brush.horizontalGradient(
+                                                    colors = listOf(Color.Black, Color.Transparent),
+                                                    startX = size.width - fadeWidthPx,
+                                                    endX = size.width,
+                                                ),
+                                                topLeft = Offset(size.width - fadeWidthPx, 0f),
+                                                size = Size(fadeWidthPx, size.height),
+                                                blendMode = BlendMode.DstIn,
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                    } else {
-                        Modifier
-                    },
-                    horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    chipsContent()
-                }
-                if (showTrailingOverflow) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 2.dp)
-                            .testTag("world_top_essentials_overflow_hint"),
-                        contentAlignment = Alignment.Center,
+                        } else {
+                            Modifier
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = null,
-                            tint = cs.onSurface.copy(alpha = 0.78f),
-                            modifier = Modifier.size(16.dp),
-                        )
+                        chipsContent()
+                    }
+                    if (showTrailingOverflow) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 2.dp)
+                                .testTag("world_top_essentials_overflow_hint"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
+                                contentDescription = null,
+                                tint = cs.onSurface.copy(alpha = 0.78f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }
