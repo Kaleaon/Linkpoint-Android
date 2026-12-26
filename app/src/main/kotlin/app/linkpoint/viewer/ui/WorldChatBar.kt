@@ -2028,6 +2028,8 @@ fun WorldChatBar(
             }
         }
 
+        WorldQuickSoundboardStripHost(host = host)
+
         WorldChatBarBanners(
             commandError = commandError,
             autoReplace = autoReplace,

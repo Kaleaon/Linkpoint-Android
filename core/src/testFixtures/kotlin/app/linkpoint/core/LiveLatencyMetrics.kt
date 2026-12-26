@@ -358,8 +358,7 @@ class LiveLatencyRecorder(
         note: String? = null,
     ) {
         val opName = canonicalCapabilityOperationName(capability)
-        val elapsedMs = nanosToElapsedMs(elapsedNanos)
-        val effectiveSamples = if (samplesMs.isNotEmpty()) samplesMs else listOf(round(elapsedMs).toLong().coerceAtLeast(0L))
+        val effectiveSamples = if (samplesMs.isNotEmpty()) samplesMs else listOf(nanosToSampleMs(elapsedNanos))
         recordOperationNanos(
             name = opName,
             elapsedNanos = elapsedNanos,

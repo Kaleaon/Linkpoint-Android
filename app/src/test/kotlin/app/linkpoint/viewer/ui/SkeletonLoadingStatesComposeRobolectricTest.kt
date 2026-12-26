@@ -505,16 +505,18 @@ class SkeletonLoadingStatesComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_inspector_inventory").assertExists()
             val _ = composeRule.onNodeWithText("Neon Visor").assertExists()
 
-            // Selecting an unloaded outfit folder while connected shows SkeletonDetail in OutfitsDetailInspector
+            // Selecting an unloaded outfit folder while connected keeps the outfit card and actions visible
+            // instead of hiding them behind a full-pane SkeletonDetail.
             composeRule.runOnUiThread {
                 currentDestination = NavDestination.OUTFITS
                 selectionState.selectOutfitFolder(outfitId)
             }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_inspector_outfits").assertExists()
-            val _ = composeRule.onNodeWithTag("skeleton_detail").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_outfit_name").assertExists()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_wear").assertExists()
 
-            // Once the outfit folder finishes loading, SkeletonDetail is replaced by the outfit card
+            // Once the outfit folder finishes loading, any inline hydration/error state is cleared
             composeRule.runOnUiThread {
                 setSessionField(
                     host.session,
@@ -524,6 +526,7 @@ class SkeletonLoadingStatesComposeRobolectricTest {
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("skeleton_detail").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_outfit_retry").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("detail_outfit_name").assertExists()
         } finally {
             setSessionField(host.session, "_inventory", initialInventory)

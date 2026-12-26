@@ -108,11 +108,17 @@ class LinkpointDesignExpansionTest {
     fun radarLoginMoreAndWorldHudAdaptToAllFourNewDesignPacks() {
         val radar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RadarFilterSortLogic.kt")
-        assertTrue("RadarScreen must style PIP_BOY scope", radar.contains("RadarPerimeterStyle.PIP_BOY_SCOPE"))
-        // Radar styling is resolved to perimeter/crosshair style tokens in
-        // LookResolver (NavChrome.STARGATE_COMMAND -> STARGATE_CHEVRONS /
-        // STARGATE_RETICLE, LIQUID_GLASS -> LIQUID_GLASS_HALO); the radar
-        // surfaces render those tokens rather than branching on NavChrome.
+        // Radar styling is resolved to perimeter/crosshair/ring style tokens in
+        // LookResolver (NavChrome.PIP_BOY -> PIP_BOY_SCOPE / PIP_BOY_DELEGATED /
+        // PIP_BOY, STARGATE_COMMAND -> STARGATE_CHEVRONS / STARGATE_RETICLE,
+        // LIQUID_GLASS -> LIQUID_GLASS_HALO, M3_EXPRESSIVE -> M3_SUBTLE_FILL);
+        // the radar surfaces render those tokens rather than branching on NavChrome.
+        assertTrue(
+            "RadarScreen must style PIP_BOY scope",
+            "RadarPerimeterStyle.PIP_BOY_SCOPE" in radar &&
+                "RadarCrosshairStyle.PIP_BOY_DELEGATED" in radar &&
+                "RadarRingStyle.PIP_BOY" in radar,
+        )
         assertTrue(
             "RadarScreen must style STARGATE_COMMAND scope",
             "RadarCrosshairStyle.STARGATE_RETICLE" in radar &&

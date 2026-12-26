@@ -1419,11 +1419,11 @@ class HudClusterScaleComposeRobolectricTest {
         assertEquals(374.dp, computeChatBarMaxWidthDp(viewportWidthDp = 390.dp, viewportHeightDp = 844.dp, scale = 1.0f))
         assertEquals(374.dp, computeChatBarMaxWidthDp(viewportWidthDp = 390.dp, viewportHeightDp = 844.dp, scale = 1.40f))
 
-        // Button count helper covers 5-, 6-, and 7-button states.
-        assertEquals(5, computeNonCompactChatBarButtonCount(speechRecognitionAvailable = false, showHistoryRecallTrigger = false))
-        assertEquals(6, computeNonCompactChatBarButtonCount(speechRecognitionAvailable = true, showHistoryRecallTrigger = false))
-        assertEquals(6, computeNonCompactChatBarButtonCount(speechRecognitionAvailable = false, showHistoryRecallTrigger = true))
-        assertEquals(7, computeNonCompactChatBarButtonCount(speechRecognitionAvailable = true, showHistoryRecallTrigger = true))
+        // Button count helper covers 6-, 7-, and 8-button states.
+        assertEquals(6, computeNonCompactChatBarButtonCount(speechRecognitionAvailable = false, showHistoryRecallTrigger = false))
+        assertEquals(7, computeNonCompactChatBarButtonCount(speechRecognitionAvailable = true, showHistoryRecallTrigger = false))
+        assertEquals(7, computeNonCompactChatBarButtonCount(speechRecognitionAvailable = false, showHistoryRecallTrigger = true))
+        assertEquals(8, computeNonCompactChatBarButtonCount(speechRecognitionAvailable = true, showHistoryRecallTrigger = true))
 
         // Scaled threshold grows monotonically with chatBarScale, button count, density, and chrome.
         val standardTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD)
@@ -1433,8 +1433,8 @@ class HudClusterScaleComposeRobolectricTest {
         assertTrue("1.25x threshold ($threshold125) must exceed 1.0x ($threshold100)", threshold125 > threshold100)
         assertTrue("1.40x threshold ($threshold140) must exceed 1.25x ($threshold125)", threshold140 > threshold125)
         assertTrue(
-            "7-button threshold must exceed 6-button threshold",
-            computeScaledChatBarCompactThresholdDp(chatBarScale = 1.25f, buttonCount = 7) > threshold125,
+            "8-button threshold must exceed 7-button threshold",
+            computeScaledChatBarCompactThresholdDp(chatBarScale = 1.25f, buttonCount = 8) > threshold125,
         )
         assertTrue(
             "Command-prompt chrome must increase compact threshold",
@@ -1468,7 +1468,7 @@ class HudClusterScaleComposeRobolectricTest {
                 for (densityProfile in DensityProfile.entries) {
                     val tokens = LookResolver.densityTokensFor(densityProfile)
                     val inlineChrome = WORLD_CHAT_BAR_ESTIMATED_CHANNEL_BADGE_BASE_WIDTH + tokens.compactSpacing
-                    for (buttonCount in listOf(6, 7)) {
+                    for (buttonCount in listOf(7, 8)) {
                         val useCompact = shouldUseCompactChatBarForWidthBudget(
                             availableWidth = barMaxWidth,
                             targetSize = targetSize,
@@ -1616,35 +1616,35 @@ class HudClusterScaleComposeRobolectricTest {
                 )
             }
 
-            // 6-button state (speechRecognitionAvailable = true, no sent history yet)
+            // 7-button state (speechRecognitionAvailable = true, no sent history yet)
             for ((w, h) in listOf(720 to 360, 800 to 360, 844 to 390)) {
-                verifyViewportScale("6btn/${w}x$h/1.0x", w, h, 1.0f, expectCompact = true)
-                verifyViewportScale("6btn/${w}x$h/1.25x", w, h, 1.25f, expectCompact = true)
-                verifyViewportScale("6btn/${w}x$h/1.40x", w, h, 1.40f, expectCompact = true)
+                verifyViewportScale("7btn/${w}x$h/1.0x", w, h, 1.0f, expectCompact = true)
+                verifyViewportScale("7btn/${w}x$h/1.25x", w, h, 1.25f, expectCompact = true)
+                verifyViewportScale("7btn/${w}x$h/1.40x", w, h, 1.40f, expectCompact = true)
             }
-            verifyViewportScale("6btn/840x480/1.0x", 840, 480, 1.0f, expectCompact = false)
-            verifyViewportScale("6btn/840x480/1.25x", 840, 480, 1.25f, expectCompact = true)
-            verifyViewportScale("6btn/840x480/1.40x", 840, 480, 1.40f, expectCompact = true)
-            verifyViewportScale("6btn/1280x800/1.0x", 1280, 800, 1.0f, expectCompact = false)
-            verifyViewportScale("6btn/1280x800/1.25x", 1280, 800, 1.25f, expectCompact = false)
-            verifyViewportScale("6btn/1280x800/1.40x", 1280, 800, 1.40f, expectCompact = false)
+            verifyViewportScale("7btn/840x480/1.0x", 840, 480, 1.0f, expectCompact = true)
+            verifyViewportScale("7btn/840x480/1.25x", 840, 480, 1.25f, expectCompact = true)
+            verifyViewportScale("7btn/840x480/1.40x", 840, 480, 1.40f, expectCompact = true)
+            verifyViewportScale("7btn/1280x800/1.0x", 1280, 800, 1.0f, expectCompact = false)
+            verifyViewportScale("7btn/1280x800/1.25x", 1280, 800, 1.25f, expectCompact = false)
+            verifyViewportScale("7btn/1280x800/1.40x", 1280, 800, 1.40f, expectCompact = false)
 
-            // 7-button state (speechRecognitionAvailable = true + showHistoryRecallTrigger = true)
+            // 8-button state (speechRecognitionAvailable = true + showHistoryRecallTrigger = true)
             composeRule.runOnUiThread {
                 app.host.chatSentHistory.record(ChatDraftKey.Local, "Previous local message")
             }
             composeRule.waitForIdle()
 
             for ((w, h) in listOf(720 to 360, 800 to 360, 844 to 390)) {
-                verifyViewportScale("7btn/${w}x$h/1.25x", w, h, 1.25f, expectCompact = true)
-                verifyViewportScale("7btn/${w}x$h/1.40x", w, h, 1.40f, expectCompact = true)
+                verifyViewportScale("8btn/${w}x$h/1.25x", w, h, 1.25f, expectCompact = true)
+                verifyViewportScale("8btn/${w}x$h/1.40x", w, h, 1.40f, expectCompact = true)
             }
-            // On 840x480dp (560dp available) at 1.0x, the 7th button triggers self-measured compact fallback
-            // so input stays >= 160dp instead of squeezing to ~130dp.
-            verifyViewportScale("7btn/840x480/1.0x", 840, 480, 1.0f, expectCompact = true)
-            verifyViewportScale("7btn/840x480/1.25x", 840, 480, 1.25f, expectCompact = true)
-            verifyViewportScale("7btn/840x480/1.40x", 840, 480, 1.40f, expectCompact = true)
-            verifyViewportScale("7btn/1280x800/1.40x", 1280, 800, 1.40f, expectCompact = false)
+            // On 840x480dp (560dp available) at 1.0x, seven or more buttons trigger compact fallback
+            // so input stays >= 160dp instead of squeezing below the 160dp floor.
+            verifyViewportScale("8btn/840x480/1.0x", 840, 480, 1.0f, expectCompact = true)
+            verifyViewportScale("8btn/840x480/1.25x", 840, 480, 1.25f, expectCompact = true)
+            verifyViewportScale("8btn/840x480/1.40x", 840, 480, 1.40f, expectCompact = true)
+            verifyViewportScale("8btn/1280x800/1.40x", 1280, 800, 1.40f, expectCompact = false)
             val _ = composeRule.onNodeWithTag("world_chat_history_recall").assertIsDisplayed()
         } finally {
             app.host.chatSentHistory.clearAll()
@@ -1672,13 +1672,13 @@ class HudClusterScaleComposeRobolectricTest {
         var chatBarScale by mutableFloatStateOf(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE)
         var dismissedCount = 0
 
-        RuntimeEnvironment.setQualifiers("w840dp-h480dp")
+        RuntimeEnvironment.setQualifiers("w900dp-h480dp")
         try {
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     val look = LocalLinkpointLook.current
                     val barMaxWidth = computeChatBarMaxWidthDp(
-                        viewportWidthDp = 840.dp,
+                        viewportWidthDp = 900.dp,
                         viewportHeightDp = 480.dp,
                         scale = chatBarScale,
                         hasDesktopTaskbar = false,
@@ -1690,7 +1690,7 @@ class HudClusterScaleComposeRobolectricTest {
                         hasRetroInputWell = look.retroControlBevel.enabled,
                         fontScale = currentEffectiveFontScale(),
                     )
-                    val isCompactChatBar = minOf(840.dp, barMaxWidth) < compactThreshold
+                    val isCompactChatBar = minOf(900.dp, barMaxWidth) < compactThreshold
                     Box(modifier = Modifier.widthIn(max = barMaxWidth)) {
                         WorldChatBar(
                             host = app.host,
@@ -1712,12 +1712,18 @@ class HudClusterScaleComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = input.assertIsFocused()
 
-            // Transition non-compact (1.0x) -> compact (1.25x) -> compact (1.40x) -> non-compact (1.0x)
+            // The additional emoji control needs more room than 840dp; this wider desktop
+            // can still transition non-compact (1.0x) -> compact (1.25x) -> compact (1.40x) -> non-compact (1.0x)
             for (nextScale in listOf(1.25f, 1.40f, 1.0f)) {
                 composeRule.runOnUiThread {
                     chatBarScale = nextScale
                 }
                 composeRule.waitForIdle()
+                if (nextScale > 1.0f) {
+                    composeRule.onNodeWithTag("world_chat_translate_toggle").assertDoesNotExist()
+                } else {
+                    val _ = composeRule.onNodeWithTag("world_chat_translate_toggle").assertIsDisplayed()
+                }
                 val _ = composeRule.onNodeWithTag("world_chat_input")
                     .assertIsDisplayed()
                     .assertIsFocused()
