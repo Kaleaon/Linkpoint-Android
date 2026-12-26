@@ -338,6 +338,7 @@ enum class NearbyChatToastSurfacePolicy {
 enum class NearbyChatToastBorderPolicy {
     NONE,
     BRUTALIST_HUD,
+    WIREFRAME_HUD,
     CYBERPUNK_CONTRAST_CLAMPED,
     BEVEL_TRANSPARENT,
     SKEUOMORPH_CONTROL,
@@ -1395,14 +1396,15 @@ object LookResolver {
             -> NearbyChatToastChromeStyle.STANDARD
         }
         val toastSurfacePolicy = when (navChrome) {
-            NavChrome.BRUTALIST -> NearbyChatToastSurfacePolicy.HUD_OVERLAY_ALPHA
+            NavChrome.BRUTALIST,
+            NavChrome.BOTTOM_TERMINAL,
+            -> NearbyChatToastSurfacePolicy.HUD_OVERLAY_ALPHA
 
             NavChrome.CYBERPUNK -> NearbyChatToastSurfacePolicy.CYBERPUNK_HIGH_OPACITY
 
             NavChrome.SKEUOMORPH -> NearbyChatToastSurfacePolicy.ELEVATED_TACTILE
 
             NavChrome.BOTTOM_DOCK,
-            NavChrome.BOTTOM_TERMINAL,
             NavChrome.LCARS_SPLIT_FRAME,
             NavChrome.TOP_PIVOT,
             NavChrome.LEFT_RAIL,
@@ -1429,6 +1431,8 @@ object LookResolver {
 
             NavChrome.BRUTALIST -> NearbyChatToastBorderPolicy.BRUTALIST_HUD
 
+            NavChrome.BOTTOM_TERMINAL -> NearbyChatToastBorderPolicy.WIREFRAME_HUD
+
             NavChrome.CYBERPUNK -> NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED
 
             NavChrome.WINAMP_CLASSIC,
@@ -1438,7 +1442,6 @@ object LookResolver {
             NavChrome.SKEUOMORPH -> NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL
 
             NavChrome.BOTTOM_DOCK,
-            NavChrome.BOTTOM_TERMINAL,
             NavChrome.LCARS_SPLIT_FRAME,
             NavChrome.TOP_PIVOT,
             NavChrome.BOTTOM_EDITORIAL,
