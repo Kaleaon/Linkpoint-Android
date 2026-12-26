@@ -1243,7 +1243,7 @@ internal typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
  * - on `GLOSS`, omits the default container border while preserving any explicit [callerBorder]
  *
  * When glass effects are disabled on a `FROSTED` or `GLOSS` surface, forces an opaque fallback surface color.
- * Computes a WCAG 2.2 AA (`>= 3.0:1`) default [ThemedSurfaceBackdropPolicy.frostedRimBorderColor].
+ * Computes a chrome-floor default [ThemedSurfaceBackdropPolicy.frostedRimBorderColor] (WCAG 2.2 AA `>= 3.0:1`, raised under high contrast via [ColorContrast.chromeFloor]).
  */
 internal fun resolveThemedSurfaceBackdropPolicy(
     surfaceTreatment: SurfaceTreatment,
@@ -1259,6 +1259,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     inFrostedHost: Boolean = false,
     isSharpBevel: Boolean = false,
     allowRuleBorderRouting: Boolean = true,
+    highContrast: Boolean = false,
 ): ThemedSurfaceBackdropPolicy {
     val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
         resolvedContainerColor.alpha >= minBackdropAlpha
@@ -1270,6 +1271,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         eligibleForBackdrop &&
         glassEnabled &&
         surfaceTreatment.usesShaderBackdrop()
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val contrastRef = if (resolvedContainerColor == Color.Transparent) {
         colorScheme.surface
     } else {
@@ -1312,13 +1314,13 @@ internal fun resolveThemedSurfaceBackdropPolicy(
                 isLight = isLightBackdrop,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             ),
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = colorScheme.outlineVariant,
             bg = contrastRef,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     val isFrostedShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.FROSTED
@@ -1589,6 +1591,7 @@ internal fun resolveThemedCardSurfacePolicy(
         )
     }
     return resolveThemedSurfaceBackdropPolicy(
+        highContrast = look.highContrast,
         surfaceTreatment = look.surfaceTreatment,
         colorScheme = colorScheme,
         glassEnabled = glassEnabled,
@@ -1693,6 +1696,7 @@ internal fun resolveThemedSurfacePolicy(
         useShaderBackdrop = false,
     )
     val policy = resolveThemedSurfaceBackdropPolicy(
+        highContrast = look.highContrast,
         surfaceTreatment = if (allowSurfaceTreatment) look.surfaceTreatment else SurfaceTreatment.STANDARD,
         colorScheme = colorScheme,
         glassEnabled = glassEnabled && allowSurfaceTreatment,
