@@ -18,6 +18,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpPanelDef
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CoroutineScope
@@ -1022,4 +1023,51 @@ private fun finalizeDesktopNearbyChatResult(
         }
     }
     return result
+}
+
+internal fun handleDesktopFloatersDestinationSelection(
+    tapped: NavDestination,
+    currentDestination: NavDestination,
+    isMoreModalOpen: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    performHaptic: (HapticEffect) -> Unit,
+    onPinWorldDestination: () -> Unit,
+    onOpenFloater: (String) -> Unit,
+    onOpenMoreHubModal: () -> Unit,
+    onDismissMoreModal: () -> Unit,
+) {
+    onPinWorldDestination()
+    val floaterPanelId = tapped.toDesktopFloaterPanelId()
+    when {
+        tapped == NavDestination.MORE -> {
+            if (isMoreModalOpen) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                performHaptic(HapticEffect.SELECTION_TICK)
+                onDismissMoreModal()
+            } else {
+                performHaptic(HapticEffect.SELECTION_TICK)
+                onOpenMoreHubModal()
+            }
+        }
+
+        floaterPanelId != null -> {
+            performUiAudio(UiInteractionSound.TAB_SWITCH)
+            performHaptic(HapticEffect.SELECTION_TICK)
+            if (isMoreModalOpen) {
+                onDismissMoreModal()
+            }
+            onOpenFloater(floaterPanelId)
+        }
+
+        else -> {
+            if (isMoreModalOpen) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                performHaptic(HapticEffect.SELECTION_TICK)
+                onDismissMoreModal()
+            } else if (currentDestination != NavDestination.WORLD) {
+                performUiAudio(UiInteractionSound.TAB_SWITCH)
+                performHaptic(HapticEffect.SELECTION_TICK)
+            }
+        }
+    }
 }
