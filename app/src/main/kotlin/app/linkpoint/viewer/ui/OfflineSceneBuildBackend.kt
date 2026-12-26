@@ -918,6 +918,17 @@ internal class OfflineSceneBuildBackend(
         return false
     }
 
+    override fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        return false
+    }
+
     companion object {
         const val OFFLINE_SIMULATOR_ONLY_MESSAGE: String =
             "Requires a live simulator connection"
