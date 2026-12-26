@@ -91,6 +91,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeEvaluator
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ResolvedPbr
@@ -6041,22 +6042,21 @@ class GlesWorldRenderer(
                 GLES20.glDepthFunc(GLES20.GL_LESS)
                 GLES20.glDepthMask(true)
 
-                val hasReadyBoxProbe = readyProbeTex != 0 && probeParams?.isBox == true && probeTransform != null
-                val fadeWeight = localProbeCrossFade.update(hasReadyBoxProbe, lastFrameDtSeconds)
-                if (hasReadyBoxProbe && fadeWeight > 1e-4f) {
+                val hasReadyLocalProbe = isGlesLocalProbeReadyToBind(
+                    readyProbeTex = readyProbeTex,
+                    probeParams = probeParams,
+                    hasProbeTransform = probeTransform != null,
+                )
+                val fadeWeight = localProbeCrossFade.update(hasReadyLocalProbe, lastFrameDtSeconds)
+                if (hasReadyLocalProbe && probeParams != null && probeTransform != null && fadeWeight > 1e-4f) {
                     activeLocalProbeTexId = readyProbeTex
-                    activeLocalProbeUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+                    activeLocalProbeUniforms = buildGlesLocalProbeUniforms(
+                        probeParams = probeParams,
                         center = probeTransform.first,
                         rotation = probeTransform.second,
-                        halfExtents = Vec3(
-                            probeObj.scale.x * 0.5f,
-                            probeObj.scale.y * 0.5f,
-                            probeObj.scale.z * 0.5f,
-                        ),
-                        maxMipLevel = (probePass.cubemapLevels - 1).coerceAtLeast(0).toFloat(),
-                        iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(
-                            latestEnvSample.sky.reflectionProbeAmbiance,
-                        ),
+                        scale = probeObj.scale,
+                        cubemapLevels = probePass.cubemapLevels,
+                        reflectionProbeAmbiance = latestEnvSample.sky.reflectionProbeAmbiance,
                         weight = fadeWeight,
                     )
                 } else {
@@ -10762,3 +10762,41 @@ internal fun resolveGlesFaceFullbright(
     fullbright = appFullbright,
     unlit = !isJelly && pbr?.unlit == true,
 ) > 0.5f
+
+/**
+ * Returns `true` when a captured GLES local reflection probe cubemap is ready to bind for shading.
+ * Accepts both oriented-box (`isBox = true`) and sphere/ellipsoid (`isBox = false`) non-mirror
+ * probes while rejecting planar mirrors (`isMirror = true`) and missing transforms/textures.
+ */
+internal fun isGlesLocalProbeReadyToBind(
+    readyProbeTex: Int,
+    probeParams: ReflectionProbeParams?,
+    hasProbeTransform: Boolean,
+): Boolean = readyProbeTex != 0 && probeParams != null && !probeParams.isMirror && hasProbeTransform
+
+/**
+ * Builds [LocalBoxProbeBindingLogic.BoxProbeUniforms] for a ready GLES non-mirror local reflection
+ * probe, propagating `isSphere = !probeParams.isBox` so ES 3.0 shaders select ellipsoid vs box
+ * falloff and parallax correction.
+ */
+internal fun buildGlesLocalProbeUniforms(
+    probeParams: ReflectionProbeParams,
+    center: Vec3,
+    rotation: Quat,
+    scale: Vec3,
+    cubemapLevels: Int,
+    reflectionProbeAmbiance: Double,
+    weight: Float,
+): LocalBoxProbeBindingLogic.BoxProbeUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+    center = center,
+    rotation = rotation,
+    halfExtents = Vec3(
+        scale.x * 0.5f,
+        scale.y * 0.5f,
+        scale.z * 0.5f,
+    ),
+    maxMipLevel = (cubemapLevels - 1).coerceAtLeast(0).toFloat(),
+    iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(reflectionProbeAmbiance),
+    weight = weight,
+    isSphere = !probeParams.isBox,
+)
