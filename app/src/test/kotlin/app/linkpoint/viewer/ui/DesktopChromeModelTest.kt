@@ -2481,4 +2481,60 @@ class DesktopChromeModelTest {
             ),
         )
     }
+
+    @Test
+    fun resolveDesktopQuickChatSubmitOutcomeHandlesSentStatusErrorAndIgnoredValidation() {
+        val sent = resolveDesktopQuickChatSubmitOutcome(
+            raw = "hello",
+            result = SlashCommandDispatchResult.ChatSent,
+            commandLineEnabled = true,
+        )
+        assertTrue(sent.clearInput)
+        assertNull(sent.statusMessage)
+        assertNull(sent.errorMessage)
+
+        val status = resolveDesktopQuickChatSubmitOutcome(
+            raw = "/dd 128",
+            result = SlashCommandDispatchResult.Status("Draw distance set to 128 m"),
+            commandLineEnabled = true,
+        )
+        assertTrue(status.clearInput)
+        assertEquals("Draw distance set to 128 m", status.statusMessage)
+        assertNull(status.errorMessage)
+
+        val keptError = resolveDesktopQuickChatSubmitOutcome(
+            raw = "/tp2 nobody",
+            result = SlashCommandDispatchResult.Error("No nearby resident matching \"nobody\"", clearInput = false),
+            commandLineEnabled = true,
+        )
+        assertFalse(keptError.clearInput)
+        assertNull(keptError.statusMessage)
+        assertEquals("No nearby resident matching \"nobody\"", keptError.errorMessage)
+
+        val clearedError = resolveDesktopQuickChatSubmitOutcome(
+            raw = "/flr",
+            result = SlashCommandDispatchResult.Error("Restricted by RLVa", clearInput = true),
+            commandLineEnabled = true,
+        )
+        assertTrue(clearedError.clearInput)
+        assertEquals("Restricted by RLVa", clearedError.errorMessage)
+
+        val disconnectedPlain = resolveDesktopQuickChatSubmitOutcome(
+            raw = "hello world",
+            result = SlashCommandDispatchResult.Ignored,
+            commandLineEnabled = true,
+        )
+        assertFalse(disconnectedPlain.clearInput)
+        assertNull(disconnectedPlain.statusMessage)
+        assertNull(disconnectedPlain.errorMessage)
+
+        val invalidSlash = resolveDesktopQuickChatSubmitOutcome(
+            raw = "/gth abc",
+            result = SlashCommandDispatchResult.Ignored,
+            commandLineEnabled = true,
+        )
+        assertFalse(invalidSlash.clearInput)
+        assertNull(invalidSlash.statusMessage)
+        assertEquals("Usage: /gth <altitude>", invalidSlash.errorMessage)
+    }
 }

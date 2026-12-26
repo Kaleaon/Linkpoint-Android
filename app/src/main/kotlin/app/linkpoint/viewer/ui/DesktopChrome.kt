@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +67,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -112,6 +114,7 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -123,7 +126,9 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -1171,13 +1176,26 @@ internal fun DesktopTaskbar(
 ) {
     val cs = MaterialTheme.colorScheme
     val desktop = state.desktopChrome
+    val context = LocalContext.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val feedbackScope = rememberCoroutineScope()
     var chatDraft by rememberSaveable { mutableStateOf("") }
+    var slashStatusAnnouncement by remember { mutableStateOf("") }
+    var slashErrorAnnouncement by remember { mutableStateOf("") }
 
     val submitNearbyChat: () -> Unit = {
         val trimmed = chatDraft.trim()
         if (trimmed.isNotEmpty()) {
-            desktop.onSendNearbyChat(trimmed)
-            chatDraft = ""
+            val outcome = resolveDesktopQuickChatSubmitOutcome(
+                raw = trimmed,
+                result = desktop.onSendNearbyChat(trimmed),
+                commandLineEnabled = state.host.chatBarCommandLineEnabled.value,
+                context = context,
+            )
+            if (outcome.clearInput) chatDraft = ""
+            slashStatusAnnouncement = outcome.statusMessage.orEmpty()
+            slashErrorAnnouncement = outcome.errorMessage.orEmpty()
+            showDesktopQuickChatFeedbackSnackbar(outcome, snackbarHostState, feedbackScope)
         }
     }
 
@@ -1331,6 +1349,12 @@ internal fun DesktopTaskbar(
             refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                if (slashStatusAnnouncement.isNotBlank()) {
+                    Box(Modifier.size(1.dp).linkpointPoliteStatus(slashStatusAnnouncement).testTag("desktop_taskbar_chat_slash_status"))
+                }
+                if (slashErrorAnnouncement.isNotBlank()) {
+                    Box(Modifier.size(1.dp).linkpointAssertiveAlert(slashErrorAnnouncement).testTag("desktop_taskbar_chat_slash_error"))
+                }
                 if (stargateColors != null) {
                     ThemedHorizontalDivider(
                         thickness = chromeRuleWidth,
@@ -1412,7 +1436,10 @@ internal fun DesktopTaskbar(
                         ) {
                             DesktopInlineChatInput(
                                 value = chatDraft,
-                                onValueChange = { chatDraft = it },
+                                onValueChange = {
+                                    chatDraft = it
+                                    if (slashErrorAnnouncement.isNotEmpty()) slashErrorAnnouncement = ""
+                                },
                                 onSubmit = submitNearbyChat,
                                 minWidth = widthCaps.chatMinWidth,
                                 maxWidth = widthCaps.chatMaxWidth,

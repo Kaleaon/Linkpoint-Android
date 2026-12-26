@@ -122,6 +122,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
@@ -344,7 +345,10 @@ class DesktopChromeComposeRobolectricTest {
                                 enabled = true,
                                 floaters = floaters,
                                 camHudActive = camHudActive,
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                                 onFloaterPillClick = { clickedPills += it },
                                 onToggleCamHud = { camHudActive = !camHudActive },
                                 onDockButtonClick = { clickedDockButtons += it },
@@ -839,7 +843,10 @@ class DesktopChromeComposeRobolectricTest {
                                 floaters = floaters,
                                 dockButtons = defaultDesktopDockButtons(activeIds = activeDockIds),
                                 camHudActive = camHudActive,
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                                 onToggleCamHud = { camHudActive = !camHudActive },
                             ),
                         ),
@@ -1028,7 +1035,10 @@ class DesktopChromeComposeRobolectricTest {
                                 floaters = floaters,
                                 camHudActive = camHudActive,
                                 onToggleFloater = { toggledFloaters += it },
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                                 onFloaterPillClick = { clickedPills += it },
                                 onToggleCamHud = { camHudActive = !camHudActive },
                                 onDockButtonClick = { clickedDockButtons += it },
@@ -3193,7 +3203,10 @@ class DesktopChromeComposeRobolectricTest {
                                 floaters = floaters,
                                 camHudActive = camHudActive,
                                 onToggleFloater = { toggledFloaters += it },
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                                 onFloaterPillClick = { clickedPills += it },
                                 onToggleCamHud = { camHudActive = !camHudActive },
                                 onDockButtonClick = { clickedDockButtons += it },
@@ -4782,7 +4795,10 @@ class DesktopChromeComposeRobolectricTest {
                                     floaters = floaters,
                                     camHudActive = camHudActive,
                                     dockButtons = dockButtons,
-                                    onSendNearbyChat = { sentMessages += it },
+                                    onSendNearbyChat = {
+                                        sentMessages += it
+                                        SlashCommandDispatchResult.ChatSent
+                                    },
                                     onFloaterPillClick = { clickedPills += it },
                                     onToggleCamHud = { camHudActive = !camHudActive },
                                     onDockButtonClick = { clickedDockButtons += it },
@@ -5618,7 +5634,10 @@ class DesktopChromeComposeRobolectricTest {
                                     clockText = "14:25",
                                     floaters = floaters,
                                     camHudActive = true,
-                                    onSendNearbyChat = { sentMessages += it },
+                                    onSendNearbyChat = {
+                                        sentMessages += it
+                                        SlashCommandDispatchResult.ChatSent
+                                    },
                                     onFloaterPillClick = { floaterClicks += it },
                                     onToggleCamHud = { camHudClicks++ },
                                 ),
@@ -5748,7 +5767,10 @@ class DesktopChromeComposeRobolectricTest {
                         camHudActive = true,
                         onToggleCamHud = { camHudClicks++ },
                         onFloaterPillClick = { floaterClicks += it },
-                        onSendNearbyChat = { sentMessages += it },
+                        onSendNearbyChat = {
+                            sentMessages += it
+                            SlashCommandDispatchResult.ChatSent
+                        },
                     ),
                 )
                 Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
@@ -5854,7 +5876,10 @@ class DesktopChromeComposeRobolectricTest {
                                 enabled = true,
                                 clockText = "14:25",
                                 floaters = defaultDesktopFloaters(),
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                             ),
                         ),
                     ) {
@@ -6599,6 +6624,257 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
         assertEquals(3, releaseCount)
+    }
+
+    @Test
+    fun desktopTaskbarQuickChat_routesSlashCommandsPreservesOfflineDraftAndSurfacesFeedback(): Unit = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("linkpoint-desktop-quick-chat-test").toFile()
+        val http = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val sessionScope = app.linkpoint.core.liveIoTestScope()
+        val session = app.linkpoint.core.ViewerSession(
+            http = http,
+            scope = sessionScope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        val recordedSends = mutableListOf<Triple<String, Int, Int>>()
+        val snackbarHostState = SnackbarHostState()
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                            DesktopTaskbar(
+                                state = makeDesktopState(
+                                    desktopChrome = DesktopChromeState(
+                                        enabled = true,
+                                        onSendNearbyChat = { raw ->
+                                            dispatchChatOrSlashCommandResult(
+                                                session = session,
+                                                raw = raw,
+                                                range = LocalChatRange.SAY,
+                                                context = appContext,
+                                                onSendChat = { text, chatType, channel ->
+                                                    recordedSends += Triple(text, chatType, channel)
+                                                },
+                                            )
+                                        },
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val chatInput = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+            val sayButton = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+
+            // 1. Disconnected submission returns Ignored and preserves typed draft.
+            chatInput.performTextInput("/123 hello")
+            val _ = sayButton.performClick()
+            composeRule.waitForIdle()
+            assertTrue("Disconnected quick chat must not send", recordedSends.isEmpty())
+            val _ = chatInput.assertTextContains("/123 hello", substring = true)
+            composeRule.onNodeWithTag("desktop_taskbar_chat_slash_error").assertDoesNotExist()
+
+            // 2. Connect session: submitting the preserved /123 draft routes to channel 123 and clears input.
+            app.linkpoint.core.sim.LocalGridServer(
+                dir.resolve("residents.properties"),
+                "127.0.0.1",
+                httpPort = 0,
+                udpPort = 0,
+            ).use { server ->
+                server.start()
+                val grid = app.linkpoint.core.login.Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                val login = app.linkpoint.core.login.LoginClient.login(
+                    http,
+                    app.linkpoint.core.login.LoginRequest(grid, "Desktop QuickChat", "local", deviceId = "dev-desktop-qc"),
+                )
+                session.connect(login)
+
+                val _ = sayButton.performClick()
+                composeRule.waitForIdle()
+                assertEquals(listOf(Triple("hello", LocalChatRange.SAY.chatType, 123)), recordedSends)
+                assertEquals("", chatInput.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+
+                // 3. Emote /me routes via parseViewerSlashCommand and clears input.
+                chatInput.performTextInput("/me nods")
+                val _ = sayButton.performClick()
+                composeRule.waitForIdle()
+                assertEquals(
+                    listOf(
+                        Triple("hello", LocalChatRange.SAY.chatType, 123),
+                        Triple("/me nods", LocalChatRange.SAY.chatType, 0),
+                    ),
+                    recordedSends,
+                )
+                assertEquals("", chatInput.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+
+                // 4. Invalid slash command preserves draft and surfaces validation error.
+                chatInput.performTextInput("/gth abc")
+                val _ = sayButton.performClick()
+                composeRule.waitForIdle()
+                val _ = chatInput.assertTextContains("/gth abc", substring = true)
+                val errorNode = composeRule.onNodeWithTag("desktop_taskbar_chat_slash_error").fetchSemanticsNode()
+                val errorDesc = errorNode.config[SemanticsProperties.ContentDescription].joinToString(" ")
+                assertTrue(
+                    "Expected /gth usage validation error, got '$errorDesc'",
+                    errorDesc.contains("gth", ignoreCase = true),
+                )
+            }
+        } finally {
+            session.logout()
+            sessionScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun desktopTaskbarQuickChat_surfacesStatusAndErrorResultsAndRespectsClearInput() {
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.Status("Draw distance set to 128 m")
+        val snackbarHostState = SnackbarHostState()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    onSendNearbyChat = { nextResult },
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chatInput = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val sayButton = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+
+        // Status result clears draft and announces status.
+        chatInput.performTextInput("/dd 128")
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals("", chatInput.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        val statusDesc = composeRule.onNodeWithTag("desktop_taskbar_chat_slash_status")
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription]
+            .joinToString(" ")
+        assertEquals("Draw distance set to 128 m", statusDesc)
+
+        // Error result with clearInput = false preserves draft and announces error.
+        nextResult = SlashCommandDispatchResult.Error("No nearby resident matching \"Ghost\"", clearInput = false)
+        chatInput.performTextInput("/tp2 Ghost")
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        val _ = chatInput.assertTextContains("/tp2 Ghost", substring = true)
+        val errorDesc = composeRule.onNodeWithTag("desktop_taskbar_chat_slash_error")
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription]
+            .joinToString(" ")
+        assertEquals("No nearby resident matching \"Ghost\"", errorDesc)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopTaskbarQuickChat_escapeKeyClearsFocusAndRestoresGlobalShortcutsAndMovement() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        host.worldInput.worldActive = true
+        host.worldInput.viewportFocused = true
+        host.worldInput.overlayOpen = false
+        host.setDesktopFloatersEnabled(true)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "inventory") panel.copy(open = true, minimised = false) else panel
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
+        try {
+            composeRule.setContent {
+                inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
+            composeRule.waitForIdle()
+
+            val chatInput = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+            val _ = chatInput.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = chatInput.assertIsFocused()
+            assertTrue(host.worldInput.textInputFocused)
+            assertFalse(host.worldInput.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+
+            // Ctrl+I is suppressed while quick chat has focus.
+            val _ = chatInput.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Ctrl+I must be suppressed while DesktopInlineChatInput is focused",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+
+            // Escape releases focus, clears textInputFocused, and restores movement + Ctrl+I.
+            val _ = chatInput.performKeyInput { pressKey(Key.Escape) }
+            composeRule.waitForIdle()
+            val _ = chatInput.assertIsNotFocused()
+            assertFalse(host.worldInput.textInputFocused)
+            assertTrue(host.worldInput.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+            host.worldInput.clearHeld()
+
+            val flyDockBtn = composeRule.onNodeWithTag("desktop_dock_btn_fly")
+            val _ = flyDockBtn.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = flyDockBtn.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+            }
+            composeRule.waitForIdle()
+            assertFalse(
+                "Ctrl+I must toggle inventory floater closed after Escape releases quick chat focus",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+        } finally {
+            host.worldInput.clearHeld()
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
