@@ -18,10 +18,10 @@ internal enum class ParticleSceneDepthSource {
     /** Soft-particle depth fade is disabled or no depth texture is available. */
     NONE,
 
-    /** Reuse [RefractionPass.depthTexture] because [RefractionPass] redrew on this frame. */
+    /** Reuse [RefractionPass.depthTexture] because [RefractionPass] is active with a valid depth texture. */
     REFRACTION_DEPTH,
 
-    /** Render and sample the dedicated half-resolution opaque [SceneDepthPass]. */
+    /** Render or reuse the dedicated half-resolution opaque [SceneDepthPass]. */
     SCENE_DEPTH_PASS,
 }
 
@@ -41,20 +41,25 @@ internal data class ParticleSceneDepthDecision(
  *   [shouldEnableParticleSoftDepthFade].
  * - When particles are inactive or soft depth fade is disallowed, selects [ParticleSceneDepthSource.NONE]
  *   and requests releasing any allocated [SceneDepthPass] target so idle scenes consume zero extra VRAM.
- * - Reuses [RefractionPass.depthTexture] whenever [RefractionPass] redrew a fresh sampleable depth
- *   texture on this frame, avoiding duplicate depth rendering and keeping any already-allocated
- *   [SceneDepthPass] target warm across alternating refraction-redraw / throttled frames.
- * - Otherwise runs [SceneDepthPass] when it has a recorded positive viewport size.
+ * - Reuses [RefractionPass.depthTexture] whenever [RefractionPass] is active and holds a valid
+ *   sampleable depth texture on this frame (including throttled refraction frames), and releases any
+ *   allocated [SceneDepthPass] target so both half-resolution depth targets are never resident together.
+ * - Otherwise runs [SceneDepthPass] when the offscreen pass coordinator granted budget
+ *   ([redrawSceneDepthThisFrame]) and a positive viewport size is recorded, reuses the cached
+ *   [SceneDepthPass.depthTexture] when valid ([hasValidSceneDepthTexture]), or falls back to
+ *   [ParticleSceneDepthSource.NONE] when no valid depth target exists yet.
  */
 internal fun resolveParticleSceneDepthPlan(
     hasActiveParticles: Boolean,
     deviceTier: DeviceTier,
     batterySaverEnabled: Boolean,
     conserveBudget: Boolean,
-    refractionRedrawnThisFrame: Boolean,
+    refractionActiveAndValid: Boolean,
     hasRefractionDepthTexture: Boolean,
     sceneDepthPassHasViewportSize: Boolean,
     sceneDepthPassReady: Boolean,
+    redrawSceneDepthThisFrame: Boolean = true,
+    hasValidSceneDepthTexture: Boolean = sceneDepthPassReady,
 ): ParticleSceneDepthDecision {
     val policyAllowed = shouldEnableParticleSoftDepthFade(
         deviceTier = deviceTier,
@@ -69,17 +74,24 @@ internal fun resolveParticleSceneDepthPlan(
             shouldReleaseSceneDepthTarget = sceneDepthPassReady,
         )
     }
-    if (refractionRedrawnThisFrame && hasRefractionDepthTexture) {
+    if (refractionActiveAndValid && hasRefractionDepthTexture) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.REFRACTION_DEPTH,
             shouldRunSceneDepthPass = false,
-            shouldReleaseSceneDepthTarget = false,
+            shouldReleaseSceneDepthTarget = sceneDepthPassReady,
         )
     }
-    if (sceneDepthPassHasViewportSize) {
+    if (redrawSceneDepthThisFrame && sceneDepthPassHasViewportSize) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.SCENE_DEPTH_PASS,
             shouldRunSceneDepthPass = true,
+            shouldReleaseSceneDepthTarget = false,
+        )
+    }
+    if (hasValidSceneDepthTexture) {
+        return ParticleSceneDepthDecision(
+            source = ParticleSceneDepthSource.SCENE_DEPTH_PASS,
+            shouldRunSceneDepthPass = false,
             shouldReleaseSceneDepthTarget = false,
         )
     }
