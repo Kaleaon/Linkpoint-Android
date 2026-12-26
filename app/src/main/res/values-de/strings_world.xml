@@ -212,7 +212,47 @@
     <string name="bom_layer_sketch_bom">BoM skizzieren</string>
     <string name="bom_layer_sketch_channel_action">Auf %1$s skizzieren</string>
     <string name="bom_layer_sketch_channel_subtitle">Lokale Live-BoM-Vorschau auf %1$s · %2$d×%3$d px (Limit %4$d px)</string>
+    <string name="crowd_diet_active_badge">Aktiv</string>
+    <plurals name="crowd_diet_active_summary">
+        <item quantity="one">Ziel: %1$s / %2$s ARC · %3$d abgelegtes Objekt bereit zur Wiederherstellung</item>
+        <item quantity="other">Ziel: %1$s / %2$s ARC · %3$d abgelegte Objekte bereit zur Wiederherstellung</item>
+    </plurals>
+    <plurals name="crowd_diet_active_summary_no_arc">
+        <item quantity="one">%1$d abgelegtes Objekt bereit zur Wiederherstellung</item>
+        <item quantity="other">%1$d abgelegte Objekte bereit zur Wiederherstellung</item>
+    </plurals>
+    <string name="crowd_diet_banner_restore_action">Outfit wiederherstellen</string>
+    <plurals name="crowd_diet_banner_summary">
+        <item quantity="one">%1$d Objekt abgelegt · %2$s ARC gespart</item>
+        <item quantity="other">%1$d Objekte abgelegt · %2$s ARC gespart</item>
+    </plurals>
+    <string name="crowd_diet_banner_title">Crowd-Diät aktiv</string>
+    <string name="crowd_diet_card_description">Schwere Nicht-HUD-Objekte vor belebten Orten ablegen. Jederzeit wiederherstellbar.</string>
+    <string name="crowd_diet_card_title">Crowd-Diät</string>
+    <string name="crowd_diet_notice_already_light">Bereits innerhalb des gewählten Crowd-Diät-Ziels.</string>
+    <string name="crowd_diet_notice_not_connected">Verbinde dich mit Second Life, bevor du die Crowd-Diät nutzt.</string>
+    <string name="crowd_diet_notice_restored">Outfit aus der Crowd-Diät wiederhergestellt.</string>
+    <string name="crowd_diet_notice_rlva_blocked_restore">RLVa hat die Wiederherstellung blockiert: %1$s</string>
+    <string name="crowd_diet_notice_rlva_blocked_shed">RLVa hat gesperrte Slots angelegt gelassen: %1$s</string>
+    <string name="crowd_diet_notice_try_on_active">Behalte oder verwirf deine aktive Anprobe, bevor du die Crowd-Diät startest.</string>
+    <string name="crowd_diet_preset_arc">Unter 80k ARC</string>
+    <string name="crowd_diet_preset_scripts">Schwere Skripte reduzieren</string>
+    <plurals name="crowd_diet_preview_arc_summary">
+        <item quantity="one">Legt %1$d Objekt ab · Ziel: %2$s / %3$s ARC</item>
+        <item quantity="other">Legt %1$d Objekte ab · Ziel: %2$s / %3$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_preview_on_target">Ziel: %1$s / %2$s ARC · Bereits im Rahmen</string>
+    <plurals name="crowd_diet_preview_scripts_summary">
+        <item quantity="one">Legt %1$d geskriptetes Objekt ab · Ca. %2$s KB gespart</item>
+        <item quantity="other">Legt %1$d geskriptete Objekte ab · Ca. %2$s KB gespart</item>
+    </plurals>
+    <string name="crowd_diet_restore_button">Outfit wiederherstellen (%1$d)</string>
     <string name="crowd_diet_rlva_detach_restricted">Das Ablegen wird durch RLVa eingeschränkt</string>
+    <string name="crowd_diet_row_rlva_locked">Durch RLVa gesperrt</string>
+    <string name="crowd_diet_row_shed">Abgelegt</string>
+    <string name="crowd_diet_shed_row_metrics">%1$s · ARC-Wert %2$s · %3$s KB</string>
+    <string name="crowd_diet_shed_row_metrics_no_point">ARC-Wert %1$s · %2$s KB</string>
+    <string name="crowd_diet_start_button">Crowd-Diät starten</string>
     <string name="enum_ao_slot_crouch">Geduckt</string>
     <string name="enum_ao_slot_crouch_short_label">Krumme</string>
     <string name="enum_ao_slot_crouch_walk">Geducktes Gehen</string>
@@ -887,6 +927,11 @@
     <string name="teleport_readiness_action_skip_retry">Überspringen und später erneut versuchen</string>
     <string name="teleport_readiness_badge_busy">%1$d in der Region · Belebt</string>
     <string name="teleport_readiness_badge_crowded">%1$d in der Region · Überfüllt</string>
+    <plurals name="teleport_readiness_crowd_diet_toggle_summary">
+        <item quantity="one">%1$d schweres Objekt vorübergehend ablegen (~%2$s ARC). Mit einem Tippen wiederherstellen.</item>
+        <item quantity="other">%1$d schwere Objekte vorübergehend ablegen (~%2$s ARC). Mit einem Tippen wiederherstellen.</item>
+    </plurals>
+    <string name="teleport_readiness_crowd_diet_toggle_title">Schwere Anhänge ablegen (Crowd-Diät)</string>
     <string name="teleport_readiness_kicker_busy">Hinweis zu belebter Region</string>
     <string name="teleport_readiness_kicker_crowded">Warnung vor überfüllter Region</string>
     <string name="teleport_readiness_level_busy">Belebt</string>
@@ -910,6 +955,7 @@
     <string name="teleport_recovery_target_label">ZIEL: %1$s</string>
     <string name="teleport_recovery_timed_out_title">Teleport-Zeitüberschreitung</string>
     <string name="teleport_safe_arrival_banner_body">64 m Sichtweite · Mengen-Impostoren · Partikel pausiert</string>
+    <string name="teleport_safe_arrival_banner_body_with_crowd_diet">Sichtweite 64 m · Partikel aus · %1$s</string>
     <string name="teleport_safe_arrival_banner_restore">Normale Grafik wiederherstellen</string>
     <string name="teleport_safe_arrival_banner_title">Sichere Ankunft aktiv</string>
     <string name="teleport_screen_agents_in_region">%1$d in der Region</string>
@@ -1902,6 +1948,8 @@
     <string name="world_build_studio_eyedropper_swatch_cd">Farbfeld %1$s anwenden</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Flächenparameter kopiert</string>
+    <string name="world_build_studio_face_dropper_cancel_cd">Flächenaufnahme abbrechen</string>
+    <string name="world_build_studio_face_dropper_prompt">Tippe auf eine Fläche, um das Material aufzunehmen</string>
     <string name="world_build_studio_face_indexed">Fläche F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Flächenparameter eingefügt — zum Senden Anwenden tippen</string>
     <string name="world_build_studio_face_selected">Gesicht F%1$d</string>
@@ -1931,6 +1979,11 @@
     <string name="world_build_studio_features_light_intensity">Intensität</string>
     <string name="world_build_studio_features_light_radius">Radiuswert</string>
     <string name="world_build_studio_features_light_updated">Punktlicht aktualisiert</string>
+    <string name="world_build_studio_features_pathfinding_child_disabled">Wähle das Wurzel-Prim des Linksets, um den Wegfindungstyp zu ändern.</string>
+    <string name="world_build_studio_features_pathfinding_current">Aktueller Typ: %1$s</string>
+    <string name="world_build_studio_features_pathfinding_readonly">Schreibgeschützt: Änderungsberechtigung und Navmesh-Zugriff erforderlich.</string>
+    <string name="world_build_studio_features_pathfinding_unavailable">Wegfindung ist in dieser Region nicht verfügbar.</string>
+    <string name="world_build_studio_features_pathfinding_updated">Wegfindungs-Linkset-Typ gespeichert (Navmesh-Neuberechnung ausstehend).</string>
     <string name="world_build_studio_features_physics_apply">Physik anwenden</string>
     <string name="world_build_studio_features_physics_current">Aktuelle Form: %1$s</string>
     <string name="world_build_studio_features_physics_density">Dichte (kg/m³)</string>
@@ -1982,6 +2035,7 @@
     <string name="world_build_studio_features_section_animesh">Animiertes Mesh</string>
     <string name="world_build_studio_features_section_flexible">Flexibler Pfad</string>
     <string name="world_build_studio_features_section_light">Punktlicht</string>
+    <string name="world_build_studio_features_section_pathfinding">Wegfindungs-Linkset</string>
     <string name="world_build_studio_features_section_physics">Physik</string>
     <string name="world_build_studio_features_section_projector">Lichtprojektor</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflexionssonde</string>
@@ -2476,12 +2530,33 @@
     <string name="world_build_studio_status_updated_sale_settings">Verkaufseinstellungen aktualisiert</string>
     <string name="world_build_studio_status_updated_texture">Textur &amp; Aussehen aktualisiert</string>
     <string name="world_build_studio_surface_reflectance">Oberflächenreflexion</string>
+    <string name="world_build_studio_swatch_applied_status">Materialmuster %1$s angewendet</string>
+    <string name="world_build_studio_swatch_apply_failed">Materialmuster konnte nicht angewendet werden</string>
+    <string name="world_build_studio_swatch_channel_blinn_phong">Blinn-Phong-Material</string>
+    <string name="world_build_studio_swatch_channel_diffuse">Diffus</string>
+    <string name="world_build_studio_swatch_channel_pbr">PBR-Material</string>
+    <string name="world_build_studio_swatch_channel_uv_scale">UV / Skalierung</string>
+    <string name="world_build_studio_swatch_clear">Leeren</string>
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="one">%1$d / %2$d Farbfeld</item>
         <item quantity="other">%1$d / %2$d Farbfelder</item>
     </plurals>
+    <string name="world_build_studio_swatch_default_face_label">Fläche %1$d</string>
+    <string name="world_build_studio_swatch_delete_cd">Muster löschen</string>
+    <string name="world_build_studio_swatch_empty_hint">Tippe auf „Fläche wählen“ oder „Speichern“, um bis zu 12 wiederverwendbare Materialien abzulegen</string>
+    <string name="world_build_studio_swatch_missing_caps_status">Region unterstützt erforderliche Fähigkeiten nicht: %1$s</string>
     <string name="world_build_studio_swatch_no_channels_selected">Mindestens einen Materialkanal zum Anwenden auswählen</string>
+    <string name="world_build_studio_swatch_object_face_label">%1$s (Fläche %2$d)</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
+    <string name="world_build_studio_swatch_pick_face">Fläche wählen</string>
+    <string name="world_build_studio_swatch_pin_cd">Muster anheften</string>
+    <string name="world_build_studio_swatch_sampled_status">%1$s aufgenommen</string>
+    <string name="world_build_studio_swatch_save">Speichern</string>
+    <string name="world_build_studio_swatch_saved_status">Muster %1$s gespeichert</string>
+    <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
+    <string name="world_build_studio_swatch_tray_full_pinned">Alle 12 Muster sind angeheftet; löse oder lösche eines, um weitere hinzuzufügen</string>
+    <string name="world_build_studio_swatch_tray_title">Materialmuster</string>
+    <string name="world_build_studio_swatch_unpin_cd">Muster lösen</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Mit Diffus-UV synchronisieren</string>
     <string name="world_build_studio_tab_align">Ausrichten</string>
     <string name="world_build_studio_tab_contents">Inhalt</string>
@@ -4811,6 +4886,34 @@
     </plurals>
     <string name="world_teleport_history_search_cd">Letzte Teleportorte durchsuchen</string>
     <string name="world_teleporting_to_destination">Teleportiere nach %1$s</string>
+    <string name="world_terrain_sculpt_blocked_parcel">Parzelle blockiert Terraforming</string>
+    <string name="world_terrain_sculpt_blocked_parcel_detail">Diese Parzelle deaktiviert Terraforming für dein Konto. Pinselstriche sind deaktiviert.</string>
+    <string name="world_terrain_sculpt_blocked_region">Region blockiert Terraforming</string>
+    <string name="world_terrain_sculpt_blocked_region_detail">In diesem Estate oder dieser Region ist Terraforming deaktiviert. Pinselstriche sind deaktiviert.</string>
+    <string name="world_terrain_sculpt_close_cd">Geländeformung schließen</string>
+    <string name="world_terrain_sculpt_elevation_unknown">Höhe —</string>
+    <string name="world_terrain_sculpt_elevation_z">Höhe %1$s m</string>
+    <string name="world_terrain_sculpt_mode_camera">Kamera</string>
+    <string name="world_terrain_sculpt_mode_sculpt">Formen</string>
+    <string name="world_terrain_sculpt_open_3d_button">Im 3D-Ansichtsfenster formen</string>
+    <string name="world_terrain_sculpt_radius_label">Pinselradius</string>
+    <string name="world_terrain_sculpt_radius_value">%1$s Meter</string>
+    <string name="world_terrain_sculpt_ring_badge">%1$s · %2$s Meter</string>
+    <string name="world_terrain_sculpt_ring_blocked">Terraforming blockiert</string>
+    <string name="world_terrain_sculpt_ring_locked_badge">%1$s · %2$s m · Höhe %3$s m</string>
+    <string name="world_terrain_sculpt_ring_sample_badge">Höhe aufnehmen · %1$s m</string>
+    <string name="world_terrain_sculpt_sample_z">Höhe aufnehmen</string>
+    <string name="world_terrain_sculpt_sample_z_locked">Höhe %1$s m ×</string>
+    <string name="world_terrain_sculpt_sample_z_picking">Boden antippen…</string>
+    <string name="world_terrain_sculpt_size_large_short">G</string>
+    <string name="world_terrain_sculpt_size_medium_short">Mit.</string>
+    <string name="world_terrain_sculpt_size_small_short">K</string>
+    <string name="world_terrain_sculpt_strength_label">Stärke</string>
+    <string name="world_terrain_sculpt_strength_value">%1$d%%</string>
+    <string name="world_terrain_sculpt_title">Geländeformung</string>
+    <string name="world_terrain_sculpt_undo">Rückgängig</string>
+    <string name="world_terrain_sculpt_undo_cd">Letzten Geländestrich rückgängig machen</string>
+    <string name="world_terrain_sculpt_undo_sent">Rückgängig angefordert</string>
     <string name="world_theater_mode_cd">3D-Welt im Kinomodus auf externem Display anzeigen</string>
     <string name="world_theater_mode_chip">Kino</string>
     <string name="world_tool_dock_collapse">Kollaps-Werkzeugtafel</string>
@@ -4864,6 +4967,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Teleport offline oder durch RLVa gesperrt</string>
     <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_tools_teleports">Teleporte</string>
+    <string name="world_tools_terrain_sculpt">Geländeformung</string>
     <string name="world_tools_world_map">Weltkarte</string>
     <string name="world_touch_cockpit_disconnected_state">Getrennt</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>

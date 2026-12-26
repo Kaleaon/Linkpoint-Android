@@ -894,6 +894,156 @@ class TabletRailNonOverflowContractRobolectricTest {
     }
 
     @Test
+    fun all21TabletShellsAt1024x768WithRealisticSystemBarInsetsAndNonWorldDestinations_fitWithoutSilentOverflow() {
+        val allChromes = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be covered", 21, allChromes.size)
+
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val nonWorldDestinations = listOf(
+            NavDestination.CHAT,
+            NavDestination.RADAR,
+            NavDestination.PARCEL,
+        )
+
+        var activeChrome by mutableStateOf(allChromes.first())
+        var activeDestination by mutableStateOf(nonWorldDestinations.first())
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            pack = pack,
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1024.dp,
+                            selected = activeDestination,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tablet_1024_insets_content"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
+
+        val overflowThresholdPx = 12f * hostView.resources.displayMetrics.density
+        val violations = mutableListOf<String>()
+        for (dest in nonWorldDestinations) {
+            for (chrome in allChromes) {
+                composeRule.runOnUiThread {
+                    activeDestination = dest
+                    activeChrome = chrome
+                }
+                composeRule.waitForIdle()
+
+                val overflowingValues = collectVerticalScrollMaxValues().filter { it > overflowThresholdPx }
+                if (overflowingValues.isNotEmpty()) {
+                    val hasBottomChevron = composeRule
+                        .onAllNodesWithTag("adaptive_rail_overflow_bottom")
+                        .fetchSemanticsNodes()
+                        .isNotEmpty()
+                    if (!hasBottomChevron) {
+                        violations += "$chrome ($dest, 1024x768, 48dp insets): rail overflowed ($overflowingValues > ${overflowThresholdPx}px) without adaptive_rail_overflow_bottom control"
+                    }
+                }
+
+                for (item in NavDestination.ALL_ITEMS) {
+                    val tag = expectedTabTag(chrome, item)
+                    if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                        violations += "$chrome ($dest, 1024x768, 48dp insets): missing destination $tag"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Tablet 1024x768 with 48dp system bar insets and non-World destinations violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun all21TabletShellsAt1024x640ShortLandscapeWithSystemBarInsets_preserveAll12DestinationsAndOverflowControls() {
+        val allChromes = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be covered", 21, allChromes.size)
+
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        var activeChrome by mutableStateOf(allChromes.first())
+        var activeDestination by mutableStateOf(NavDestination.WORLD)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Box(Modifier.size(width = 1024.dp, height = 640.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            pack = pack,
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1024.dp,
+                            selected = activeDestination,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tablet_1024x640_content"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
+
+        val overflowThresholdPx = 12f * hostView.resources.displayMetrics.density
+        val violations = mutableListOf<String>()
+        for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
+            for (chrome in allChromes) {
+                composeRule.runOnUiThread {
+                    activeDestination = dest
+                    activeChrome = chrome
+                }
+                composeRule.waitForIdle()
+
+                val overflowingValues = collectVerticalScrollMaxValues().filter { it > overflowThresholdPx }
+                if (overflowingValues.isNotEmpty()) {
+                    val hasBottomChevron = composeRule
+                        .onAllNodesWithTag("adaptive_rail_overflow_bottom")
+                        .fetchSemanticsNodes()
+                        .isNotEmpty()
+                    if (!hasBottomChevron) {
+                        violations += "$chrome ($dest, 1024x640, 48dp insets): rail overflowed ($overflowingValues > ${overflowThresholdPx}px) without adaptive_rail_overflow_bottom control"
+                    }
+                }
+
+                for (item in NavDestination.ALL_ITEMS) {
+                    val tag = expectedTabTag(chrome, item)
+                    if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                        violations += "$chrome ($dest, 1024x640, 48dp insets): missing destination $tag"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Tablet 1024x640 short landscape with 48dp system bar insets violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun all21TabletShellsAt1024x768And1280x800With48dpInsetsAnd13xFontScale_haveZeroSilentClipping() {
         val allChromes = NavChrome.entries
         assertEquals("Expected all 21 NavChrome shells to be covered", 21, allChromes.size)
