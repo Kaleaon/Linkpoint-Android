@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -4002,41 +4003,48 @@ class AccessibleControlsTest {
     }
 
     @Test
-    fun linkpointFocusableHeaderDefaultsUseCompactNonPillShapeAndClearInsetFocusRing() {
-        val defaultShape = AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE
-        assertTrue(
-            "Default focusable header shape must be a compact RoundedCornerShape",
-            defaultShape is RoundedCornerShape,
-        )
+    fun linkpointFocusableHeaderDefaultsDelegateToLayoutFocusShapeAndClearInsetFocusRing() {
         val headerSize = Size(width = 240f, height = 24f)
         val density = Density(density = 1f)
-        val headerOutline = defaultShape.createOutline(headerSize, LayoutDirection.Ltr, density)
-        assertTrue(
-            "Default focusable header outline must be Outline.Rounded",
-            headerOutline is Outline.Rounded,
+
+        // Brutalist look.tileShape resolves to sharp 0dp RectangleShape, which
+        // Modifier.linkpointFocusableHeader inherits via LocalFocusRingShape when shape == null.
+        val brutalistPalette = Palettes.ALL.first()
+        val brutalistLook = LookResolver.resolve(
+            layout = LayoutPacks.BRUTALIST,
+            colorScheme = buildLinkpointColorScheme(brutalistPalette, LayoutPacks.BRUTALIST),
+            extra = buildLinkpointExtraColors(brutalistPalette, LayoutPacks.BRUTALIST),
         )
-        val headerRoundRect = (headerOutline as Outline.Rounded).roundRect
-        assertTrue(
-            "Default focusable header corner radius (${headerRoundRect.topLeftCornerRadius.x}px) must stay compact and non-pill (<= 6px)",
-            headerRoundRect.topLeftCornerRadius.x in 1f..6f,
+        assertEquals(
+            "Brutalist tileShape delegated by linkpointFocusableHeader must be RectangleShape",
+            RectangleShape,
+            brutalistLook.tileShape,
         )
+        val brutalistOutline = brutalistLook.tileShape.createOutline(headerSize, LayoutDirection.Ltr, density)
         assertTrue(
-            "Default focusable header corner radius must remain strictly smaller than single-line pill half-height (${headerSize.height / 2f}px)",
-            headerRoundRect.topLeftCornerRadius.x < headerSize.height / 2f,
+            "Brutalist focusable header outline must be sharp Outline.Rectangle",
+            brutalistOutline is Outline.Rectangle,
         )
 
-        // LCARS tileShape uses 22.dp (clamped to pill half-height on single-line titles) and
-        // cornerSmall uses 999.dp; verify the default header focus shape is strictly tighter.
-        val lcarsPalette = Palettes.byKey("lcars_tng")
-        val lcarsLook = LookResolver.resolve(
-            layout = LayoutPacks.LCARS,
-            colorScheme = buildLinkpointColorScheme(lcarsPalette),
-            extra = buildLinkpointExtraColors(lcarsPalette),
-        )
-        val lcarsTileOutline = lcarsLook.tileShape.createOutline(headerSize, LayoutDirection.Ltr, density) as Outline.Rounded
+        // Optional compact 4dp override remains available for callers that opt out of pill shapes.
+        val compactOverrideShape = AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE
         assertTrue(
-            "Default focusable header corner radius must be strictly smaller than LCARS tileShape radius",
-            headerRoundRect.topLeftCornerRadius.x < lcarsTileOutline.roundRect.topLeftCornerRadius.x,
+            "Optional compact header shape must be a RoundedCornerShape",
+            compactOverrideShape is RoundedCornerShape,
+        )
+        val compactOutline = compactOverrideShape.createOutline(headerSize, LayoutDirection.Ltr, density)
+        assertTrue(
+            "Optional compact header outline must be Outline.Rounded",
+            compactOutline is Outline.Rounded,
+        )
+        val compactRoundRect = (compactOutline as Outline.Rounded).roundRect
+        assertTrue(
+            "Optional compact header corner radius (${compactRoundRect.topLeftCornerRadius.x}px) must stay compact and non-pill (<= 6px)",
+            compactRoundRect.topLeftCornerRadius.x in 1f..6f,
+        )
+        assertTrue(
+            "Optional compact header corner radius must remain strictly smaller than single-line pill half-height (${headerSize.height / 2f}px)",
+            compactRoundRect.topLeftCornerRadius.x < headerSize.height / 2f,
         )
 
         val totalFocusStroke = DEFAULT_FOCUS_RING_WIDTH + DEFAULT_FOCUS_HALO_WIDTH * 2
