@@ -280,16 +280,20 @@ data class WindowLayoutClass(
      * [containerWidthDp].
      *
      * Returns `false` in [WindowPostureState.isBook] posture so non-hinge-aware internal rows
-     * never span the vertical hinge, and whenever [splitSelection] reports an active
-     * [NonWorldSplitHost] secondary pane so hosted screens fill the 56% primary pane cleanly
-     * instead of nesting a three-pane split. When the host split pane is collapsed or absent
-     * (`false` or `null`) outside `BOOK` posture, delegates to [supportsTwoPaneForContainer].
+     * never span the vertical hinge, whenever [inSplitCockpitPane] is `true` so screens docked
+     * inside an [AdaptiveSplitCockpitPane] or secondary split pane stay single-column, and
+     * whenever [splitSelection] reports an active [NonWorldSplitHost] secondary pane so hosted
+     * screens fill the 56% primary pane cleanly instead of nesting a three-pane split. When the
+     * host split pane is collapsed or absent (`false` or `null`) outside `BOOK` posture and not
+     * inside a split cockpit pane, delegates to [supportsTwoPaneForContainer].
      */
     fun canUseInternalTwoPaneSplit(
         containerWidthDp: Dp,
         splitSelection: NonWorldSplitSelectionState? = null,
+        inSplitCockpitPane: Boolean = false,
     ): Boolean = if (
         posture.isBook ||
+        inSplitCockpitPane ||
         splitSelection?.isSplitSecondaryPaneVisible == true ||
         splitSelection?.isSplitDetailPaneActive == true
     ) {
@@ -581,6 +585,57 @@ internal fun resolveSplitCockpitMode(
         windowClass.isPortraitTablet -> SplitCockpitMode.PORTRAIT_STACKED
 
         else -> SplitCockpitMode.NONE
+    }
+}
+
+internal const val PORTRAIT_STACKED_IME_FOCUSED_WEIGHT = 0.64f
+internal const val PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT = 0.36f
+
+internal data class SplitPaneWeights(
+    val primaryWeight: Float,
+    val secondaryWeight: Float,
+)
+
+/**
+ * Resolves live primary/secondary pane weights for vertical and horizontal split hosts
+ * ([RootSplitCockpitContent] and [NonWorldSplitHost]).
+ *
+ * When [SplitCockpitMode.PORTRAIT_STACKED] and the soft keyboard (IME) are both active, vertical
+ * allocation temporarily shifts in favor of the focused pane (`0.36f / 0.64f` when the secondary
+ * pane has focus or by default, `0.64f / 0.36f` when the primary pane has focus) so text inputs
+ * and action buttons remain unobstructed above the keyboard without altering structural
+ * [LocalWindowLayoutClass]. Other postures (`WIDE_HORIZONTAL`, `BOOK`, `TABLETOP`, `NONE`) and
+ * non-IME states retain `[defaultPrimaryWeight] / [defaultSecondaryWeight]`.
+ */
+internal fun resolveSplitPaneWeights(
+    splitMode: SplitCockpitMode,
+    imeVisible: Boolean,
+    primaryFocused: Boolean,
+    secondaryFocused: Boolean,
+    defaultPrimaryWeight: Float = SPLIT_COCKPIT_WORLD_WEIGHT,
+    defaultSecondaryWeight: Float = SPLIT_COCKPIT_DOCKED_WEIGHT,
+): SplitPaneWeights {
+    if (splitMode != SplitCockpitMode.PORTRAIT_STACKED || !imeVisible) {
+        return SplitPaneWeights(
+            primaryWeight = defaultPrimaryWeight,
+            secondaryWeight = defaultSecondaryWeight,
+        )
+    }
+    return when {
+        secondaryFocused -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+        )
+
+        primaryFocused -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+        )
+
+        else -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+        )
     }
 }
 
@@ -1227,3 +1282,42 @@ internal fun rememberShouldUseCompactHeaderLayout(
  */
 @Composable
 internal fun currentLinkpointWindowClass(): LinkpointWindowClass = LocalLinkpointWindowClass.current ?: rememberLinkpointWindowClass()
+
+/**
+ * Composable helper that checks [WindowLayoutClass.canUseInternalTwoPaneSplit] while automatically
+ * suppressing nested splits when hosted inside a docked split-cockpit pane
+ * ([LocalInSplitCockpitPane]).
+ */
+@Composable
+internal fun WindowLayoutClass.canUseInternalTwoPaneSplitInPane(
+    containerWidthDp: Dp,
+    splitSelection: NonWorldSplitSelectionState? = LocalNonWorldSplitSelection.current,
+): Boolean = canUseInternalTwoPaneSplit(
+    containerWidthDp = containerWidthDp,
+    splitSelection = splitSelection,
+    inSplitCockpitPane = LocalInSplitCockpitPane.current,
+)
+
+internal fun resolveOfflineBuildStudioSplitMode(
+    maxWidthDp: Float,
+    posture: WindowPostureState,
+    windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
+    splitSelection: NonWorldSplitSelectionState? = null,
+    inSplitCockpitPane: Boolean = false,
+): SplitCockpitMode = when {
+    inSplitCockpitPane ||
+        splitSelection?.isSplitSecondaryPaneVisible == true ||
+        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+
+    posture.isTabletop -> SplitCockpitMode.TABLETOP
+
+    posture.isBook -> SplitCockpitMode.BOOK
+
+    windowLayoutClass.canUseInternalTwoPaneSplit(
+        containerWidthDp = maxWidthDp.dp,
+        splitSelection = splitSelection,
+        inSplitCockpitPane = inSplitCockpitPane,
+    ) -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    else -> SplitCockpitMode.NONE
+}

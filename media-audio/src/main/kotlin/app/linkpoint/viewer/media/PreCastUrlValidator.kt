@@ -51,7 +51,14 @@ class PreCastUrlValidator(
     private val userAgent: String = DEFAULT_USER_AGENT,
     private val maxRedirectHops: Int = DEFAULT_MAX_REDIRECT_HOPS,
     private val defaultDomainFilterEvaluator: ((String) -> MediaDomainEvaluation)? = null,
+    private val maxRequests: Int = DEFAULT_MAX_REQUESTS,
+    private val maxPlaylistDepth: Int = DEFAULT_MAX_PLAYLIST_DEPTH,
+    private val maxPlaylistEntries: Int = DEFAULT_MAX_PLAYLIST_ENTRIES,
 ) {
+    private data class QueuedCandidate(
+        val url: String,
+        val playlistDepth: Int,
+    )
     private val httpClient: OkHttpClient = (
         okHttpClientOverride?.newBuilder()
             ?: ParcelMediaHttpGuard.newMediaOkHttpClientBuilder(dnsDelegate)
@@ -78,25 +85,27 @@ class PreCastUrlValidator(
         }
         evaluateDomain(cleanUrl, domainFilterEvaluator)?.let { return it }
 
-        val queue = ArrayDeque<String>()
-        queue.addLast(cleanUrl)
+        val queue = ArrayDeque<QueuedCandidate>()
+        queue.addLast(QueuedCandidate(url = cleanUrl, playlistDepth = 0))
         val visited = HashSet<String>()
         var redirectHops = 0
+        var requestsExecuted = 0
         var discoveredTitle: String? = null
         var lastRejection: PreCastValidationResult.Rejected? = null
 
         while (queue.isNotEmpty()) {
             val candidate = queue.removeFirst()
-            if (!visited.add(candidate)) continue
+            val candidateUrl = candidate.url
+            if (!visited.add(candidateUrl)) continue
 
-            if (!ParcelMediaHttpGuard.isAllowedParcelMediaUrl(candidate)) {
+            if (!ParcelMediaHttpGuard.isAllowedParcelMediaUrl(candidateUrl)) {
                 lastRejection = PreCastValidationResult.Rejected(
                     reason = PreCastRejectionReason.INVALID_OR_NON_PUBLIC_URL,
-                    domain = MediaDomainPolicy.extractNormalizedHost(candidate),
+                    domain = MediaDomainPolicy.extractNormalizedHost(candidateUrl),
                 )
                 continue
             }
-            val domainRejection = evaluateDomain(candidate, domainFilterEvaluator)
+            val domainRejection = evaluateDomain(candidateUrl, domainFilterEvaluator)
             if (domainRejection != null) {
                 if (domainRejection.reason == PreCastRejectionReason.DOMAIN_PROMPT_REQUIRED) {
                     return domainRejection
@@ -105,8 +114,17 @@ class PreCastUrlValidator(
                 continue
             }
 
+            if (requestsExecuted >= maxRequests) {
+                return PreCastValidationResult.Rejected(
+                    reason = PreCastRejectionReason.DISALLOWED_REDIRECT,
+                    domain = MediaDomainPolicy.extractNormalizedHost(candidateUrl),
+                    detail = "Too many validation requests",
+                )
+            }
+            requestsExecuted++
+
             val req = Request.Builder()
-                .url(candidate)
+                .url(candidateUrl)
                 .header("User-Agent", userAgent)
                 .header("Icy-MetaData", "1")
                 .build()
@@ -147,7 +165,12 @@ class PreCastUrlValidator(
                         }
                         redirectHops++
                         if (resolvedStr !in visited) {
-                            queue.addFirst(resolvedStr)
+                            queue.addFirst(
+                                QueuedCandidate(
+                                    url = resolvedStr,
+                                    playlistDepth = candidate.playlistDepth,
+                                ),
+                            )
                         }
                         null
                     } else if (!resp.isSuccessful) {
@@ -182,29 +205,52 @@ class PreCastUrlValidator(
                             if (parsed.playlistTitle != null && discoveredTitle == null) {
                                 discoveredTitle = parsed.playlistTitle
                             }
-                            val entries = listOf(parsed.streamUrl) + parsed.fallbackUrls
-                            if (parsed.isHls) {
-                                val hlsUrl = parsed.streamUrl
-                                if (!ParcelMediaHttpGuard.isAllowedParcelMediaUrl(hlsUrl)) {
+                            if (parsed.isHls && parsed.streamUrl == finalUrl) {
+                                if (!ParcelMediaHttpGuard.isAllowedParcelMediaUrl(finalUrl)) {
                                     PreCastValidationResult.Rejected(
                                         reason = PreCastRejectionReason.INVALID_OR_NON_PUBLIC_URL,
-                                        domain = MediaDomainPolicy.extractNormalizedHost(hlsUrl),
+                                        domain = MediaDomainPolicy.extractNormalizedHost(finalUrl),
                                     )
                                 } else {
-                                    evaluateDomain(hlsUrl, domainFilterEvaluator) ?: PreCastValidationResult.Allowed(
-                                        resolvedUrl = hlsUrl,
+                                    evaluateDomain(finalUrl, domainFilterEvaluator) ?: PreCastValidationResult.Allowed(
+                                        resolvedUrl = finalUrl,
                                         mimeType = "application/x-mpegURL",
                                         isHls = true,
                                         title = discoveredTitle,
                                     )
                                 }
                             } else {
-                                for (entry in entries.asReversed()) {
-                                    if (entry !in visited) {
-                                        queue.addFirst(entry)
+                                val nextDepth = candidate.playlistDepth + 1
+                                if (nextDepth > maxPlaylistDepth) {
+                                    PreCastValidationResult.Rejected(
+                                        reason = PreCastRejectionReason.DISALLOWED_REDIRECT,
+                                        domain = MediaDomainPolicy.extractNormalizedHost(finalUrl),
+                                        detail = "Playlist nesting depth exceeded",
+                                    )
+                                } else {
+                                    val entries = (listOf(parsed.streamUrl) + parsed.fallbackUrls)
+                                        .take(maxPlaylistEntries.coerceAtLeast(0))
+                                    var enqueuedAny = false
+                                    for (entry in entries.asReversed()) {
+                                        if (entry !in visited) {
+                                            queue.addFirst(
+                                                QueuedCandidate(
+                                                    url = entry,
+                                                    playlistDepth = nextDepth,
+                                                ),
+                                            )
+                                            enqueuedAny = true
+                                        }
                                     }
+                                    if (!enqueuedAny && lastRejection == null) {
+                                        lastRejection = PreCastValidationResult.Rejected(
+                                            reason = PreCastRejectionReason.DISALLOWED_REDIRECT,
+                                            domain = MediaDomainPolicy.extractNormalizedHost(finalUrl),
+                                            detail = "Playlist contains only previously visited URLs",
+                                        )
+                                    }
+                                    null
                                 }
-                                null
                             }
                         } else {
                             PreCastValidationResult.Rejected(
@@ -238,7 +284,7 @@ class PreCastUrlValidator(
                     } else {
                         PreCastRejectionReason.NETWORK_OR_HTTP_ERROR
                     },
-                    domain = MediaDomainPolicy.extractNormalizedHost(candidate),
+                    domain = MediaDomainPolicy.extractNormalizedHost(candidateUrl),
                     detail = err.message,
                 )
                 null
@@ -290,6 +336,9 @@ class PreCastUrlValidator(
     companion object {
         private const val DEFAULT_USER_AGENT = "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)"
         private const val DEFAULT_MAX_REDIRECT_HOPS = 5
+        private const val DEFAULT_MAX_REQUESTS = 16
+        private const val DEFAULT_MAX_PLAYLIST_DEPTH = 3
+        private const val DEFAULT_MAX_PLAYLIST_ENTRIES = 8
         private const val MAX_PLAYLIST_BYTES = 64 * 1024
     }
 }

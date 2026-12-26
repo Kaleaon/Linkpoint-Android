@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -324,9 +323,13 @@ internal fun TranslationTargetLanguageSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 360.dp)
-                .selectableGroup(),
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 360.dp,
+                    useWeightOnBottomSheet = true,
+                )
+                .selectableGroup()
+                .testTag("translation_language_picker_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showFollowAppOption) {
@@ -447,8 +450,12 @@ internal fun OfflineLanguagePacksSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 380.dp),
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 380.dp,
+                    useWeightOnBottomSheet = true,
+                )
+                .testTag("offline_language_packs_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             items(orderedLanguages, key = { it.code }) { lang ->

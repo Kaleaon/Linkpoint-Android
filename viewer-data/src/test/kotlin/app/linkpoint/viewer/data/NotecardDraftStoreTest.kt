@@ -9,8 +9,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.util.Base64
 import java.util.UUID
+import kotlin.io.encoding.Base64
 
 /** Behavioral tests for the grid- and account-scoped [NotecardDraftStore]. */
 class NotecardDraftStoreTest {
@@ -34,13 +34,12 @@ class NotecardDraftStoreTest {
         val legacyDir = File(root, NotecardDraftStore.accountDirName(accountKey.trim()))
         assertTrue(legacyDir.isDirectory || legacyDir.mkdirs())
         val file = File(legacyDir, key.storageKey + NotecardDraftStore.FILE_SUFFIX)
-        val enc = Base64.getEncoder()
         val content = listOf(
             "linkpoint-notecard-draft-v1",
             key.storageKey,
             draft.updatedAtMs.toString(),
-            enc.encodeToString(draft.title.toByteArray(Charsets.UTF_8)),
-            enc.encodeToString(draft.bodyText.toByteArray(Charsets.UTF_8)),
+            Base64.Default.encode(draft.title.toByteArray(Charsets.UTF_8)),
+            Base64.Default.encode(draft.bodyText.toByteArray(Charsets.UTF_8)),
         ).joinToString(separator = "\n", postfix = "\n")
         file.writeText(content, Charsets.UTF_8)
         return file

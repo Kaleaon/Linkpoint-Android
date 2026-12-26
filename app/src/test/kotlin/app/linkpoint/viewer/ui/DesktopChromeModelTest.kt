@@ -712,6 +712,8 @@ class DesktopChromeModelTest {
 
         val escapeClosed = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
         assertTrue(escapeClosed.consumed)
+        assertTrue(escapeClosed.releaseFocus)
+        assertNull(escapeClosed.state.restoreFocusToMenuIndex)
         assertNull(escapeClosed.sound)
 
         // Header Right / End / MoveEnd no-op / Left / Home
@@ -790,9 +792,11 @@ class DesktopChromeModelTest {
         assertEquals(DesktopMenuAction.UploadAsset, activated.invokedAction)
         assertNull(activated.sound)
 
-        // Escape on an open dropdown emits DRAWER_CLOSE
+        // Escape on an open dropdown emits DRAWER_CLOSE and keeps focus on the menu header
         val escaped = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
         assertNull(escaped.state.openMenu)
+        assertFalse(escaped.releaseFocus)
+        assertEquals(DesktopMenuId.FILE.ordinal, escaped.state.restoreFocusToMenuIndex)
         assertEquals(UiInteractionSound.DRAWER_CLOSE, escaped.sound)
 
         // Single-item View menu: Down/Up cause no activeItemIndex change -> silent
@@ -2237,5 +2241,244 @@ class DesktopChromeModelTest {
             destination = NavDestination.WORLD,
         )
         assertFalse(DesktopDockButtonId.INV in inactiveWhenAllMinimized)
+    }
+
+    @Test
+    fun f10ResolvesFocusMenuBarInDesktopModeAndRespectsAllGatingGuards() {
+        val entry = requireNotNull(
+            DesktopShortcutCatalog.ALL.firstOrNull { it.action == DesktopMenuAction.FocusMenuBar },
+        )
+        assertEquals(DesktopShortcutSheetGroup.DESKTOP_MENU, entry.sheetGroup)
+        assertEquals(android.view.KeyEvent.KEYCODE_F10, entry.chord?.keyCode)
+        assertTrue(entry.dispatchInCompose)
+        assertTrue(entry.reservesChord)
+
+        val clearGating = DesktopShortcutGatingState()
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.FocusMenuBar),
+            resolveShellPreviewShortcut(
+                key = Key.F10,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = true,
+            ),
+        )
+
+        // Suppressed outside desktop mode
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.F10,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = false,
+            ),
+        )
+
+        // Suppressed when text input focused, shell modal open, or world overlay open
+        val blockedGatings = listOf(
+            DesktopShortcutGatingState(textInputFocused = true),
+            DesktopShortcutGatingState(hasOpenShellModal = true),
+            DesktopShortcutGatingState(hasOpenWorldOverlay = true),
+        )
+        blockedGatings.forEach { gating ->
+            assertNull(
+                resolveShellPreviewShortcut(
+                    key = Key.F10,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = gating,
+                    isPersistentRadarMapVisible = false,
+                    isDesktopModeEnabled = true,
+                ),
+            )
+        }
+
+        // Suppressed on KeyUp or when modifiers are held
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.F10,
+                type = KeyEventType.KeyUp,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.F10,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = true,
+            ),
+        )
+
+        // Key.Menu is NEVER intercepted in preview phase (reserved for child context/radial handlers)
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = true,
+            ),
+        )
+
+        // dispatchRootPreviewKeyEvent dispatches FocusMenuBar with SELECTION_TICK in desktop mode
+        val dispatched = mutableListOf<DesktopMenuAction>()
+        val sounds = mutableListOf<UiInteractionSound>()
+        val handled = dispatchRootPreviewKeyEvent(
+            key = Key.F10,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = false,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = defaultDesktopFloaters(),
+            isDesktopFloatersMode = true,
+            isDesktopModeEnabled = true,
+            performUiAudio = { sounds += it },
+            onCyclePersistentPane = {},
+            onDispatchDesktopMenuAction = { dispatched += it },
+        )
+        assertTrue(handled)
+        assertEquals(listOf(DesktopMenuAction.FocusMenuBar), dispatched)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+    }
+
+    @Test
+    fun bubbleUpMenuKeyActivatesMenuBarOnlyWhenUnmodifiedInDesktopModeAndUngated() {
+        val clearGating = DesktopShortcutGatingState()
+        assertTrue(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = false,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyUp,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = true,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = DesktopShortcutGatingState(textInputFocused = true),
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = DesktopShortcutGatingState(hasOpenShellModal = true),
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = DesktopShortcutGatingState(hasOpenWorldOverlay = true),
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.F10,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
     }
 }

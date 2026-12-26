@@ -230,7 +230,7 @@ internal fun SwissGridShell(
                                 .weight(1f)
                                 .padding(
                                     vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                    horizontal = if (isCompressed) 2.dp else 4.dp,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
                                 ),
                             iconSize = if (isCompressed) 18.dp else 20.dp,
                             activeTabContainerColor = tabColors.container,
@@ -278,7 +278,9 @@ internal fun SwissGridShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.125f).coerceIn(0.dp, 4.dp)),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.125f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
+                        ),
                         horizontalArrangement = Arrangement.Start,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                     ) { dest, itemModifier, isScrollable ->
@@ -306,7 +308,7 @@ internal fun SwissGridShell(
                             )
                             Column(
                                 modifier = Modifier.padding(
-                                    vertical = 5.dp,
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
                                     horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -380,7 +382,9 @@ internal fun BrutalistShell(
                     .background(cs.surface)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_brutalist_rail"),
-                contentPadding = PaddingValues(vertical = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
+                contentPadding = PaddingValues(
+                    vertical = (spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
+                ),
                 baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
@@ -418,8 +422,8 @@ internal fun BrutalistShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = if (isCompressed) 2.dp else 6.dp,
-                                    vertical = if (isCompressed) 2.dp else 6.dp,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                                    vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
                                 ),
                             iconSize = 18.dp,
                             labelStyle = MaterialTheme.typography.labelSmall.copy(
@@ -472,7 +476,9 @@ internal fun BrutalistShell(
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
                     AdaptiveCompactNavBar(
-                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
+                        ),
                         horizontalArrangement = Arrangement.Start,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                     ) {
@@ -494,7 +500,7 @@ internal fun BrutalistShell(
                             ) {
                                 Column(
                                     modifier = Modifier.padding(
-                                        vertical = 6.dp,
+                                        vertical = LocalLinkpointDensity.current.compactSpacing,
                                         horizontal = if (scrollableBar) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -621,8 +627,8 @@ internal fun SkeuomorphShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = if (isCompressed) 2.dp else 6.dp,
-                                    vertical = if (isCompressed) 2.dp else 6.dp,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                                    vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
                                 ),
                             iconSize = 18.dp,
                             labelFontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -706,7 +712,7 @@ internal fun SkeuomorphShell(
                             ) {
                                 Column(
                                     modifier = Modifier.padding(
-                                        vertical = 6.dp,
+                                        vertical = LocalLinkpointDensity.current.compactSpacing,
                                         horizontal = if (scrollableBar) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -992,7 +998,10 @@ internal fun CyberpunkShell(
                     ) {
                         if (isCompressed) {
                             Column(
-                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
+                                    horizontal = 2.dp,
+                                ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1016,7 +1025,10 @@ internal fun CyberpunkShell(
                             }
                         } else {
                             Column(
-                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                                    horizontal = 2.dp,
+                                ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1099,7 +1111,10 @@ internal fun CyberpunkShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             horizontal = cyberpunkBarHorizontalPadding,
-                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(
+                                LocalLinkpointDensity.current.microSpacing,
+                                LocalLinkpointDensity.current.compactSpacing,
+                            ),
                         ),
                         horizontalArrangement = Arrangement.spacedBy(cyberpunkInterTabSpacing),
                         scrollHorizontalArrangement = Arrangement.spacedBy(cyberpunkInterTabSpacing),
@@ -1124,7 +1139,7 @@ internal fun CyberpunkShell(
                         ) {
                             Column(
                                 modifier = Modifier.padding(
-                                    vertical = 6.dp,
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
                                     horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else cyberpunkTabHorizontalPadding,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1200,7 +1215,10 @@ private fun CyberpunkRailTelemetryStrip(
         shape = state.look.cardShape,
         containerColor = containerColor,
         borderColor = borderColor,
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.microSpacing,
+            vertical = LocalLinkpointDensity.current.compactSpacing,
+        ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

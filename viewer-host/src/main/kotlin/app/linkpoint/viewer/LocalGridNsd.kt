@@ -11,7 +11,6 @@ import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.util.LocaleCollation
 import java.net.Inet4Address
 import java.net.InetAddress
-import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -154,7 +153,7 @@ object LocalGridNsd {
 
     private fun decodeAttribute(bytes: ByteArray?): String? {
         if (bytes == null || bytes.isEmpty()) return null
-        return runCatching { String(bytes, StandardCharsets.UTF_8) }.getOrNull()
+        return runCatching { String(bytes, Charsets.UTF_8) }.getOrNull()
     }
 }
 

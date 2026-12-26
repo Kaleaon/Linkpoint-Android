@@ -1064,7 +1064,7 @@ internal fun MapScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
-            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)
+            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
             if (isMiniMap) {
                 Box(Modifier.fillMaxSize()) {
                     worldMapCanvas(Modifier.fillMaxSize(), !useTwoPaneMap, false, 0f)

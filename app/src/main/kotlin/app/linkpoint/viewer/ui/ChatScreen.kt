@@ -50,7 +50,6 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
@@ -300,12 +299,7 @@ fun ChatScreen(host: ViewerHost) {
     val chatSnackbarHost = LocalSnackbarHostState.current
     val shareFailedMsg = stringResource(R.string.inventory_share_failed)
     val chatContext = LocalContext.current
-    val incomingVoiceCall by host.session.incomingVoiceCall.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val micPermRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.VOICE,
-    )
 
     LaunchedEffect(pendingChatDropPayload) {
         val queued = pendingChatDropPayload ?: return@LaunchedEffect
@@ -352,69 +346,11 @@ fun ChatScreen(host: ViewerHost) {
         val foldTopChromeIntoLocalTranscript = maxHeight < 280.dp && activeSubView == "local" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
-            if (!isConnected) {
-                SimulatorReconnectingBanner(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    testTag = "chat_reconnecting_banner",
-                )
-            }
-            val isIncomingCallRinging by host.isIncomingCallRinging.collectAsStateWithLifecycle()
-            val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
-            val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
-            val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
-            val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
-            val pendingCall = incomingVoiceCall
-            if (pendingCall != null) {
-                IncomingVoiceCallBanner(
-                    call = pendingCall,
-                    onAccept = {
-                        host.incomingCallRingtone.stop()
-                        val acceptAction = {
-                            val _ = host.voiceActionCoordinator.tryLaunch(
-                                scope = scope,
-                                group = VoiceActionGroup.CALL_SIGNALING,
-                                runningLabel = busyCallingLabel,
-                                scopeKey = "incoming",
-                                formatFailure = { formatVoiceFailure(chatContext, it, acceptCallFailedMsg, isCallAction = true) },
-                            ) {
-                                host.session.acceptVoiceCallResult(pendingCall)
-                            }
-                        }
-                        micPermRequester.request(
-                            onGranted = {
-                                acceptAction()
-                            },
-                            onDenied = {
-                                host.session.voice.setMicrophoneMuted(true)
-                                acceptAction()
-                            },
-                        )
-                    },
-                    onDecline = {
-                        host.incomingCallRingtone.stop()
-                        val _ = host.voiceActionCoordinator.tryLaunch(
-                            scope = scope,
-                            group = VoiceActionGroup.CALL_SIGNALING,
-                            runningLabel = busyCallingLabel,
-                            scopeKey = "incoming",
-                            formatFailure = { formatVoiceFailure(chatContext, it, declineCallFailedMsg, isCallAction = true) },
-                        ) {
-                            host.session.declineVoiceCallResult(pendingCall)
-                        }
-                    },
-                    isRinging = isIncomingCallRinging,
-                    onSilence = {
-                        host.silenceIncomingCallRingtone()
-                    },
-                    busy = callActionState.isBusy,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                )
-            }
-            LinkpointInlineStatusBanner(
-                feedback = callActionState.feedbackForScope("incoming"),
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
-                testTag = "chat_incoming_voice_call_feedback_banner",
+            ChatScreenTopBanners(
+                host = host,
+                isConnected = isConnected,
+                scope = scope,
+                chatContext = chatContext,
             )
             val readingMeasure = effectiveResponsiveMaxWidth(
                 maxWidth = 760.dp,
@@ -1234,7 +1170,6 @@ private fun LocalChatComposerSection(
         )
     }
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val activeChannel = resolveActiveChatChannel(text)
     val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
     val activeInputDescription = resolveWorldChatInputDescription(text, range)
@@ -1355,7 +1290,7 @@ private fun LocalChatComposerSection(
                     role = ThemedSurfaceRole.BADGE,
                     shape = pillShape,
                     containerColor = pillBg,
-                    border = LocalLinkpointLook.current.borderStroke(pillBorder, width = layout.borderWidth),
+                    border = LocalLinkpointLook.current.borderStroke(pillBorder),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(pillShape)

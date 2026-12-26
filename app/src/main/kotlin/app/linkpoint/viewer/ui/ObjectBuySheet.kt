@@ -54,7 +54,6 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
@@ -900,11 +899,10 @@ private fun ObjectBuyInsufficientBalanceCallout(
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.errorContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.error, width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.error),
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus()

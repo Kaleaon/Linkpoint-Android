@@ -28,7 +28,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URI
 import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 
 class BugReportAndMatParserTest {
 
@@ -195,7 +194,7 @@ class BugReportAndMatParserTest {
         val params = rawQuery.split("&").associate { part ->
             val idx = part.indexOf('=')
             val k = part.substring(0, idx)
-            val v = URLDecoder.decode(part.substring(idx + 1).replace("+", "%2B"), StandardCharsets.UTF_8.name())
+            val v = URLDecoder.decode(part.substring(idx + 1).replace("+", "%2B"), Charsets.UTF_8.name())
             k to v
         }
         val decodedTitle = params.getValue("title")
@@ -238,7 +237,7 @@ class BugReportAndMatParserTest {
             val idx = part.indexOf('=')
             part.substring(0, idx) to URLDecoder.decode(
                 part.substring(idx + 1).replace("+", "%2B"),
-                StandardCharsets.UTF_8.name(),
+                Charsets.UTF_8.name(),
             )
         }
         val truncBody = truncParams.getValue("body")
@@ -436,7 +435,7 @@ class BugReportAndMatParserTest {
         )
 
         val wireText = BugReportFormatter.toEndpointV1Json(base)
-        val wireBytes = wireText.toByteArray(StandardCharsets.UTF_8)
+        val wireBytes = wireText.toByteArray(Charsets.UTF_8)
         assertTrue(
             "Wire payload (${wireBytes.size} B) must stay <= ${BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES} B",
             wireBytes.size <= BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES,
@@ -468,7 +467,7 @@ class BugReportAndMatParserTest {
             maxBytes = BugReportFormatter.RETRY_413_PAYLOAD_BYTES,
             maxLogTailLines = 15,
         )
-        assertTrue(manualText.toByteArray(StandardCharsets.UTF_8).size <= BugReportFormatter.RETRY_413_PAYLOAD_BYTES)
+        assertTrue(manualText.toByteArray(Charsets.UTF_8).size <= BugReportFormatter.RETRY_413_PAYLOAD_BYTES)
         val manualParsed = BugReportFormatter.json.decodeFromString<app.linkpoint.core.diagnostics.BugReportEndpointPayload>(manualText)
         assertEquals("MANUAL", manualParsed.kind)
 
@@ -538,7 +537,7 @@ class BugReportAndMatParserTest {
         val v1Text = BugReportFormatter.toEndpointV1Json(sanitized)
         assertTrue(
             "V1 payload with huge scene + snapshot (${v1Text.toByteArray().size} B) must stay <= 240 KB",
-            v1Text.toByteArray(StandardCharsets.UTF_8).size <= BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES,
+            v1Text.toByteArray(Charsets.UTF_8).size <= BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES,
         )
         val parsed = BugReportFormatter.json.decodeFromString<app.linkpoint.core.diagnostics.BugReportEndpointPayload>(v1Text)
         assertEquals("true", parsed.context["hasSceneReport"])
@@ -564,7 +563,7 @@ class BugReportAndMatParserTest {
             maxBytes = BugReportFormatter.RETRY_413_PAYLOAD_BYTES,
             maxLogTailLines = 15,
         )
-        assertTrue(retryText.toByteArray(StandardCharsets.UTF_8).size <= BugReportFormatter.RETRY_413_PAYLOAD_BYTES)
+        assertTrue(retryText.toByteArray(Charsets.UTF_8).size <= BugReportFormatter.RETRY_413_PAYLOAD_BYTES)
         val retryParsed = BugReportFormatter.json.decodeFromString<app.linkpoint.core.diagnostics.BugReportEndpointPayload>(retryText)
         assertTrue(retryParsed.detail.contains(dataUri))
         assertTrue(retryParsed.detail.indexOf("Full 3D Scene Report") < retryParsed.detail.indexOf("Viewport Snapshot"))

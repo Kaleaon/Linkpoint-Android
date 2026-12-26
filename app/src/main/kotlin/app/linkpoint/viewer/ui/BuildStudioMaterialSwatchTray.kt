@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -180,8 +180,9 @@ internal fun BuildStudioMaterialSwatchTray(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(
-                                R.string.world_build_studio_swatch_count_format,
+                            text = pluralStringResource(
+                                R.plurals.world_build_studio_swatch_count_format,
+                                swatches.size,
                                 swatches.size,
                                 BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
                             ),
@@ -241,10 +242,8 @@ internal fun BuildStudioMaterialSwatchTray(
             }
 
             // Selective Apply Filter Chips (horizontal scroll, >= 48dp touch target height)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            LinkpointHorizontalScrollStrip(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -333,9 +332,15 @@ private fun MaterialSwatchTile(
             R.string.world_build_studio_mode_legacy
         },
     )
+    val displayLabel = swatch.label.ifBlank {
+        stringResource(
+            R.string.world_build_studio_swatch_default_face_label,
+            (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+        )
+    }
     val tileCd = stringResource(
         R.string.world_build_studio_swatch_tile_cd,
-        swatch.label,
+        displayLabel,
         modeBadgeText,
     )
 
@@ -406,7 +411,7 @@ private fun MaterialSwatchTile(
                 }
             }
             Text(
-                text = swatch.label,
+                text = displayLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                 maxLines = 1,

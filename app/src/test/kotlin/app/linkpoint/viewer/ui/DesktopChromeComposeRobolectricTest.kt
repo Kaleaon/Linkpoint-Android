@@ -23,10 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -36,6 +41,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -44,11 +50,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -60,16 +69,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
@@ -109,7 +121,10 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
@@ -1951,6 +1966,94 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun desktopMinimisedTray_consumesVerticalScrollAndInterChipClicksWhileRestoringChips() {
+        val host = testHost()
+        val minimisedIds = listOf("chat", "inventory")
+        minimisedIds.forEachIndexed { index, panelId ->
+            host.floatLayoutPanel(panelId, LpRect(40 + index * 20, 40, 320, 240))
+            host.minimiseLayoutPanel(panelId)
+        }
+        var leakedScrolls = 0
+        var leakedPresses = 0
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 720.dp, height = 768.dp)
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (event.changes.any { !it.isConsumed }) {
+                                            if (event.type == PointerEventType.Scroll) {
+                                                leakedScrolls++
+                                            } else if (event.type == PointerEventType.Press) {
+                                                leakedPresses++
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = false,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ -> },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_$panelId"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val tray = composeRule.onNodeWithTag("desktop_minimised_tray")
+            val _ = tray.assertIsDisplayed()
+
+            // Vertical mouse-wheel scroll over the minimized tray must not leak to the 3D viewport.
+            val _ = tray.performMouseInput {
+                moveTo(center)
+                scroll(delta = 2f, scrollWheel = ScrollWheel.Vertical)
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Vertical scroll over desktop_minimised_tray must be consumed without leaking",
+                0,
+                leakedScrolls,
+            )
+
+            // Clicking in the inter-chip gap between chat and inventory must not leak to the 3D viewport.
+            val chatBounds = composeRule.onNodeWithTag("desktop_restore_chat").fetchSemanticsNode().boundsInRoot
+            val inventoryBounds = composeRule.onNodeWithTag("desktop_restore_inventory").fetchSemanticsNode().boundsInRoot
+            val trayBounds = tray.fetchSemanticsNode().boundsInRoot
+            val gapX = ((chatBounds.right + inventoryBounds.left) * 0.5f) - trayBounds.left
+            val gapY = ((chatBounds.top + chatBounds.bottom) * 0.5f) - trayBounds.top
+            val _ = tray.performMouseInput {
+                click(Offset(gapX, gapY))
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Clicking in the gap between minimized tray chips must be consumed without leaking",
+                0,
+                leakedPresses,
+            )
+
+            // Clicking a minimized chip still restores that floater.
+            val _ = composeRule.onNodeWithTag("desktop_restore_chat").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("fake_panel_chat").assertIsDisplayed()
+        } finally {
+            minimisedIds.forEach { host.closeLayoutPanel(it) }
+        }
+    }
+
+    @Test
     fun floaterWindowFrame_expandsActiveAndShadedTitlebarsAtHighFontScalesWith48dpCaptionButtons() {
         var fontScale by mutableFloatStateOf(1.0f)
         var shaded by mutableStateOf(false)
@@ -3147,6 +3250,137 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
     }
 
+    @Test
+    fun skeuomorphTaskbarSayButton_appliesAsymmetric8dpBevelWithoutRimAndDepressesOnPress() {
+        val palette = Palettes.byKey("skeuomorph")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(enabled = true),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sayNode = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+        val restingModifiers = sayNode.fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Skeuomorph SAY button must not install sharp Bevel3DFrameElement",
+            restingModifiers.none { it is Bevel3DFrameElement },
+        )
+        val restingBevel = restingModifiers.filterIsInstance<RoundedTactileBevelElement>().single()
+        assertEquals(
+            SurfaceCornerRadii(
+                topStart = 0.dp,
+                bottomStart = 0.dp,
+                topEnd = 8.dp,
+                bottomEnd = 8.dp,
+            ),
+            restingBevel.cornerRadii,
+        )
+        assertFalse("Skeuomorph SAY button bevel must omit outer rim", restingBevel.drawRim)
+        assertTrue("Skeuomorph SAY button bevel must be raised at rest", restingBevel.raised)
+
+        val _ = sayNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+
+        val pressedBevel = sayNode.fetchSemanticsNode().layoutInfo.getModifierInfo()
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertFalse("Skeuomorph SAY button bevel must depress while pressed", pressedBevel.raised)
+        assertFalse("Skeuomorph SAY button bevel must keep drawRim = false while pressed", pressedBevel.drawRim)
+        assertEquals(
+            SurfaceCornerRadii(
+                topStart = 0.dp,
+                bottomStart = 0.dp,
+                topEnd = 8.dp,
+                bottomEnd = 8.dp,
+            ),
+            pressedBevel.cornerRadii,
+        )
+
+        val _ = sayNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        val releasedBevel = sayNode.fetchSemanticsNode().layoutInfo.getModifierInfo()
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertTrue("Skeuomorph SAY button bevel must return to raised after release", releasedBevel.raised)
+    }
+
+    @Test
+    fun desktopTaskbarSayButton_preservesSharpBevelForWin95WinampAndOmitsRoundedBevelForOtherPacks() {
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        var activePalette by mutableStateOf(Palettes.byKey("win95"))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activePack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(enabled = true),
+                        ),
+                    )
+                }
+            }
+        }
+
+        for ((pack, paletteKey) in listOf(LayoutPacks.WIN95 to "win95", LayoutPacks.WINAMP to "winamp")) {
+            composeRule.runOnIdle {
+                activePack = pack
+                activePalette = Palettes.byKey(paletteKey)
+            }
+            composeRule.waitForIdle()
+
+            val modifiers = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            assertTrue(
+                "${pack.key} SAY button must install Bevel3DFrameElement",
+                modifiers.any { it is Bevel3DFrameElement },
+            )
+            assertTrue(
+                "${pack.key} SAY button must install zero RoundedTactileBevelElement",
+                modifiers.none { it is RoundedTactileBevelElement },
+            )
+        }
+
+        for ((pack, paletteKey) in listOf(LayoutPacks.DEFAULT to Palettes.ALL.first().key, LayoutPacks.MAC_AQUA to "mac_aqua")) {
+            composeRule.runOnIdle {
+                activePack = pack
+                activePalette = Palettes.byKey(paletteKey)
+            }
+            composeRule.waitForIdle()
+
+            val modifiers = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            assertTrue(
+                "${pack.key} SAY button must install zero RoundedTactileBevelElement",
+                modifiers.none { it is RoundedTactileBevelElement },
+            )
+        }
+    }
+
     private fun collectModifierNames(root: SemanticsNode): List<String> {
         val result = mutableListOf<String>()
         val stack = ArrayDeque<SemanticsNode>()
@@ -3414,7 +3648,13 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val stripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp, got ${stripBounds.height}",
+            stripBounds.height >= 8.dp,
+        )
         val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_inventory", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_radar", useUnmergedTree = true).assertDoesNotExist()
@@ -3494,7 +3734,11 @@ class DesktopChromeComposeRobolectricTest {
             )
 
             val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
-            val _ = stripNode.assertIsDisplayed()
+            val stripBounds = stripNode.assertIsDisplayed().getBoundsInRoot()
+            assertTrue(
+                "Expected stargate_chevron_strip rendered height >= 8.dp for $destination, got ${stripBounds.height}",
+                stripBounds.height >= 8.dp,
+            )
             assertEquals(
                 expectedStateDescription,
                 stripNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
@@ -3571,13 +3815,25 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val wideStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 1024dp 1.0x, got ${wideStripBounds.height}",
+            wideStripBounds.height >= 8.dp,
+        )
         val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
 
         // Narrower wide viewport hides readout first while keeping strip and telemetry controls
         composeRule.runOnUiThread { viewportWidth = 840.dp }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val narrowStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 840dp 1.0x, got ${narrowStripBounds.height}",
+            narrowStripBounds.height >= 8.dp,
+        )
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
@@ -3590,7 +3846,13 @@ class DesktopChromeComposeRobolectricTest {
             fontScale = 1.5f
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val scaledStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 1024dp 1.5x, got ${scaledStripBounds.height}",
+            scaledStripBounds.height >= 8.dp,
+        )
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
@@ -5892,6 +6154,114 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun brutalistDesktopTaskbar_skipsOffscreenDockFadeMaskAndRendersHardEdgeDividersInLtrAndRtl() {
+        val openFloaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "radar" -> floater.copy(isOpen = true, isFocused = true)
+                "chat" -> floater.copy(isOpen = true, isFocused = false)
+                else -> floater.copy(isOpen = false)
+            }
+        }
+        var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activePack,
+                ) {
+                    Box(modifier = Modifier.size(width = 720.dp, height = 160.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = openFloaters,
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Brutalist LTR: end overflow cue appears, offscreen graphicsLayer fade mask is skipped,
+        // and parent dock Box carries the 1dp vertical edge divider DrawWithContent modifier.
+        val endBoundsLtr = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertDoesNotExist()
+        val dockRowLtr = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").fetchSemanticsNode()
+        val dockBoundsLtr = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").getUnclippedBoundsInRoot()
+        val dockRowModifiersLtr = dockRowLtr.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist desktop dock strip must skip offscreen fade mask (BlockGraphicsLayer + DrawWithContent), got ${dockRowModifiersLtr.map { it.javaClass.simpleName }}",
+            dockRowModifiersLtr.none {
+                it.javaClass.name.contains("BlockGraphicsLayer") || it.javaClass.name.contains("DrawWithContent")
+            },
+        )
+        val dockContainerModifiersLtr = dockRowLtr.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Brutalist desktop dock container must attach 1dp vertical edge divider DrawWithContent modifier",
+            dockContainerModifiersLtr.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val endMidX = (endBoundsLtr.left + endBoundsLtr.right) / 2
+        val dockMidX = (dockBoundsLtr.left + dockBoundsLtr.right) / 2
+        assertTrue(
+            "In LTR, end overflow chevron ($endMidX) must sit on the right half of the dock strip (mid=$dockMidX)",
+            endMidX > dockMidX,
+        )
+
+        // Brutalist RTL: end overflow chevron flips to the left edge and still skips offscreen fade mask.
+        layoutDirection = LayoutDirection.Rtl
+        composeRule.waitForIdle()
+        val endBoundsRtl = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dockRowRtl = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").fetchSemanticsNode()
+        val dockBoundsRtl = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").getUnclippedBoundsInRoot()
+        val dockRowModifiersRtl = dockRowRtl.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist RTL desktop dock strip must skip offscreen fade mask (BlockGraphicsLayer + DrawWithContent)",
+            dockRowModifiersRtl.none {
+                it.javaClass.name.contains("BlockGraphicsLayer") || it.javaClass.name.contains("DrawWithContent")
+            },
+        )
+        val dockContainerModifiersRtl = dockRowRtl.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Brutalist RTL desktop dock container must attach 1dp vertical edge divider DrawWithContent modifier",
+            dockContainerModifiersRtl.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val endMidXRtl = (endBoundsRtl.left + endBoundsRtl.right) / 2
+        val dockMidXRtl = (dockBoundsRtl.left + dockBoundsRtl.right) / 2
+        assertTrue(
+            "In RTL, end overflow chevron ($endMidXRtl) must sit on the left half of the dock strip (mid=$dockMidXRtl)",
+            endMidXRtl < dockMidXRtl,
+        )
+
+        // Frosted Liquid Glass pack preserves CompositingStrategy.Offscreen fade mask on dock buttons.
+        layoutDirection = LayoutDirection.Ltr
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end").assertIsDisplayed()
+        val lgDockRow = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").fetchSemanticsNode()
+        val lgDockRowModifiers = lgDockRow.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Liquid Glass desktop dock strip must preserve offscreen fade mask (BlockGraphicsLayer + DrawWithContent), got ${lgDockRowModifiers.map { it.javaClass.simpleName }}",
+            lgDockRowModifiers.any { it.javaClass.name.contains("BlockGraphicsLayer") } &&
+                lgDockRowModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val lgDockContainerModifiers = lgDockRow.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Liquid Glass desktop dock container must not attach Brutalist flat edge divider DrawWithContent modifier",
+            lgDockContainerModifiers.none { it.javaClass.name.contains("DrawWithContent") },
+        )
+    }
+
+    @Test
     fun desktopTaskbar_rendersLocalizedSecondaryInventoryPillsAndKeepsViewMenuAtTwentyItems() {
         val base = app.linkpoint.viewer.layout.LpLayoutModel.defaultState(
             packKey = "polished",
@@ -5961,6 +6331,274 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#2").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#3").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#4").assertDoesNotExist()
+    }
+
+    @Test
+    fun polishedAndPspXmbDesktopShellsAvoidFloatingFrostedCapsuleChromeAndPreserveAdaptationShapes() {
+        val cases = listOf(
+            Triple(LayoutPacks.POLISHED, Palettes.byKey("material_design_dark"), 12.dp),
+            Triple(LayoutPacks.PSP_XMB, Palettes.byKey("xmb_wave"), 8.dp),
+        )
+        var caseIndex by mutableStateOf(0)
+        var glassEnabled by mutableStateOf(true)
+        var capturedOverlayInsetsTop = (-1).dp
+        var capturedOverlayInsetsBottom = (-1).dp
+        var camHudClicks = 0
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            val (layout, palette, _) = cases[caseIndex]
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = layout,
+                ) {
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = layout.navChrome,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = false,
+                                    onToggleCamHud = { camHudClicks++ },
+                                ),
+                            ),
+                        ) {
+                            val insets = LocalShellOverlayInsets.current
+                            capturedOverlayInsetsTop = insets.calculateTopPadding()
+                            capturedOverlayInsetsBottom = insets.calculateBottomPadding()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("desktop_non_capsule_frosted_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (index in cases.indices) {
+            val (layout, palette, expectedRadius) = cases[index]
+            assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(layout))
+            assertFalse(LookResolver.usesFrostedCapsuleFloaterCorners(layout))
+
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(
+                desktopAdaptation = layout.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(layout),
+                isChamfer = layout.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(
+                "${layout.key} buttonShape must match DesktopAdaptation",
+                RoundedCornerShape(expectedRadius),
+                taskbarChrome.buttonShape,
+            )
+            assertEquals(
+                "${layout.key} quickChatShape must match DesktopAdaptation",
+                RoundedCornerShape(expectedRadius),
+                taskbarChrome.quickChatShape,
+            )
+
+            for (glass in listOf(true, false)) {
+                composeRule.runOnIdle {
+                    caseIndex = index
+                    glassEnabled = glass
+                }
+                composeRule.waitForIdle()
+
+                val label = "${layout.key}/${palette.key} glass=$glass"
+                composeRule.onNodeWithTag("desktop_workspace_frosted_shell").assertDoesNotExist()
+                val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+                val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+                val contentBounds = composeRule.onNodeWithTag("desktop_non_capsule_frosted_content").getUnclippedBoundsInRoot()
+
+                assertTrue(
+                    "$label menu bar must be edge-to-edge, not a horizontally inset capsule (left=${menuBounds.left})",
+                    menuBounds.left <= 1.dp,
+                )
+                assertTrue(
+                    "$label taskbar must be edge-to-edge, not a horizontally inset capsule (left=${taskbarBounds.left})",
+                    taskbarBounds.left <= 1.dp,
+                )
+                assertTrue(
+                    "$label content must sit below scaffold menu bar (contentTop=${contentBounds.top}, menuBottom=${menuBounds.bottom})",
+                    contentBounds.top >= menuBounds.bottom - 1.dp,
+                )
+                assertEquals("$label top overlay inset must be 0dp", 0.dp, capturedOverlayInsetsTop)
+                assertEquals("$label bottom overlay inset must be 0dp", 0.dp, capturedOverlayInsetsBottom)
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, camHudClicks)
+    }
+
+    @Test
+    fun orbitalHudDesktopShellRetainsFloatingFrostedCapsuleOverlayAndInsets() {
+        var capturedOverlayInsetsTop = 0.dp
+        var capturedOverlayInsetsBottom = 0.dp
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("orbital_dark"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = true,
+                                ),
+                            ),
+                        ) {
+                            val insets = LocalShellOverlayInsets.current
+                            capturedOverlayInsetsTop = insets.calculateTopPadding()
+                            capturedOverlayInsetsBottom = insets.calculateBottomPadding()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("desktop_orbital_full_bleed_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_workspace_frosted_shell").assertIsDisplayed()
+        val contentBounds = composeRule.onNodeWithTag("desktop_orbital_full_bleed_content").getUnclippedBoundsInRoot()
+        val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "ORBITAL_HUD full-bleed content must start behind floating menu bar (top=${contentBounds.top})",
+            contentBounds.top <= 1.dp,
+        )
+        assertTrue(
+            "ORBITAL_HUD floating menu bar capsule must be inset horizontally (left=${menuBounds.left})",
+            menuBounds.left > 0.dp,
+        )
+        assertTrue(
+            "ORBITAL_HUD floating taskbar capsule must be inset horizontally (left=${taskbarBounds.left})",
+            taskbarBounds.left > 0.dp,
+        )
+        assertTrue(
+            "ORBITAL_HUD overlay top inset must be reported ($capturedOverlayInsetsTop)",
+            capturedOverlayInsetsTop >= LayoutPacks.ORBITAL.desktopAdaptation.menuBar.height,
+        )
+        assertTrue(
+            "ORBITAL_HUD overlay bottom inset must be reported ($capturedOverlayInsetsBottom)",
+            capturedOverlayInsetsBottom >= LayoutPacks.ORBITAL.desktopAdaptation.taskbar.height,
+        )
+
+        val orbitalCs = buildLinkpointColorScheme(Palettes.byKey("orbital_dark"), LayoutPacks.ORBITAL)
+        val orbitalExtra = buildLinkpointExtraColors(Palettes.byKey("orbital_dark"), LayoutPacks.ORBITAL, orbitalCs)
+        val orbitalLook = LookResolver.resolve(LayoutPacks.ORBITAL, orbitalCs, orbitalExtra)
+        assertEquals(
+            RoundedCornerShape(999.dp),
+            resolveDesktopTaskbarControlShape(orbitalLook, RectangleShape),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuButtonsRow_activationNonceFocusesHeaderAndTogglesRelease_andEscapeReleasesClosedHeaderFocus() {
+        var activationNonce by mutableStateOf(0)
+        var releaseCount by mutableStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                menuBarActivationNonce = activationNonce,
+                                onReleaseMenuFocus = { releaseCount++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+        val editHeader = composeRule.onNodeWithTag("desktop_menu_header_edit")
+        val _ = fileHeader.assertIsNotFocused()
+
+        // First activation nonce focuses the active header (File)
+        activationNonce++
+        composeRule.waitForIdle()
+        val _ = fileHeader.assertIsFocused()
+        assertEquals(0, releaseCount)
+
+        // Arrow right moves focus to Edit
+        val _ = fileHeader.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = editHeader.assertIsFocused()
+
+        // Pressing Escape on a closed header releases focus without re-focusing the header
+        val _ = editHeader.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, releaseCount)
+
+        // Activation nonce while header is already focused toggles and calls onReleaseMenuFocus
+        val _ = editHeader.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = editHeader.assertIsFocused()
+        activationNonce++
+        composeRule.waitForIdle()
+        assertEquals(2, releaseCount)
+
+        // Open dropdown on Edit, press Escape -> closes dropdown, keeps focus on Edit, does NOT release
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val editDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+        val _ = editDropdown.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        val _ = editHeader.assertIsFocused()
+        assertEquals(2, releaseCount)
+
+        // Open dropdown on Edit, press F10 -> closes dropdown AND releases focus
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val reopenedDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+        val _ = reopenedDropdown.performKeyInput { pressKey(Key.F10) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        assertEquals(3, releaseCount)
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

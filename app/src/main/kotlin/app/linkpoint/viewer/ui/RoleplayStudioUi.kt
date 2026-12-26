@@ -120,7 +120,6 @@ internal fun RoleplayChatStrip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
-    val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
 
     val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
@@ -152,7 +151,7 @@ internal fun RoleplayChatStrip(
             role = ThemedSurfaceRole.PANEL,
             shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainer,
-            border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             LinkpointHorizontalScrollStrip(
@@ -198,7 +197,6 @@ internal fun RoleplayChatStrip(
                     containerColor = cs.surfaceContainerHigh,
                     border = look.borderStroke(
                         if (activePersona != null) cs.primary else cs.outlineVariant,
-                        width = layout.borderWidth,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -242,7 +240,7 @@ internal fun RoleplayChatStrip(
                         shape = look.chipShape,
                         containerColor = diceColors.container,
                         contentColor = diceColors.content,
-                        border = look.borderStroke(cs.secondary, width = layout.borderWidth),
+                        border = look.borderStroke(cs.secondary),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.chipShape)
@@ -296,7 +294,7 @@ internal fun RoleplayChatStrip(
                 role = ThemedSurfaceRole.PANEL,
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("roleplay_dice_tray"),

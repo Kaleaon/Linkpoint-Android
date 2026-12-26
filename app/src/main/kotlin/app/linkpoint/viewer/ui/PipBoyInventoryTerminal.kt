@@ -2299,7 +2299,7 @@ internal fun PipBoyInventoryTerminalBody(
                 .fillMaxSize()
                 .testTag("inventory_screen_content"),
         ) {
-            val isWidePipBoy = LocalWindowLayoutClass.current.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+            val isWidePipBoy = LocalWindowLayoutClass.current.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
             LaunchedEffect(imeOpen, isWidePipBoy) {
                 if (imeOpen && !isWidePipBoy) {
                     pipBoyInspectorExpanded = false

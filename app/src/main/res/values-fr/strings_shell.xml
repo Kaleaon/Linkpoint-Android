@@ -539,7 +539,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Créer une prim</string>
     <string name="offline_build_edit_kind_delete">Supprimer une prim</string>
-    <string name="offline_build_edit_kind_nudge">Décalage</string>
     <string name="offline_build_edit_kind_position">Position</string>
     <string name="offline_build_edit_kind_prim_params">Paramètres de forme</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
@@ -819,7 +818,7 @@
     <string name="offline_outbox_status_failed">Échec</string>
     <string name="offline_outbox_status_pending">En attente</string>
     <string name="offline_outbox_status_syncing">Synchronisation…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Des modifications en monde entrent en conflit avec cette construction.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Des modifications distantes dans le monde entrent en conflit avec cette construction. Modifiez l\'élément ou réconciliez-le manuellement.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Les frais dépassent votre plafond L$ approuvé. Modifiez l\'élément pour approuver.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Les frais d\'envoi (L$%1$d) dépassent votre plafond L$ approuvé. Modifiez l\'élément en file d\'attente pour approuver.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossible de lire le fichier .pfs en file.</string>
@@ -1379,7 +1378,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">Envoi à distance des rapports de bug désactivé dans l’environnement de test.</string>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ? (facultatif)</string>
     <string name="shell_cancel_action">Annuler</string>
     <string name="shell_chrome_audio_off">Audio désactivé</string>
     <string name="shell_chrome_audio_on">Audio activé</string>
@@ -1521,6 +1520,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Activer la barre de menus</string>
     <string name="shell_desktop_shortcut_friends">Amis</string>
     <string name="shell_desktop_shortcut_group_build_mode">Mode construction</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menu du bureau</string>
@@ -1870,7 +1870,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_mcp_reveal_token">Afficher le jeton</string>
     <string name="shell_mcp_safety_active_cd">Sécurité MCP active</string>
     <string name="shell_mcp_state_halted">Arrêté</string>
-    <string name="shell_more_a_compact_single_region_opensim">Un bac à sable compact et compatible OpenSim avec le terrain, les objets, le chat local et un inventaire de démarrage. Les noms de résidents et les identités d\'inventaire sont enregistrés sur cet appareil. Après le démarrage, choisissez Région locale sur l\'écran de connexion.</string>
+    <string name="shell_more_a_compact_single_region_opensim">Un bac à sable compact d\'une seule région compatible OpenSim avec terrain, objets, chat local et inventaire de démarrage. Les noms de résidents et identités d\'inventaire sont enregistrés sur cet appareil. Après le démarrage, choisissez Région locale sur l\'appareil sur l\'écran de connexion. L\'hébergement sur Internet public, les scripts et la physique ne sont pas disponibles dans cette première version.</string>
     <string name="shell_more_access">Accès</string>
     <string name="shell_more_add_link">Ajouter un lien</string>
     <string name="shell_more_add_this_login_url_as">Ajoutez cette URL de connexion comme une grille personnalisée sur le Linkpoint en visite, puis utilisez le code invite comme mot de passe. Toute personne ayant le code partagé peut choisir un nom résident. Utilisez uniquement Wi-Fi de confiance; le trafic n\'est pas chiffré.</string>

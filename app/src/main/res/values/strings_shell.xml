@@ -522,7 +522,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Create prim</string>
     <string name="offline_build_edit_kind_delete">Delete prim</string>
-    <string name="offline_build_edit_kind_nudge">Nudge</string>
     <string name="offline_build_edit_kind_position">Position</string>
     <string name="offline_build_edit_kind_prim_params">Shape parameters</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
@@ -1469,6 +1468,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cycle Windows &amp; Panes</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cycle Windows &amp; Panes (Reverse)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics &amp; Stats</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Focus Menu Bar</string>
     <string name="shell_desktop_shortcut_friends">Friends</string>
     <string name="shell_desktop_shortcut_group_build_mode">Build Mode</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Desktop Menu</string>

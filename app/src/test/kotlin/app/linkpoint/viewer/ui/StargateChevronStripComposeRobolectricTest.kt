@@ -23,7 +23,9 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -55,6 +57,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -510,5 +513,239 @@ class StargateChevronStripComposeRobolectricTest {
 
         val rtlRepeated = cache.getOrCompute(totalWidth = 320f, count = 5, preferredGapPx = 8f, isRtl = true)
         assertSame("Expected repeated RTL redraw to reuse cached segment list instance", rtlFlipped, rtlRepeated)
+    }
+
+    @Test
+    fun resolveStargateHeaderChevronLayout_appliesTieredDegradationAcrossWidthAndFontScale() {
+        val normalHeight = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = false,
+            viewportWidth = 320.dp,
+            fontScale = 2.0f,
+        )
+        assertEquals(StargateHeaderChevronMode.FULL_ROW, normalHeight.mode)
+        assertEquals(Dp.Unspecified, normalHeight.stripWidth)
+        assertEquals(10.dp, normalHeight.stripHeight)
+
+        val landscape640 = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = true,
+            viewportWidth = 640.dp,
+            fontScale = 1.0f,
+        )
+        assertEquals(StargateHeaderChevronMode.COMPACT_INLINE, landscape640.mode)
+        assertEquals(76.dp, landscape640.stripWidth)
+        assertEquals(10.dp, landscape640.stripHeight)
+
+        val compact480 = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = true,
+            viewportWidth = 480.dp,
+            fontScale = 1.0f,
+        )
+        assertEquals(StargateHeaderChevronMode.COMPACT_INLINE, compact480.mode)
+        assertEquals(64.dp, compact480.stripWidth)
+        assertEquals(10.dp, compact480.stripHeight)
+
+        val narrow479 = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = true,
+            viewportWidth = 479.dp,
+            fontScale = 1.0f,
+        )
+        assertEquals(StargateHeaderChevronMode.COMPACT_HAIRLINE, narrow479.mode)
+        assertEquals(4.dp, narrow479.stripHeight)
+
+        val phone320 = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = true,
+            viewportWidth = 320.dp,
+            fontScale = 1.0f,
+        )
+        assertEquals(StargateHeaderChevronMode.COMPACT_HAIRLINE, phone320.mode)
+        assertEquals(4.dp, phone320.stripHeight)
+
+        // Elevated fontScale >= 1.5f on 640dp landscape drops inline strip to 4dp hairline so title/actions never crowd.
+        val landscape640Font15 = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = true,
+            viewportWidth = 640.dp,
+            fontScale = 1.5f,
+        )
+        assertEquals(StargateHeaderChevronMode.COMPACT_HAIRLINE, landscape640Font15.mode)
+        assertEquals(4.dp, landscape640Font15.stripHeight)
+
+        // Wider 720dp landscape at 1.5x scales down to compact 64dp inline strip.
+        val landscape720Font15 = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = true,
+            viewportWidth = 720.dp,
+            fontScale = 1.5f,
+        )
+        assertEquals(StargateHeaderChevronMode.COMPACT_INLINE, landscape720Font15.mode)
+        assertEquals(64.dp, landscape720Font15.stripWidth)
+        assertEquals(10.dp, landscape720Font15.stripHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun stargateCommandShell_compactLandscape640dpRendersInlineStripWithin48dpAndDropsToHairlineAt15xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                    Box(Modifier.width(640.dp).height(360.dp)) {
+                        StargateCommandShell(
+                            state = ShellChromeState(
+                                title = "Settings",
+                                subtitle = "P3X-888",
+                                balance = "L$1,250",
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = 640.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.MORE,
+                                onSelectDestination = {},
+                            ),
+                        ) {
+                            Text("Landscape body", modifier = Modifier.testTag("stargate_compact_body"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sector = StargateChevronSector.forDestination(NavDestination.MORE)
+        val expectedStateDescription = app.getString(
+            R.string.shell_stargate_chevron_strip_state,
+            sector.chevronNumber,
+            StargateChevronSector.CHEVRON_COUNT,
+            app.getString(sector.labelRes),
+            app.getString(NavDestination.MORE.railLabelRes),
+        )
+
+        // 1.0x font scale: inline 76dp x 10dp strip inside single-line header <= 48dp, no readout row.
+        val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
+        val _ = stripNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
+        assertEquals(
+            expectedStateDescription,
+            stripNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        val stripBounds = stripNode.getBoundsInRoot()
+        val headerBounds = composeRule.onNodeWithTag("shell_stargate_header").getBoundsInRoot()
+        val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("stargate_compact_body").getBoundsInRoot()
+        assertTrue(
+            "Expected inline stargate_chevron_strip height >= 4.dp on 640x360dp, got $stripBounds",
+            stripBounds.height >= 4.dp,
+        )
+        assertTrue(
+            "Expected inline stargate_chevron_strip width in 64..76dp on 640x360dp, got $stripBounds",
+            stripBounds.width in 63.5.dp..76.5.dp,
+        )
+        assertTrue(
+            "Expected inline stargate_chevron_strip to sit to the right of title slot without overlap: title=$titleSlotBounds strip=$stripBounds",
+            titleSlotBounds.right <= stripBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "Expected single-line compact Stargate header height (${headerBounds.height}) within $SHELL_COMPACT_HEADER_MIN_HEIGHT..$SHELL_COMPACT_HEADER_MAX_HEIGHT",
+            headerBounds.height >= SHELL_COMPACT_HEADER_MIN_HEIGHT - 0.5.dp &&
+                headerBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
+        )
+        assertTrue(
+            "Expected inline stargate_chevron_strip ($stripBounds) to sit inside single-line header ($headerBounds) above body (${bodyBounds.top})",
+            stripBounds.top >= headerBounds.top - 0.5.dp &&
+                stripBounds.bottom <= headerBounds.bottom + 0.5.dp &&
+                headerBounds.bottom <= bodyBounds.top + 0.5.dp,
+        )
+
+        // 1.5x font scale: drops to 4dp hairline strip above title row so title keeps full horizontal space.
+        composeRule.runOnUiThread { activeFontScale = 1.5f }
+        composeRule.waitForIdle()
+
+        val scaledStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed().getBoundsInRoot()
+        val scaledTitleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+        composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
+        assertTrue(
+            "Expected 1.5x hairline stargate_chevron_strip height >= 4.dp, got $scaledStripBounds",
+            scaledStripBounds.height >= 3.5.dp,
+        )
+        assertTrue(
+            "Expected 1.5x hairline stargate_chevron_strip to sit above title slot: strip=$scaledStripBounds title=$scaledTitleBounds",
+            scaledStripBounds.bottom <= scaledTitleBounds.top + 0.5.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun stargateCommandShell_compactPhone320dpRendersHairlineStripAboveSingleLineTitle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                Box(Modifier.width(320.dp).height(533.dp)) {
+                    StargateCommandShell(
+                        state = ShellChromeState(
+                            title = "Settings",
+                            subtitle = "P3X-888",
+                            balance = "L$1,250",
+                            isWide = false,
+                            isCompactHeight = true,
+                            viewportWidthDp = 320.dp,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.MORE,
+                            onSelectDestination = {},
+                        ),
+                    ) {
+                        Text("Compact phone body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sector = StargateChevronSector.forDestination(NavDestination.MORE)
+        val expectedStateDescription = app.getString(
+            R.string.shell_stargate_chevron_strip_state,
+            sector.chevronNumber,
+            StargateChevronSector.CHEVRON_COUNT,
+            app.getString(sector.labelRes),
+            app.getString(NavDestination.MORE.railLabelRes),
+        )
+
+        val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
+        val _ = stripNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
+        assertEquals(
+            expectedStateDescription,
+            stripNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = composeRule.onNodeWithText("Settings").assertIsDisplayed()
+
+        val stripBounds = stripNode.getBoundsInRoot()
+        val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+        assertTrue(
+            "Expected hairline stargate_chevron_strip height >= 4.dp on 320x533dp, got $stripBounds",
+            stripBounds.height >= 3.5.dp && stripBounds.height <= 4.5.dp,
+        )
+        assertTrue(
+            "Expected hairline stargate_chevron_strip to span header width on 320x533dp, got $stripBounds",
+            stripBounds.width >= 280.dp,
+        )
+        assertTrue(
+            "Expected hairline stargate_chevron_strip to sit above title slot without overlap: strip=$stripBounds title=$titleSlotBounds",
+            stripBounds.bottom <= titleSlotBounds.top + 0.5.dp,
+        )
     }
 }

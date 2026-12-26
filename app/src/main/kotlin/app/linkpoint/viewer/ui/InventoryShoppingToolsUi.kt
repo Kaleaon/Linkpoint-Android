@@ -68,7 +68,6 @@ import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -517,7 +516,6 @@ fun InventoryTexturePreviewDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val layout = LocalLinkpointLayout.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
@@ -770,7 +768,7 @@ fun InventoryTexturePreviewDialog(
             ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -1683,7 +1681,6 @@ fun InventoryUnpackStatusBanner(
     val state by host.unpackProgress.collectAsStateWithLifecycle()
     if (state is UnpackProgressState.Idle) return
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
 
     val (container, content, border) = when (state) {
         is UnpackProgressState.Working -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary)
@@ -1707,7 +1704,7 @@ fun InventoryUnpackStatusBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.medium,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f), width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f)),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)

@@ -1,0 +1,183 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+
+@Immutable
+internal data class StargateChevronStripColors(
+    val active: Color,
+    val engaged: Color,
+    val idle: Color,
+    val activeHighlight: Color,
+    val engagedHighlight: Color,
+)
+
+internal fun resolveStargateChevronStripColors(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+): StargateChevronStripColors {
+    val bg = surfaceBackground.copy(alpha = 1f)
+    val tactical = stargateTacticalColors(colorScheme, surfaceBackground = bg)
+    val activeHighlight = ColorContrast.bestOnColor(
+        container = tactical.chevronActive,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val engagedHighlight = ColorContrast.bestOnColor(
+        container = tactical.chevronIdle,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateChevronStripColors(
+        active = tactical.chevronActive,
+        engaged = tactical.chevronIdle,
+        idle = tactical.chevronUnengaged,
+        activeHighlight = activeHighlight,
+        engagedHighlight = engagedHighlight,
+    )
+}
+
+@Composable
+internal fun StargateChevronStrip(
+    activeSector: StargateChevronSector,
+    destinationLabel: String,
+    modifier: Modifier = Modifier,
+    onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+) {
+    val cs = MaterialTheme.colorScheme
+    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = surfaceBackground)
+    val motion = LocalLinkpointMotion.current
+    val sectorLabel = stringResource(activeSector.labelRes)
+    val stripStateDescription = stringResource(
+        R.string.shell_stargate_chevron_strip_state,
+        activeSector.chevronNumber,
+        StargateChevronSector.CHEVRON_COUNT,
+        sectorLabel,
+        destinationLabel,
+    )
+    val activeChevron = activeSector.chevronIndex
+    val colorSpec = remember(motion) {
+        if (motion.isMotionCollapsed) snap<Color>() else motion.toggleSlideSpec<Color>()
+    }
+    val floatSpec = remember(motion) {
+        if (motion.isMotionCollapsed) snap<Float>() else motion.toggleSlideSpec<Float>()
+    }
+    val chevronColors = List(StargateChevronSector.CHEVRON_COUNT) { index ->
+        val targetColor = when {
+            index == activeChevron -> stripColors.active
+            index < activeChevron -> stripColors.engaged
+            else -> stripColors.idle
+        }
+        val animatedColor by animateColorAsState(
+            targetValue = targetColor,
+            animationSpec = colorSpec,
+            label = "stargateChevronColor_$index",
+        )
+        if (motion.isMotionCollapsed) targetColor else animatedColor
+    }
+    val chevronProgress = List(StargateChevronSector.CHEVRON_COUNT) { index ->
+        val targetProgress = when {
+            index == activeChevron -> 1f
+            index < activeChevron -> 0.65f
+            else -> 0f
+        }
+        val animatedProgress by animateFloatAsState(
+            targetValue = targetProgress,
+            animationSpec = floatSpec,
+            label = "stargateChevronEngagement_$index",
+        )
+        if (motion.isMotionCollapsed) targetProgress else animatedProgress
+    }
+    if (onEngagementSnapshot != null) {
+        SideEffect {
+            onEngagementSnapshot(chevronProgress)
+        }
+    }
+    val chevronPath = remember { Path() }
+    val segmentCache = remember { StargateChevronSegmentCache() }
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 10.dp)
+            .clipToBounds()
+            .testTag("stargate_chevron_strip")
+            .semantics {
+                stateDescription = stripStateDescription
+            },
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val count = StargateChevronSector.CHEVRON_COUNT
+            if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+            val segments = segmentCache.getOrCompute(
+                totalWidth = size.width,
+                count = count,
+                preferredGapPx = 6.dp.toPx(),
+                isRtl = layoutDirection == LayoutDirection.Rtl,
+            )
+            if (segments.isEmpty()) return@Canvas
+            for (segment in segments) {
+                val i = segment.logicalIndex
+                val left = segment.left
+                val segWidth = segment.width
+                val color = chevronColors[i]
+                val progress = chevronProgress[i].coerceIn(0f, 1f)
+                val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
+                chevronPath.rewind()
+                chevronPath.moveTo(left + tip, 0f)
+                chevronPath.lineTo(left + segWidth - tip, 0f)
+                chevronPath.lineTo(left + segWidth, size.height)
+                chevronPath.lineTo(left, size.height)
+                chevronPath.close()
+                drawPath(path = chevronPath, color = color)
+                if (progress > 0.01f) {
+                    val availableSpan = (segWidth - tip * 2f).coerceAtLeast(0f)
+                    val insetSpan = availableSpan * progress
+                    val highlightLeft = left + tip + (availableSpan - insetSpan) * 0.5f
+                    val highlightHeight = (size.height * 0.28f).coerceIn(0f, size.height)
+                    if (insetSpan > 0f && highlightHeight > 0f) {
+                        val highlightBase = if (i == activeChevron) {
+                            stripColors.activeHighlight
+                        } else {
+                            stripColors.engagedHighlight
+                        }
+                        drawRect(
+                            color = highlightBase.copy(alpha = 0.35f * progress),
+                            topLeft = Offset(highlightLeft, 0f),
+                            size = Size(insetSpan, highlightHeight),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

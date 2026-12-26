@@ -835,8 +835,12 @@ internal fun ContactSetsManagerContent(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .heightIn(max = 360.dp),
+                            .adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 360.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                            .testTag("contact_sets_manager_list"),
                         verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                     ) {
                         items(sets, key = { it.id }) { set ->
@@ -1761,8 +1765,12 @@ internal fun TeleportRallyDetailContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(min = 72.dp)
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 360.dp,
+                    phoneMinHeight = 72.dp,
+                    useWeightOnBottomSheet = true,
+                )
                 .testTag("teleport_rally_member_list"),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {

@@ -126,13 +126,13 @@ class SceneStore(
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
 
     @Volatile var version: Long = 0
-        private set
+        internal set
 
     @Volatile var structuralVersion: Long = 0
         private set
 
     @Volatile var lightVersion: Long = 0
-        private set
+        internal set
 
     private val _structuralRevision = MutableStateFlow(0L)
 
@@ -142,7 +142,7 @@ class SceneStore(
      */
     val structuralRevision: StateFlow<Long> = _structuralRevision.asStateFlow()
 
-    private fun bumpStructuralVersion() {
+    internal fun bumpStructuralVersion() {
         structuralVersion++
         _structuralRevision.update { it + 1L }
     }
@@ -2318,7 +2318,7 @@ class SceneStore(
         }
     }
 
-    private fun onObjectReplaced(prev: SimObject?, next: SimObject) {
+    internal fun onObjectReplaced(prev: SimObject?, next: SimObject) {
         if (prev != null) {
             prev.fullId?.let { oldUuid ->
                 if (next.fullId != oldUuid) fullIdToLocalId.remove(oldUuid, prev.localId)
@@ -2346,7 +2346,7 @@ class SceneStore(
         reindexSingleAndDescendants(next)
     }
 
-    private fun isLightRelevantReplacement(prev: SimObject?, next: SimObject): Boolean {
+    internal fun isLightRelevantReplacement(prev: SimObject?, next: SimObject): Boolean {
         if (prev?.light != next.light) return true
         if (next.light != null) {
             if (prev == null ||
@@ -2666,7 +2666,7 @@ class SceneStore(
         }
     }
 
-    private fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
+    internal fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
         if (prev?.fullId != null && prev.fullId != next.fullId) {
             recordKilledFullId(prev.fullId, isAttached = isAttached(prev))
         }

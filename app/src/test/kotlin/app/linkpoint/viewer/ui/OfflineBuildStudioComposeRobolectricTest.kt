@@ -521,7 +521,13 @@ class OfflineBuildStudioComposeRobolectricTest {
         // Parameter edit (twist + hollow) with mesh accounting (PBR material) increases advisory LI immediately
         val primId = state.primsSnapshot().single().localId
         composeRule.runOnUiThread {
-            val _ = state.updatePrimParams(primId) { it.copy(profileHollow = 0.6f, twist = 0.9f) }
+            val currentParams = state.scene.get(primId)!!.params
+            assertTrue(
+                OfflineSceneBuildBackend(state).updateObjectShape(
+                    primId,
+                    currentParams.copy(profileHollow = 0.6f, twist = 0.9f),
+                ) {},
+            )
             val _ = state.commitMutation(
                 kind = OfflineSceneEditKind.FEATURES,
                 affectedLocalIds = listOf(primId),
@@ -700,15 +706,18 @@ class OfflineBuildStudioComposeRobolectricTest {
     fun exportDaeDialogDisplaysPreflightFaceLimitWarningForNineFacePrim() {
         val state = OfflineBuildStudioState()
         val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
-        val _ = state.updatePrimParams(prim.localId) {
-            PrimParams(
-                pathCurve = 0x10,
-                profileCurve = 1,
-                profileBegin = 0.1f,
-                profileEnd = 0.9f,
-                profileHollow = 0.5f,
-            )
-        }
+        assertTrue(
+            OfflineSceneBuildBackend(state).updateObjectShape(
+                prim.localId,
+                PrimParams(
+                    pathCurve = 0x10,
+                    profileCurve = 1,
+                    profileBegin = 0.1f,
+                    profileEnd = 0.9f,
+                    profileHollow = 0.5f,
+                ),
+            ) {},
+        )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {

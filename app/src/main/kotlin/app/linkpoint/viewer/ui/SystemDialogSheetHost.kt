@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -50,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -735,7 +735,9 @@ private fun SystemDialogSheetContainer(
                                 color = accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.linkpointHeading(),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .linkpointHeading(),
                             )
                             if (queueSize > 1) {
                                 ThemedSurface(
@@ -926,44 +928,39 @@ internal fun RegionRestartEvacuationSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onTeleportHome,
-                        enabled = isConnected,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_teleport_home"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_teleport_home),
-                            color = cs.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onStay,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_stay"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_stay),
-                            color = cs.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
+                AdaptiveCompactActionRow(
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onTeleportHome,
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+                            modifier = actionModifier.testTag("region_restart_teleport_home"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_teleport_home),
+                                color = cs.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onStay,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                            modifier = actionModifier.testTag("region_restart_stay"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_stay),
+                                color = cs.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    },
+                )
             } else {
                 ThemedButton(
                     onClick = onTeleportHome,
@@ -978,40 +975,35 @@ internal fun RegionRestartEvacuationSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onStay,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_stay"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_stay),
-                            color = cs.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onDismiss,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_dismiss"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_dismiss),
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
+                AdaptiveCompactActionRow(
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onStay,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+                            modifier = actionModifier.testTag("region_restart_stay"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_stay),
+                                color = cs.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onDismiss,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                            modifier = actionModifier.testTag("region_restart_dismiss"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_dismiss),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -1788,18 +1780,13 @@ private fun ScriptDialogSheetContent(
             }
 
             if (!showHistoryTab) {
+                val activeRecordingColors = if (activeRecording != null && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.TERTIARY) else null
                 ThemedSurface(
                     shape = look.chipShape,
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = if (activeRecording != null) {
-                        cs.tertiaryContainer.copy(alpha = 0.28f)
-                    } else {
-                        cs.surfaceContainerHigh
-                    },
-                    contentColor = if (activeRecording != null) cs.tertiary else cs.onSurface,
-                    border = look.borderStroke(
-                        color = if (activeRecording != null) cs.tertiary else cs.outlineVariant.copy(alpha = 0.6f),
-                    ),
+                    containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.tertiaryContainer.copy(alpha = 0.28f) else cs.surfaceContainerHigh,
+                    contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
+                    border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
@@ -1827,8 +1814,9 @@ private fun ScriptDialogSheetContent(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
-                                .background(cs.tertiary),
+                                .clip(look.statusDotShape)
+                                .background(activeRecordingColors?.content ?: cs.tertiary)
+                                .testTag("script_dialog_record_macro_dot"),
                         )
                         Text(
                             text = if (activeRecording != null) {
@@ -1859,12 +1847,9 @@ private fun ScriptDialogSheetContent(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    val stepCount = activeRecording.steps.size
                     Text(
-                        text = stringResource(
-                            R.string.script_dialog_recording_banner,
-                            activeRecording.steps.size,
-                            ScriptDialogMacroEngine.MAX_MACRO_STEPS,
-                        ),
+                        text = pluralStringResource(R.plurals.script_dialog_recording_banner, stepCount, stepCount, ScriptDialogMacroEngine.MAX_MACRO_STEPS),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.tertiary,
@@ -2104,12 +2089,13 @@ private fun ScriptDialogTabPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val selectedColors = if (selected && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.PRIMARY) else null
     ThemedSurface(
         shape = look.chipShape,
         role = ThemedSurfaceRole.CARD,
-        containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
-        contentColor = if (selected) cs.primary else cs.onSurfaceVariant,
-        useDefaultBorder = false,
+        containerColor = selectedColors?.container ?: if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
+        contentColor = selectedColors?.content ?: if (selected) cs.primary else cs.onSurfaceVariant,
+        useDefaultBorder = look.usesWireframeHudChrome,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.chipShape)
@@ -2213,7 +2199,8 @@ private fun ScriptDialogHistoryList(
                                 role = ThemedSurfaceRole.BADGE,
                                 containerColor = cs.surfaceContainerLowest,
                                 contentColor = cs.onSurfaceVariant,
-                                useDefaultBorder = false,
+                                useDefaultBorder = look.usesWireframeHudChrome,
+                                modifier = Modifier.testTag("script_dialog_history_outcome_$index"),
                             ) {
                                 Text(
                                     text = outcomeLabel,

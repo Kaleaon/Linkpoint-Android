@@ -2155,7 +2155,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "p95": 4.5,
             }
         }
-        comp = report_benchmarks.compare_against_baseline(pass1_records, baseline)
+        comp = report_benchmarks.compare_against_baseline(pass1_records, baseline, in_ci=False)
         self.assertEqual(
             sorted(f["kind"] for f in comp["failures"]),
             ["p05_regression", "regression"],
@@ -2187,7 +2187,7 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
 
         # Confirmation passes both median (3.9) and p05 (2.7) -> clears to WARN.
-        comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline)
+        comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline, in_ci=False)
         confirm_good = {
             "SpeedupSuite::ratio": {
                 "key": "SpeedupSuite::ratio",

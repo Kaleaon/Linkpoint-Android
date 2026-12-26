@@ -1871,21 +1871,10 @@ private fun OutfitsWornSubView(
                 ownerLocalId = meObj?.localId,
             )
         }
-        val attachToBlockReason = remember(
-            activeSheetAttachment,
-            sheetPointName,
-            rlvaEnabled,
-            rlvaRestrictions,
-            wornAttachmentIds,
-            selfAttachmentRevision,
-            activeLocaleTags,
-        ) {
-            val invItem = activeSheetAttachment.inventoryItem ?: return@remember null
-            host.session.queryRlvaDetachBlockReason(
-                item = invItem,
-                rawPointName = sheetPointName,
-            )?.formatLocalized(ctx)
-        }
+        // Attach-to entry is not detach-gated: same-point
+        // re-attach is allowed, and the picker below gates
+        // each destination point individually.
+        val attachToBlockReason: String? = null
         WornAttachmentActionSheet(
             entry = activeSheetAttachment,
             slotLabel = sheetSlotLabel,

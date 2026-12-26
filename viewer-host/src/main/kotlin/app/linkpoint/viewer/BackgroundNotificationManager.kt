@@ -37,7 +37,6 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
-import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
@@ -2678,8 +2677,12 @@ class BackgroundNotificationManager constructor(
         companionResidentName: String,
         notice: GroupNotice,
     ) {
-        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyGroupChat.value) return
+        if (appInForeground.value || !notifyGroupChat.value) return
         if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
+        val classification = AlertEventClassifier.classifyGroupNotice(notice)
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val showNames = canShowNames()
@@ -2699,11 +2702,12 @@ class BackgroundNotificationManager constructor(
         } else {
             formatGroupNoticeLine(notice, strings)
         }
+        val channel = classification.backgroundChannel.toNotificationChannel()
         val convoKey = companionGroupNoticeKey(accountScope, notice.groupId)
         val snapshot = store.appendMessage(
             conversationKey = convoKey,
-            baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
-            deliveryChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            baseChannel = channel,
+            deliveryChannel = channel,
             title = title,
             lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody",
             timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -2728,7 +2732,11 @@ class BackgroundNotificationManager constructor(
         val alertKey = "companion:$accountScope:${offerAlertKey(offer)}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
-        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyInventoryOffers.value) return
+        if (appInForeground.value || !notifyInventoryOffers.value) return
+        val classification = AlertEventClassifier.classifyOffer(offer)
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {
@@ -2743,7 +2751,7 @@ class BackgroundNotificationManager constructor(
         }
         val snapshot = store.appendMessage(
             conversationKey = companionInventoryOfferKey(accountScope),
-            baseChannel = BackgroundNotificationChannel.INVENTORY_OFFERS,
+            baseChannel = classification.backgroundChannel.toNotificationChannel(),
             title = title,
             lineText = line,
             timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
@@ -2762,33 +2770,29 @@ class BackgroundNotificationManager constructor(
         companionResidentName: String,
         notice: PaymentNotice,
     ) {
+        val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return
         val alertKey = "companion:$accountScope:payment:${notice.id}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
-        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyWorldAlerts.value) return
+        if (appInForeground.value || !notifyInventoryOffers.value) return
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {
             strings.redactedNotificationTitle
         } else {
-            prefixCompanionTitle(companionResidentName, strings.worldAlertsTitle)
+            prefixCompanionTitle(companionResidentName, strings.inventoryOffersTitle)
         }
         val summaryLine = if (privacyShieldActive) {
             strings.redactedNotificationBody
         } else {
-            val formattedAmount = "L$${notice.amount}"
-            val verb = if (notice.direction == PaymentDirection.INCOMING) "received from" else "paid to"
-            val counterparty = notice.targetName.ifBlank { strings.fallbackResident }
-            val detail = notice.description.ifBlank { notice.simulatorMessage }.trim()
-            if (detail.isNotEmpty()) {
-                "$formattedAmount $verb $counterparty — $detail"
-            } else {
-                "$formattedAmount $verb $counterparty"
-            }
+            formatPaymentNoticeLine(notice, strings = strings, canShowNames = canShowNames())
         }
         val snapshot = store.appendMessage(
             conversationKey = companionPaymentKey(accountScope),
-            baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+            baseChannel = classification.backgroundChannel.toNotificationChannel(),
             title = title,
             lineText = summaryLine,
             timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -3378,48 +3382,13 @@ class BackgroundNotificationManager constructor(
             offer: PendingOffer,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
             canShowNames: Boolean = true,
-        ): String {
-            fun senderLabel(raw: String): String = if (canShowNames) {
-                raw.ifBlank { strings.fallbackResident }
-            } else {
-                strings.fallbackResident
-            }
-            return when (offer) {
-                is PendingOffer.Lure ->
-                    strings.offerLure(
-                        senderLabel(offer.fromName),
-                        offer.text.ifBlank { strings.offerLureFallback },
-                    )
+        ): String = formatBackgroundOfferLine(offer = offer, strings = strings, canShowNames = canShowNames)
 
-                is PendingOffer.TeleportRequest ->
-                    strings.offerTeleportRequest(
-                        senderLabel(offer.fromName),
-                        offer.text.ifBlank { strings.offerTeleportRequestFallback },
-                    )
-
-                is PendingOffer.Friend ->
-                    strings.offerFriend(senderLabel(offer.fromName))
-
-                is PendingOffer.InventoryOffer ->
-                    strings.offerInventory(
-                        strings.offerInventoryAssetType(offer.assetType),
-                        senderLabel(offer.fromName),
-                        offer.text.ifBlank { strings.offerInventoryItemFallback },
-                    )
-
-                is PendingOffer.GroupInvitation ->
-                    strings.offerGroupInvite(
-                        offer.groupName.ifBlank { strings.fallbackGroup },
-                        senderLabel(offer.fromName),
-                    )
-
-                is PendingOffer.ConferenceInvitation ->
-                    strings.offerConferenceInvite(
-                        offer.sessionName.ifBlank { strings.fallbackConference },
-                        senderLabel(offer.fromName),
-                    )
-            }
-        }
+        fun formatPaymentNoticeLine(
+            notice: PaymentNotice,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+            canShowNames: Boolean = true,
+        ): String = formatBackgroundPaymentNoticeLine(notice = notice, strings = strings, canShowNames = canShowNames)
 
         fun formatDialogLine(
             dialog: ScriptDialog,

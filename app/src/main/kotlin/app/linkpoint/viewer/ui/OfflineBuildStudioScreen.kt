@@ -2617,6 +2617,7 @@ internal fun OfflineBuildStudioScreen(
         posture = posture,
         windowLayoutClass = windowLayoutClass,
         splitSelection = splitSelection,
+        inSplitCockpitPane = LocalInSplitCockpitPane.current,
     )
     val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
         (structuralHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
@@ -2720,24 +2721,6 @@ internal fun OfflineBuildStudioScreen(
             host = host,
         )
     }
-}
-
-internal fun resolveOfflineBuildStudioSplitMode(
-    maxWidthDp: Float,
-    posture: WindowPostureState,
-    windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
-    splitSelection: NonWorldSplitSelectionState? = null,
-): SplitCockpitMode = when {
-    splitSelection?.isSplitSecondaryPaneVisible == true ||
-        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
-
-    posture.isTabletop -> SplitCockpitMode.TABLETOP
-
-    posture.isBook -> SplitCockpitMode.BOOK
-
-    windowLayoutClass.canUseInternalTwoPaneSplit(maxWidthDp.dp, splitSelection) -> SplitCockpitMode.WIDE_HORIZONTAL
-
-    else -> SplitCockpitMode.NONE
 }
 
 private class BuildStudioFocusCoordinator {

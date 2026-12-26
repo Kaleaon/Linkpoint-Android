@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Static preflight drift check for compose_stability.conf.
 
-Validates compose_stability.conf against Kotlin sources across the 5 non-Compose
-library modules (:core, :world, :viewer-contracts, :viewer-data, :media-audio)
-and the 2 Compose consumer modules (:app, :wear) using only the Python 3
-standard library.
+Validates compose_stability.conf against Kotlin sources across the 7 non-Compose
+library modules (:wear-contract, :core, :world, :viewer-contracts, :viewer-data,
+:media-audio, :viewer-host) and the 2 Compose consumer modules (:app, :wear)
+using only the Python 3 standard library.
 
 Enforces four invariants:
   1. No package-level wildcards in compose_stability.conf (only explicit types
      and sealed-type subtype wildcards such as ``Package.SealedType.*``).
   2. No stale or duplicate entries in compose_stability.conf (every entry must
-     match a declared type in the 5 non-Compose library modules, and every
+     match a declared type in the 7 non-Compose library modules, and every
      ``Type.*`` wildcard must match a declared sealed type).
   3. Complete coverage of immutable ``data class``, ``sealed class``, and
-     ``sealed interface`` models from the 5 non-Compose library modules used in
+     ``sealed interface`` models from the 7 non-Compose library modules used in
      :app or :wear ``@Composable`` parameter signatures (unless listed in the
      structured intentional exclusion registry), including ``Type.*`` wildcards
      for sealed types.
@@ -41,6 +41,7 @@ NON_COMPOSE_LIBRARY_MODULES: tuple[tuple[str, Path], ...] = (
     (":viewer-contracts", Path("viewer-contracts/src/main/kotlin")),
     (":viewer-data", Path("viewer-data/src/main/kotlin")),
     (":media-audio", Path("media-audio/src/main/kotlin")),
+    (":viewer-host", Path("viewer-host/src/main/kotlin")),
 )
 
 COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (

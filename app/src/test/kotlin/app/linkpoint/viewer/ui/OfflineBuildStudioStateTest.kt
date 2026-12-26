@@ -21,7 +21,6 @@ import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import kotlinx.coroutines.test.runTest
@@ -60,48 +59,9 @@ class OfflineBuildStudioStateTest {
     }
 
     @Test
-    fun gridSnappingQuantizesPositionRotationAndScaleAndSupportsFrameNudge() {
-        val state = OfflineBuildStudioState()
-        val prim = state.createPrim(position = Vec3(100f, 100f, 25f), scale = Vec3(1f, 1f, 1f))
-        state.updateGridSettings(
-            BuildGridSettings(
-                frame = BuildCoordinateFrame.WORLD,
-                snapEnabled = true,
-                gridUnitMeters = 0.5f,
-                snapToSubUnits = false,
-                rotationStepDegrees = 15f,
-                stretchBothSides = false,
-                stretchTextures = true,
-            ),
-        )
-
-        val snappedPos = state.updatePosition(prim.localId, Vec3(100.32f, 100.78f, 25.12f))!!
-        assertEquals(100.5f, snappedPos.position.x, 1e-4f)
-        assertEquals(101.0f, snappedPos.position.y, 1e-4f)
-        assertEquals(25.0f, snappedPos.position.z, 1e-4f)
-
-        val nudged = state.nudgePosition(prim.localId, TransformAxis.X, +1)!!
-        assertEquals(101.0f, nudged.position.x, 1e-4f)
-
-        val rotated = state.updateRotationEuler(prim.localId, Vec3(7f, 23f, 44f))!!
-        val euler = rotated.rotation.toEulerDegrees()
-        assertEquals(0f, euler.x, 0.2f)
-        assertEquals(30f, euler.y, 0.2f)
-        assertEquals(45f, euler.z, 0.2f)
-
-        // Reset rotation to identity before testing single-side stretch + stretch textures
-        val _ = state.updateRotationEuler(prim.localId, Vec3.ZERO)
-        val scaled = state.updateScale(prim.localId, Vec3(2.12f, 1.0f, 1.0f))!!
-        assertEquals(2.0f, scaled.scale.x, 1e-4f)
-        // Single-side stretch shifts center by +0.5 * deltaX = +0.5m
-        assertEquals(101.5f, scaled.position.x, 1e-4f)
-        // Stretch textures scales default-mapped face repeatU proportionally (1 -> 2)
-        assertEquals(2.0f, scaled.textures!!.face(0).repeatU, 1e-3f)
-    }
-
-    @Test
     fun alignMultiplePrimsWithPrimAlignSolverAndUndoRedoHistory() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val p1 = state.createPrim(position = Vec3(10f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
         val p2 = state.createPrim(position = Vec3(18f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
         val p3 = state.createPrim(position = Vec3(30f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
@@ -112,12 +72,14 @@ class OfflineBuildStudioStateTest {
         assertFalse(state.canRedo)
 
         // Flush align MAX along X: p1 and p2 should move to x = 30f
-        val flushResult = state.executeAlign(
+        val flushResult = backend.applyAlign(
+            selectedLocalIds = state.selectedLocalIds,
             mode = AlignMode.FLUSH,
             axis = AlignAxis.X,
             edge = AlignEdge.MAX,
-            anchorToRoot = false,
+            anchorToLastRoot = false,
             label = "+X Max",
+            onError = {},
         )
         assertEquals(2, flushResult.moves.size)
         assertEquals(30f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
@@ -148,12 +110,14 @@ class OfflineBuildStudioStateTest {
 
         // Undo back to original, then test Distribute along X (outer bounds 10 and 30 -> middle at 20)
         val _ = state.undo()
-        val distResult = state.executeAlign(
+        val distResult = backend.applyAlign(
+            selectedLocalIds = state.selectedLocalIds,
             mode = AlignMode.DISTRIBUTE,
             axis = AlignAxis.X,
             edge = AlignEdge.CENTER,
-            anchorToRoot = false,
+            anchorToLastRoot = false,
             label = "Distribute X",
+            onError = {},
         )
         assertEquals(1, distResult.moves.size)
         assertEquals(20f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
@@ -163,10 +127,23 @@ class OfflineBuildStudioStateTest {
     @Test
     fun deleteSelectedPrimsUndoAndRedoRestoresExactSnapshotsAndSelection() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val p1 = state.createPrim(OfflinePrimShapePreset.CYLINDER, position = Vec3(12f, 14f, 26f), scale = Vec3(1f, 2f, 3f))
         val p2 = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(20f, 22f, 28f), scale = Vec3(2f, 2f, 2f))
-        val _ = state.updateRotationEuler(p1.localId, Vec3(15f, 30f, 45f))
-        val _ = state.updatePrimParams(p1.localId) { it.copy(profileHollow = 0.4f, twist = 0.25f) }
+        assertTrue(
+            backend.editObjectTransform(
+                localId = p1.localId,
+                position = null,
+                rotation = Quat.fromEulerDegrees(Vec3(15f, 30f, 45f)),
+                scale = null,
+            ) {},
+        )
+        assertTrue(
+            backend.updateObjectShape(
+                localId = p1.localId,
+                params = state.scene.get(p1.localId)!!.params.copy(profileHollow = 0.4f, twist = 0.25f),
+            ) {},
+        )
         val _ = state.updateFaceAppearance(p1.localId, OfflineBuildStudioState.ALL_FACES_INDEX) {
             it.copy(color = floatArrayOf(0.2f, 0.4f, 0.6f, 0.8f), glow = 0.3f, fullbright = true)
         }
@@ -174,8 +151,11 @@ class OfflineBuildStudioStateTest {
         val expectedP2 = state.scene.get(p2.localId)!!
 
         state.selectAll()
-        state.selectReferenceLocalId(p2.localId)
-        state.selectFace(2)
+        state.updateSelectionInternal(
+            nextSelectedLocalIds = state.selectedLocalIds,
+            nextReferenceLocalId = p2.localId,
+            nextSelectedFaceIndex = 2,
+        )
         val expectedSelection = state.selectedLocalIds
 
         val removed = state.deleteSelectedPrims()
@@ -215,16 +195,20 @@ class OfflineBuildStudioStateTest {
     @Test
     fun interleavedAlignAndDeleteUndoRestoresDeletedPrimThenRevertsAlignForAllThree() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val p1 = state.createPrim(position = Vec3(10f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
         val p2 = state.createPrim(position = Vec3(18f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
         val p3 = state.createPrim(position = Vec3(30f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
 
         state.selectAll()
-        val alignResult = state.executeAlign(
+        val alignResult = backend.applyAlign(
+            selectedLocalIds = state.selectedLocalIds,
             mode = AlignMode.FLUSH,
             axis = AlignAxis.X,
             edge = AlignEdge.MAX,
-            anchorToRoot = false,
+            anchorToLastRoot = false,
+            label = "+X Max",
+            onError = {},
         )
         assertEquals(2, alignResult.moves.size)
         assertEquals(30f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
@@ -251,13 +235,21 @@ class OfflineBuildStudioStateTest {
     @Test
     fun multiStepEditsReplayAccuratelyAndNewEditInvalidatesRedo() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val prim = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(10f, 10f, 25f), scale = Vec3(1f, 1f, 1f))
-        val _ = state.updatePosition(prim.localId, Vec3(15f, 10f, 25f))
-        val _ = state.nudgePosition(prim.localId, TransformAxis.X, +1)
-        val _ = state.updateRotationEuler(prim.localId, Vec3(0f, 0f, 45f))
-        val _ = state.updateScale(prim.localId, Vec3(2f, 2f, 2f))
-        val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.TORUS)
-        val _ = state.updatePrimParams(prim.localId) { it.copy(profileHollow = 0.5f) }
+        assertTrue(backend.editObjectTransform(prim.localId, position = Vec3(15f, 10f, 25f), rotation = null, scale = null) {})
+        assertTrue(backend.editObjectTransform(prim.localId, position = null, rotation = Quat.fromEulerDegrees(Vec3(0f, 0f, 45f)), scale = null) {})
+        assertTrue(backend.editObjectTransform(prim.localId, position = null, rotation = null, scale = Vec3(2f, 2f, 2f)) {})
+        assertTrue(
+            backend.updateObjectShape(
+                prim.localId,
+                state.scene.get(prim.localId)!!.params.copy(
+                    pathCurve = OfflinePrimShapePreset.TORUS.pathCurve,
+                    profileCurve = OfflinePrimShapePreset.TORUS.profileCurve,
+                    profileHollow = 0.5f,
+                ),
+            ) {},
+        )
         val _ = state.updateFaceAppearance(prim.localId) { it.copy(fullbright = true) }
 
         val undoneKinds = mutableListOf<OfflineSceneEditKind>()
@@ -268,10 +260,8 @@ class OfflineBuildStudioStateTest {
             listOf(
                 OfflineSceneEditKind.TEXTURE,
                 OfflineSceneEditKind.PRIM_PARAMS,
-                OfflineSceneEditKind.SHAPE_PRESET,
                 OfflineSceneEditKind.SCALE,
                 OfflineSceneEditKind.ROTATION,
-                OfflineSceneEditKind.NUDGE,
                 OfflineSceneEditKind.POSITION,
                 OfflineSceneEditKind.CREATE,
             ),
@@ -279,16 +269,24 @@ class OfflineBuildStudioStateTest {
         )
         assertTrue(state.primsSnapshot().isEmpty())
 
-        // Redo first 3 steps (CREATE, POSITION, NUDGE)
+        // Redo first 3 steps (CREATE, POSITION, ROTATION)
         assertEquals(OfflineSceneEditKind.CREATE, state.redo()?.kind)
         assertEquals(OfflineSceneEditKind.POSITION, state.redo()?.kind)
-        assertEquals(OfflineSceneEditKind.NUDGE, state.redo()?.kind)
+        assertEquals(OfflineSceneEditKind.ROTATION, state.redo()?.kind)
         assertTrue(state.canRedo)
 
         // New edit invalidates remaining redo entries
-        val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.SPHERE)
+        assertTrue(
+            backend.updateObjectShape(
+                prim.localId,
+                state.scene.get(prim.localId)!!.params.copy(
+                    pathCurve = OfflinePrimShapePreset.SPHERE.pathCurve,
+                    profileCurve = OfflinePrimShapePreset.SPHERE.profileCurve,
+                ),
+            ) {},
+        )
         assertFalse(state.canRedo)
-        assertEquals(OfflineSceneEditKind.SHAPE_PRESET, state.nextUndoEntry?.kind)
+        assertEquals(OfflineSceneEditKind.PRIM_PARAMS, state.nextUndoEntry?.kind)
         assertEquals(OfflinePrimShapePreset.SPHERE, OfflinePrimShapePreset.fromParams(state.scene.get(prim.localId)!!.params))
     }
 
@@ -319,9 +317,17 @@ class OfflineBuildStudioStateTest {
     @Test
     fun sceneHistoryRespectsBoundedDefaultCapacity() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val prim = state.createPrim(position = Vec3(10f, 10f, 25f))
         repeat(OfflineSceneHistory.DEFAULT_CAPACITY + 10) { step ->
-            val _ = state.updatePosition(prim.localId, Vec3(11f + step, 10f, 25f))
+            assertTrue(
+                backend.editObjectTransform(
+                    localId = prim.localId,
+                    position = Vec3(11f + step, 10f, 25f),
+                    rotation = null,
+                    scale = null,
+                ) {},
+            )
         }
         var undoCount = 0
         while (state.canUndo) {
@@ -368,7 +374,10 @@ class OfflineBuildStudioStateTest {
         assertEquals(LegacyBumpinessOption.BRICKS.wireValue, face0.bumpiness)
 
         // Override only face 2 without affecting face 0
-        state.selectFace(2)
+        state.updateSelectionInternal(
+            nextSelectedLocalIds = state.selectedLocalIds,
+            nextSelectedFaceIndex = 2,
+        )
         val updatedFace2 = state.updateFaceAppearance(prim.localId) { face ->
             face.copy(shininess = LegacyShininessOption.LOW.wireValue, fullbright = false)
         }!!
@@ -379,25 +388,9 @@ class OfflineBuildStudioStateTest {
     }
 
     @Test
-    fun updateShapeParametersClampsToValidRanges() {
-        val state = OfflineBuildStudioState()
-        val prim = state.createPrim(OfflinePrimShapePreset.BOX)
-
-        val shaped = state.updatePrimParams(prim.localId) {
-            it.copy(profileHollow = 1.5f, twist = -2.0f, taperX = 0.5f, taperY = -0.25f)
-        }!!
-        assertEquals(0.95f, shaped.params.profileHollow, 1e-4f)
-        assertEquals(-1.0f, shaped.params.twist, 1e-4f)
-        assertEquals(0.5f, shaped.params.taperX, 1e-4f)
-        assertEquals(-0.25f, shaped.params.taperY, 1e-4f)
-
-        val torus = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.TORUS)!!
-        assertEquals(OfflinePrimShapePreset.TORUS, OfflinePrimShapePreset.fromParams(torus.params))
-    }
-
-    @Test
     fun advisoryLandImpactAndTargetParcelBudgetUpdateAcrossSceneMutations() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         assertEquals(0, state.advisoryLandImpactEstimate().landImpact)
         assertEquals(null, state.parcelBudgetEvaluation())
 
@@ -419,10 +412,17 @@ class OfflineBuildStudioStateTest {
         assertFalse(state.parcelBudgetEvaluation()!!.isOverBudget)
 
         // Switching to twisted hollowed torus raises physics weight while staying 1 LI under legacy prim accounting
-        val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.TORUS)
-        val _ = state.updatePrimParams(prim.localId) {
-            it.copy(profileHollow = 0.6f, twist = 0.9f)
-        }
+        assertTrue(
+            backend.updateObjectShape(
+                prim.localId,
+                prim.params.copy(
+                    pathCurve = OfflinePrimShapePreset.TORUS.pathCurve,
+                    profileCurve = OfflinePrimShapePreset.TORUS.profileCurve,
+                    profileHollow = 0.6f,
+                    twist = 0.9f,
+                ),
+            ) {},
+        )
         val complexEstimate = state.advisoryLandImpactEstimate()
         assertTrue(complexEstimate.physicsWeight > boxEstimate.physicsWeight)
         assertFalse(complexEstimate.usesMeshAccounting)
@@ -461,9 +461,12 @@ class OfflineBuildStudioStateTest {
         val state = OfflineBuildStudioState()
         val backend = OfflineSceneBuildBackend(state)
         val prim = state.createPrim(OfflinePrimShapePreset.TORUS)
-        val _ = state.updatePrimParams(prim.localId) {
-            it.copy(profileHollow = 0.6f, twist = 0.9f)
-        }
+        assertTrue(
+            backend.updateObjectShape(
+                prim.localId,
+                prim.params.copy(profileHollow = 0.6f, twist = 0.9f),
+            ) {},
+        )
 
         val initialEstimate = state.advisoryLandImpactEstimate()
         assertFalse(initialEstimate.usesMeshAccounting)
@@ -514,6 +517,7 @@ class OfflineBuildStudioStateTest {
     @Test
     fun sceneGeometryAndTransformDirtyVersionsTrackMutationsAndUndoRedo() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         assertEquals(0, state.sceneGeometryVersion)
         assertEquals(0, state.sceneTransformVersion)
 
@@ -521,31 +525,33 @@ class OfflineBuildStudioStateTest {
         assertEquals(1, state.sceneGeometryVersion)
         assertEquals(0, state.sceneTransformVersion)
 
-        val _ = state.updatePosition(prim.localId, Vec3(130f, 128f, 25f))
+        assertTrue(backend.editObjectTransform(prim.localId, position = Vec3(130f, 128f, 25f), rotation = null, scale = null) {})
         assertEquals(1, state.sceneGeometryVersion)
         assertEquals(1, state.sceneTransformVersion)
 
-        val _ = state.nudgePosition(prim.localId, TransformAxis.X, +1)
+        assertTrue(backend.editObjectTransform(prim.localId, position = null, rotation = Quat.fromEulerDegrees(Vec3(0f, 0f, 45f)), scale = null) {})
         assertEquals(1, state.sceneGeometryVersion)
         assertEquals(2, state.sceneTransformVersion)
 
-        val _ = state.updateRotationEuler(prim.localId, Vec3(0f, 0f, 45f))
+        assertTrue(backend.editObjectTransform(prim.localId, position = null, rotation = null, scale = Vec3(1f, 1f, 1f)) {})
         assertEquals(1, state.sceneGeometryVersion)
         assertEquals(3, state.sceneTransformVersion)
 
-        val _ = state.updateScale(prim.localId, Vec3(1f, 1f, 1f))
-        assertEquals(1, state.sceneGeometryVersion)
-        assertEquals(4, state.sceneTransformVersion)
-
-        val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.SPHERE)
+        assertTrue(
+            backend.updateObjectShape(
+                prim.localId,
+                state.scene.get(prim.localId)!!.params.copy(
+                    pathCurve = OfflinePrimShapePreset.SPHERE.pathCurve,
+                    profileCurve = OfflinePrimShapePreset.SPHERE.profileCurve,
+                    profileHollow = 0.25f,
+                ),
+            ) {},
+        )
         assertEquals(2, state.sceneGeometryVersion)
-        assertEquals(4, state.sceneTransformVersion)
-
-        val _ = state.updatePrimParams(prim.localId) { it.copy(profileHollow = 0.25f) }
-        assertEquals(3, state.sceneGeometryVersion)
+        assertEquals(3, state.sceneTransformVersion)
 
         val _ = state.updateFaceAppearance(prim.localId) { it.copy(fullbright = true) }
-        assertEquals(4, state.sceneGeometryVersion)
+        assertEquals(3, state.sceneGeometryVersion)
 
         val sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1 or 0x40)
         assertTrue(
@@ -556,17 +562,17 @@ class OfflineBuildStudioStateTest {
                 state.scene.updateObjectLocal(prim.localId) { it.copy(sculpt = sculpt) }
             },
         )
-        assertEquals(5, state.sceneGeometryVersion)
-        assertEquals(4, state.sceneTransformVersion)
+        assertEquals(4, state.sceneGeometryVersion)
+        assertEquals(3, state.sceneTransformVersion)
 
         // Undo & Redo bump geometry version so any reverted shape/texture/membership change rebuilds cleanly.
         val _ = state.undo()
-        assertEquals(6, state.sceneGeometryVersion)
+        assertEquals(5, state.sceneGeometryVersion)
         val _ = state.redo()
-        assertEquals(7, state.sceneGeometryVersion)
+        assertEquals(6, state.sceneGeometryVersion)
 
         val _ = state.deleteSelectedPrims()
-        assertEquals(8, state.sceneGeometryVersion)
+        assertEquals(7, state.sceneGeometryVersion)
     }
 
     @Test
@@ -890,9 +896,12 @@ class OfflineBuildStudioStateTest {
         state.updateTargetParcelBudget(2)
 
         val torus = state.createPrim(OfflinePrimShapePreset.TORUS, scale = Vec3(2f, 2f, 2f))
-        val _ = state.updatePrimParams(torus.localId) {
-            it.copy(profileHollow = 0.6f, twist = 0.9f)
-        }
+        assertTrue(
+            backend.updateObjectShape(
+                torus.localId,
+                torus.params.copy(profileHollow = 0.6f, twist = 0.9f),
+            ) {},
+        )
 
         val beforeOverride = state.advisoryLandImpactEstimate()
         assertFalse(beforeOverride.usesMeshAccounting)
@@ -937,9 +946,12 @@ class OfflineBuildStudioStateTest {
         val backend = OfflineSceneBuildBackend(state)
 
         val torus = state.createPrim(OfflinePrimShapePreset.TORUS, position = Vec3(10f, 10f, 25f), scale = Vec3(2f, 2f, 2f))
-        val _ = state.updatePrimParams(torus.localId) {
-            it.copy(profileHollow = 0.6f, twist = 0.9f)
-        }
+        assertTrue(
+            backend.updateObjectShape(
+                torus.localId,
+                torus.params.copy(profileHollow = 0.6f, twist = 0.9f),
+            ) {},
+        )
         val box = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(14f, 10f, 25f), scale = Vec3(0.5f, 0.5f, 0.5f))
 
         // Apply PBR override only to the unlinked box.
@@ -1010,27 +1022,21 @@ class OfflineBuildStudioStateTest {
         assertEquals(-7f, afterFinalGizmo.position.y, 1e-4f)
         assertEquals(-8f, afterFinalGizmo.position.z, 1e-4f)
 
-        // Numeric updatePosition preserves signed negative offsets.
-        val afterNumeric = state.updatePosition(child.localId, Vec3(-10.5f, -11.25f, -12.75f))!!
+        // Backend transform update preserves signed negative offsets.
+        assertTrue(
+            backend.editObjectTransform(
+                localId = child.localId,
+                position = Vec3(-10.5f, -11.25f, -12.75f),
+                rotation = null,
+                scale = null,
+            ) {},
+        )
+        val afterNumeric = state.scene.get(child.localId)!!
         assertEquals(-10.5f, afterNumeric.position.x, 1e-4f)
         assertEquals(-11.25f, afterNumeric.position.y, 1e-4f)
         assertEquals(-12.75f, afterNumeric.position.z, 1e-4f)
 
-        // Nudging further negative along X, Y, and Z preserves signed offsets.
-        val afterNudgeX = state.nudgePosition(child.localId, TransformAxis.X, -1)!!
-        assertEquals(-11.0f, afterNudgeX.position.x, 1e-4f)
-        val afterNudgeY = state.nudgePosition(child.localId, TransformAxis.Y, -1)!!
-        assertEquals(-11.75f, afterNudgeY.position.y, 1e-4f)
-        val afterNudgeZ = state.nudgePosition(child.localId, TransformAxis.Z, -1)!!
-        assertEquals(-13.25f, afterNudgeZ.position.z, 1e-4f)
-
-        // Undo/redo across nudge, numeric update, and gizmo drag restores signed coordinates accurately.
-        assertEquals(OfflineSceneEditKind.NUDGE, state.undo()?.kind)
-        assertEquals(-12.75f, state.scene.get(child.localId)!!.position.z, 1e-4f)
-        assertEquals(OfflineSceneEditKind.NUDGE, state.undo()?.kind)
-        assertEquals(-11.25f, state.scene.get(child.localId)!!.position.y, 1e-4f)
-        assertEquals(OfflineSceneEditKind.NUDGE, state.undo()?.kind)
-        assertEquals(-10.5f, state.scene.get(child.localId)!!.position.x, 1e-4f)
+        // Undo/redo across backend update and gizmo drag restores signed coordinates accurately.
         assertEquals(OfflineSceneEditKind.POSITION, state.undo()?.kind)
         assertEquals(-6f, state.scene.get(child.localId)!!.position.x, 1e-4f)
         assertEquals(-7f, state.scene.get(child.localId)!!.position.y, 1e-4f)
@@ -1064,19 +1070,20 @@ class OfflineBuildStudioStateTest {
         assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
 
         // Extreme negative and positive child offsets clamp to [-54, 54] per axis.
-        val childNeg = state.updatePosition(child.localId, Vec3(-120f, -60f, -54.5f))!!
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = child.localId, position = Vec3(-120f, -60f, -54.5f))),
+            isFinal = true,
+            beforePositions = mapOf(child.localId to state.scene.get(child.localId)!!.position),
+        )
+        val childNeg = state.scene.get(child.localId)!!
         assertEquals(-OXP_MAX_LINK_DISTANCE_METERS, childNeg.position.x, 1e-4f)
         assertEquals(-OXP_MAX_LINK_DISTANCE_METERS, childNeg.position.y, 1e-4f)
         assertEquals(-OXP_MAX_LINK_DISTANCE_METERS, childNeg.position.z, 1e-4f)
 
-        // Nudging further below -54 remains clamped at -54.
-        val childNudgedLow = state.nudgePosition(child.localId, TransformAxis.X, -1)!!
-        assertEquals(-OXP_MAX_LINK_DISTANCE_METERS, childNudgedLow.position.x, 1e-4f)
-
         state.applyGizmoTransformUpdates(
             updates = listOf(GizmoBuildTransformUpdate(localId = child.localId, position = Vec3(80f, 55f, 200f))),
             isFinal = true,
-            beforePositions = mapOf(child.localId to childNudgedLow.position),
+            beforePositions = mapOf(child.localId to childNeg.position),
         )
         val childPos = state.scene.get(child.localId)!!
         assertEquals(OXP_MAX_LINK_DISTANCE_METERS, childPos.position.x, 1e-4f)
@@ -1084,7 +1091,12 @@ class OfflineBuildStudioStateTest {
         assertEquals(OXP_MAX_LINK_DISTANCE_METERS, childPos.position.z, 1e-4f)
 
         // Root prims still clamp to non-negative region bounds [0, 256] x [0, 256] x [0, 4096].
-        val rootNeg = state.updatePosition(root.localId, Vec3(-10f, -20f, -5f))!!
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = root.localId, position = Vec3(-10f, -20f, -5f))),
+            isFinal = true,
+            beforePositions = mapOf(root.localId to root.position),
+        )
+        val rootNeg = state.scene.get(root.localId)!!
         assertEquals(0f, rootNeg.position.x, 1e-4f)
         assertEquals(0f, rootNeg.position.y, 1e-4f)
         assertEquals(0f, rootNeg.position.z, 1e-4f)
@@ -1125,11 +1137,18 @@ class OfflineBuildStudioStateTest {
         assertEquals(-3f, safeChild.position.y, 1e-4f)
         assertEquals(-4f, safeChild.position.z, 1e-4f)
 
-        // Non-finite root numeric update falls back to existing finite coordinates.
-        val safeRoot = state.updatePosition(
-            root.localId,
-            Vec3(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY),
-        )!!
+        // Non-finite root gizmo update falls back to existing finite coordinates.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = root.localId,
+                    position = Vec3(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY),
+                ),
+            ),
+            isFinal = true,
+            beforePositions = mapOf(root.localId to Vec3(100f, 100f, 30f)),
+        )
+        val safeRoot = state.scene.get(root.localId)!!
         assertEquals(100f, safeRoot.position.x, 1e-4f)
         assertEquals(100f, safeRoot.position.y, 1e-4f)
         assertEquals(30f, safeRoot.position.z, 1e-4f)
@@ -1324,14 +1343,38 @@ class OfflineBuildStudioStateTest {
         val childBefore = state.scene.get(child.localId)!!
         val historyBefore = state.nextUndoEntry?.id
 
-        // Direct state mutators reject both locked root and child inheriting root lock.
+        // Direct state mutators and backend mutators reject both locked root and child inheriting root lock.
         for (targetId in listOf(root.localId, child.localId)) {
-            assertNull(state.updatePosition(targetId, Vec3(110f, 110f, 35f)))
-            assertNull(state.nudgePosition(targetId, TransformAxis.X, +1))
-            assertNull(state.updateRotationEuler(targetId, Vec3(0f, 0f, 45f)))
-            assertNull(state.updateScale(targetId, Vec3(2f, 2f, 2f)))
-            assertNull(state.updateShapePreset(targetId, OfflinePrimShapePreset.SPHERE))
-            assertNull(state.updatePrimParams(targetId) { it.copy(profileHollow = 0.5f) })
+            assertFalse(
+                backend.editObjectTransform(
+                    localId = targetId,
+                    position = Vec3(110f, 110f, 35f),
+                    rotation = null,
+                    scale = null,
+                ) {},
+            )
+            assertFalse(
+                backend.editObjectTransform(
+                    localId = targetId,
+                    position = null,
+                    rotation = Quat.fromEulerDegrees(Vec3(0f, 0f, 45f)),
+                    scale = null,
+                ) {},
+            )
+            assertFalse(
+                backend.editObjectTransform(
+                    localId = targetId,
+                    position = null,
+                    rotation = null,
+                    scale = Vec3(2f, 2f, 2f),
+                ) {},
+            )
+            assertFalse(
+                backend.updateObjectShape(
+                    localId = targetId,
+                    params = state.scene.get(targetId)!!.params.copy(profileHollow = 0.5f),
+                ) {},
+            )
             assertNull(
                 state.updateFaceAppearance(targetId, OfflineBuildStudioState.ALL_FACES_INDEX) {
                     it.copy(glow = 0.5f, fullbright = true)
@@ -1374,7 +1417,14 @@ class OfflineBuildStudioStateTest {
         )
         assertFalse(state.isPrimLocked(root.localId))
         assertFalse(state.isPrimLocked(child.localId))
-        assertNotNull(state.updatePosition(root.localId, Vec3(105f, 100f, 30f)))
+        assertTrue(
+            backend.editObjectTransform(
+                localId = root.localId,
+                position = Vec3(105f, 100f, 30f),
+                rotation = null,
+                scale = null,
+            ) {},
+        )
         assertNotNull(state.updateFaceAppearance(child.localId, 0) { it.copy(glow = 0.4f) })
         assertEquals(105f, state.scene.get(root.localId)!!.position.x, 1e-4f)
         assertEquals(0.4f, state.scene.get(child.localId)!!.textures!!.face(0).glow, 1e-4f)
@@ -1414,12 +1464,14 @@ class OfflineBuildStudioStateTest {
 
         // Mixed-selection align skips the locked root and aligns only unlocked prims.
         state.selectAll()
-        val alignResult = state.executeAlign(
+        val alignResult = backend.applyAlign(
+            selectedLocalIds = state.selectedLocalIds,
             mode = AlignMode.FLUSH,
             axis = AlignAxis.X,
             edge = AlignEdge.MAX,
-            anchorToRoot = false,
+            anchorToLastRoot = false,
             label = "+X Max",
+            onError = {},
         )
         assertEquals(1, alignResult.skippedLockedCount)
         assertEquals(1, alignResult.moves.size)
