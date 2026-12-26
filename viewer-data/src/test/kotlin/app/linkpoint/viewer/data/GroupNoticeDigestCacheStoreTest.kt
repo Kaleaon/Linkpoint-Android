@@ -272,6 +272,46 @@ class GroupNoticeDigestCacheStoreTest {
     }
 
     @Test
+    fun reclaimedAccountRejectsPreEvictionWritesWithoutInvalidatingOtherAccounts() {
+        val groupId = UUID.randomUUID()
+        val summary = GroupNoticeSummary(groupId, UUID.randomUUID(), 1_700_000_100L, "Alice", "Notice", false, 0)
+        for ((index, victimScope) in listOf(scopeAgniA, "LegacyResident@custom").withIndex()) {
+            val root = tempFolder.newFolder("reclaim_epoch_$index")
+            val store = GroupNoticeDigestCacheStore(rootDir = root)
+            fun save(scope: String, epoch: GroupNoticeDigestCacheStore.WriteEpoch? = null): Boolean =
+                store.saveDigest(
+                    accountScope = scope,
+                    liveNotices = emptyList(),
+                    archivedByGroup = mapOf(groupId to listOf(summary)),
+                    groupNames = mapOf(groupId to "Group"),
+                    expectedEpoch = epoch,
+                )
+
+            assertTrue(save(victimScope))
+            val victimDir = if (victimScope == scopeAgniA) {
+                File(File(root, "agni"), hashA)
+            } else {
+                File(root, GroupNoticeDigestCacheStore.fallbackAccountDirName(victimScope))
+            }
+            assertTrue(File(victimDir, "digest.json").setLastModified(1_000L))
+            assertTrue(save(scopeAditiA))
+            val otherFile = File(File(File(root, "aditi"), hashA), "digest.json")
+            assertTrue(otherFile.setLastModified(5_000L))
+            val victimEpoch = store.currentWriteEpoch(victimScope)
+            val otherEpoch = store.currentWriteEpoch(scopeAditiA)
+
+            assertTrue(store.reclaimBytes(1L).bytesFreed > 0L)
+            assertNull(store.loadDigest(victimScope))
+            assertFalse(save(victimScope, victimEpoch))
+            assertNull(store.loadDigest(victimScope))
+            assertEquals(otherEpoch, store.currentWriteEpoch(scopeAditiA))
+            assertTrue(save(scopeAditiA, otherEpoch))
+            assertTrue(save(victimScope, store.currentWriteEpoch(victimScope)))
+            assertNotNull(store.loadDigest(victimScope))
+        }
+    }
+
+    @Test
     fun matchesGridRecognizesCanonicalScopesAndRejectsFallbackScopes() {
         assertTrue(GroupNoticeDigestCacheStore.matchesGrid(scopeAgniA, "agni"))
         assertTrue(GroupNoticeDigestCacheStore.matchesGrid("  $scopeAgniA  ", "AGNI"))
