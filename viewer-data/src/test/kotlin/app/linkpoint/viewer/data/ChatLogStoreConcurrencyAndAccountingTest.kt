@@ -284,6 +284,71 @@ class ChatLogStoreConcurrencyAndAccountingTest {
     }
 
     @Test
+    fun reclaimNeverDeletesRecreatedSegmentsFromAnEarlierAccountGeneration() {
+        val tempDir = Files.createTempDirectory("chat_log_reclaim_generation").toFile()
+        val executor = Executors.newSingleThreadExecutor()
+        val release = CountDownLatch(1)
+        try {
+            val first = "agni_${"1".repeat(64)}"
+            val recreated = "osgrid_${"2".repeat(64)}"
+            val store = ChatLogStore(
+                rootDir = tempDir,
+                maxLogBytes = 1024L * 1024L,
+                maxSegmentBytes = 1L,
+                maxGlobalLogBytes = 0L,
+            )
+            fun appendThree(account: String, text: String) {
+                for (i in 1..3) {
+                    store.append(account, ChatLogRecord(i.toLong(), ChatLogStore.CHANNEL_LOCAL, "Local", "Resident", "$text-$i", false))
+                }
+            }
+
+            appendThree(first, "old-first")
+            appendThree(recreated, "old-target")
+            val firstFiles = store.logFilesForAccount(first)
+            val oldTargetFiles = store.logFilesForAccount(recreated)
+            assertEquals(3, firstFiles.size)
+            assertEquals(3, oldTargetFiles.size)
+            val oldTargetSizes = oldTargetFiles.map { it.length() }
+            // Deterministic candidate ordering. The target reuses IDs, sizes and mtimes.
+            for (file in firstFiles) {
+                assertTrue(file.setLastModified(1_000L))
+            }
+            for (file in oldTargetFiles) {
+                assertTrue(file.setLastModified(2_000L))
+            }
+            val entered = CountDownLatch(1)
+            store.onBeforeAccountPruneForTesting = { accountDir ->
+                if (accountDir == firstFiles.first().parentFile) {
+                    entered.countDown()
+                    val _ = release.await(10L, TimeUnit.SECONDS)
+                }
+            }
+            val sweep = executor.submit {
+                val _ = store.reclaimBytes(Long.MAX_VALUE)
+            }
+            assertTrue("Sweep collected both accounts before blocking at the first victim", entered.await(5L, TimeUnit.SECONDS))
+            store.clear(recreated)
+            appendThree(recreated, "new-target")
+            val recreatedFiles = store.logFilesForAccount(recreated)
+            assertEquals(oldTargetFiles.map { it.name }, recreatedFiles.map { it.name })
+            assertEquals(oldTargetSizes, recreatedFiles.map { it.length() })
+            for (file in recreatedFiles) {
+                assertTrue(file.setLastModified(2_000L))
+            }
+            release.countDown()
+            sweep.get(10L, TimeUnit.SECONDS)
+            assertEquals(3, store.logFilesForAccount(recreated).size)
+            assertEquals(setOf("new-target-1", "new-target-2", "new-target-3"), store.loadAll(recreated).map { it.message }.toSet())
+            assertEquals(1, store.logFilesForAccount(first).size)
+        } finally {
+            release.countDown()
+            val _ = executor.shutdownNow()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun cachedByteAccountingMatchesDiskAfterAppendsRotationsMigrationsPrunesClearsAndClearGrid() {
         val tempDir = Files.createTempDirectory("chat_log_byte_accounting").toFile()
         try {
