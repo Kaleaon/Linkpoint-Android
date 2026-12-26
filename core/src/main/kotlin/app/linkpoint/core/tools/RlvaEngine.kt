@@ -167,6 +167,7 @@ data class RlvaRestriction(
     val behaviour: String,
     val option: String = "",
     val ownerId: UUID = RlvaEngine.NULL_UUID,
+    val isException: Boolean = false,
 )
 
 /** Pre-sit world position captured for RLVa `@standtp=n` return teleports. */
@@ -253,8 +254,8 @@ class RlvaEngine(
     @Volatile var ownerVerificationMode: RlvaOwnerVerificationMode = RlvaOwnerVerificationMode.OWNER_ONLY,
     @Volatile var trustPolicy: RlvaTrustPolicy = RlvaTrustPolicy.forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY),
 ) {
-    /** Map of issuing object UUID -> set of active `"behaviour"` or `"behaviour:option"` keys. */
-    private val byObject = ConcurrentHashMap<UUID, MutableSet<String>>()
+    /** Thread-safe storage separating active restrictions from per-option exceptions. */
+    private val store = RlvaRestrictionStore()
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val objectOwners = ConcurrentHashMap<UUID, UUID>()
     private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaVisionSphereState>()
@@ -400,14 +401,13 @@ class RlvaEngine(
                 "clear" -> {
                     val filter = param.ifEmpty { option }
                     if (filter.isEmpty()) {
-                        byObject.remove(objectId)
-                        sphereParamsByObject.remove(objectId)
+                        store.clearObject(objectId)
+                        val _ = sphereParamsByObject.remove(objectId)
                     } else {
-                        byObject[objectId]?.removeIf { it.contains(filter, ignoreCase = true) }
-                        if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
+                        store.clearMatching(objectId) { it.contains(filter, ignoreCase = true) }
                         // Only clear sphere parameters when the filter matches the actual restriction key.
                         if ("setsphere".contains(filter, ignoreCase = true)) {
-                            sphereParamsByObject.remove(objectId)
+                            val _ = sphereParamsByObject.remove(objectId)
                         }
                     }
                 }
@@ -426,17 +426,13 @@ class RlvaEngine(
 
                 "getstatus" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     val filter = option.lowercase()
-                    val list = byObject[objectId].orEmpty()
-                        .filter { filter.isEmpty() || it.contains(filter) }
-                        .sorted()
+                    val list = store.statusKeysForObject(objectId, filter)
                     effects += RlvaEffect.ReplyOnChannel(ch, if (list.isEmpty()) "/" else "/" + list.joinToString("/"))
                 }
 
                 "getstatusall" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     val filter = option.lowercase()
-                    val list = byObject.values.flatten().distinct()
-                        .filter { filter.isEmpty() || it.contains(filter) }
-                        .sorted()
+                    val list = store.allStatusKeys(filter)
                     effects += RlvaEffect.ReplyOnChannel(ch, if (list.isEmpty()) "/" else "/" + list.joinToString("/"))
                 }
 
@@ -671,9 +667,8 @@ class RlvaEngine(
             }
 
             "y", "rem" -> {
-                byObject[objectId]?.removeIf { it == "setsphere" || it.startsWith("setsphere:") }
-                if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
-                sphereParamsByObject.remove(objectId)
+                store.clearRestrictionsMatching(objectId) { it == "setsphere" || it.startsWith("setsphere:") }
+                val _ = sphereParamsByObject.remove(objectId)
             }
         }
     }
@@ -712,48 +707,36 @@ class RlvaEngine(
     }
 
     private fun applyRestriction(objectId: UUID, behaviour: String, option: String, param: String) {
-        val normOption = normalizeOption(option)
-        val key = if (normOption.isEmpty()) behaviour else "$behaviour:$normOption"
-        when (param.lowercase()) {
-            "n", "add" -> {
-                val set = byObject.computeIfAbsent(objectId) { ConcurrentHashMap.newKeySet() }
-                set += key
-            }
-
-            "y", "rem" -> {
-                byObject[objectId]?.remove(key)
-                if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
-            }
-        }
+        store.apply(objectId, behaviour, normalizeOption(option), param)
     }
 
     private fun normalizeOption(option: String): String = option.trim().trim('/').lowercase()
 
-    /** Remove all restrictions owned by a detached/deleted object. */
+    /** Remove all restrictions and exceptions owned by a detached/deleted object. */
     fun releaseObject(objectId: UUID) {
-        byObject.remove(objectId)
-        objectNames.remove(objectId)
-        objectOwners.remove(objectId)
-        sphereParamsByObject.remove(objectId)
+        store.clearObject(objectId)
+        val _ = objectNames.remove(objectId)
+        val _ = objectOwners.remove(objectId)
+        val _ = sphereParamsByObject.remove(objectId)
     }
 
     /**
-     * Retain restrictions, object names, and vision spheres only for issuing objects in [keepIds],
+     * Retain restrictions, exceptions, object names, and vision spheres only for issuing objects in [keepIds],
      * removing all other tracked objects while leaving [standOrigin] untouched.
      *
      * @return `true` if at least one entry was removed.
      */
     fun retainObjects(keepIds: Set<UUID>): Boolean {
-        val removedByObject = byObject.keys.removeIf { it !in keepIds }
+        val removedFromStore = store.retainObjects(keepIds)
         val removedObjectNames = objectNames.keys.removeIf { it !in keepIds }
         val removedObjectOwners = objectOwners.keys.removeIf { it !in keepIds }
         val removedSpheres = sphereParamsByObject.keys.removeIf { it !in keepIds }
-        return removedByObject || removedObjectNames || removedObjectOwners || removedSpheres
+        return removedFromStore || removedObjectNames || removedObjectOwners || removedSpheres
     }
 
-    /** Clear every restriction (e.g. on logout or when user disables RLVa). */
+    /** Clear every restriction and exception (e.g. on logout or when user disables RLVa). */
     fun clearAll() {
-        byObject.clear()
+        store.clearAll()
         objectNames.clear()
         objectOwners.clear()
         sphereParamsByObject.clear()
@@ -809,19 +792,20 @@ class RlvaEngine(
     /** True if [behaviour] is actively restricted by any object while RLVa is enabled. */
     fun isRestricted(behaviour: String, option: String = ""): Boolean {
         if (!enabled) return false
-        val b = behaviour.lowercase()
-        val normOpt = normalizeOption(option)
-        val exact = if (normOpt.isEmpty()) b else "$b:$normOpt"
-        return byObject.values.any { set -> b in set || exact in set }
+        return store.hasRestriction(behaviour, normalizeOption(option))
     }
 
     /** True if an explicit per-option exception (`@behaviour:option=add`) is registered. */
     fun hasException(behaviour: String, option: String): Boolean {
         if (!enabled) return false
-        val normOpt = normalizeOption(option)
-        if (normOpt.isEmpty()) return false
-        val exact = "${behaviour.lowercase()}:$normOpt"
-        return byObject.values.any { set -> exact in set }
+        return store.hasException(behaviour, normalizeOption(option))
+    }
+
+    private fun canPerformExceptable(behaviour: String, targetId: UUID?): Boolean {
+        if (!enabled) return true
+        val targetKey = targetId?.toString()
+        if (targetKey != null && isRestrictedExact(behaviour, targetKey)) return false
+        return !isRestricted(behaviour) || (targetKey != null && hasException(behaviour, targetKey))
     }
 
     // ---- High-level enforcement gates ----
@@ -833,11 +817,11 @@ class RlvaEngine(
     fun canTempRun(): Boolean = !isRestricted("temprun")
     fun canTeleportLandmark(): Boolean = !isRestricted("tplm")
     fun canTeleportLocation(): Boolean = !isRestricted("tploc")
-    fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = !isRestricted("tplure") || (senderId != null && hasException("tplure", senderId.toString()))
+    fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId)
     fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else true
     fun canReceiveChat(): Boolean = !isRestricted("recvchat")
-    fun canSendIm(targetId: UUID? = null): Boolean = !isRestricted("sendim") || (targetId != null && hasException("sendim", targetId.toString()))
-    fun canReceiveIm(senderId: UUID? = null): Boolean = !isRestricted("recvim") || (senderId != null && hasException("recvim", senderId.toString()))
+    fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId)
+    fun canReceiveIm(senderId: UUID? = null): Boolean = canPerformExceptable("recvim", senderId)
     fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
     fun canOpenWorldMap(): Boolean = !isRestricted("showworldmap")
@@ -847,7 +831,7 @@ class RlvaEngine(
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
     fun canRez(): Boolean = !isRestricted("rez")
-    fun canShare(recipientId: UUID? = null): Boolean = !isRestricted("share") || (recipientId != null && hasException("share", recipientId.toString()))
+    fun canShare(recipientId: UUID? = null): Boolean = canPerformExceptable("share", recipientId)
 
     /**
      * True if inventory sharing is unrestricted (`@share=n` inactive) or if at least one
@@ -856,16 +840,7 @@ class RlvaEngine(
      */
     fun canShareWithAnyResident(): Boolean {
         if (!isRestricted("share")) return true
-        for (set in byObject.values) {
-            for (key in set) {
-                if (!key.startsWith("share:")) continue
-                val option = key.substringAfter(':')
-                if (option.isNotEmpty() && runCatching { UUID.fromString(option) }.isSuccess) {
-                    return true
-                }
-            }
-        }
-        return false
+        return store.hasUuidException("share")
     }
 
     /**
@@ -873,33 +848,32 @@ class RlvaEngine(
      * Allocation-free fast path for per-frame render checks.
      */
     fun canShowHud(): Boolean {
-        if (!enabled || byObject.isEmpty()) return true
-        for (set in byObject.values) {
-            if ("showhud" in set) return false
-        }
-        return true
+        if (!enabled || store.isRestrictionsEmpty()) return true
+        return !store.hasRestrictionKey("showhud")
     }
 
     /**
      * True if the user may touch/interact with the worn HUD identified by [hudObjectId].
-     * Blocked while `@showhud=n` is active, or while `@touchhud=n` / `@touchall=n` is active
-     * without a matching `@touchhud:<uuid>=add` exception.
+     * Blocked while `@showhud=n` is active, while `@touchhud:<uuid>=n` targets [hudObjectId],
+     * or while `@touchhud=n` / `@touchall=n` is active without a matching `@touchhud:<uuid>=add` exception.
      */
     fun canTouchHud(hudObjectId: UUID? = null): Boolean {
         if (!enabled) return true
         if (!canShowHud()) return false
+        val hudKey = hudObjectId?.toString()
+        if (hudKey != null && isRestrictedExact("touchhud", hudKey)) return false
         if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
-        return hudObjectId != null && hasException("touchhud", hudObjectId.toString())
+        return hudKey != null && hasException("touchhud", hudKey)
     }
 
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */
-    fun isObjectDetachLocked(objectId: UUID): Boolean = enabled && byObject[objectId]?.contains("detach") == true
+    fun isObjectDetachLocked(objectId: UUID): Boolean = enabled && store.hasRestrictionKeyForObject(objectId, "detach")
 
     /** True if any UUID in [objectIds] holds a bare `@detach=n` self-lock while RLVa is enabled. */
     fun isAnyObjectDetachLocked(objectIds: Collection<UUID>): Boolean {
         if (!enabled || objectIds.isEmpty()) return false
         for (id in objectIds) {
-            if (byObject[id]?.contains("detach") == true) return true
+            if (store.hasRestrictionKeyForObject(id, "detach")) return true
         }
         return false
     }
@@ -907,17 +881,13 @@ class RlvaEngine(
     /** True if any object currently holds a bare `@detach=n` self-lock while RLVa is enabled. */
     fun hasAnySelfDetachLock(): Boolean {
         if (!enabled) return false
-        return byObject.values.any { "detach" in it }
+        return store.hasRestrictionKey("detach")
     }
 
     /** Snapshot of object UUIDs currently holding a bare `@detach=n` self-lock. */
     fun selfDetachLockedObjectIds(): Set<UUID> {
         if (!enabled) return emptySet()
-        val out = LinkedHashSet<UUID>()
-        for ((id, set) in byObject) {
-            if ("detach" in set) out += id
-        }
-        return out
+        return store.objectIdsHoldingRestrictionKey("detach")
     }
 
     /**
@@ -926,17 +896,17 @@ class RlvaEngine(
      */
     fun hasAnyPointDetachLock(isKnownPointName: (String) -> Boolean): Boolean {
         if (!enabled) return false
-        for (set in byObject.values) {
-            for (key in set) {
-                val option = when {
-                    key.startsWith("remattach:") -> key.substringAfter(':')
-                    key.startsWith("detach:") -> key.substringAfter(':')
-                    else -> continue
-                }
-                if (option.isNotEmpty() && isKnownPointName(option)) return true
+        var found = false
+        store.forEachRestrictionKey { key ->
+            if (found) return@forEachRestrictionKey
+            val option = when {
+                key.startsWith("remattach:") -> key.substringAfter(':')
+                key.startsWith("detach:") -> key.substringAfter(':')
+                else -> return@forEachRestrictionKey
             }
+            if (option.isNotEmpty() && isKnownPointName(option)) found = true
         }
-        return false
+        return found
     }
 
     /**
@@ -1036,12 +1006,7 @@ class RlvaEngine(
     /** True if `#RLV/<folderPath>` has any active attach or detach folder lock. */
     fun isFolderLocked(folderPath: String): Boolean = !canAttachSharedFolder(folderPath) || !canDetachSharedFolder(folderPath)
 
-    private fun isRestrictedExact(behaviour: String, option: String): Boolean {
-        val normOpt = normalizeOption(option)
-        if (normOpt.isEmpty()) return false
-        val exact = "${behaviour.lowercase()}:$normOpt"
-        return byObject.values.any { set -> exact in set }
-    }
+    private fun isRestrictedExact(behaviour: String, option: String): Boolean = store.hasRestrictionExact(behaviour, normalizeOption(option))
 
     private fun folderPathPrefixes(folderPath: String): List<String> {
         val segments = normalizeOption(folderPath).split('/').filter { it.isNotEmpty() }
@@ -1059,13 +1024,11 @@ class RlvaEngine(
     fun maxCameraDistanceMeters(): Float? {
         if (!enabled) return null
         var limit: Float? = null
-        for (set in byObject.values) {
-            for (k in set) {
-                if (k.startsWith("camdistmax:") || k.startsWith("camzoommax:")) {
-                    val d = k.substringAfter(':').toFloatOrNull()
-                    if (d != null && d >= 0f) {
-                        limit = minOf(limit ?: d, d)
-                    }
+        store.forEachRestrictionKey { k ->
+            if (k.startsWith("camdistmax:") || k.startsWith("camzoommax:")) {
+                val d = k.substringAfter(':').toFloatOrNull()
+                if (d != null && d >= 0f) {
+                    limit = minOf(limit ?: d, d)
                 }
             }
         }
@@ -1076,13 +1039,11 @@ class RlvaEngine(
     fun minCameraDistanceMeters(): Float? {
         if (!enabled) return null
         var limit: Float? = null
-        for (set in byObject.values) {
-            for (k in set) {
-                if (k.startsWith("camdistmin:") || k.startsWith("camzoommin:")) {
-                    val d = k.substringAfter(':').toFloatOrNull()
-                    if (d != null && d >= 0f) {
-                        limit = maxOf(limit ?: d, d)
-                    }
+        store.forEachRestrictionKey { k ->
+            if (k.startsWith("camdistmin:") || k.startsWith("camzoommin:")) {
+                val d = k.substringAfter(':').toFloatOrNull()
+                if (d != null && d >= 0f) {
+                    limit = maxOf(limit ?: d, d)
                 }
             }
         }
@@ -1092,9 +1053,8 @@ class RlvaEngine(
     /** Current aggregated `@setsphere` vision-sphere state, or [RlvaVisionSphereState.INACTIVE] when disabled/clear. */
     fun visionSphereState(): RlvaVisionSphereState {
         if (!enabled || !isRestricted("setsphere")) return RlvaVisionSphereState.INACTIVE
-        val activeConfigs = byObject.entries
-            .filter { (_, set) -> "setsphere" in set }
-            .map { (objId, _) -> sphereParamsByObject[objId] ?: RlvaVisionSphereState(active = true) }
+        val activeConfigs = store.objectIdsHoldingRestrictionKey("setsphere")
+            .map { objId -> sphereParamsByObject[objId] ?: RlvaVisionSphereState(active = true) }
         if (activeConfigs.isEmpty()) return RlvaVisionSphereState(active = true)
         val first = activeConfigs.first()
         var distMin = first.distMinMeters
@@ -1132,15 +1092,13 @@ class RlvaEngine(
     fun maxTouchDistanceMeters(): Float? {
         if (!enabled) return null
         var limit: Float? = null
-        for (set in byObject.values) {
-            for (k in set) {
-                if (k == "fartouch") {
-                    limit = minOf(limit ?: 1.5f, 1.5f)
-                } else if (k.startsWith("fartouch:")) {
-                    val d = k.substringAfter(':').toFloatOrNull()
-                    if (d != null && d >= 0f) {
-                        limit = minOf(limit ?: d, d)
-                    }
+        store.forEachRestrictionKey { k ->
+            if (k == "fartouch") {
+                limit = minOf(limit ?: 1.5f, 1.5f)
+            } else if (k.startsWith("fartouch:")) {
+                val d = k.substringAfter(':').toFloatOrNull()
+                if (d != null && d >= 0f) {
+                    limit = minOf(limit ?: d, d)
                 }
             }
         }
@@ -1151,15 +1109,13 @@ class RlvaEngine(
     fun maxSitDistanceMeters(): Float? {
         if (!enabled) return null
         var limit: Float? = null
-        for (set in byObject.values) {
-            for (k in set) {
-                if (k == "sittp") {
-                    limit = minOf(limit ?: 1.5f, 1.5f)
-                } else if (k.startsWith("sittp:")) {
-                    val d = k.substringAfter(':').toFloatOrNull()
-                    if (d != null && d >= 0f) {
-                        limit = minOf(limit ?: d, d)
-                    }
+        store.forEachRestrictionKey { k ->
+            if (k == "sittp") {
+                limit = minOf(limit ?: 1.5f, 1.5f)
+            } else if (k.startsWith("sittp:")) {
+                val d = k.substringAfter(':').toFloatOrNull()
+                if (d != null && d >= 0f) {
+                    limit = minOf(limit ?: d, d)
                 }
             }
         }
@@ -1355,28 +1311,13 @@ class RlvaEngine(
         }
     }
 
-    /** Snapshot of all active restrictions for the Settings / HUD RLVa audit sheet. */
+    /** Snapshot of all active restrictions and exceptions for the Settings / HUD RLVa audit sheet. */
     fun activeRestrictions(): List<RlvaRestriction> {
         if (!enabled) return emptyList()
-        val out = ArrayList<RlvaRestriction>()
-        for ((objId, set) in byObject) {
-            val name = objectNames[objId] ?: objId.toString().take(8)
-            val ownerId = objectOwners[objId] ?: NULL_UUID
-            for (k in set.sorted()) {
-                val parts = k.split(':', limit = 2)
-                out += RlvaRestriction(
-                    objectId = objId,
-                    objectName = name,
-                    behaviour = parts[0],
-                    option = parts.getOrElse(1) { "" },
-                    ownerId = ownerId,
-                )
-            }
-        }
-        return out
+        return store.activeEntries(objectNames, objectOwners, NULL_UUID)
     }
 
-    val activeCount: Int get() = if (!enabled) 0 else byObject.values.sumOf { it.size }
+    val activeCount: Int get() = if (!enabled) 0 else store.totalEntryCount
 
     companion object {
         val NULL_UUID: UUID = UUID(0L, 0L)

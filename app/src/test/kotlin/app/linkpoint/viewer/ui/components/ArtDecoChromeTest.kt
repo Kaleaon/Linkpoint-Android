@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -784,9 +783,9 @@ class ArtDecoChromeTest {
             fallbackBorder = fallbackBorder,
             isArtDeco = true,
         )
-        assertEquals(CutCornerShape(6.dp), stargateStyle.shape)
+        assertEquals(RectangleShape, stargateStyle.shape)
         assertNull(stargateStyle.border)
-        assertEquals(6.dp, stargateStyle.chamferSize)
+        assertEquals(0.dp, stargateStyle.chamferSize)
     }
 
     @Test

@@ -568,7 +568,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             colorScheme.secondary,
             effectivePanelSurface,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
@@ -595,7 +595,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             headerFg,
             effectiveHeaderBackground,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
@@ -2873,7 +2873,7 @@ fun ThemedHudSurface(
         val contrastBorderColor = ColorContrast.ensureMinContrast(
             rawBorderColor,
             effectiveContainerColor.copy(alpha = 1f),
-            ColorContrast.WCAG_AA_CHROME,
+            resolvedLook.chromeFloor,
         )
         resolvedLook.borderStroke(
             color = contrastBorderColor,

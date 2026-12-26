@@ -153,12 +153,12 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.Logout,
-            labelRes = R.string.shell_root_log_out,
+            labelRes = R.string.shell_desktop_menu_item_file_logout,
             chord = KeyChord(KeyEvent.KEYCODE_Q, ctrl = true),
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.Undo,
-            labelRes = R.string.shell_undo_action,
+            labelRes = R.string.shell_desktop_menu_item_edit_undo,
             chord = KeyChord(KeyEvent.KEYCODE_Z, ctrl = true),
         ),
         DesktopShortcutEntry(
@@ -168,7 +168,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenGestures,
-            labelRes = R.string.more_gestures_label,
+            labelRes = R.string.shell_desktop_menu_item_edit_gestures,
             chord = KeyChord(KeyEvent.KEYCODE_G, ctrl = true),
         ),
         DesktopShortcutEntry(
