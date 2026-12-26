@@ -56,6 +56,7 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoHandleId
+import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
@@ -1428,6 +1429,9 @@ class OfflineBuildStudioSession(
                 onPoserBoneDrag = { bone, rot, isFinal ->
                     externalGizmoCallbacks.onPoserBoneDrag(bone, rot, isFinal)
                 },
+                onMeasurePinDrag = { pin, worldPoint, isFinal ->
+                    externalGizmoCallbacks.onMeasurePinDrag(pin, worldPoint, isFinal)
+                },
                 onHapticEvent = { haptic ->
                     externalGizmoCallbacks.onHapticEvent(haptic)
                 },
@@ -1479,17 +1483,23 @@ class OfflineBuildStudioSession(
 
     fun onGizmoGrabMove(xPx: Float, yPx: Float) {
         gizmoController.onGizmoGrabMove(xPx, yPx)
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun onGizmoGrabUp(xPx: Float, yPx: Float) {
         gizmoController.onGizmoGrabUp(xPx, yPx)
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun onGizmoGrabCancel() {
         gizmoController.onGizmoGrabCancel()
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun pickAtNormalized(
@@ -1875,14 +1885,24 @@ class OfflineBuildStudioRenderer(
     override fun attach(surfaceView: SurfaceView) {
         if (destroyed) return
         if (attachedSurface === surfaceView) return
-        attachedHolder?.removeCallback(this)
-        attachedSurface = surfaceView
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = surfaceView,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                val _ = swapChainCoordinator.onSurfaceDestroyed()
+            },
+            onAttachSurface = { nextSurfaceView ->
+                attachedSurface = nextSurfaceView
+                attachedHolder = nextSurfaceView.holder
+                displayPowerMonitor.start(nextSurfaceView.display)
+                vsyncDirty = true
+                profileDirty = true
+            },
+        )
         val holder = surfaceView.holder
-        attachedHolder = holder
-        holder.addCallback(this)
-        displayPowerMonitor.start(surfaceView.display)
-        vsyncDirty = true
-        profileDirty = true
         val surface = holder.surface
         if (surface != null && surface.isValid) {
             width = surfaceView.width.coerceAtLeast(1)
@@ -1953,6 +1973,9 @@ class OfflineBuildStudioRenderer(
                 onPoserBoneDrag = { bone, rot, isFinal ->
                     callbacks?.onPoserBoneDrag?.invoke(bone, rot, isFinal)
                 },
+                onMeasurePinDrag = { pin, worldPoint, isFinal ->
+                    callbacks?.onMeasurePinDrag?.invoke(pin, worldPoint, isFinal)
+                },
                 onHapticEvent = { haptic ->
                     callbacks?.onHapticEvent?.invoke(haptic)
                 },
@@ -1970,17 +1993,23 @@ class OfflineBuildStudioRenderer(
 
     override fun onGizmoGrabMove(xPx: Float, yPx: Float) {
         session.onGizmoGrabMove(xPx, yPx)
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun onGizmoGrabUp(xPx: Float, yPx: Float) {
         session.onGizmoGrabUp(xPx, yPx)
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun onGizmoGrabCancel() {
         session.onGizmoGrabCancel()
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun pickAtPixels(xPx: Float, yPx: Float): PickHit? = session.pickAtPixels(
@@ -2305,7 +2334,7 @@ class OfflineBuildStudioRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.start(attachedSurface?.display)
         vsyncDirty = true
         profileDirty = true
@@ -2314,7 +2343,7 @@ class OfflineBuildStudioRenderer(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
         view?.viewport = Viewport(0, 0, this.width, this.height)
@@ -2326,6 +2355,7 @@ class OfflineBuildStudioRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.stop()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()

@@ -32,7 +32,6 @@ app/src/test/kotlin/app/linkpoint/viewer/audio/AudioBusDecouplingTest.kt 4
 app/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/data/GridWebViewStorageRobolectricTest.kt 4
 app/src/test/kotlin/app/linkpoint/viewer/net/AndroidConnectivityObserverAndHandoverTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttpDeadlineTest.kt 6
 app/src/test/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttpSecurityTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/notifications/StartupChannelOffloadAndReminderGoAsyncRobolectricTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/search/AppSearchIndexManagerRobolectricTest.kt 9

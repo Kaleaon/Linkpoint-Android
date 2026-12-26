@@ -320,6 +320,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
+            renderer.onWorldTerrainTap = null
             renderer.onStylusContextMenu = null
             renderer.onWorldDoubleTap = null
             renderer.doubleTapLandEnabled = false
