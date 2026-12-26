@@ -3567,11 +3567,25 @@ workflow_paths.each do |file_path|
         has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
         scope = with_cfg["scope"].to_s.strip
         key_version = with_cfg["key-version"].to_s.strip
-        key_version = "v3" if key_version.empty?
+        key_version = "v4" if key_version.empty?
         if scope.empty?
           errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
         else
           config_cache_scopes_by_pair["#{key_version}:#{scope}"] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
+        end
+        task_signature = with_cfg["task-signature"].to_s.strip
+        if task_signature.empty?
+          errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty task-signature"
+        end
+        raw_restore_path = with_cfg["path"].to_s.strip
+        unless raw_restore_path.empty?
+          restore_paths = raw_restore_path.lines.map(&:strip).reject(&:empty?)
+          has_build_logic_path = restore_paths.any? do |p|
+            p == "build-logic/build" || p.end_with?("/build-logic/build")
+          end
+          unless has_build_logic_path
+            errors << "#{loc}: ./.github/actions/setup-gradle-config-cache path must include build-logic/build"
+          end
         end
         next
       end
@@ -3583,6 +3597,13 @@ workflow_paths.each do |file_path|
         p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
       end
       next unless targets_config_cache
+
+      has_build_logic_save_path = cache_paths.any? do |p|
+        p == "build-logic/build" || p.end_with?("/build-logic/build")
+      end
+      unless has_build_logic_save_path
+        errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must also include build-logic/build"
+      end
 
       cache_key = with_cfg["key"].to_s.strip
       if cache_key.empty?
