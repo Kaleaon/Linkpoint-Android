@@ -23,12 +23,15 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.components.activeAccentForeground
+import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.panelHeaderColors
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipColors
 import app.linkpoint.viewer.ui.resolveLayoutPackTileTypography
 import org.junit.Assert.assertEquals
@@ -1846,6 +1849,145 @@ class ThemeAndLayoutTest {
         assertEquals("PIP-BOY", pipBoyTile.formattedTitle)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.titleStyle.fontFamily)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.subtitleStyle.fontFamily)
+    }
+
+    @Test
+    fun pipBoyLayoutResolvesFlatZeroShadowAcrossChromeDropdownsAndSnackbars() {
+        assertEquals(ShadowPolicy.NONE, CanonicalLayoutPacks.PIP_BOY.shadowPolicy)
+        assertEquals(ShadowPolicy.NONE, LayoutPacks.PIP_BOY.shadowPolicy)
+
+        val palette = Palettes.byKey("pipboy_green")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+        val look = LookResolver.resolve(LayoutPacks.PIP_BOY, scheme, extra)
+
+        assertFalse("PIP_BOY must resolve elevatedChrome = false", look.elevatedChrome)
+        assertEquals("PIP_BOY must resolve cardElevation = 0.dp", 0.dp, look.cardElevation)
+
+        val chromeElevation = chromeElevationFor(
+            shadowPolicy = LayoutPacks.PIP_BOY.shadowPolicy,
+            elevatedShadow = 8.dp,
+            bevelShadow = 2.dp,
+        )
+        assertEquals(0.dp, chromeElevation.tonal)
+        assertEquals(0.dp, chromeElevation.shadow)
+
+        val dropdownStyle = resolveThemedDropdownContainerStyle(look)
+        assertEquals(0.dp, dropdownStyle.shadowElevation)
+
+        val snackbarStyle = resolveLinkpointSnackbarStyle(look, scheme)
+        assertEquals(0.dp, snackbarStyle.elevation)
+    }
+
+    @Test
+    fun allFivePipBoyPalettesMeetRawOutlineVariantContrastAndKeepGreenErrorVivid() {
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        for (key in pipBoyPaletteKeys) {
+            val palette = Palettes.byKey(key)
+            assertEquals("Expected exact Pip-Boy palette '$key'", key, palette.key)
+            assertContrast(
+                "$key raw outlineVariant/surface",
+                Color(palette.c.getValue("outv")),
+                Color(palette.c.getValue("surf")),
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        val pipBoyGreen = Palettes.byKey("pipboy_green")
+        val scheme = buildLinkpointColorScheme(pipBoyGreen, LayoutPacks.PIP_BOY)
+        assertNotEquals(
+            "pipboy_green error must not wash out to pastel #FFCAC3",
+            Color(0xFFFFCAC3),
+            scheme.error,
+        )
+        assertContrast("pipboy_green error vs surface", scheme.error, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+        assertContrast(
+            "pipboy_green error vs surfaceBright",
+            scheme.error,
+            scheme.surfaceBright,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+
+    @Test
+    fun featuredCombosIncludeAllFivePipBoyPalettes() {
+        val expectedPipBoyPalettes = setOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val featuredPipBoyPalettes = LayoutPacks.FEATURED_COMBOS
+            .filter { it.layoutKey == LayoutPacks.PIP_BOY.key }
+            .map { it.paletteKey }
+            .toSet()
+        assertEquals(expectedPipBoyPalettes, featuredPipBoyPalettes)
+    }
+
+    @Test
+    fun pipBoyTokensResolveFlatCrtChromeRawBorderContrastAndAllFiveFeaturedCombos() {
+        assertEquals(ShadowPolicy.NONE, CanonicalLayoutPacks.PIP_BOY.shadowPolicy)
+        assertEquals(ShadowPolicy.NONE, LayoutPacks.PIP_BOY.shadowPolicy)
+
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        for (key in pipBoyPaletteKeys) {
+            val palette = Palettes.byKey(key)
+            assertEquals("Expected canonical Pip-Boy palette for $key", key, palette.key)
+
+            // Raw token-level outlineVariant/surface contrast must reach >= 3.0:1 before runtime clamping
+            val rawOutv = Color(palette.c.getValue("outv"))
+            val rawSurf = Color(palette.c.getValue("surf"))
+            assertContrast("$key raw outv vs raw surf", rawOutv, rawSurf, ColorContrast.WCAG_AA_CHROME)
+
+            // PIP_BOY must resolve flat CRT chrome with 0.dp shadows across panels, dropdowns, and snackbars
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, scheme, extra)
+            assertFalse("$key × pipboy elevatedChrome must be false", look.elevatedChrome)
+            assertEquals("$key × pipboy cardElevation must be 0.dp", 0.dp, look.cardElevation)
+
+            val chromeElevation = chromeElevationFor(
+                shadowPolicy = look.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+            )
+            assertEquals("$key × pipboy tonal elevation must be 0.dp", 0.dp, chromeElevation.tonal)
+            assertEquals("$key × pipboy shadow elevation must be 0.dp", 0.dp, chromeElevation.shadow)
+
+            val dropdownStyle = resolveThemedDropdownContainerStyle(look)
+            assertEquals("$key × pipboy dropdown shadowElevation must be 0.dp", 0.dp, dropdownStyle.shadowElevation)
+
+            val snackbarStyle = resolveLinkpointSnackbarStyle(look, scheme)
+            assertEquals("$key × pipboy snackbar elevation must be 0.dp", 0.dp, snackbarStyle.elevation)
+        }
+
+        // pipboy_green error token must stay legible without washing out to #FFCAC3
+        val greenScheme = buildLinkpointColorScheme(Palettes.byKey("pipboy_green"), LayoutPacks.PIP_BOY)
+        assertNotEquals(Color(0xFFFFCAC3), greenScheme.error)
+        assertTrue(
+            "pipboy_green error should preserve red saturation rather than washing out to pale pink",
+            ColorContrast.toHsl(greenScheme.error).l < 0.85,
+        )
+
+        // All 5 Pip-Boy palettes must be exposed as one-tap featured combos paired with PIP_BOY.key
+        val pipBoyFeaturedPalettes = LayoutPacks.FEATURED_COMBOS
+            .filter { it.layoutKey == LayoutPacks.PIP_BOY.key }
+            .map { it.paletteKey }
+            .toSet()
+        assertEquals(pipBoyPaletteKeys.toSet(), pipBoyFeaturedPalettes)
     }
 
     @Test

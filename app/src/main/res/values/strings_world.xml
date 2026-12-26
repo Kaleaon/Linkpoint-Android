@@ -1607,6 +1607,18 @@
         <item quantity="one">%1$d prim has hover text, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="one">%1$d prim uses legacy materials, but this region does not advertise RenderMaterials; legacy materials will be omitted.</item>
+        <item quantity="other">%1$d prims use legacy materials, but this region does not advertise RenderMaterials; legacy materials will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="one">%1$d prim uses prim media, but this region does not advertise ObjectMedia; prim media will be omitted.</item>
+        <item quantity="other">%1$d prims use prim media, but this region does not advertise ObjectMedia; prim media will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="one">%1$d prim uses PBR materials or overrides, but this region does not advertise ModifyMaterialParams; PBR materials will be omitted.</item>
+        <item quantity="other">%1$d prims use PBR materials or overrides, but this region does not advertise ModifyMaterialParams; PBR materials will be omitted.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim has a particle system, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
@@ -1614,6 +1626,10 @@
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="one">%1$d prim has staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.</item>
+        <item quantity="other">%1$d prims have staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim has texture animation, which cannot be synced via wire editing and will be omitted.</item>
@@ -1685,6 +1701,7 @@
         <item quantity="one">%1$d local texture referenced</item>
         <item quantity="other">%1$d local textures referenced</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Loaded studio plan was cleared to free memory. Select the .pfs file again to continue.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Parcel: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Studio plan file is empty.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
@@ -1829,6 +1846,7 @@
     <string name="world_build_studio_copy_face">Copy Face</string>
     <string name="world_build_studio_copy_position_cd">Copy position</string>
     <string name="world_build_studio_copy_rotation_cd">Copy rotation</string>
+    <string name="world_build_studio_copy_shape">Copy Shape</string>
     <string name="world_build_studio_copy_size_cd">Copy size</string>
     <string name="world_build_studio_copy_to_inventory_failed">Could not copy %1$s to Inventory.</string>
     <string name="world_build_studio_copying_and_moving_items">Copying %1$s and moving %2$s to Inventory…</string>
@@ -2039,6 +2057,15 @@
     <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Standing avatar clearance height</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Low clearance: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Avatar</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Measure</string>
+    <string name="world_build_studio_measure_pin_a_hint">Point A pinned — tap Point B</string>
+    <string name="world_build_studio_measure_reset">Reset</string>
+    <string name="world_build_studio_measure_swap">Swap</string>
     <string name="world_build_studio_media_active_title">Active Media · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Active Media · Auto size</string>
     <string name="world_build_studio_media_align_uv">Align UV</string>
@@ -2120,6 +2147,7 @@
     <string name="world_build_studio_paste_face">Paste Face</string>
     <string name="world_build_studio_paste_position_cd">Paste position</string>
     <string name="world_build_studio_paste_rotation_cd">Paste rotation</string>
+    <string name="world_build_studio_paste_shape">Paste Shape</string>
     <string name="world_build_studio_paste_size_cd">Paste size</string>
     <string name="world_build_studio_path_cut_begin">Path Cut Begin</string>
     <string name="world_build_studio_path_cut_end">Path Cut End</string>
@@ -2210,6 +2238,44 @@
     <string name="world_build_studio_position_local_section">Position (Local)</string>
     <string name="world_build_studio_position_pasted">Pasted position</string>
     <string name="world_build_studio_position_reference_section">Position (Reference)</string>
+    <string name="world_build_studio_preflight_badge_c" translatable="false">C</string>
+    <string name="world_build_studio_preflight_badge_m" translatable="false">M</string>
+    <string name="world_build_studio_preflight_badge_t" translatable="false">T</string>
+    <string name="world_build_studio_preflight_collapse_cd">Collapse preflight audit</string>
+    <string name="world_build_studio_preflight_expand_cd">Expand preflight audit</string>
+    <string name="world_build_studio_preflight_fix_all">Fix all eligible</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">Update next-owner permissions on %1$d eligible item in \"%2$s\" to match %3$s?</item>
+        <item quantity="other">Update next-owner permissions on %1$d eligible items in \"%2$s\" to match %3$s?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">Fix eligible item permissions?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Updated next-owner permissions on %1$d item in %2$s</item>
+        <item quantity="other">Updated next-owner permissions on %1$d items in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Fix</string>
+    <string name="world_build_studio_preflight_fix_item_status">Updated next-owner permissions for %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Copy+Transfer leak</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">Preset mismatch</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Read-only</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Copy+Transfer leak detected on %1$d item. Buyers could both copy and resell it.</item>
+        <item quantity="other">Copy+Transfer leaks detected on %1$d items. Buyers could both copy and resell them.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Next owner permissions: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Copy / No-Transfer</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Full Perm</string>
+    <string name="world_build_studio_preflight_preset_label">Creator policy preset</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Mod / Copy / No-Transfer</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Mod / No-Copy / Transfer</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">No-Copy / Transfer</string>
+    <string name="world_build_studio_preflight_status_attention">Needs review</string>
+    <string name="world_build_studio_preflight_status_ready">Ready</string>
+    <string name="world_build_studio_preflight_title">Preflight Permission Audit</string>
+    <string name="world_build_studio_preflight_warning_default_name">Container prim uses a blank or default \"Object\" name.</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">No landmark found in contents.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">No instruction notecard found in contents.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">No unpacker script found in contents.</string>
     <string name="world_build_studio_prev_part">Previous part</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
@@ -2325,7 +2391,11 @@
         <item quantity="other">%1$d prims selected · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Set Sale</string>
+    <string name="world_build_studio_shape_copied_status">Shape parameters copied</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Enter a valid sculpt map UUID before copying sculpted shape</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Cannot copy shape parameters from uploaded mesh objects</string>
     <string name="world_build_studio_shape_mesh_read_only">Uploaded mesh objects have read-only shape geometry and cannot be modified here.</string>
+    <string name="world_build_studio_shape_pasted_status">Shape parameters pasted</string>
     <string name="world_build_studio_shininess">Shininess</string>
     <string name="world_build_studio_shininess_high">High</string>
     <string name="world_build_studio_shininess_low">Low</string>
@@ -2984,6 +3054,7 @@
     <string name="world_inspector_card_ownership">Ownership &amp; Creation</string>
     <string name="world_inspector_card_permissions">Permissions Matrix</string>
     <string name="world_inspector_card_scripts">Script Engine &amp; Runtime</string>
+    <string name="world_inspector_copy_uuid_cd">Copy object UUID %1$s</string>
     <string name="world_inspector_linkset_created_value">Created: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Creator: %1$s</string>
     <string name="world_inspector_linkset_empty">No child prims in linkset</string>
@@ -3010,6 +3081,7 @@
         <item quantity="one">Reset %1$d script</item>
         <item quantity="other">Reset %1$d scripts</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">Copied object UUID %1$s</string>
     <string name="world_inspector_uuid_label">Object UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">Restoring no-copy item \"%1$s\" to its last position is blocked on Second Life to prevent permanent item loss. Use Rez in World instead.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3072,6 +3144,7 @@
     <string name="world_lag_meter_hidden_state">Lag Meter hidden</string>
     <string name="world_lag_meter_network_chip">Network %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Connection %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Connection: %1$s</string>
     <string name="world_lag_meter_network_summary">Ping RTT %1$s · Packet Loss %2$s</string>
     <string name="world_lag_meter_region_fallback">this region</string>
     <string name="world_lag_meter_section_causes">Lag Cause</string>
@@ -3085,6 +3158,8 @@
     <string name="world_lag_meter_severity_unknown">Unknown</string>
     <string name="world_lag_meter_severity_warning">Warning</string>
     <string name="world_lag_meter_sim_counts">Agents %1$s · Scripts %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Main slowdown: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Region health: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · Dilation %2$s · Physics %3$s</string>
     <string name="world_lag_meter_status_healthy">All systems normal.</string>
     <string name="world_lag_meter_status_live_label">Live (%1$s)</string>
@@ -3573,6 +3648,7 @@
     <string name="world_mouselook_click_to_recapture">Click viewport to recapture mouse</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
+    <string name="world_nameplate_distance_typing">%1$s · typing…</string>
     <string name="world_nearby_resident">Nearby resident</string>
     <string name="world_notecard_tp_chip">TP: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3597,6 +3673,7 @@
     <string name="world_object_detail_not_for_sale">Not for sale</string>
     <string name="world_object_detail_owner">Owner</string>
     <string name="world_object_detail_position">Position</string>
+    <string name="world_object_detail_rotation">Rotation</string>
     <string name="world_object_detail_sale">Sale</string>
     <string name="world_object_detail_traits">Traits</string>
     <string name="world_object_detail_your_perms">Your Perms</string>
@@ -3631,6 +3708,8 @@
     <string name="world_one_handed_swap_to_right_cd">Swap thumb arc to right hand</string>
     <string name="world_outfit_lookbook_add">Add</string>
     <string name="world_outfit_lookbook_close_cd">Close Outfits lookbook</string>
+    <string name="world_outfit_lookbook_current">Current</string>
+    <string name="world_outfit_lookbook_current_cd">Current outfit, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">No saved outfits yet.</string>
     <string name="world_outfit_lookbook_empty_pinned">No pinned outfits yet. Tap the pin icon on an outfit card to pin it.</string>
     <string name="world_outfit_lookbook_filter_all">All (%1$d)</string>
@@ -3639,6 +3718,7 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Pin outfit</string>
     <string name="world_outfit_lookbook_remove">Remove</string>
     <string name="world_outfit_lookbook_search_cd">Search outfits</string>
@@ -3937,6 +4017,13 @@
     <string name="world_phototools_vignette_title">Lens Vignette</string>
     <string name="world_phototools_white_balance">White Balance</string>
     <string name="world_phototools_wind_strength">Wind Strength</string>
+    <string name="world_physics_legend_convex_hull">Convex Hull</string>
+    <string name="world_physics_legend_none">None</string>
+    <string name="world_physics_legend_prim">Prim</string>
+    <string name="world_physics_opacity_label">Physics Opacity</string>
+    <string name="world_physics_range_label">Physics Range</string>
+    <string name="world_physics_shapes_summary">Load and show exact collision hulls in range</string>
+    <string name="world_physics_shapes_title">Physics Shapes</string>
     <string name="world_places_action_copy_slurl">Copy SLurl</string>
     <string name="world_places_action_delete">Delete</string>
     <string name="world_places_action_edit">Edit</string>
@@ -4427,6 +4514,17 @@
     <string name="world_sound_bookmark_stream">Bookmark Stream</string>
     <string name="world_sound_bookmarks_empty">No bookmarked streams yet. Save the active parcel stream or a custom URL to replay it anytime.</string>
     <string name="world_sound_bookmarks_title">Bookmarked Streams</string>
+    <string name="world_sound_cast_casting_to">Casting to %1$s</string>
+    <string name="world_sound_cast_connected_cd">Cast connected</string>
+    <string name="world_sound_cast_default_device">Cast device</string>
+    <string name="world_sound_cast_disconnect">Disconnect</string>
+    <string name="world_sound_cast_open_routes_cd">Cast to device</string>
+    <string name="world_sound_cast_pause_cd">Pause remote playback</string>
+    <string name="world_sound_cast_play_cd">Resume remote playback</string>
+    <string name="world_sound_cast_stop_cd">Stop remote playback</string>
+    <string name="world_sound_cast_video_button">Cast Video</string>
+    <string name="world_sound_cast_voice_stays_on_phone">Voice stays on phone</string>
+    <string name="world_sound_cast_volume_label">Cast Volume</string>
     <string name="world_sound_clear_sounds">Clear Sounds</string>
     <string name="world_sound_clear_streams">Clear Streams</string>
     <string name="world_sound_close_player">Close Player</string>
@@ -4712,7 +4810,7 @@
     <string name="world_tp_history_teleport_to_cd">Teleport to %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Unnamed object</string>
-    <string name="world_upload_convert_z_up_summary">Rotates Collada Z-Up coordinates into glTF 2.0 right-handed Y-Up space</string>
+    <string name="world_upload_convert_z_up_summary">Rotates Collada Z-Up / X-Up into glTF 2.0 Y-Up for the exported .glb; uploaded LLMesh stays Z-Up</string>
     <string name="world_upload_convert_z_up_title">Convert Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Repeats playback continuously from start to end</string>
     <string name="world_upload_loop_animation_title">Loop Animation</string>
@@ -4741,6 +4839,8 @@
     <string name="world_video_error_storage_record">Not enough free storage to record video (at least %1$d MB free required)</string>
     <string name="world_video_error_storage_save_replay">Not enough free storage to save replay (at least %1$d MB free required)</string>
     <string name="world_viewport_3d_cd">3D World Viewport</string>
+    <string name="world_wireframe_mode_summary">Draw triangle edges for meshes and prims</string>
+    <string name="world_wireframe_mode_title">Wireframe Mode</string>
     <string name="world_world_action_beacon">Beacon</string>
     <string name="world_world_action_cancel">Cancel</string>
     <string name="world_world_action_creator_profile">Creator Profile</string>

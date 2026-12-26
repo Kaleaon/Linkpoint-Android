@@ -44,6 +44,7 @@ class SettingsGradleInclusionTest {
         val result = runGradleProjects(projectDir)
 
         assertEquals("Expected Gradle projects to succeed on slim layout:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
         assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
         assertFalse("Expected :mockgrid to be excluded:\n${result.output}", result.output.contains("Project ':mockgrid'"))
     }
@@ -85,6 +86,7 @@ class SettingsGradleInclusionTest {
         val result = runGradleProjects(projectDir, jvmOnly = false)
 
         assertEquals("Expected Gradle projects to succeed on full non-JVM layout:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
         assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
         assertTrue("Expected :mockgrid to be included:\n${result.output}", result.output.contains("Project ':mockgrid'"))
         assertTrue("Expected :viewer-contracts to be included:\n${result.output}", result.output.contains("Project ':viewer-contracts'"))
@@ -496,6 +498,7 @@ class SettingsGradleInclusionTest {
         val projectScripts =
             listOf(
                 "build.gradle.kts",
+                "wear-contract/build.gradle.kts",
                 "core/build.gradle.kts",
                 "viewer-contracts/build.gradle.kts",
                 "world/build.gradle.kts",
@@ -725,6 +728,7 @@ class SettingsGradleInclusionTest {
         val projectDir = tempFolder.newFolder()
         val _ = repoRoot.resolve("settings.gradle.kts").copyTo(projectDir.resolve("settings.gradle.kts"))
 
+        createStubModule(projectDir, "wear-contract")
         createStubModule(projectDir, "core")
         if (includeMockgridDir) {
             createStubModule(projectDir, "mockgrid")
@@ -936,6 +940,91 @@ class SettingsGradleInclusionTest {
         assertEquals("Expected roborazziOnly probe run to succeed:\n${roborazziRun.output}", 0, roborazziRun.exitCode)
         assertEquals("all", extractOutputValue(roborazziRun.output, "SHARD_CONFIG"))
         assertEquals("true", extractOutputValue(roborazziRun.output, "ROBORAZZI_ONLY"))
+    }
+
+    @Test
+    fun skipNativeBuildGuardAllowsWearTasksAndBlocksAppAndUnqualifiedPackagingTasks() {
+        val repoRoot = resolveRepoRoot()
+        val appBuildScript = repoRoot.resolve("app/build.gradle.kts").readText(Charsets.UTF_8)
+        val skipDeclStart = appBuildScript.indexOf("val skipNativeBuild =")
+        val androidBlockStart = appBuildScript.indexOf("\nandroid {", startIndex = skipDeclStart)
+        assertTrue(
+            "Expected val skipNativeBuild and android { block in app/build.gradle.kts",
+            skipDeclStart >= 0 && androidBlockStart > skipDeclStart,
+        )
+        val guardSnippet = appBuildScript.substring(skipDeclStart, androidBlockStart).trim()
+
+        val projectDir = tempFolder.newFolder("skip-native-build-guard")
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            rootProject.name = "skip-native-build-guard-test"
+            include(":app", ":wear")
+            """.trimIndent() + "\n",
+        )
+        val appDir = projectDir.resolve("app").also { assertTrue(it.mkdirs()) }
+        appDir.resolve("build.gradle.kts").writeText(
+            guardSnippet + "\n\n" +
+                """
+                tasks.register("assembleRelease")
+                tasks.register("assembleDebug")
+                tasks.register("benchmarkNativeJ2k")
+                tasks.register("benchmarkNativeTexcomp")
+                tasks.register("benchmarkNativeVorbis")
+                """.trimIndent() + "\n",
+        )
+        val wearDir = projectDir.resolve("wear").also { assertTrue(it.mkdirs()) }
+        wearDir.resolve("build.gradle.kts").writeText(
+            """
+            tasks.register("assembleRelease")
+            tasks.register("testDebugUnitTest")
+            tasks.register("lintDebug")
+            """.trimIndent() + "\n",
+        )
+
+        val allowedTasks =
+            listOf(
+                ":wear:assembleRelease",
+                ":wear:testDebugUnitTest",
+                ":wear:lintDebug",
+                ":app:benchmarkNativeJ2k",
+                ":app:benchmarkNativeTexcomp",
+                ":app:benchmarkNativeVorbis",
+            )
+        val allowedResult =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = allowedTasks.first(),
+                jvmOnly = false,
+                extraArgs = allowedTasks.drop(1) + "-Plinkpoint.skipNativeBuild=true",
+            )
+        assertEquals(
+            "Expected ${allowedTasks.joinToString(" ")} to succeed with -Plinkpoint.skipNativeBuild=true:\n${allowedResult.output}",
+            0,
+            allowedResult.exitCode,
+        )
+
+        for (blockedTask in listOf(
+            ":app:assembleRelease",
+            ":app:assembleDebug",
+            "app:assembleRelease",
+            "assembleRelease",
+        )) {
+            val result =
+                runGradleTask(
+                    projectDir = projectDir,
+                    taskName = blockedTask,
+                    jvmOnly = false,
+                    extraArgs = listOf("-Plinkpoint.skipNativeBuild=true"),
+                )
+            assertTrue(
+                "Expected $blockedTask to fail configuration with -Plinkpoint.skipNativeBuild=true:\n${result.output}",
+                result.exitCode != 0,
+            )
+            assertTrue(
+                "Expected skipNativeBuild guard error message for $blockedTask:\n${result.output}",
+                result.output.contains("linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): $blockedTask"),
+            )
+        }
     }
 
     private fun runGradleTask(

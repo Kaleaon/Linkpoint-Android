@@ -4869,7 +4869,7 @@ class UiLocalizationCoverageTest {
         )
         assertEquals("Frutiger Aero (Localized)", localizedTile.formattedTitle)
 
-        // 4. Verify all 186 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
+        // 4. Verify all 190 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
         val localeDirs = listOf(
             "values",
             "values-ar",
@@ -4901,7 +4901,7 @@ class UiLocalizationCoverageTest {
                 add(key)
             }
         }
-        assertEquals("Expected 187 canonical theme catalog keys", 187, requiredCatalogKeys.size)
+        assertEquals("Expected 190 canonical theme catalog keys", 190, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml"))

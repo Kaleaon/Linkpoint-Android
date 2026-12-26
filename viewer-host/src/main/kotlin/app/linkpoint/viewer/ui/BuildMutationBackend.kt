@@ -385,4 +385,12 @@ interface BuildMutationBackend {
         item: InventoryItem,
         onError: (String) -> Unit = {},
     ): Boolean
+
+    fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+        onError: (String) -> Unit = {},
+    ): Boolean
 }

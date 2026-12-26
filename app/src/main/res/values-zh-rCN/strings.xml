@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">重置平面锚点并重新放置对象</string>
     <string name="ar_inspector_action_reset_view">重置视图</string>
     <string name="ar_inspector_action_reset_view_cd">重置 3D 轨道相机视图</string>
+    <string name="ar_inspector_action_retry_camera">启用相机</string>
+    <string name="ar_inspector_action_retry_camera_cd">请求相机权限以启用 AR 模式</string>
     <string name="ar_inspector_close_cd">关闭空间检查器</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s 米</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s 米 · 土地影响 %4$d</string>
@@ -314,6 +316,7 @@
     <string name="core_notice_inv_rename_folder_failed">无法重命名库存文件夹。</string>
     <string name="core_notice_inv_rename_item_failed">无法重命名库存项目。</string>
     <string name="core_notice_inv_unpin_favorite_failed">无法取消置顶收藏地标。</string>
+    <string name="core_notice_inv_update_item_permissions_failed">无法将默认共享权限应用到新的库存项目。</string>
     <string name="core_notice_inventory_root_unavailable">库存根文件夹尚不可用。</string>
     <string name="core_notice_item_already_rezzing">%1$s 正在生成中。</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s 无法在世界中生成。</string>
@@ -1079,6 +1082,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">移动 %1$d 项</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="other">位于 %1$s · 已选 %2$d 项</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">从所选项新建文件夹</string>
     <string name="inventory_bulk_past_copied">已复制</string>
     <string name="inventory_bulk_past_deleted">已永久删除</string>
     <string name="inventory_bulk_past_detached">已调试</string>
@@ -1450,6 +1457,12 @@
     <string name="inventory_undo_renamed">已重命名为%1$s</string>
     <string name="inventory_undo_target_missing">无法撤销：项目或文件夹已不存在。</string>
     <string name="inventory_undo_trashed">已将%1$s移至回收站</string>
+    <string name="inventory_ungroup_folder">解散文件夹</string>
+    <string name="inventory_ungroup_folder_body">将 %1$s 中的直接内容移至 %2$s，并将 %1$s 移至回收站？</string>
+    <string name="inventory_ungroup_folder_confirm">解散</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s 为空，没有可解散的内容。</string>
+    <string name="inventory_ungroup_folder_past">已解散</string>
+    <string name="inventory_ungroup_folder_verb">正在解散</string>
     <string name="inventory_unprotect_folder">取消保护文件夹</string>
     <string name="inventory_window_numbered_title">物品栏 #%1$d</string>
     <string name="link_manager_action_clean_up">清理</string>
@@ -2126,8 +2139,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s 条未读私信</string>
     <string name="presence_widget_unread_im_cd_other">%1$s 条未读私信</string>
     <string name="profile_classifieds_load_failed">无法从网格加载分类广告。</string>
+    <string name="profile_im_disconnected_feedback">发送即时消息前请先连接到网格。</string>
+    <string name="profile_im_offline_queued_feedback">%1$s 当前离线。您的消息将排队等待送达。</string>
     <string name="profile_load_failed">电网没有回话。</string>
     <string name="profile_notes_load_failed">无法从网格加载备注。</string>
+    <string name="profile_offer_tp_disconnected_feedback">发送传送邀请前请先连接到网格。</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s 当前离线。无法发送传送邀请。</string>
+    <string name="profile_offer_tp_unavailable_state">离线时不可用</string>
     <string name="profile_open_editor">打开完整资料编辑器</string>
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
     <string name="profile_picks_load_failed">无法从网格加载精选内容。</string>

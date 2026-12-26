@@ -22,7 +22,11 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: sensitive-path-gate-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{
+      (github.event_name == 'pull_request' && (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'duplicate-pr') && format('sensitive-path-gate-noop-{0}', github.run_id) ||
+      format('sensitive-path-gate-{0}', github.event.pull_request.number || github.ref)
+    }}
   cancel-in-progress: true
 
 jobs:

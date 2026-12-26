@@ -42,6 +42,8 @@ object Caps {
     const val CAP_TERRAIN_NAV_MESH_PROPERTIES: String = "TerrainNavMeshProperties"
     const val CAP_CHARACTER_PROPERTIES: String = "CharacterProperties"
     const val CAP_AGENT_STATE: String = "AgentState"
+    const val CAP_SIM_CONSOLE_ASYNC: String = "SimConsoleAsync"
+    const val CAP_SIM_CONSOLE: String = "SimConsole"
 
     val WANTED = listOf(
         "EventQueueGet",
@@ -110,6 +112,8 @@ object Caps {
         CAP_TERRAIN_NAV_MESH_PROPERTIES,
         CAP_CHARACTER_PROPERTIES,
         CAP_AGENT_STATE,
+        CAP_SIM_CONSOLE_ASYNC,
+        CAP_SIM_CONSOLE,
     )
 
     private val LOCAL_WANTED = listOf(
@@ -258,7 +262,15 @@ object Caps {
         ?: caps["ViewerAsset"]?.takeIf { it.isNotBlank() }
 }
 
-class SimEvent(val message: String, val body: Map<String, Any?>)
+class SimEvent(
+    val message: String,
+    val body: Map<String, Any?>,
+    val rawBody: Any? = body,
+) {
+    /** Returns [rawBody] when the EventQueue payload is a scalar LLSD string (for example `SimConsoleResponse`). */
+    val bodyString: String?
+        get() = rawBody as? String
+}
 
 enum class EventQueueExit { CANCELLED, GONE_404, MAX_FAILURES }
 
@@ -527,7 +539,8 @@ class EventQueue(
                         val m = e.asLlsdMap() ?: continue
                         val name = m["message"] as? String ?: continue
                         try {
-                            onEvent(SimEvent(name, m["body"].asLlsdMap() ?: emptyMap()))
+                            val rawBody = m["body"]
+                            onEvent(SimEvent(name, rawBody.asLlsdMap() ?: emptyMap(), rawBody))
                         } catch (ce: kotlinx.coroutines.CancellationException) {
                             throw ce
                         } catch (err: Exception) {

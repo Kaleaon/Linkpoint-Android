@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.shouldRouteExplicitCardBorderToRule
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
+import app.linkpoint.viewer.ui.lcarsWireframeElbowColors
 import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
@@ -467,6 +468,7 @@ class LookTokenAndControlContractTest {
             LayoutPacks.BRUTALIST.key,
             LayoutPacks.LCARS.key,
             LayoutPacks.METRO.key,
+            LayoutPacks.PIP_BOY.key,
         )
         val expectedBevelKeys = setOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)
         val palette = Palettes.ALL.first()
@@ -2684,7 +2686,7 @@ class LookTokenAndControlContractTest {
                     }
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
-                    val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
+                    val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
                     assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
                     if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} card suppresses 4-sided solid caller border", explicitBorderPolicy.surfaceBorder)
@@ -2801,7 +2803,7 @@ class LookTokenAndControlContractTest {
                         }
                         assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
                     } else {
-                        val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
+                        val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
                         val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
@@ -3436,7 +3438,7 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
-        assertEquals("Expected 16 ShadowPolicy.ELEVATED packs", 16, elevatedCount)
+        assertEquals("Expected 15 ShadowPolicy.ELEVATED packs", 15, elevatedCount)
     }
 
     @Test
@@ -7888,5 +7890,58 @@ class LookTokenAndControlContractTest {
         val m3Shapes = resolveImComposeResidentShapeTokens(m3Look)
         assertEquals("M3_EXPRESSIVE avatarShape must be pill RoundedCornerShape(999.dp)", RoundedCornerShape(999.dp), m3Shapes.avatarShape)
         assertEquals("M3_EXPRESSIVE statusDotShape must be CircleShape", CircleShape, m3Shapes.statusDotShape)
+    }
+
+    @Test
+    fun lcarsWireframeElbowColorsMeetChromeContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertFalse(
+            "LayoutPacks.DEFAULT must be non-void so light palettes retain light accents",
+            LayoutPacks.DEFAULT.useVoidBackground,
+        )
+
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+            val frameBg = scheme.scrim
+            for (selected in listOf(true, false)) {
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = scheme,
+                    selected = selected,
+                    frameBg = frameBg,
+                )
+                val rawTop = if (selected) scheme.primary else scheme.secondary
+                val rawLower = scheme.tertiary
+
+                val topRatio = ColorContrast.contrastRatio(elbowColors.topElbow, frameBg)
+                if (topRatio < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "${palette.key} (selected=$selected) topElbow contrast=$topRatio < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+                val lowerRatio = ColorContrast.contrastRatio(elbowColors.lowerElbow, frameBg)
+                if (lowerRatio < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "${palette.key} (selected=$selected) lowerElbow contrast=$lowerRatio < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+
+                if (ColorContrast.contrastRatio(rawTop.copy(alpha = 1f), frameBg.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME) {
+                    assertEquals(
+                        "${palette.key} (selected=$selected) already-passing topElbow must stay unchanged",
+                        rawTop.copy(alpha = 1f),
+                        elbowColors.topElbow,
+                    )
+                }
+                if (ColorContrast.contrastRatio(rawLower.copy(alpha = 1f), frameBg.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME) {
+                    assertEquals(
+                        "${palette.key} (selected=$selected) already-passing lowerElbow must stay unchanged",
+                        rawLower.copy(alpha = 1f),
+                        elbowColors.lowerElbow,
+                    )
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS wireframe elbow contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 }

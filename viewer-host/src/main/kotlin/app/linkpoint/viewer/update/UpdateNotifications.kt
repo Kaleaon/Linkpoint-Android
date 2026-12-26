@@ -16,11 +16,13 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.NotificationChannelRotationCoordinator
 import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import kotlinx.coroutines.CancellationException
 
 /**
  * Abstraction for posting and cancelling update-ready notifications so [UpdateController]
@@ -98,32 +100,82 @@ object UpdateNotifications {
         revision: Int? = null,
         toneUri: String? = null,
         onRevisionUpdated: (Int) -> Unit = {},
+        reconcileSoundMismatch: Boolean = false,
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val localized = LocalizedContextProvider.wrap(context)
+        val prefs = runCatching { Prefs(context) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
         val resolvedRevision = (
-            revision ?: runCatching { Prefs(context).appUpdatesChannelRevision }
-                .getOrDefault(DEFAULT_CHANNEL_REVISION)
+            revision ?: runCatching { prefs?.appUpdatesChannelRevision }
+                .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+                .getOrNull()
+                ?: DEFAULT_CHANNEL_REVISION
             ).coerceAtLeast(DEFAULT_CHANNEL_REVISION)
         val resolvedToneUri = if (revision != null) {
             toneUri
         } else {
-            toneUri ?: runCatching { Prefs(context).appUpdatesToneUri }.getOrNull()
+            toneUri ?: runCatching { prefs?.appUpdatesToneUri }
+                .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+                .getOrNull()
         }
-        val _ = runCatching { nm.deleteNotificationChannel(CHANNEL_ID) }
         val activeChannelId = channelId(resolvedRevision)
-        val existing = runCatching { nm.getNotificationChannel(activeChannelId) }.getOrNull()
+        val existing = runCatching { nm.getNotificationChannel(activeChannelId) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        if (reconcileSoundMismatch &&
+            existing != null &&
+            prefs != null &&
+            !currentChannelSoundMatches(
+                context = context,
+                revision = resolvedRevision,
+                expectedToneUri = resolvedToneUri,
+            )
+        ) {
+            val host = ViewerHostBridge.hostOrNull(context)
+            val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
+                context = context,
+                prefs = prefs,
+                previousRevision = resolvedRevision,
+                toneUri = resolvedToneUri,
+                onDndOverrideLost = { lost ->
+                    val _ = runCatching {
+                        val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                            prefs = prefs,
+                            newlyLostChannelIds = lost,
+                        )
+                    }.onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                    }
+                    host?.recordDndOverrideLostChannelIds(lost)
+                },
+            )
+            host?.syncAppUpdatesChannelRevision(result.newRevision)
+            onRevisionUpdated(result.newRevision)
+            return
+        }
+        val legacy = if (existing == null) {
+            runCatching { nm.getNotificationChannel(CHANNEL_ID) }
+                .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+                .getOrNull()
+        } else {
+            null
+        }
         val channel = createUpdateChannel(
             localized = localized,
             channelId = activeChannelId,
             toneUri = resolvedToneUri,
-            priorChannel = existing,
+            priorChannel = existing ?: legacy,
             preserveExistingSound = existing != null,
         )
         nm.createNotificationChannel(channel)
+        val _ = runCatching { nm.deleteNotificationChannel(CHANNEL_ID) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
         val _ = RetiredNotificationChannelCleanupQueue.drain(
             context = context,
             protectedChannelIds = setOf(activeChannelId),
+            prefs = prefs,
         )
     }
 
@@ -271,16 +323,29 @@ object UpdateNotifications {
             activeRelease = null
             return
         }
-        val resolvedRevision = runCatching { Prefs(context).appUpdatesChannelRevision }
-            .getOrDefault(DEFAULT_CHANNEL_REVISION)
-            .coerceAtLeast(DEFAULT_CHANNEL_REVISION)
-        val resolvedToneUri = runCatching { Prefs(context).appUpdatesToneUri }.getOrNull()
+        val prefs = runCatching { Prefs(context) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val resolvedRevision = (
+            runCatching { prefs?.appUpdatesChannelRevision }
+                .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+                .getOrNull() ?: DEFAULT_CHANNEL_REVISION
+            ).coerceAtLeast(DEFAULT_CHANNEL_REVISION)
+        val resolvedToneUri = runCatching { prefs?.appUpdatesToneUri }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val reconcileSoundMismatch = runCatching {
+            prefs?.pendingNotificationChannelRestoreReconcile == true
+        }.onFailure { throwable ->
+            if (throwable is CancellationException) throw throwable
+        }.getOrDefault(false)
         var activeRevision = resolvedRevision
         ensureChannel(
             context = context,
             revision = resolvedRevision,
             toneUri = resolvedToneUri,
             onRevisionUpdated = { activeRevision = it },
+            reconcileSoundMismatch = reconcileSoundMismatch,
         )
         val notification = buildNotification(
             context = context,
@@ -306,16 +371,29 @@ class AndroidUpdateNotificationPoster(
 
     override fun postReadyToInstall(release: ReleaseInfo) {
         if (!UpdateNotifications.canPostNotifications(context)) return
-        val resolvedRevision = runCatching { Prefs(context).appUpdatesChannelRevision }
-            .getOrDefault(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-            .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-        val resolvedToneUri = runCatching { Prefs(context).appUpdatesToneUri }.getOrNull()
+        val prefs = runCatching { Prefs(context) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val resolvedRevision = (
+            runCatching { prefs?.appUpdatesChannelRevision }
+                .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+                .getOrNull() ?: UpdateNotifications.DEFAULT_CHANNEL_REVISION
+            ).coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+        val resolvedToneUri = runCatching { prefs?.appUpdatesToneUri }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val reconcileSoundMismatch = runCatching {
+            prefs?.pendingNotificationChannelRestoreReconcile == true
+        }.onFailure { throwable ->
+            if (throwable is CancellationException) throw throwable
+        }.getOrDefault(false)
         var activeRevision = resolvedRevision
         UpdateNotifications.ensureChannel(
             context = context,
             revision = resolvedRevision,
             toneUri = resolvedToneUri,
             onRevisionUpdated = { activeRevision = it },
+            reconcileSoundMismatch = reconcileSoundMismatch,
         )
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val notification = buildNotification(release, channelRevision = activeRevision)

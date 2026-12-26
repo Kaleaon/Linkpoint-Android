@@ -785,7 +785,7 @@
     <string name="offline_outbox_banner_title">Исходящие готовы</string>
     <string name="offline_outbox_build_dialog_edit_title">Изменить отложенную постройку</string>
     <string name="offline_outbox_build_fee_cap_label">Одобренный лимит платы за загрузку (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Перезаписывать удалённые правки при конфликте</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Последняя расчётная стоимость загрузки: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_compose_notecard">Новый черновик заметки</string>
     <string name="offline_outbox_discard_confirm_body">Этот элемент очереди будет безвозвратно удалён из исходящих.</string>
@@ -839,8 +839,10 @@
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
     <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Стоимость загрузки (L$%1$d) превышает одобренный лимит L$. Отредактируйте элемент очереди для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Синхронизация прервана. Повторите для продолжения без дублирования примов.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Вы находитесь не на целевом участке для этой постройки в очереди.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Права участка, лимит примов или RLVa заблокировали постройку.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Вы находитесь не в целевом регионе для этой постройки.</string>
     <string name="offline_outbox_sync_error_generic">Ошибка синхронизации. Повторите попытку, когда соединение стабилизируется.</string>
@@ -1607,10 +1609,16 @@
     <string name="shell_dest_oar_import_failed">Ошибка импорта OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Не удалось открыть выбранный архив OAR</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Импортирован %1$d прим (%2$d записей архива) из %3$s.</item>
-        <item quantity="few">Импортировано %1$d прима (%2$d записей архива) из %3$s.</item>
-        <item quantity="many">Импортировано %1$d примов (%2$d записей архива) из %3$s.</item>
-        <item quantity="other">Импортировано %1$d прима (%2$d записей архива) из %3$s.</item>
+        <item quantity="one">Импортирован %1$d прим (%2$d ресурсов загружено) из %3$s.</item>
+        <item quantity="few">Импортировано %1$d прима (%2$d ресурсов загружено) из %3$s.</item>
+        <item quantity="many">Импортировано %1$d примов (%2$d ресурсов загружено) из %3$s.</item>
+        <item quantity="other">Импортировано %1$d прима (%2$d ресурсов загружено) из %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Импортирован %1$d прим (%2$d ресурсов загружено, %3$d пропущено) из %4$s.</item>
+        <item quantity="few">Импортировано %1$d прима (%2$d ресурсов загружено, %3$d пропущено) из %4$s.</item>
+        <item quantity="many">Импортировано %1$d примов (%2$d ресурсов загружено, %3$d пропущено) из %4$s.</item>
+        <item quantity="other">Импортировано %1$d прима (%2$d ресурсов загружено, %3$d пропущено) из %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Архив превышает лимит этого устройства: %1$s записей.</string>
     <string name="shell_dest_oar_limit_entry_size">Запись архива превышает лимит размера файла для этого устройства: %1$s.</string>
@@ -1972,7 +1980,9 @@
     <string name="shell_notification_badge_new">НОВОЕ</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
-    <string name="shell_notification_center_accept">Принять</string>
+    <string name="shell_notification_center_accept_friend">Принять в друзья</string>
+    <string name="shell_notification_center_accept_item">Принять предмет</string>
+    <string name="shell_notification_center_accept_teleport">Принять телепорт</string>
     <string name="shell_notification_center_blocked_unsafe_link">Небезопасная ссылка заблокирована: %1$s</string>
     <string name="shell_notification_center_call_back">Перезвонить</string>
     <string name="shell_notification_center_clear_read">Очистить прочитанные</string>
@@ -1989,17 +1999,22 @@
     <string name="shell_notification_center_do_not_disturb">Не беспокоить</string>
     <string name="shell_notification_center_from">От: %1$s</string>
     <string name="shell_notification_center_grant">Разрешить</string>
+    <string name="shell_notification_center_join_chat">Войти в чат</string>
+    <string name="shell_notification_center_join_group">Вступить в группу</string>
     <string name="shell_notification_center_mark_all_read">Прочитать все</string>
     <string name="shell_notification_center_no_notifications_in">Нет уведомлений в «%1$s»</string>
     <string name="shell_notification_center_notifications">Уведомления</string>
     <string name="shell_notification_center_ok">ОК</string>
     <string name="shell_notification_center_open_external_web_link">Открыть внешнюю веб-ссылку?</string>
+    <string name="shell_notification_center_open_group_chat">Открыть чат группы</string>
     <string name="shell_notification_center_open_link">Открыть ссылку</string>
     <string name="shell_notification_center_owner">%1$s · Владелец: %2$s</string>
     <string name="shell_notification_center_requested">Запрошено: %1$s</string>
     <string name="shell_notification_center_response">Ответ</string>
+    <string name="shell_notification_center_send_teleport">Отправить телепорт</string>
     <string name="shell_notification_center_show_all">Показать все</string>
     <string name="shell_notification_center_submit">Отправить</string>
+    <string name="shell_notification_center_teleport_now">Телепортироваться</string>
     <string name="shell_notification_center_this_link_will_open_in">Эта ссылка откроется в браузере устройства вне Linkpoint. Проверьте домен перед переходом.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Открыть полный экран уведомлений</string>
     <string name="shell_notification_hub_empty_im">Нет социальных или интерактивных уведомлений</string>

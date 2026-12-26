@@ -1661,6 +1661,21 @@
         <item quantity="many">%1$d prims têm texto flutuante que não pode ser sincronizado via protocolo e será omitido.</item>
         <item quantity="other">%1$d prims têm texto flutuante que não pode ser sincronizado via protocolo e será omitido.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="one">%1$d prim usa materiais legados, mas esta região não anuncia RenderMaterials; materiais legados serão omitidos.</item>
+        <item quantity="many">%1$d prims usam materiais legados, mas esta região não anuncia RenderMaterials; materiais legados serão omitidos.</item>
+        <item quantity="other">%1$d prims usam materiais legados, mas esta região não anuncia RenderMaterials; materiais legados serão omitidos.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="one">%1$d prim usa mídia em prim, mas esta região não anuncia ObjectMedia; a mídia em prim será omitida.</item>
+        <item quantity="many">%1$d prims usam mídia em prim, mas esta região não anuncia ObjectMedia; a mídia em prim será omitida.</item>
+        <item quantity="other">%1$d prims usam mídia em prim, mas esta região não anuncia ObjectMedia; a mídia em prim será omitida.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="one">%1$d prim usa materiais ou substituições PBR, mas esta região não anuncia ModifyMaterialParams; materiais PBR serão omitidos.</item>
+        <item quantity="many">%1$d prims usam materiais ou substituições PBR, mas esta região não anuncia ModifyMaterialParams; materiais PBR serão omitidos.</item>
+        <item quantity="other">%1$d prims usam materiais ou substituições PBR, mas esta região não anuncia ModifyMaterialParams; materiais PBR serão omitidos.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim tem sistema de partículas que não pode ser sincronizado via protocolo e será omitido.</item>
         <item quantity="many">%1$d prims têm sistemas de partículas que não podem ser sincronizados via protocolo e serão omitidos.</item>
@@ -1670,6 +1685,11 @@
         <item quantity="one">%1$d prim usa geometria sculpt que não pode ser sincronizada via protocolo e será omitida.</item>
         <item quantity="many">%1$d prims usam geometria sculpt que não pode ser sincronizada via protocolo e será omitida.</item>
         <item quantity="other">%1$d prims usam geometria sculpt que não pode ser sincronizada via protocolo e será omitida.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="one">%1$d prim possui conteúdos preparados (scripts ou notecards) que não podem ser enviados diretamente na sincronização e serão omitidos.</item>
+        <item quantity="many">%1$d prims possuem conteúdos preparados (scripts ou notecards) que não podem ser enviados diretamente na sincronização e serão omitidos.</item>
+        <item quantity="other">%1$d prims possuem conteúdos preparados (scripts ou notecards) que não podem ser enviados diretamente na sincronização e serão omitidos.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim tem animação de textura que não pode ser sincronizada via protocolo e será omitida.</item>
@@ -1754,6 +1774,7 @@
         <item quantity="many">%1$d texturas locais referenciadas</item>
         <item quantity="other">%1$d texturas locais referenciadas</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">O plano de estúdio carregado foi limpo para liberar memória. Selecione o arquivo .pfs novamente para continuar.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Terreno: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">O arquivo do plano de estúdio está vazio.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Arquivo de projeto de estúdio .pfs inválido ou ilegível.</string>
@@ -1904,6 +1925,7 @@
     <string name="world_build_studio_copy_face">Copiar face</string>
     <string name="world_build_studio_copy_position_cd">Copiar posição</string>
     <string name="world_build_studio_copy_rotation_cd">Copiar rotação</string>
+    <string name="world_build_studio_copy_shape">Copiar forma</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamanho</string>
     <string name="world_build_studio_copy_to_inventory_failed">Não foi possível copiar %1$s para o inventário.</string>
     <string name="world_build_studio_copying_and_moving_items">Copiando %1$s e movendo %2$s para o inventário…</string>
@@ -2111,6 +2133,15 @@
     <string name="world_build_studio_max_select_distance_label">Distância máx. de seleção (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Digite um valor entre 1 e 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Faixa: 1 a 256 m do avatar</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Altura livre para avatar em pé</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Altura livre baixa: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Avatar</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Medir</string>
+    <string name="world_build_studio_measure_pin_a_hint">Ponto A fixado — toque no Ponto B</string>
+    <string name="world_build_studio_measure_reset">Redefinir</string>
+    <string name="world_build_studio_measure_swap">Trocar</string>
     <string name="world_build_studio_media_active_title">Mídia ativa · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Mídia ativa · Tamanho automático</string>
     <string name="world_build_studio_media_align_uv">Alinhar UV</string>
@@ -2194,6 +2225,7 @@
     <string name="world_build_studio_paste_face">Colar face</string>
     <string name="world_build_studio_paste_position_cd">Colar posição</string>
     <string name="world_build_studio_paste_rotation_cd">Colar rotação</string>
+    <string name="world_build_studio_paste_shape">Colar forma</string>
     <string name="world_build_studio_paste_size_cd">Colar tamanho</string>
     <string name="world_build_studio_path_cut_begin">Início do corte de caminho</string>
     <string name="world_build_studio_path_cut_end">Fim do corte de caminho</string>
@@ -2284,6 +2316,44 @@
     <string name="world_build_studio_position_local_section">Posição (Local)</string>
     <string name="world_build_studio_position_pasted">Posição colada</string>
     <string name="world_build_studio_position_reference_section">Posição (Referência)</string>
+    <string name="world_build_studio_preflight_collapse_cd">Recolher auditoria prévia</string>
+    <string name="world_build_studio_preflight_expand_cd">Expandir auditoria prévia</string>
+    <string name="world_build_studio_preflight_fix_all">Corrigir elegíveis</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">Atualizar permissões do próximo dono em %1$d item elegível em \"%2$s\" para %3$s?</item>
+        <item quantity="many">Atualizar permissões do próximo dono em %1$d itens elegíveis em \"%2$s\" para %3$s?</item>
+        <item quantity="other">Atualizar permissões do próximo dono em %1$d itens elegíveis em \"%2$s\" para %3$s?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">Corrigir permissões dos itens elegíveis?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Permissões do próximo dono atualizadas em %1$d item em %2$s</item>
+        <item quantity="many">Permissões do próximo dono atualizadas em %1$d itens em %2$s</item>
+        <item quantity="other">Permissões do próximo dono atualizadas em %1$d itens em %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Corrigir</string>
+    <string name="world_build_studio_preflight_fix_item_status">Permissões do próximo dono atualizadas para %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Vazamento Copiar+Transferir</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">Fora do perfil</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Somente leitura</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Vazamento Copiar+Transferir detectado em %1$d item. Compradores podem copiar e revender.</item>
+        <item quantity="many">Vazamentos Copiar+Transferir detectados em %1$d itens. Compradores podem copiar e revender.</item>
+        <item quantity="other">Vazamentos Copiar+Transferir detectados em %1$d itens. Compradores podem copiar e revender.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Permissões do próximo dono: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Copiar / Sem Transferir</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Permissão total</string>
+    <string name="world_build_studio_preflight_preset_label">Política do criador</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Mod / Copiar / Sem Transferir</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Mod / Sem Copiar / Transferir</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">Sem Copiar / Transferir</string>
+    <string name="world_build_studio_preflight_status_attention">Precisa de revisão</string>
+    <string name="world_build_studio_preflight_status_ready">Pronto</string>
+    <string name="world_build_studio_preflight_title">Auditoria prévia de permissões</string>
+    <string name="world_build_studio_preflight_warning_default_name">O prim contêiner usa nome em branco ou padrão \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">Nenhum marco encontrado no conteúdo.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">Nenhuma nota de instruções encontrada no conteúdo.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">Nenhum script desempacotador encontrado no conteúdo.</string>
     <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Preço (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
@@ -2408,7 +2478,11 @@
         <item quantity="other">%1$d prims selecionados · Raiz #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Venda fixa</string>
+    <string name="world_build_studio_shape_copied_status">Parâmetros de forma copiados</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Informe um UUID válido de mapa de escultura antes de copiar a forma esculpida</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Não é possível copiar parâmetros de forma de objetos de malha enviados</string>
     <string name="world_build_studio_shape_mesh_read_only">Os objetos de malha enviados têm geometria somente para leitura e não podem ser modificados aqui.</string>
+    <string name="world_build_studio_shape_pasted_status">Parâmetros de forma colados</string>
     <string name="world_build_studio_shininess">Brilho especular</string>
     <string name="world_build_studio_shininess_high">Alto</string>
     <string name="world_build_studio_shininess_low">Baixo</string>
@@ -3082,6 +3156,7 @@
     <string name="world_inspector_card_ownership">Propriedade e criação</string>
     <string name="world_inspector_card_permissions">Matriz de permissões</string>
     <string name="world_inspector_card_scripts">Motor de scripts e execução</string>
+    <string name="world_inspector_copy_uuid_cd">Copiar UUID do objeto %1$s</string>
     <string name="world_inspector_linkset_created_value">Criado em: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Criador: %1$s</string>
     <string name="world_inspector_linkset_empty">Nenhum prim secundário no linkset</string>
@@ -3110,6 +3185,7 @@
         <item quantity="many">%1$d scripts redefinidos</item>
         <item quantity="other">%1$d scripts redefinidos</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID do objeto %1$s copiado</string>
     <string name="world_inspector_uuid_label">UUID do objeto</string>
     <string name="world_inventory_restore_no_copy_blocked">Restaurar o item sem cópia \"%1$s\" para a última posição é bloqueado no Second Life para evitar perda permanente. Use Materializar no mundo.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3175,6 +3251,7 @@
     <string name="world_lag_meter_hidden_state">Medidor de lag oculto</string>
     <string name="world_lag_meter_network_chip">Rede %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Conexão %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Conexão: %1$s</string>
     <string name="world_lag_meter_network_summary">Latência %1$s · Perda %2$s</string>
     <string name="world_lag_meter_region_fallback">esta região</string>
     <string name="world_lag_meter_section_causes">Causa do lag</string>
@@ -3188,6 +3265,8 @@
     <string name="world_lag_meter_severity_unknown">Desconhecido</string>
     <string name="world_lag_meter_severity_warning">Aviso</string>
     <string name="world_lag_meter_sim_counts">Agentes %1$s · Roteiros %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Principal lentidão: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Saúde da região: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim qps %1$s · Dilatação %2$s · Física %3$s</string>
     <string name="world_lag_meter_status_healthy">Todos os sistemas normais.</string>
     <string name="world_lag_meter_status_live_label">Ao vivo (%1$s)</string>
@@ -3686,6 +3765,7 @@
     <string name="world_mouselook_click_to_recapture">Clique na visualização para recapturar o mouse</string>
     <string name="world_movement_hide_cd">Esconda a almofada de movimento.</string>
     <string name="world_movement_reveal_cd">Mostre o bloco de movimento.</string>
+    <string name="world_nameplate_distance_typing">%1$s · digitando…</string>
     <string name="world_nearby_resident">Residente próximo</string>
     <string name="world_notecard_tp_chip">Teleporte: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3711,6 +3791,7 @@
     <string name="world_object_detail_not_for_sale">Não está à venda</string>
     <string name="world_object_detail_owner">Proprietário</string>
     <string name="world_object_detail_position">Posição</string>
+    <string name="world_object_detail_rotation">Rotação</string>
     <string name="world_object_detail_sale">Venda</string>
     <string name="world_object_detail_traits">Características</string>
     <string name="world_object_detail_your_perms">Suas permissões</string>
@@ -3745,6 +3826,8 @@
     <string name="world_one_handed_swap_to_right_cd">Trocar arco do polegar para a mão direita</string>
     <string name="world_outfit_lookbook_add">Adicionar</string>
     <string name="world_outfit_lookbook_close_cd">Fechar catálogo de roupas</string>
+    <string name="world_outfit_lookbook_current">Atual</string>
+    <string name="world_outfit_lookbook_current_cd">Traje atual, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Nenhuma roupa salva ainda.</string>
     <string name="world_outfit_lookbook_empty_pinned">Nenhuma roupa fixada ainda. Toque no ícone de alfinete em um cartão para fixá-la.</string>
     <string name="world_outfit_lookbook_filter_all">Todas (%1$d)</string>
@@ -3754,6 +3837,7 @@
         <item quantity="many">%1$d peças</item>
         <item quantity="other">%1$d peças</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Fixar roupa</string>
     <string name="world_outfit_lookbook_remove">Remover</string>
     <string name="world_outfit_lookbook_search_cd">Pesquisar roupas</string>
@@ -4052,6 +4136,13 @@
     <string name="world_phototools_vignette_title">Vinheta da lente</string>
     <string name="world_phototools_white_balance">Balanço de branco</string>
     <string name="world_phototools_wind_strength">Força do Vento</string>
+    <string name="world_physics_legend_convex_hull">Casco convexo</string>
+    <string name="world_physics_legend_none">Nenhuma</string>
+    <string name="world_physics_legend_prim">Primitiva</string>
+    <string name="world_physics_opacity_label">Opacidade da física</string>
+    <string name="world_physics_range_label">Alcance da física</string>
+    <string name="world_physics_shapes_summary">Carregar e mostrar cascos de colisão exatos no alcance</string>
+    <string name="world_physics_shapes_title">Formas físicas</string>
     <string name="world_places_action_copy_slurl">Copiar SLurl</string>
     <string name="world_places_action_delete">Excluir</string>
     <string name="world_places_action_edit">Editar</string>
@@ -4553,6 +4644,17 @@
     <string name="world_sound_bookmark_stream">Salvar transmissão</string>
     <string name="world_sound_bookmarks_empty">Nenhuma transmissão salva ainda. Salve a transmissão do terreno ou uma URL personalizada para ouvir quando quiser.</string>
     <string name="world_sound_bookmarks_title">Transmissões salvas</string>
+    <string name="world_sound_cast_casting_to">Transmitindo para %1$s</string>
+    <string name="world_sound_cast_connected_cd">Transmissão conectada</string>
+    <string name="world_sound_cast_default_device">Dispositivo de transmissão</string>
+    <string name="world_sound_cast_disconnect">Desconectar</string>
+    <string name="world_sound_cast_open_routes_cd">Transmitir para dispositivo</string>
+    <string name="world_sound_cast_pause_cd">Pausar reprodução remota</string>
+    <string name="world_sound_cast_play_cd">Retomar reprodução remota</string>
+    <string name="world_sound_cast_stop_cd">Parar reprodução remota</string>
+    <string name="world_sound_cast_video_button">Transmitir vídeo</string>
+    <string name="world_sound_cast_voice_stays_on_phone">A voz permanece no telefone</string>
+    <string name="world_sound_cast_volume_label">Volume da transmissão</string>
     <string name="world_sound_clear_sounds">Sons claros.</string>
     <string name="world_sound_clear_streams">Limpar os fluxos.</string>
     <string name="world_sound_close_player">Feche o jogador.</string>
@@ -4839,7 +4941,7 @@
     <string name="world_tp_history_teleport_to_cd">Teleportar para %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Objeto sem nome</string>
-    <string name="world_upload_convert_z_up_summary">Rotaciona coordenadas Collada Z-Up para o espaço destro glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Rotaciona Collada Z-Up / X-Up para glTF 2.0 Y-Up no arquivo .glb exportado; o LLMesh enviado permanece em Z-Up</string>
     <string name="world_upload_convert_z_up_title">Converter Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Repete a reprodução continuamente do início ao fim</string>
     <string name="world_upload_loop_animation_title">Repetir animação em loop</string>
@@ -4868,6 +4970,8 @@
     <string name="world_video_error_storage_record">Armazenamento livre insuficiente para gravar vídeo (pelo menos %1$d MB livres necessários)</string>
     <string name="world_video_error_storage_save_replay">Armazenamento livre insuficiente para salvar o replay (pelo menos %1$d MB livres necessários)</string>
     <string name="world_viewport_3d_cd">Visualização 3D do mundo</string>
+    <string name="world_wireframe_mode_summary">Desenhar arestas de triângulos para malhas e primitivas</string>
+    <string name="world_wireframe_mode_title">Modo de arame</string>
     <string name="world_world_action_beacon">Sinalizador</string>
     <string name="world_world_action_cancel">Cancelar</string>
     <string name="world_world_action_creator_profile">Perfil do Criador</string>

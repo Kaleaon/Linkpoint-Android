@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">サーフェスアンカーをリセットして対象を再配置</string>
     <string name="ar_inspector_action_reset_view">表示をリセット</string>
     <string name="ar_inspector_action_reset_view_cd">3Dオービットカメラ表示をリセット</string>
+    <string name="ar_inspector_action_retry_camera">カメラを有効化</string>
+    <string name="ar_inspector_action_retry_camera_cd">AR モードを有効にするためにカメラ権限をリクエスト</string>
     <string name="ar_inspector_close_cd">空間インスペクターを閉じる</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · ランドインパクト %4$d</string>
@@ -314,6 +316,7 @@
     <string name="core_notice_inv_rename_folder_failed">インベントリフォルダの名前を変更できませんでした。</string>
     <string name="core_notice_inv_rename_item_failed">インベントリアイテムの名前を変更できませんでした。</string>
     <string name="core_notice_inv_unpin_favorite_failed">お気に入りランドマークのピン留めを解除できませんでした。</string>
+    <string name="core_notice_inv_update_item_permissions_failed">新しいインベントリアイテムにデフォルトの共有権限を適用できませんでした。</string>
     <string name="core_notice_inventory_root_unavailable">インベントリのルートフォルダはまだ利用できません。</string>
     <string name="core_notice_item_already_rezzing">%1$s はすでにレズ中です。</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s はワールド内にレズできません。</string>
@@ -1079,6 +1082,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d アイテムの移動</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="other">%1$s 内 · %2$d 件選択</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">選択項目から新しいフォルダー</string>
     <string name="inventory_bulk_past_copied">コピー済み</string>
     <string name="inventory_bulk_past_deleted">完全に削除しました</string>
     <string name="inventory_bulk_past_detached">デタッチ</string>
@@ -1450,6 +1457,12 @@
     <string name="inventory_undo_renamed">%1$sに名前を変更しました</string>
     <string name="inventory_undo_target_missing">元に戻せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_undo_trashed">%1$sをゴミ箱に移動しました</string>
+    <string name="inventory_ungroup_folder">フォルダーをグループ解除</string>
+    <string name="inventory_ungroup_folder_body">%1$s の直下の内容を %2$s に移動し、%1$s をごみ箱に移動しますか？</string>
+    <string name="inventory_ungroup_folder_confirm">グループ解除</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s は空のためグループ解除する項目がありません。</string>
+    <string name="inventory_ungroup_folder_past">グループ解除済み</string>
+    <string name="inventory_ungroup_folder_verb">グループ解除中</string>
     <string name="inventory_unprotect_folder">フォルダーの保護を解除</string>
     <string name="inventory_window_numbered_title">インベントリ #%1$d</string>
     <string name="link_manager_action_clean_up">整理</string>
@@ -2126,8 +2139,13 @@
     <string name="presence_widget_unread_im_cd_one">未読IM %1$s件</string>
     <string name="presence_widget_unread_im_cd_other">未読IM %1$s件</string>
     <string name="profile_classifieds_load_failed">グリッドからクラシファイドを読み込めませんでした。</string>
+    <string name="profile_im_disconnected_feedback">インスタントメッセージを送信する前にグリッドへ接続してください。</string>
+    <string name="profile_im_offline_queued_feedback">%1$sはオフラインです。メッセージは配信待ちキューに保存されます。</string>
     <string name="profile_load_failed">格子は答えませんでした。</string>
     <string name="profile_notes_load_failed">グリッドからメモを読み込めませんでした。</string>
+    <string name="profile_offer_tp_disconnected_feedback">テレポートの申し出を送信する前にグリッドへ接続してください。</string>
+    <string name="profile_offer_tp_offline_feedback">%1$sはオフラインです。テレポートの申し出を送信できません。</string>
+    <string name="profile_offer_tp_unavailable_state">オフライン中は利用不可</string>
     <string name="profile_open_editor">プロフィール編集画面を開く</string>
     <string name="profile_picks_empty">この住人のピックはまだ読み込まれていません。</string>
     <string name="profile_picks_load_failed">グリッドからピックを読み込めませんでした。</string>

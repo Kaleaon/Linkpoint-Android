@@ -731,7 +731,7 @@
     <string name="offline_outbox_banner_title">Postausgang bereit</string>
     <string name="offline_outbox_build_dialog_edit_title">Vorgemerkten Studio-Bau bearbeiten</string>
     <string name="offline_outbox_build_fee_cap_label">Genehmigtes Upload-Limit (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Remote-Bearbeitungen bei Konflikt überschreiben</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Zuletzt berechnete Upload-Gebühr: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Enthaltene Texturen und PBR-Materialien hochladen</string>
     <string name="offline_outbox_compose_notecard">Neuer Notizkarten-Entwurf</string>
     <string name="offline_outbox_discard_confirm_body">Dieses vorgemerkte Element wird dauerhaft aus dem Offline-Postausgang entfernt.</string>
@@ -783,8 +783,10 @@
     <string name="offline_outbox_status_syncing">Synchronisierung…</string>
     <string name="offline_outbox_sync_error_build_conflict">Änderungen in-world stehen im Konflikt zu diesem Bau.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Upload-Gebühren übersteigen dein genehmigtes L$-Limit. Bearbeite den Eintrag zum Freigeben.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Die Upload-Gebühren (L$%1$d) überschreiten Ihr genehmigtes L$-Limit. Bearbeiten Sie den Eintrag zur Freigabe.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Die vorgemerkte .pfs-Datei konnte nicht gelesen werden.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Bau-Synchronisierung unterbrochen. Erneut versuchen, um ohne Duplikate fortzusetzen.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Sie befinden sich nicht auf der Zielparzelle für diesen eingereihten Bau.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parzellenrechte, Land Impact oder RLVa blockieren diesen Bau.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Du befindest dich nicht in der Zielregion für diesen Bau.</string>
     <string name="offline_outbox_sync_error_generic">Synchronisierung fehlgeschlagen. Versuche es bei stabiler Verbindung erneut.</string>
@@ -1497,8 +1499,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">OAR-Import fehlgeschlagen: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Ausgewähltes OAR-Archiv konnte nicht geöffnet werden</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d Prim (%2$d Archiveinträge) aus %3$s importiert.</item>
-        <item quantity="other">%1$d Prims (%2$d Archiveinträge) aus %3$s importiert.</item>
+        <item quantity="one">%1$d Prim (%2$d Assets geladen) aus %3$s importiert.</item>
+        <item quantity="other">%1$d Prims (%2$d Assets geladen) aus %3$s importiert.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d Prim (%2$d Assets geladen, %3$d übersprungen) aus %4$s importiert.</item>
+        <item quantity="other">%1$d Prims (%2$d Assets geladen, %3$d übersprungen) aus %4$s importiert.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Das Archiv überschreitet das Limit dieses Geräts von %1$s Einträgen.</string>
     <string name="shell_dest_oar_limit_entry_size">Ein Archiveintrag überschreitet das Dateigrößenlimit dieses Geräts von %1$s.</string>
@@ -1848,7 +1854,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_badge_new">NEU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Nicht stören aktiviert</string>
     <string name="shell_notification_bell_security_warning_cd">Sicherheitswarnung ausstehend</string>
-    <string name="shell_notification_center_accept">Annehmen</string>
+    <string name="shell_notification_center_accept_friend">Freundschaft annehmen</string>
+    <string name="shell_notification_center_accept_item">Objekt annehmen</string>
+    <string name="shell_notification_center_accept_teleport">Teleport annehmen</string>
     <string name="shell_notification_center_blocked_unsafe_link">Unsicherer Link blockiert: %1$s</string>
     <string name="shell_notification_center_call_back">Zurückrufen</string>
     <string name="shell_notification_center_clear_read">Klare Lesbarkeit</string>
@@ -1863,17 +1871,22 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_do_not_disturb">Nicht stören</string>
     <string name="shell_notification_center_from">Aus: %1$s</string>
     <string name="shell_notification_center_grant">Zuschuss</string>
+    <string name="shell_notification_center_join_chat">Chat beitreten</string>
+    <string name="shell_notification_center_join_group">Gruppe beitreten</string>
     <string name="shell_notification_center_mark_all_read">Alle als gelesen markieren</string>
     <string name="shell_notification_center_no_notifications_in">Keine Benachrichtigungen in %1$s</string>
     <string name="shell_notification_center_notifications">Meldungen</string>
     <string name="shell_notification_center_ok">OK</string>
     <string name="shell_notification_center_open_external_web_link">Externer Weblink öffnen?</string>
+    <string name="shell_notification_center_open_group_chat">Gruppenchat öffnen</string>
     <string name="shell_notification_center_open_link">Offener Link</string>
     <string name="shell_notification_center_owner">%1$s · Eigentümer: %2$s</string>
     <string name="shell_notification_center_requested">Angefordert: %1$s</string>
     <string name="shell_notification_center_response">Antwort</string>
+    <string name="shell_notification_center_send_teleport">Teleport senden</string>
     <string name="shell_notification_center_show_all">Alle anzeigen</string>
     <string name="shell_notification_center_submit">Einreichung</string>
+    <string name="shell_notification_center_teleport_now">Jetzt teleportieren</string>
     <string name="shell_notification_center_this_link_will_open_in">Dieser Link öffnet sich in Ihrem Gerätebrowser außerhalb von Linkpoint. Überprüfen Sie den Host, bevor Sie fortfahren.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Vollständigen Hinweis-Bildschirm öffnen</string>
     <string name="shell_notification_hub_empty_im">Keine sozialen oder umsetzbaren Hinweise</string>

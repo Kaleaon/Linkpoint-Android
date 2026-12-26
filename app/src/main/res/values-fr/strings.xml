@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Réinitialiser l\'ancrage de surface et replacer le sujet</string>
     <string name="ar_inspector_action_reset_view">Réinitialiser la vue</string>
     <string name="ar_inspector_action_reset_view_cd">Réinitialiser la vue de la caméra orbitale 3D</string>
+    <string name="ar_inspector_action_retry_camera">Activer la caméra</string>
+    <string name="ar_inspector_action_retry_camera_cd">Demander l\'autorisation de la caméra pour activer le mode AR</string>
     <string name="ar_inspector_close_cd">Fermer l\'inspecteur spatial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impact au sol %4$d</string>
@@ -330,6 +332,7 @@
     <string name="core_notice_inv_rename_folder_failed">Impossible de renommer le dossier d\'inventaire.</string>
     <string name="core_notice_inv_rename_item_failed">Impossible de renommer l\'élément d\'inventaire.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Impossible de détacher le repère favori.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Impossible d\'appliquer les autorisations de partage par défaut au nouvel élément d\'inventaire.</string>
     <string name="core_notice_inventory_root_unavailable">Le dossier racine de l\'inventaire n\'est pas encore disponible.</string>
     <string name="core_notice_item_already_rezzing">%1$s est déjà en cours de rez.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s ne peut pas être rezzé dans le monde.</string>
@@ -1137,6 +1140,12 @@
         <item quantity="many">Déplacer les éléments %1$d</item>
         <item quantity="other">Déplacer les éléments %1$d</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Dans %1$s · %2$d élément sélectionné</item>
+        <item quantity="many">Dans %1$s · %2$d éléments sélectionnés</item>
+        <item quantity="other">Dans %1$s · %2$d éléments sélectionnés</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nouveau dossier depuis la sélection</string>
     <string name="inventory_bulk_past_copied">Copié</string>
     <string name="inventory_bulk_past_deleted">Supprimés définitivement</string>
     <string name="inventory_bulk_past_detached">Détachement</string>
@@ -1560,6 +1569,12 @@
     <string name="inventory_undo_renamed">Renommé en %1$s</string>
     <string name="inventory_undo_target_missing">Impossible d\'annuler : l\'élément ou le dossier n\'existe plus.</string>
     <string name="inventory_undo_trashed">%1$s déplacé vers la Corbeille</string>
+    <string name="inventory_ungroup_folder">Dissocier le dossier</string>
+    <string name="inventory_ungroup_folder_body">Déplacer le contenu direct de %1$s vers %2$s et placer %1$s dans la corbeille ?</string>
+    <string name="inventory_ungroup_folder_confirm">Dissocier</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s est vide et ne contient rien à dissocier.</string>
+    <string name="inventory_ungroup_folder_past">Dissocié</string>
+    <string name="inventory_ungroup_folder_verb">dissociation</string>
     <string name="inventory_unprotect_folder">Retirer la protection du dossier</string>
     <string name="inventory_window_numbered_title">Inventaire #%1$d</string>
     <string name="link_manager_action_clean_up">Nettoyer</string>
@@ -2298,8 +2313,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s MI non lu</string>
     <string name="presence_widget_unread_im_cd_other">%1$s MI non lus</string>
     <string name="profile_classifieds_load_failed">Impossible de charger les petites annonces depuis la grille.</string>
+    <string name="profile_im_disconnected_feedback">Connectez-vous à une grille avant d\'envoyer un message instantané.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s est hors ligne. Votre message sera mis en file d\'attente.</string>
     <string name="profile_load_failed">La grille n\'a pas répondu.</string>
     <string name="profile_notes_load_failed">Impossible de charger les notes depuis la grille.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Connectez-vous à une grille avant d\'envoyer une offre de téléportation.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s est hors ligne. Impossible d\'envoyer une offre de téléportation.</string>
+    <string name="profile_offer_tp_unavailable_state">Indisponible hors ligne</string>
     <string name="profile_open_editor">Ouvrir l\'éditeur de profil complet</string>
     <string name="profile_picks_empty">Aucun coup de cœur chargé pour ce résident.</string>
     <string name="profile_picks_load_failed">Impossible de charger les favoris depuis la grille.</string>
