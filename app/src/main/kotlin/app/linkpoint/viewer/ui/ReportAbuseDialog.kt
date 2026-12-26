@@ -213,7 +213,7 @@ fun ReportAbuseDialog(
                 ) {
                     MetadataRow(
                         label = stringResource(R.string.report_abuse_offender_label),
-                        value = offenderDisplay,
+                        value = offenderDisplay.orEmpty(),
                     )
                     if (objectDisplay != null) {
                         MetadataRow(

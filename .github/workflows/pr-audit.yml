@@ -11,8 +11,13 @@ name: PR Conflict & Merge Queue Audit
 #      and `secrets.PR_AUDIT_APP_PRIVATE_KEY` are configured
 #   2. `secrets.BRANCH_UPDATE_TOKEN`
 #   3. `secrets.PR_AUTOMATION_TOKEN`
-#   Fails closed with a single warning when all three are unset so
-#   `GITHUB_TOKEN` never suppresses required `pull_request` workflows; schedules
+#   Fails closed when all three are unset so `GITHUB_TOKEN` never suppresses
+#   required `pull_request` workflows: verifies configured credentials with
+#   non-mutating `--verify-refresh-token`, completes full PR triage and
+#   `GITHUB_STEP_SUMMARY` reporting, and exits 1 on `schedule` runs by default
+#   unless `vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN` is set to `false`
+#   (`pull_request_review` and `workflow_dispatch` with `dry_run: true` stay
+#   non-blocking unless strict mode or `recover_stalled` is requested); schedules
 #   refreshes via two-pass readiness-prioritized recency-fair ordering, bounded
 #   by configurable per-run caps (`vars.PR_AUDIT_MAX_BRANCH_UPDATES`, default 10)
 #   and durable per-PR cooldown (`vars.PR_AUDIT_BRANCH_UPDATE_COOLDOWN_HOURS`,
@@ -128,13 +133,24 @@ jobs:
           AUTO_RECOVER_STALLED_MAX: ${{ vars.PR_AUDIT_AUTO_RECOVER_STALLED_MAX || '3' }}
           AUTO_RECOVER_STALLED_GRACE_MINUTES: ${{ vars.PR_AUDIT_AUTO_RECOVER_STALLED_GRACE_MINUTES || '15' }}
           UNKNOWN_MERGEABLE_RECHECK_MAX: ${{ vars.PR_AUDIT_UNKNOWN_MERGEABLE_RECHECK_MAX || '15' }}
-          REQUIRE_BRANCH_UPDATE_TOKEN: ${{ vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN || 'false' }}
+          PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN: ${{ vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number || '' }}
           INPUT_RECOVER_STALLED: ${{ inputs.recover_stalled }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          RAW_REQUIRE_BRANCH_UPDATE_TOKEN="$(printf '%s' "${PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN:-}" | tr '[:upper:]' '[:lower:]' | xargs)"
+          if [ "${RAW_REQUIRE_BRANCH_UPDATE_TOKEN}" = "true" ]; then
+            REQUIRE_BRANCH_UPDATE_TOKEN="true"
+          elif [ "${RAW_REQUIRE_BRANCH_UPDATE_TOKEN}" = "false" ]; then
+            REQUIRE_BRANCH_UPDATE_TOKEN="false"
+          elif [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
+            REQUIRE_BRANCH_UPDATE_TOKEN="true"
+          else
+            REQUIRE_BRANCH_UPDATE_TOKEN="false"
+          fi
+
           BRANCH_UPDATE_TOKEN=""
           BRANCH_UPDATE_TOKEN_SOURCE="unset"
           if [ "${APP_CONFIGURED:-false}" = "true" ]; then
