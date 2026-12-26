@@ -843,12 +843,28 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Applied visualParams must be non-empty", appliedParams.isNotEmpty())
 
                     for ((wearableType, wearable) in seededWearables) {
-                        val _ =
-                            account.session.saveWearableAsCopy(
+                        // Retain immutable cache snapshots for failure diagnostics only. This setup
+                        // precedes the timed rebake; do not fetch inventory or retry on failure.
+                        val beforeInventory = account.session.inventory.value
+                        try {
+                            val _ =
+                                account.session.saveWearableAsCopy(
+                                    wearableType = wearableType,
+                                    wearable = wearable,
+                                    newName = wearable.name,
+                                )
+                        } catch (e: java.io.IOException) {
+                            val diagnostic = WearableCreationDiagnostic.describe(
+                                before = beforeInventory,
+                                after = account.session.inventory.value,
+                                ownerId = selfId,
                                 wearableType = wearableType,
-                                wearable = wearable,
-                                newName = wearable.name,
+                                expectedName = wearable.name,
+                                capsSettled = account.session.capabilitiesSettled.value,
+                                fetchCapPresent = "FetchInventoryDescendents2" in account.session.capabilities.value,
                             )
+                            throw java.io.IOException("Wearable setup failed: $diagnostic", e)
+                        }
                     }
                     val _ =
                         withTimeout(30_000) {
