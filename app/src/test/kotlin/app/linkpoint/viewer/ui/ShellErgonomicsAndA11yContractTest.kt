@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -531,7 +532,7 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun shellChromePrimitives_enforcesThemeTokensSemanticsAndScrollability() {
         val primitivesSrc = uiFile("ShellChromePrimitives.kt")
-        val stringsShellXml = File(repoRoot(), "app/src/main/res/values/strings_shell.xml").readText()
+        val stringsShellXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml").readText()
 
         val requiredPrimitivesTokens =
             listOf(
