@@ -5281,6 +5281,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
         includePipBoyBrackets = style.showCrtBrackets,
         includeCyberpunkCornerTicks = true,
+        highContrast = look.highContrast,
     )
     return this.then(decorated)
 }

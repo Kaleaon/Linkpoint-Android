@@ -348,10 +348,11 @@ internal fun resolveWorldChatBarCyberpunkTickColor(
     colorScheme: ColorScheme,
     surfaceBackground: Color,
     inputFocused: Boolean,
+    highContrast: Boolean = false,
 ): Color = ColorContrast.ensureMinContrast(
     fg = if (inputFocused) colorScheme.primary else colorScheme.secondary,
     bg = surfaceBackground.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = ColorContrast.chromeFloor(highContrast),
 )
 
 private const val WORLD_CHAT_BAR_GLASS_ALPHA = 0.80f
