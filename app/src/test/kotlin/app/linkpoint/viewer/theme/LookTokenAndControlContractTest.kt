@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -6627,15 +6628,37 @@ class LookTokenAndControlContractTest {
                     border = solidBorder,
                     useDefaultBorder = true,
                 )
-                val expectedTintedStroke = look.borderStroke(
+                // Explicit borders survive the routing decision, then satisfy
+                // contrast on the actual displayed (possibly translucent) surface.
+                val tintedToken = look.borderStroke(
                     color = tintedBorderColor,
                     containerColor = colorStyle.containerColor,
                     clampOpaque = false,
                 )
+                val displayedBackground = colorStyle.containerColor.compositeOver(cs.surface)
+                val expectedTintedStroke = look.borderStroke(
+                    color = (tintedToken.brush as SolidColor).value,
+                    width = tintedToken.width,
+                    containerColor = displayedBackground,
+                    clampOpaque = true,
+                )
+                val expectedSolidStroke = look.borderStroke(
+                    color = (solidBorder.brush as SolidColor).value,
+                    width = solidBorder.width,
+                    containerColor = displayedBackground,
+                    clampOpaque = true,
+                )
                 assertEquals("$tag Metro $preservedRole preserves borderColor style", expectedTintedStroke, colorStyle.border)
                 assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", expectedTintedStroke, colorPolicy.surfaceBorder)
-                assertEquals("$tag Metro $preservedRole preserves SolidColor style", solidBorder, solidStyle.border)
-                assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", solidBorder, solidPolicy.surfaceBorder)
+                assertEquals("$tag Metro $preservedRole preserves SolidColor style", expectedSolidStroke, solidStyle.border)
+                assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", expectedSolidStroke, solidPolicy.surfaceBorder)
+                for (resolved in listOf(colorStyle.border, solidStyle.border)) {
+                    val actualColor = (requireNotNull(resolved).brush as SolidColor).value
+                    assertTrue(
+                        "$tag Metro $preservedRole rendered border must meet 3.0:1 contrast",
+                        ColorContrast.compositedContrastRatio(actualColor, displayedBackground) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
 
             val overlayBorder = look.viewportOverlayBorder
