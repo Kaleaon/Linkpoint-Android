@@ -160,6 +160,12 @@ def _resolve_effective_cache_key(job: dict, step: dict) -> str:
                 f"gradle-config-cache-{key_version}-${{{{ runner.os }}}}-"
                 f"{scope}-import:{include_import}{suffix_part}"
             )
+        if uses == "./.github/actions/setup-ccache":
+            with_cfg = candidate.get("with") or {}
+            profile = str(with_cfg.get("profile") or "").strip()
+            ndk_version = str(with_cfg.get("ndk_version") or "28.2.13676358").strip()
+            native_hash = str(with_cfg.get("native_hash") or "${{ hashFiles('app/src/main/cpp/**') }}").strip()
+            return f"ccache-v2-${{{{ runner.os }}}}-{profile}-ndk-{ndk_version}-{native_hash}"
     return raw_key
 
 
@@ -355,20 +361,65 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             msg="Workflow cache safety contract violations:\n" + "\n".join(errors),
         )
 
+    def test_all_config_cache_restores_are_content_addressed_and_single_setup_gradle_writer_disables_cleanup(
+        self,
+    ) -> None:
+        paths = sorted(
+            list(WORKFLOWS_DIR.glob("*.yml")) + list(WORKFLOWS_DIR.glob("*.yaml"))
+        )
+        workflows = _load_workflows(paths)
+        config_cache_count = 0
+        non_readonly_setup_gradle: list[tuple[str, str, dict]] = []
+
+        for wf_name, wf in sorted(workflows.items()):
+            jobs = wf.get("jobs")
+            if not isinstance(jobs, dict):
+                continue
+            for job_id, job in jobs.items():
+                if not isinstance(job, dict):
+                    continue
+                for step in job.get("steps") or []:
+                    if not isinstance(step, dict):
+                        continue
+                    uses = str(step.get("uses") or "")
+                    with_cfg = step.get("with") or {}
+                    if uses == "./.github/actions/setup-gradle-config-cache":
+                        config_cache_count += 1
+                        with self.subTest(workflow=wf_name, job=job_id):
+                            self.assertEqual(
+                                str(with_cfg.get("key-version") or "v3").strip(),
+                                "v3",
+                            )
+                            self.assertEqual(
+                                str(with_cfg.get("key-suffix") or "").strip(),
+                                "",
+                                f"{wf_name}:{job_id} must omit key-suffix so v3 config-cache keys are content-addressed",
+                            )
+                    elif uses.startswith("gradle/actions/setup-gradle@"):
+                        if with_cfg.get("cache-read-only") is not True:
+                            non_readonly_setup_gradle.append((wf_name, job_id, with_cfg))
+
+        self.assertGreater(config_cache_count, 0)
+        self.assertEqual(
+            [(wf, job) for wf, job, _ in non_readonly_setup_gradle],
+            [("reusable-verify.yml", "app-checks")],
+            "Expected reusable-verify.yml:app-checks to be the sole writable setup-gradle job",
+        )
+        writer_with = non_readonly_setup_gradle[0][2]
+        self.assertEqual(
+            writer_with.get("cache-read-only"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+        self.assertEqual(writer_with.get("cache-cleanup"), "never")
+
     def test_physical_device_lab_isolates_debug_and_benchmark_arm64_ccache_keys(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
         jobs = wf["jobs"]
         expected = {
-            "build-instrumentation-apks": (
-                "ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-"
-                "${{ hashFiles('app/src/main/cpp/**') }}"
-            ),
-            "build-benchmark-apks": (
-                "ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-"
-                "${{ hashFiles('app/src/main/cpp/**') }}"
-            ),
+            "build-instrumentation-apks": "debug-arm64",
+            "build-benchmark-apks": "benchmark-arm64",
         }
-        for job_id, expected_key in expected.items():
+        for job_id, expected_profile in expected.items():
             with self.subTest(job=job_id):
                 steps = jobs[job_id]["steps"]
                 restore_steps = [
@@ -382,8 +433,27 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 ]
                 self.assertEqual(len(restore_steps), 1)
                 self.assertEqual(len(save_steps), 1)
-                self.assertEqual(restore_steps[0]["with"]["key"], expected_key)
-                self.assertEqual(save_steps[0]["with"]["key"], expected_key)
+                self.assertEqual(restore_steps[0]["with"]["profile"], expected_profile)
+                self.assertEqual(
+                    save_steps[0]["with"]["key"],
+                    "${{ steps.restore-ccache.outputs.cache-key }}",
+                )
+
+    def test_emulator_smoke_apk_restores_debug_x86_64_ccache_read_only(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "emulator-smoke-apk.yml"])["emulator-smoke-apk.yml"]
+        steps = wf["jobs"]["build"]["steps"]
+        restore_steps = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
+        ]
+        save_steps = [
+            s for s in steps
+            if _is_cache_save_step(s)
+            and (s.get("with") or {}).get("path") == "~/.cache/ccache"
+        ]
+        self.assertEqual(len(restore_steps), 1)
+        self.assertEqual(restore_steps[0]["with"]["profile"], "debug-x86_64")
+        self.assertEqual(len(save_steps), 0)
 
     def test_synthetic_parallel_job_cache_collision_fails_and_safe_variants_pass(self) -> None:
         colliding_wf = {

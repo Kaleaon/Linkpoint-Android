@@ -2611,12 +2611,20 @@ private fun AdaptiveRailOverflowButton(
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
     val stepPx = with(LocalDensity.current) { 144.dp.toPx() }
-    val chevronTint = cs.primary.copy(alpha = 0.88f)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val resolvedFadeBase = if (isFrosted) cs.surfaceContainerHigh else fadeColor
+    val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+        colorScheme = cs,
+        look = look,
+        surfaceTreatment = surfaceTreatment,
+        fadeColor = resolvedFadeBase,
+        glassEnabled = glassEnabled,
+    )
     val edgeAlpha = when {
         !isFrosted -> 0.94f
         glassEnabled -> 0.32f
@@ -2650,7 +2658,15 @@ private fun AdaptiveRailOverflowButton(
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) {
+            .linkpointFocusRingIndicator(
+                interactionSource = interactionSource,
+                shape = look.navIndicatorShape,
+            )
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+            ) {
                 val _ = scope.launch { scrollState.animateScrollBy(scrollDelta) }
             }
             .testTag(tag),
@@ -2702,6 +2718,7 @@ internal fun DecoratedScrollableShellRail(
     baseWidth: Dp? = null,
     packGeometry: LpPackGeometry? = null,
     shape: Shape = RectangleShape,
+    cornerRadius: Dp? = null,
     border: BorderStroke? = null,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
@@ -2733,6 +2750,7 @@ internal fun DecoratedScrollableShellRail(
         color = color,
         contentColor = contentColor,
         shape = shape,
+        cornerRadius = cornerRadius,
         border = border,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
@@ -2938,6 +2956,7 @@ internal fun ScrollableShellRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight()
+                        .focusGroup()
                         .then(frostedFadeMaskModifier)
                         .verticalScroll(scrollState)
                         .padding(resolvedContentPadding)
@@ -3757,6 +3776,7 @@ internal fun ShellTitleHeading(
     letterSpacing: TextUnit = TextUnit.Unspecified,
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign? = null,
 ) {
     Text(
         text = text,
@@ -3766,6 +3786,7 @@ internal fun ShellTitleHeading(
         letterSpacing = letterSpacing,
         maxLines = maxLines,
         overflow = overflow,
+        textAlign = textAlign,
         modifier = modifier.semantics { heading() },
     )
 }
