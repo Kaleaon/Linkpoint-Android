@@ -4778,7 +4778,7 @@ private fun TerminalWireframeShell(
 }
 
 internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = 20.dp
-internal val LCARS_WORLD_RAIL_MERGE_MAX_WIDTH: Dp = 960.dp
+internal val LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING: Dp = 2.dp
 
 internal data class LcarsWorldChromePolicy(
     val mergeHeaderIntoRail: Boolean,
@@ -4790,24 +4790,58 @@ internal data class LcarsWorldChromePolicy(
 
 /**
  * Resolves World-mode chrome adaptation for [LcarsSplitFrameShell] so all standard phone,
- * foldable, and tablet viewports stay at or above [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION]:
- * - Start-rail viewports merge the top header into the `76.dp` rail on compact-height viewports
- *   or in World mode when [lcarsViewportWidth] is below [LCARS_WORLD_RAIL_MERGE_MAX_WIDTH] (`960.dp`).
- * - Compact-height non-rail phones (such as `320x533dp`) omit the top header in World mode and
- *   host the `48.dp` global-header overflow trigger inside `shell_lcars_bar`.
- * - Wide tablets (`>= 960.dp`, such as `1024x768dp`) and non-World destinations retain the top
- *   LCARS header.
+ * foldable, tablet, and Large Type viewports stay at or above
+ * [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION] (`0.85f`):
+ * - In World mode, projects the unobstructed 3D viewport area fraction with the top bar retained
+ *   from live container width/height, resolved rail width, rail gap, frame horizontal padding,
+ *   and top/bottom bar heights.
+ * - When projected unobstructed area falls below [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION] and
+ *   [ShellCompactHeightPolicy.useStartRail] is true, merges the top header badge and actions
+ *   trigger into the start rail and omits the top bar.
+ * - When projected unobstructed area falls below [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION],
+ *   [ShellCompactHeightPolicy.useStartRail] is false (including tabletop foldables where the
+ *   start rail is suppressed), and [bottomBarAvailable] is true, collapses the top header into
+ *   `shell_lcars_bar`'s `48.dp` overflow trigger and omits the top bar.
+ * - When the IME hides the bottom bar ([bottomBarAvailable] is false), keeps the top header
+ *   visible so global actions remain reachable.
+ * - Non-World destinations keep their full LCARS header unless compact-height start-rail policy
+ *   already merges the header into the rail.
  */
 internal fun resolveLcarsWorldChromePolicy(
     isWorldMode: Boolean,
     compactPolicy: ShellCompactHeightPolicy,
     lcarsViewportWidth: Dp,
+    lcarsViewportHeight: Dp,
+    railWidth: Dp = 76.dp,
+    railGap: Dp = 4.dp,
+    frameHorizontalPadding: Dp = 2.dp,
+    topBarHeight: Dp = if (compactPolicy.isCompactHeight) 48.dp else 50.dp,
+    bottomBarHeight: Dp = 52.dp,
     bottomBarAvailable: Boolean = !compactPolicy.hideBottomBar,
 ): LcarsWorldChromePolicy {
+    val totalArea = lcarsViewportWidth.value * lcarsViewportHeight.value
+    val exceedsChromeBudget = if (totalArea > 0f) {
+        val horizontalChrome = (frameHorizontalPadding * 2) + if (compactPolicy.useStartRail) {
+            railWidth + railGap
+        } else {
+            0.dp
+        }
+        val verticalChrome = topBarHeight + if (!compactPolicy.useStartRail && bottomBarAvailable) {
+            bottomBarHeight
+        } else {
+            0.dp
+        }
+        val projectedViewportWidth = (lcarsViewportWidth.value - horizontalChrome.value).coerceAtLeast(0f)
+        val projectedViewportHeight = (lcarsViewportHeight.value - verticalChrome.value).coerceAtLeast(0f)
+        val projectedFraction = (projectedViewportWidth * projectedViewportHeight) / totalArea
+        projectedFraction < LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION
+    } else {
+        compactPolicy.isCompactHeight
+    }
     val mergeHeaderIntoRail = compactPolicy.useStartRail &&
-        (compactPolicy.isCompactHeight || (isWorldMode && lcarsViewportWidth < LCARS_WORLD_RAIL_MERGE_MAX_WIDTH))
+        (compactPolicy.isCompactHeight || (isWorldMode && exceedsChromeBudget))
     val collapseTopBarIntoBottomBar = isWorldMode && !compactPolicy.useStartRail &&
-        compactPolicy.isCompactHeight && bottomBarAvailable
+        bottomBarAvailable && (compactPolicy.isCompactHeight || exceedsChromeBudget)
     return LcarsWorldChromePolicy(
         mergeHeaderIntoRail = mergeHeaderIntoRail,
         collapseTopBarIntoBottomBar = collapseTopBarIntoBottomBar,
@@ -4873,8 +4907,10 @@ private fun LcarsSplitFrameShell(
     val imeVisible = rememberImeVisible()
     val isWorldMode = state.selectedDestination == NavDestination.WORLD
     val fallbackWindowWidth = rememberWindowWidthDp()
+    val fallbackWindowHeight = rememberWindowHeightDp()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val containerWidth = if (maxWidth != Dp.Infinity && maxWidth > 0.dp) maxWidth else fallbackWindowWidth
+        val containerHeight = if (maxHeight != Dp.Infinity && maxHeight > 0.dp) maxHeight else fallbackWindowHeight
         val lcarsViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: containerWidth
         val spineWidth = rememberAdaptiveRailWidth(
             resolvePackRailBaseWidthForViewport(
@@ -4906,19 +4942,34 @@ private fun LcarsSplitFrameShell(
         val compactPolicy = rememberShellCompactHeightPolicy(state)
         val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
-        val worldChromePolicy = resolveLcarsWorldChromePolicy(
-            isWorldMode = isWorldMode,
-            compactPolicy = compactPolicy,
-            lcarsViewportWidth = lcarsViewportWidth,
-            bottomBarAvailable = showCompactBottomBar,
-        )
-        val mergeHeaderIntoRail = worldChromePolicy.mergeHeaderIntoRail
-        val omitTopBar = worldChromePolicy.omitTopBar
         val frameHorizontalPadding = if (isWorldMode) {
             lcars.worldHeaderHorizontalPadding
         } else {
             lcars.headerHorizontalPadding
         }
+        val worldTopBarHeight = packGeometry.toolbarHeightDp.dp + if (compactPolicy.isCompactHeight) {
+            0.dp
+        } else {
+            panelGap / 2
+        }
+        val worldBottomBarHeight = maxOf(
+            dockBarHeight,
+            SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + (LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING * 2),
+        )
+        val worldChromePolicy = resolveLcarsWorldChromePolicy(
+            isWorldMode = isWorldMode,
+            compactPolicy = compactPolicy,
+            lcarsViewportWidth = lcarsViewportWidth,
+            lcarsViewportHeight = containerHeight,
+            railWidth = spineWidth,
+            railGap = panelGap,
+            frameHorizontalPadding = frameHorizontalPadding,
+            topBarHeight = worldTopBarHeight,
+            bottomBarHeight = worldBottomBarHeight,
+            bottomBarAvailable = showCompactBottomBar,
+        )
+        val mergeHeaderIntoRail = worldChromePolicy.mergeHeaderIntoRail
+        val omitTopBar = worldChromePolicy.omitTopBar
         CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
             Scaffold(
                 containerColor = cs.background,
@@ -4958,7 +5009,7 @@ private fun LcarsSplitFrameShell(
                                     // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                                     contentPadding = PaddingValues(
                                         horizontal = barHorizontalPadding,
-                                        vertical = if (isWorldMode) 2.dp else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                                        vertical = if (isWorldMode) LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
                                     ),
                                     horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
