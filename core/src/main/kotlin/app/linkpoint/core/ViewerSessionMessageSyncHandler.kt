@@ -476,6 +476,7 @@ internal class ViewerSessionMessageSyncHandler(
                         newRegionName = m.regionName,
                         newRegionId = m.regionId,
                     )
+                    onRegionDebugConsoleRegionChangedInternal(m.regionName)
                     refreshSwimmingState()
                     if (activeCircuit != null && selfId != null && sid != null) {
                         activeCircuit.send(Messages.requestRegionInfo(selfId, sid))

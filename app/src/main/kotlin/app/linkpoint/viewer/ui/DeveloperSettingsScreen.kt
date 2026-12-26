@@ -110,6 +110,7 @@ internal fun DeveloperSettingsScreen(
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
 
     var exportFeedback by remember { mutableStateOf<String?>(null) }
+    var showRegionDebugConsoleSheet by remember { mutableStateOf(false) }
 
     fun handleSaveResult(res: BugReportSaveResult) {
         when (res) {
@@ -527,6 +528,21 @@ internal fun DeveloperSettingsScreen(
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.dev_open_grid_console))
                     }
+                    ThemedButton(
+                        onClick = { showRegionDebugConsoleSheet = true },
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = ctx.getString(R.string.region_debug_console_open_cd) }
+                            .testTag("dev_open_region_debug_console_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(LinkpointIcons.System.DebugConsole, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                        Text(stringResource(R.string.region_debug_console_open_btn))
+                    }
 
                     val statusMsg = exportFeedback ?: lastExport
                     if (!statusMsg.isNullOrBlank()) {
@@ -577,5 +593,12 @@ internal fun DeveloperSettingsScreen(
                 }
             }
         }
+    }
+
+    if (showRegionDebugConsoleSheet) {
+        RegionDebugConsoleHostSheet(
+            host = host,
+            onDismiss = { showRegionDebugConsoleSheet = false },
+        )
     }
 }

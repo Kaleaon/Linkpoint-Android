@@ -177,7 +177,6 @@ dependencies {
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.appsearch)
     implementation(libs.androidx.appsearch.platform.storage)
-    implementation(libs.androidx.appsearch.local.storage)
     annotationProcessor(libs.androidx.appsearch.compiler)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.credentials)

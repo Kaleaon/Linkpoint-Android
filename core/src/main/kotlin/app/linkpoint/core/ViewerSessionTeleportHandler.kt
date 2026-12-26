@@ -3180,6 +3180,15 @@ internal class ViewerSessionTeleportHandler(
                     val url = data["URL"]?.toString().orEmpty()
                     onLoadUrl(objectName, objectId, ownerId, ownerIsGroup, message, url)
                 }
+
+                "SimConsoleResponse" -> {
+                    val responseText = e.bodyString
+                        ?: (e.rawBody as? Map<*, *>)?.get("body")?.toString()
+                        ?: e.rawBody?.toString()
+                    if (responseText != null) {
+                        onSimConsoleResponseInternal(responseText)
+                    }
+                }
             }
         }
     }

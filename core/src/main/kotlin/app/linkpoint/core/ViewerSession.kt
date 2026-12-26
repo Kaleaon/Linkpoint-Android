@@ -1137,6 +1137,26 @@ class ViewerSession(
     fun clearAllScriptDebug() {
         _scriptDebugState.value = scriptDebugStore.clearAll()
     }
+
+    internal val regionDebugConsoleStore = RegionDebugConsoleStore()
+    internal val _regionDebugConsoleState = MutableStateFlow(RegionDebugConsoleState())
+
+    /** Bounded, region-scoped transcript and command history for the Region Debug Console (`SimConsoleAsync` / `SimConsole`). */
+    val regionDebugConsoleState: StateFlow<RegionDebugConsoleState> = _regionDebugConsoleState
+
+    /** Returns the active simulator console capability advertised by the current region. */
+    fun activeSimConsoleCapability(): RegionDebugConsoleCapability = activeSimConsoleCapabilityInternal()
+
+    /** True when the current region advertises `SimConsoleAsync` or legacy `SimConsole`. */
+    fun hasSimConsoleCapability(): Boolean = activeSimConsoleCapability() != RegionDebugConsoleCapability.NONE
+
+    /** Sends a simulator console command via `SimConsoleAsync` (falling back to synchronous `SimConsole`). */
+    suspend fun sendRegionDebugConsoleCommand(command: String): Boolean = sendRegionDebugConsoleCommandInternal(command)
+
+    /** Clears the Region Debug Console transcript while preserving command history and region context. */
+    fun clearRegionDebugConsole() {
+        _regionDebugConsoleState.value = regionDebugConsoleStore.clearTranscript()
+    }
     internal val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
     /** Pending Second Life Experience permission requests (UDP `ScriptQuestion` with `Experience.ExperienceID`). */
