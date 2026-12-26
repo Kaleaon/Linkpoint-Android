@@ -3,9 +3,12 @@ package app.linkpoint.viewer
 import app.linkpoint.core.CrowdDietDetachBatchResult
 import app.linkpoint.core.CrowdDietDetachTarget
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TryOnAttachmentRecord
 import app.linkpoint.core.TryOnBlockedSlot
+import app.linkpoint.core.TryOnOutfitSandbox
 import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.TryOnRevertResult
+import app.linkpoint.core.TryOnUnresolvedItem
 import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.AttachmentScriptEntry
 import app.linkpoint.core.model.ScriptResourceSummary
@@ -38,6 +41,8 @@ class CrowdDietControllerTest {
         val rlvaBlockedItemIds = mutableSetOf<UUID>()
         var currentComplexity: AvatarComplexityReport? = null
         var capturedSnapshots = 0
+        var shedCalls = 0
+        val excludedSnapshotItemIds = mutableSetOf<UUID>()
         var lastShedTargets: List<CrowdDietDetachTarget> = emptyList()
         var lastRestoreSnapshot: TryOnOutfitSnapshot? = null
         var lastRestoreAttachmentIds: Set<UUID>? = null
@@ -56,7 +61,15 @@ class CrowdDietControllerTest {
                 cofTargetIds = emptySet(),
                 wearableOrderDescriptions = emptyMap(),
                 wearablesBySlot = emptyMap(),
-                attachmentsByItemId = emptyMap(),
+                attachmentsByItemId = complexityReport?.attachments.orEmpty().mapNotNull { attachment ->
+                    val itemId = attachment.attachItemId?.takeUnless { it in excludedSnapshotItemIds } ?: return@mapNotNull null
+                    itemId to TryOnAttachmentRecord(
+                        itemId = itemId,
+                        name = attachment.displayName.orEmpty(),
+                        pointId = attachment.attachmentPoint,
+                        pointLabel = TryOnOutfitSandbox.formatAttachmentPointLabel(attachment.attachmentPoint),
+                    )
+                }.toMap(),
                 totalArcScore = complexityReport?.score,
             )
         }
@@ -66,6 +79,7 @@ class CrowdDietControllerTest {
         override fun isDetachBlockedByRlva(itemId: UUID?, localId: Long?, pointId: Int): String? = if (itemId != null && itemId in rlvaBlockedItemIds) "RLVa @detach=n" else null
 
         override suspend fun shedAttachments(targets: List<CrowdDietDetachTarget>): CrowdDietDetachBatchResult {
+            shedCalls++
             lastShedTargets = targets
             return nextShedResult?.invoke(targets) ?: CrowdDietDetachBatchResult(
                 detachedItemIds = targets.mapNotNull { it.itemId }.toSet(),
@@ -268,6 +282,76 @@ class CrowdDietControllerTest {
         assertFalse(controller.state.value.active)
         assertNull(controller.state.value.baseline)
         assertTrue(controller.state.value.shedItems.isEmpty())
+    }
+
+    @Test
+    fun localOnlyAndMissingSnapshotAttachmentsAreNeverAutoShed() = runTest {
+        val original = sampleComplexityReport()
+        val localOnly = original.copy(
+            attachments = original.attachments.map { it.copy(attachItemId = null) },
+        )
+        val gateway = FakeCrowdDietGateway()
+        val controller = CrowdDietController(gateway)
+
+        val plan = controller.buildPlan(CrowdDietPreset.UNDER_80K_ARC, localOnly)
+        assertTrue(plan.exceedsCrowdThreshold)
+        assertTrue(plan.candidatesToShed.isEmpty())
+        assertFalse(controller.startCrowdDiet(complexityReport = localOnly).started)
+        assertTrue(gateway.lastShedTargets.isEmpty())
+        assertTrue(controller.state.value.lastNoticeIsError)
+
+        // A report may contain a stable-looking item ID that is missing from the fresh
+        // self snapshot. It must not be detached based solely on display complexity data.
+        gateway.excludedSnapshotItemIds += original.attachments.mapNotNull { it.attachItemId }
+        assertFalse(controller.startCrowdDiet(complexityReport = original).started)
+        assertTrue(gateway.lastShedTargets.isEmpty())
+        assertFalse(controller.state.value.active)
+        assertTrue(controller.state.value.lastNoticeIsError)
+    }
+
+    @Test
+    fun repeatedStartCapturesNewlyWornAttachmentAndPartialRestoreRetainsRecord() = runTest {
+        val firstItem = sampleComplexityReport().attachments.first()
+        val firstId = requireNotNull(firstItem.attachItemId)
+        val secondItem = sampleComplexityReport().attachments[1]
+        val secondId = requireNotNull(secondItem.attachItemId)
+        val firstReport = sampleComplexityReport().copy(
+            score = 125_000,
+            attachments = listOf(firstItem),
+        )
+        val secondReport = firstReport.copy(
+            score = 115_000,
+            attachments = listOf(secondItem),
+        )
+        val gateway = FakeCrowdDietGateway()
+        val controller = CrowdDietController(gateway)
+        assertTrue(controller.startCrowdDiet(complexityReport = firstReport).started)
+        assertTrue(controller.startCrowdDiet(complexityReport = secondReport).started)
+        assertEquals(2, gateway.capturedSnapshots)
+        assertEquals(setOf(firstId, secondId), controller.state.value.shedItemIds)
+        assertEquals(setOf(firstId, secondId), controller.state.value.baseline?.attachmentsByItemId?.keys)
+
+        // The renderer may still report the previously shed item until the next simulator update.
+        // Repeated Start must not send a second detach or lose the original restore point.
+        assertFalse(controller.startCrowdDiet(complexityReport = firstReport).started)
+        assertEquals(3, gateway.capturedSnapshots)
+        assertEquals(2, gateway.shedCalls)
+
+        gateway.nextRestoreResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            unresolvedItems = listOf(TryOnUnresolvedItem(secondId, secondItem.displayName.orEmpty())),
+        )
+        val partial = controller.restoreOutfit()
+        assertFalse(partial.isFullRevert)
+        assertEquals(setOf(firstId, secondId), gateway.lastRestoreAttachmentIds)
+        assertEquals(setOf(secondId), controller.state.value.shedItemIds)
+        assertNotNull(controller.state.value.baseline?.attachmentsByItemId?.get(secondId))
+        assertTrue(controller.state.value.active)
+
+        gateway.nextRestoreResult = TryOnRevertResult(restoredAttachmentCount = 1)
+        assertTrue(controller.restoreOutfit().isFullRevert)
+        assertEquals(setOf(secondId), gateway.lastRestoreAttachmentIds)
+        assertFalse(controller.state.value.active)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

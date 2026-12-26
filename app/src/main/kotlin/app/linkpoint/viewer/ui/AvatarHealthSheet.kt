@@ -1049,6 +1049,8 @@ internal fun AvatarHealthCrowdDietCard(
                         crowdDietState.shedCount,
                     )
                 }
+            } else if (plan.candidatesToShed.isEmpty() && plan.exceedsSelectedTarget) {
+                stringResource(R.string.crowd_diet_notice_no_reversible_items)
             } else if (plan.candidatesToShed.isEmpty()) {
                 stringResource(
                     R.string.crowd_diet_preview_on_target,

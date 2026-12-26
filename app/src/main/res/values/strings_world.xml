@@ -229,6 +229,7 @@
     <string name="crowd_diet_card_description">Shed heavy non-HUD items before crowded venues. Restore anytime.</string>
     <string name="crowd_diet_card_title">Crowd Diet</string>
     <string name="crowd_diet_notice_already_light">Already within the selected Crowd Diet target.</string>
+    <string name="crowd_diet_notice_no_reversible_items">No more attachments can be safely shed and restored. Keep the remaining items attached.</string>
     <string name="crowd_diet_notice_not_connected">Connect to Second Life before using Crowd Diet.</string>
     <string name="crowd_diet_notice_restored">Outfit restored from Crowd Diet.</string>
     <string name="crowd_diet_notice_rlva_blocked_restore">RLVa blocked restoring: %1$s</string>
