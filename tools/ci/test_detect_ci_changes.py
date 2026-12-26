@@ -1382,7 +1382,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "wear": True,
                         "filament_matc": False,
                         "app_build": True,
-                        "app_instrumentation": False,
+                        "app_instrumentation": True,
                         "import_build": True,
                         "benchmarks": True,
                         "opensim": False,
@@ -1414,6 +1414,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "opensim": False,
             },
         )
+        self.assertFalse(test_flags["app_instrumentation"])
+
+        doc_flags = detector.classify_changed_files(["wear-contract/README.md"])
+        self.assertEqual(doc_flags, detector.ALL_FALSE_FLAGS)
+
+        non_gradle_flags = detector.classify_changed_files(["wear-contract/build.gradle.bak"])
+        self.assertFalse(non_gradle_flags["app_instrumentation"])
 
     def test_format_job_summary_for_wear_test_and_lint(self) -> None:
         enabled_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
@@ -4504,6 +4511,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             cls.REPO_ROOT / "viewer-data/src/main/kotlin",
             cls.REPO_ROOT / "media-audio/src/main/kotlin",
             cls.REPO_ROOT / "viewer-host/src/main/kotlin",
+            cls.REPO_ROOT / "wear-contract/src/main/kotlin",
         )
         return cls._index_kotlin_roots(kotlin_roots)
 
@@ -4644,6 +4652,36 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
     _STABILITY_FILE_ARG_RE = re.compile(
         r"((?:(?:isolated\s*\.\s*)?rootProject\s*\.\s*|rootProjectDir\s*\.\s*))?(?:(?:layout\s*\.\s*)?projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
     )
+    _RUNTIME_PROJECT_DEP_RE = re.compile(
+        r'\b(?:api|implementation|runtimeOnly)\s*\(\s*project\(\s*":([a-z0-9-]+)"\s*\)\s*\)',
+    )
+    _GRADLE_TOKEN_RE = re.compile(
+        r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*',
+    )
+
+    @classmethod
+    def _collect_transitive_runtime_modules(cls, root_module: str) -> set[str]:
+        discovered: set[str] = set()
+        queue: list[str] = [root_module]
+        visited: set[str] = set()
+        while queue:
+            module = queue.pop(0)
+            if module in visited:
+                continue
+            visited.add(module)
+            gradle_file = cls.REPO_ROOT / module / "build.gradle.kts"
+            if not gradle_file.is_file():
+                continue
+            text = cls._GRADLE_TOKEN_RE.sub(
+                lambda match: "" if match.group(0).startswith(("//", "/*")) else match.group(0),
+                gradle_file.read_text(encoding="utf-8"),
+            )
+            for match in cls._RUNTIME_PROJECT_DEP_RE.finditer(text):
+                dep_module = match.group(1)
+                if dep_module not in discovered:
+                    discovered.add(dep_module)
+                    queue.append(dep_module)
+        return discovered
 
     @classmethod
     def _extract_balanced_call_body(cls, text: str, open_paren_index: int) -> str:
@@ -4881,6 +4919,31 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
         )
         self.assertEqual(proc_flag.returncode, 0, msg=proc_flag.stderr)
         self.assertEqual(proc_flag.stdout.strip(), "true")
+
+    def test_transitive_app_runtime_library_modules_trigger_app_instrumentation(self) -> None:
+        runtime_modules = self._collect_transitive_runtime_modules("app")
+        self.assertIn("core", runtime_modules)
+        self.assertIn("wear-contract", runtime_modules)
+
+        for module in sorted(runtime_modules):
+            build_script_path = f"{module}/build.gradle.kts"
+            with self.subTest(module=module, path=build_script_path):
+                flags = detector.classify_changed_files([build_script_path])
+                self.assertTrue(
+                    flags["app_instrumentation"],
+                    f"Expected {build_script_path} to set app_instrumentation=True; got {flags}",
+                )
+
+            if module == "core":
+                main_sample_path = "core/src/main/kotlin/app/linkpoint/core/Example.kt"
+            else:
+                main_sample_path = f"{module}/src/main/kotlin/Example.kt"
+            with self.subTest(module=module, path=main_sample_path):
+                flags = detector.classify_changed_files([main_sample_path])
+                self.assertTrue(
+                    flags["app_instrumentation"],
+                    f"Expected {main_sample_path} to set app_instrumentation=True; got {flags}",
+                )
 
 
 if __name__ == "__main__":
