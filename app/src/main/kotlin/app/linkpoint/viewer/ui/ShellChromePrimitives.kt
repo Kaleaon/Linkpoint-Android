@@ -172,6 +172,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
@@ -1628,10 +1629,8 @@ internal data class ShellChromeState(
         host.openSettingsRequested.value = true
         onSelectDestination(NavDestination.MORE)
     },
-    val visibleAllDestinations: List<NavDestination> = NavDestination.ALL_ITEMS,
-    val visibleCompactDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
-    val visibleCompactPivotDestinations: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
     val dockedDestination: NavDestination? = null,
+    val navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
@@ -2001,9 +2000,14 @@ internal fun ShellTabBadge(
     )
 
     ThemedSurface(
+        // A functional count must render the calibrated pair, not a decorative glass/card fill.
+        role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
         containerColor = badgeColors.container,
         contentColor = badgeColors.content,
+        applySurfaceTreatment = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .testTag(testTag)
@@ -3805,9 +3809,13 @@ internal fun resolveMetroOverflowDestinations(
 internal fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean,
-    visiblePivotDestinations: List<NavDestination> = state.visibleCompactPivotDestinations,
+    visiblePivotDestinations: List<NavDestination>? = null,
 ): List<OverflowMenuAction> {
-    val secondaryDestinations = resolveMetroOverflowDestinations(visiblePivotDestinations)
+    val secondaryDestinations = if (visiblePivotDestinations != null) {
+        resolveMetroOverflowDestinations(visiblePivotDestinations)
+    } else {
+        state.navLayout.overflowItems
+    }
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
     val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)

@@ -152,7 +152,7 @@ class NavigationRecoveryComposeRobolectricTest {
                     onLogout = {},
                     selectedDestination = NavDestination.WORLD,
                     onSelectDestination = { selected += it },
-                    visibleCompactPivotDestinations = pivotWithoutInventory,
+                    navLayout = NavigationLayoutProjection(pivotItems = pivotWithoutInventory),
                 )
                 val actions = metroOverflowMenuActions(
                     state = state,

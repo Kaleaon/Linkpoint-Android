@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -158,7 +159,9 @@ enum class NavDestination(
      * - Projects [RADAR] to [FRIENDS] when [FRIENDS] is visible.
      * - Otherwise falls back to [MORE] when visible, or to the first item in [visibleCompactItems].
      */
-    fun compactSelection(visibleCompactItems: List<NavDestination>): NavDestination = when {
+    fun compactSelection(
+        visibleCompactItems: List<NavDestination> = COMPACT_ITEMS,
+    ): NavDestination = when {
         this in visibleCompactItems -> this
         this == RADAR && FRIENDS in visibleCompactItems -> FRIENDS
         MORE in visibleCompactItems -> MORE
@@ -242,6 +245,19 @@ data class NavigationBarConfig(
 
     /** Returns `true` when [destination] may be hidden in the navigation customization UI. */
     fun canHide(destination: NavDestination): Boolean = !destination.isPinnedRecovery
+
+    /** Builds the immutable [NavigationLayoutProjection] consumed by all layout-pack shells. */
+    fun toLayoutProjection(): NavigationLayoutProjection {
+        val wide = visibleAllItems
+        val compact = visibleCompactItems
+        val pivot = visibleCompactPivotItems
+        return NavigationLayoutProjection(
+            compactItems = compact,
+            wideItems = wide,
+            pivotItems = pivot,
+            overflowItems = wide.filterNot { it in pivot },
+        )
+    }
 
     /** Projects this configuration into ordered rows for navigation customization UIs. */
     fun toCustomizationRows(): List<NavigationCustomizationRow> {
@@ -363,6 +379,48 @@ internal fun moveNavDestination(
     val moved = reordered.removeAt(safeFrom)
     reordered.add(safeTo, moved)
     return normalizeNavigationConfig(order = reordered, hidden = normalized.hidden)
+}
+
+/**
+ * Immutable navigation destination projection consumed by all 21 Linkpoint layout-pack shells,
+ * Zen exit previews, Metro overflow menus, and shared wide-rail fit solvers.
+ */
+@Immutable
+data class NavigationLayoutProjection(
+    val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    val wideItems: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val pivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
+    val overflowItems: List<NavDestination> = wideItems.filterNot { it in pivotItems },
+) {
+    /**
+     * Resolves which destination should be highlighted in compact bottom bars for [destination]:
+     * prefers [destination] directly when visible in [compactItems], then its canonical compact
+     * parent ([NavDestination.compactSelection]), then [NavDestination.MORE] if visible, and
+     * finally the first visible compact item so active selection is never lost.
+     */
+    fun compactSelectionFor(destination: NavDestination): NavDestination =
+        destination.compactSelection(compactItems)
+
+    companion object {
+        val DEFAULT: NavigationLayoutProjection = NavigationLayoutProjection()
+    }
+}
+
+/**
+ * Pure helper that advances or rewinds a compact [NavDestination] within [items] (clamped to bounds),
+ * projecting wide-only destinations through [NavDestination.compactSelection] when not directly visible.
+ */
+internal fun stepCompactDestination(
+    current: NavDestination,
+    step: Int,
+    items: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+): NavDestination {
+    if (items.isEmpty() || step == 0) return current
+    val compactCurrent = current.compactSelection(items)
+    val currentIndex = items.indexOf(compactCurrent)
+    if (currentIndex < 0) return items.first()
+    val targetIndex = (currentIndex + step).coerceIn(0, items.lastIndex)
+    return items[targetIndex]
 }
 
 /**
