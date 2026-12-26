@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,12 +25,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
@@ -239,6 +244,158 @@ class LayoutInvariantCheckerRobolectricTest {
         assertTrue(
             "Expected HORIZONTAL_OVERFLOW when Popup root is wider than viewportWidthDp, got: $violations",
             overflowViolations.any { it.detail.contains("popup surface root wider than viewport") },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun overlayMatrixHostDetectsSiblingOverlapOnInlineOverlay() {
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "inline_overlap_regression",
+                config = OverlayMatrixConfig(
+                    name = "inline_overlap_regression",
+                    viewportWidthDp = 360f,
+                    viewportHeightDp = 800f,
+                ),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .size(120.dp, 48.dp)
+                            .clickable(role = Role.Button, onClick = {})
+                            .testTag("inline_overlap_first"),
+                    ) {
+                        Text("Confirm")
+                    }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 24.dp)
+                            .size(120.dp, 48.dp)
+                            .clickable(role = Role.Button, onClick = {})
+                            .testTag("inline_overlap_second"),
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "inline_overlap_regression",
+            surfaceDisplayName = "Inline Overlap Regression",
+            configName = "inline_overlap_regression",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+
+        val overlapViolations = violations.filter { it.rule == LayoutInvariantRule.SIBLING_OVERLAP }
+        assertTrue(
+            "Expected SIBLING_OVERLAP inside OverlayMatrixHost inline overlay, got: $violations",
+            overlapViolations.any {
+                it.nodeDescriptor.contains("inline_overlap_first") &&
+                    it.nodeDescriptor.contains("inline_overlap_second")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun overlayMatrixHostDetectsPrimaryVerticalScrollCollapseOnInlineOverlay() {
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "inline_scroll_collapse_regression",
+                config = OverlayMatrixConfig(
+                    name = "inline_scroll_collapse_regression",
+                    viewportWidthDp = 360f,
+                    viewportHeightDp = 800f,
+                ),
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(760.dp)
+                            .testTag("inline_oversized_header"),
+                    ) {
+                        Text("Oversized Header")
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("inline_collapsed_scroll_body"),
+                    ) {
+                        items(12) { idx ->
+                            Text(
+                                text = "Scrollable Row $idx",
+                                modifier = Modifier.height(48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "inline_scroll_collapse_regression",
+            surfaceDisplayName = "Inline Scroll Collapse Regression",
+            configName = "inline_scroll_collapse_regression",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+
+        val collapsedViolations = violations.filter { it.rule == LayoutInvariantRule.COLLAPSED_NODE }
+        assertTrue(
+            "Expected COLLAPSED_NODE for primary vertical scroll container inside OverlayMatrixHost, got: $violations",
+            collapsedViolations.any { it.nodeDescriptor == "tag='inline_collapsed_scroll_body'" },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun standaloneDialogRootRespectsConfigCheckMidWordWrap() {
+        composeRule.setContent {
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .testTag("standalone_dialog_narrow_box"),
+                ) {
+                    Text(
+                        text = "Configuration",
+                        style = TextStyle(fontSize = 18.sp, lineHeight = 22.sp),
+                        modifier = Modifier.testTag("standalone_dialog_mid_word_text"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val config = FormFactorMatrixConfig(
+            name = "standalone_dialog_mid_word_wrap_360dp_1.5x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 1.5f,
+        )
+        assertTrue(
+            "Expected FormFactorMatrixConfig.checkMidWordWrap to default true at 360dp 1.5x",
+            config.checkMidWordWrap,
+        )
+
+        val violations = LayoutInvariantChecker.collectViolationsForStandaloneRoot(
+            composeRule = composeRule,
+            screenId = "standalone_dialog_mid_word_wrap",
+            screenDisplayName = "Standalone Dialog Mid-Word Wrap",
+            config = config,
+        )
+        assertTrue(
+            "Expected TEXT_MID_WORD_WRAP on standalone Dialog root when config.checkMidWordWrap=true, got: $violations",
+            violations.any { it.rule == LayoutInvariantRule.TEXT_MID_WORD_WRAP },
         )
     }
 }

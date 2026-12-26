@@ -125,7 +125,7 @@ internal fun ChatEmojiPickerSheet(
         ViewportBoundedSheetBody(
             modifier = Modifier.padding(vertical = density.compactSpacing),
             horizontalPadding = density.cardPadding,
-            verticalSpacing = density.listSpacing,
+            verticalSpacing = density.compactSpacing,
             header = {
                 // Search input
                 ThemedTextField(

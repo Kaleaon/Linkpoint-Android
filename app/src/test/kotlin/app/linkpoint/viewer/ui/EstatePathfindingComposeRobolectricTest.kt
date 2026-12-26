@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -32,12 +37,17 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -45,6 +55,105 @@ class EstatePathfindingComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @After
+    fun resetFontScale() {
+        RuntimeEnvironment.setFontScale(1.0f)
+    }
+
+    private fun assertPhoneStressInvariants(
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScale: Float,
+    ) {
+        RuntimeEnvironment.setFontScale(fontScale)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = true,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 3),
+                linksets = listOf(
+                    PathfindingLinkset(
+                        objectId = floorId,
+                        name = "Courtyard Stone Floor",
+                        ownerId = ownerId,
+                        landImpact = 4,
+                        useType = PathfindingLinksetUseType.WALKABLE,
+                        walkability = PathfindingWalkability(100, 100, 100, 100),
+                    ),
+                    PathfindingLinkset(
+                        objectId = wallId,
+                        name = "Tavern Timber Wall",
+                        ownerId = ownerId,
+                        landImpact = 12,
+                        useType = PathfindingLinksetUseType.STATIC_OBSTACLE,
+                    ),
+                ),
+                terrainWalkability = PathfindingWalkability(100, 90, 80, 70),
+                characters = listOf(
+                    PathfindingCharacter(
+                        objectId = highCpuCharId,
+                        name = "Guard NPC",
+                        ownerId = ownerId,
+                        cpuTimeUs = 1850.0,
+                        isHorizontal = false,
+                        length = 1.8f,
+                        radius = 0.4f,
+                        location = Vec3(128f, 128f, 25f),
+                        localId = 202L,
+                    ),
+                ),
+            ),
+            knownNames = mapOf(ownerId to "Aria Vance"),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalDensity provides Density(baseDensity.density, fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            EstatePathfindingTabContent(
+                                host = app.host,
+                                isConnected = true,
+                                disconnectedMsg = "Disconnected",
+                                onStatus = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "estate_pathfinding",
+            surfaceDisplayName = "Estate Pathfinding",
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            fontScale = fontScale,
+        )
+        assertTrue(
+            "Expected zero layout invariant violations for $configName, got:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
 
     private val ownerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val floorId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
@@ -258,5 +367,38 @@ class EstatePathfindingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("pathfinding_linkset_edit_$floorId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun estatePathfindingPassesPhone320dpInvariants() {
+        assertPhoneStressInvariants(
+            configName = "estate_pathfinding_phone_320dp",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            fontScale = 1.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun estatePathfindingPassesPhone360dpFontScale1_5xInvariants() {
+        assertPhoneStressInvariants(
+            configName = "estate_pathfinding_phone_360dp_1.5x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun estatePathfindingPassesPhone360dpFontScale2_0xInvariants() {
+        assertPhoneStressInvariants(
+            configName = "estate_pathfinding_phone_360dp_2.0x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 2.0f,
+        )
     }
 }

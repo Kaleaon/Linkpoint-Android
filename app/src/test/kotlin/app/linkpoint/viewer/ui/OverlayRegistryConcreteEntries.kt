@@ -34,6 +34,10 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.LandStatReportState
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.core.model.RegionDebugConsoleCapability
+import app.linkpoint.core.model.RegionDebugConsoleEntry
+import app.linkpoint.core.model.RegionDebugConsoleEntryKind
+import app.linkpoint.core.model.RegionDebugConsoleState
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportSessionState
@@ -42,8 +46,10 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.PoseAnimExportOptions
+import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
+import app.linkpoint.core.scene.SpatialPinColor
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
@@ -55,6 +61,7 @@ import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.viewer.CrowdReadinessLevel
 import app.linkpoint.viewer.CrowdReadinessThresholds
 import app.linkpoint.viewer.DisconnectNotice
+import app.linkpoint.viewer.PendingSpatialPinImport
 import app.linkpoint.viewer.PendingUriAgentAction
 import app.linkpoint.viewer.PreTeleportOrigin
 import app.linkpoint.viewer.PreTeleportReadinessPrompt
@@ -2104,6 +2111,161 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onExportRegionPack = {},
                     onEdit = {},
                     onDelete = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 100c. SpatialPinSheets.kt#SpatialPinEditorSheet
+        ConcreteOverlayEntry(
+            surfaceId = "spatial_pin_editor_sheet",
+            displayName = "Spatial Pin Editor Sheet",
+            relativeFilePath = "SpatialPinSheets.kt",
+            composableSymbol = "SpatialPinEditorSheet",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "spatial_pin_editor_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                SpatialPinEditorSheet(
+                    existingPin = SpatialPin(
+                        id = OverlayFixtureFactory.OBJECT_ID,
+                        gridScope = "secondlife",
+                        regionName = "Ahern",
+                        x = 128f,
+                        y = 128f,
+                        z = 24f,
+                        title = "Ahern Fountain Overlook",
+                        note = "Great golden-hour lighting for portraits.",
+                        category = SpatialPinCategory.PHOTO_SPOT,
+                        color = SpatialPinColor.CYAN,
+                    ),
+                    regionName = "Ahern",
+                    x = 128f,
+                    y = 128f,
+                    z = 24f,
+                    gridKey = "secondlife",
+                    onSave = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 100d. SpatialPinSheets.kt#UriSpatialPinImportSheet
+        ConcreteOverlayEntry(
+            surfaceId = "uri_spatial_pin_import_sheet",
+            displayName = "URI Spatial Pin Import Sheet",
+            relativeFilePath = "SpatialPinSheets.kt",
+            composableSymbol = "UriSpatialPinImportSheet",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "uri_spatial_pin_import_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                UriSpatialPinImportSheet(
+                    pending = PendingSpatialPinImport(
+                        pins = listOf(
+                            SharedSpatialPinEntry(
+                                regionName = "Ahern",
+                                x = 128f,
+                                y = 128f,
+                                z = 25f,
+                                title = "Welcome Arch",
+                                note = "Meet here for the grid tour.",
+                                category = SpatialPinCategory.LANDMARK,
+                                color = SpatialPinColor.VIOLET,
+                            ),
+                        ),
+                        packTitle = "Ahern Tour",
+                        sourceLabel = "Nearby Chat",
+                    ),
+                    onConfirmImport = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 100e. ChatEmojiPickerSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "chat_emoji_picker_sheet",
+            displayName = "Chat Emoji Picker Sheet",
+            relativeFilePath = "ChatEmojiPickerSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "chat_emoji_picker_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                ChatEmojiPickerSheet(
+                    recentShortcodes = listOf(":smile:", ":wave:", ":sparkles:"),
+                    onSelectEmoji = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 100f. MaterialEditorDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "material_editor_dialog",
+            displayName = "Material Editor Dialog",
+            relativeFilePath = "MaterialEditorDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "material_editor_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                MaterialEditorDialog(
+                    host = host,
+                    mode = MaterialEditMode.Create(folderId = OverlayFixtureFactory.SELF_ID),
+                    onSaved = { _, _ -> },
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 100g. ParcelBudgetInspectorSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "parcel_budget_inspector_sheet",
+            displayName = "Parcel Budget Inspector Sheet",
+            relativeFilePath = "ParcelBudgetInspectorSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "parcel_budget_inspector_content",
+            content = { host ->
+                ParcelBudgetInspectorSheet(
+                    host = host,
+                    onFocusObject = {},
+                    onInspectObject = {},
+                    onClose = {},
+                )
+            },
+        ),
+        // 100h. RegionDebugConsoleSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "region_debug_console_sheet",
+            displayName = "Region Debug Console Sheet",
+            relativeFilePath = "RegionDebugConsoleSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "region_debug_console_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                RegionDebugConsoleSheet(
+                    state = RegionDebugConsoleState(
+                        entries = listOf(
+                            RegionDebugConsoleEntry(
+                                id = 1L,
+                                kind = RegionDebugConsoleEntryKind.COMMAND,
+                                text = "get sim_stats",
+                                timestampMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                                regionName = "Ahern",
+                            ),
+                            RegionDebugConsoleEntry(
+                                id = 2L,
+                                kind = RegionDebugConsoleEntryKind.RESPONSE,
+                                text = "FPS=45.0 TimeDilation=1.00 Agents=12",
+                                timestampMs = OverlayFixtureFactory.BASE_EPOCH_MS + 1_000L,
+                                regionName = "Ahern",
+                            ),
+                        ),
+                        commandHistory = listOf("get sim_stats"),
+                        regionName = "Ahern",
+                        pendingCommand = false,
+                    ),
+                    regionName = "Ahern",
+                    isConnected = true,
+                    canManageEstate = true,
+                    capability = RegionDebugConsoleCapability.SIM_CONSOLE_ASYNC,
+                    onSendCommand = {},
+                    onClear = {},
                     onDismiss = {},
                 )
             },

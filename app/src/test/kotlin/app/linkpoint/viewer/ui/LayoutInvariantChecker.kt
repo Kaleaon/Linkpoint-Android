@@ -629,6 +629,7 @@ object LayoutInvariantChecker {
             inPannableViewport = false,
             inOverlayOptOut = false,
             hasSatisfiedClickableAncestor = false,
+            checkMidWordWrap = config.checkMidWordWrap,
         )
 
         walkSemanticsTree(
@@ -1384,10 +1385,16 @@ object LayoutInvariantChecker {
             visibleBounds.width > 0f && visibleBounds.height > 0f
 
         val tagLower = nodeTag?.lowercase(Locale.US)
+        val isTestHostRootTag = tagLower != null && (
+            tagLower.startsWith(OverlayRegistry.HOST_ROOT_TAG_PREFIX.lowercase(Locale.US)) ||
+                tagLower.startsWith(CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX.lowercase(Locale.US))
+            )
         val contentDescs = nodeConfig.getOrNull(SemanticsProperties.ContentDescription)
         val isModalScrim = contentDescs?.any { it.equals("Close sheet", ignoreCase = true) } == true
-        val isOverlayOptOutNode = isModalScrim ||
-            (tagLower != null && OVERLAY_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) })
+        val isOverlayOptOutNode = !isTestHostRootTag && (
+            isModalScrim ||
+                (tagLower != null && OVERLAY_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) })
+            )
 
         return NodeMetrics(
             node = node,

@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
@@ -269,7 +270,10 @@ internal fun applyLocalGridServiceToggle(
 
 internal val OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT: Dp = 300.dp
 
-internal fun shouldStackOfflineGridHeroActions(maxWidth: Dp): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT
+internal fun shouldStackOfflineGridHeroActions(
+    maxWidth: Dp,
+    fontScale: Float = 1f,
+): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT || fontScale >= 1.5f
 
 /**
  * Dedicated Local Server Hero Card for `OfflineGridScreen`'s `status` sub-view.
@@ -375,7 +379,10 @@ internal fun OfflineGridServerHeroCard(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val stackActionsVertically = shouldStackOfflineGridHeroActions(maxWidth)
+            val stackActionsVertically = shouldStackOfflineGridHeroActions(
+                maxWidth = maxWidth,
+                fontScale = LocalDensity.current.fontScale,
+            )
             val renderToggleButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(
                     onClick = {
