@@ -126,10 +126,7 @@ jobs:
         if: steps.validate.outputs.should_run == 'true'
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-
+          profile: release-arm
 
       - name: Refresh gradle/verification-metadata.xml across JVM and Android configurations
         if: steps.validate.outputs.should_run == 'true'
@@ -187,6 +184,7 @@ jobs:
             -PspotlessRatchetFrom=HEAD \
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
+            :wear-contract:compileTestKotlin \
             :core:compileTestKotlin \
             :core:compileSettingsTestKotlin \
             :core:compileBenchmarkTestKotlin \
@@ -252,6 +250,7 @@ jobs:
           ./gradlew \
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
+            :wear-contract:compileTestKotlin \
             :core:compileTestKotlin \
             :core:settingsTest \
             :core:compileBenchmarkTestKotlin \

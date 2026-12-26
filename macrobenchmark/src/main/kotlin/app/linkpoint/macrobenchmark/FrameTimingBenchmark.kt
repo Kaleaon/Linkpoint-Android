@@ -422,7 +422,8 @@ class FrameTimingBenchmark {
                                 "seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
                                 "completedTeleports=${server.completedTeleportCount}/${prevCompletedTeleports + 1}, " +
                                 "targetTextures=${server.textureFetchCountForRegion(nextRegion.index)}/1, " +
-                                "targetMeshes=${server.meshFetchCountForRegion(nextRegion.index)}/1"
+                                "targetMeshes=${server.meshFetchCountForRegion(nextRegion.index)}/1, " +
+                                "routes=${server.teleportRouteDiagnostics()}"
                         },
                         waitForTransition = {
                             server.waitForRegionTransition(

@@ -8,6 +8,8 @@ material {
     depthWrite : false,
     variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
     parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
         { type : float,     name : uUseTexture },
         { type : sampler2d, name : uTexture },
         { type : sampler2d, name : uSceneDepthMap },
@@ -54,6 +56,14 @@ fragment {
             highp float fragViewZ = linearizeSceneDepth(viewportCoord.z);
             float fadeDist = max(materialParams.uSoftFadeDistance, 0.05);
             c.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
+        }
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            c.rgb = mix(c.rgb, fogColor, fogFactor);
+        } else {
+//!include pbr_water_fog.glsl
+            c.rgb = c.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;
         }
         material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);
     }
