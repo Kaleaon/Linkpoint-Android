@@ -1201,17 +1201,7 @@ class GlesWorldRenderer(
                 culler = frustumCuller,
                 selfLocalId = ownLocalId,
                 lodFactor = lodFactor,
-                textures = textures ?: GlesTextureCache(
-                    fetcher = textureFetcher,
-                    isEs3 = useEs3Pipeline,
-                    sharedPool = sharedPool,
-                    maxTextureSize = glContext.maxTextureSize,
-                    compressionProfile = if (useEs3Pipeline) glContext.compressionProfile else TextureCompressionProfile.UNCOMPRESSED,
-                    blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
-                    deviceTier = deviceTier,
-                    maxTextureAnisotropy = glContext.maxTextureAnisotropy,
-                    allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
-                ),
+                textures = textures,
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
                 meshes = meshes,
@@ -1449,7 +1439,6 @@ class GlesWorldRenderer(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
     ): SceneDiagnosticsSnapshot {
-        val tex = textures
         val env = envPasses
         val pacingSnapshot = frameTelemetry.snapshot()
         return GlesSceneDiagnostics.captureSnapshot(
@@ -1464,17 +1453,7 @@ class GlesWorldRenderer(
             culler = frustumCuller,
             selfLocalId = ownLocalId,
             lodFactor = lodFactor,
-            textures = tex ?: GlesTextureCache(
-                fetcher = textureFetcher,
-                isEs3 = useEs3Pipeline,
-                sharedPool = sharedPool,
-                maxTextureSize = glContext.maxTextureSize,
-                compressionProfile = if (useEs3Pipeline) glContext.compressionProfile else TextureCompressionProfile.UNCOMPRESSED,
-                blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
-                deviceTier = deviceTier,
-                maxTextureAnisotropy = glContext.maxTextureAnisotropy,
-                allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
-            ),
+            textures = textures,
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
             meshes = meshes,
@@ -2009,6 +1988,7 @@ class GlesWorldRenderer(
         waterReflectionPass = null
         reflectionCulling.reset()
         envPasses = null
+        textures?.resetAfterContextLoss()
         textures = null
         legacyBumpCache.resetAfterContextLoss()
         splitSpecularGpuCache.resetAfterContextLoss()
