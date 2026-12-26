@@ -23,7 +23,7 @@
     <string name="commerce_balance_refresh_disconnected">Verbindung zum Simulator getrennt. Neu verbinden und auf Aktualisieren tippen.</string>
     <string name="commerce_balance_refresh_timeout">Zeitüberschreitung beim Warten auf die Guthabenantwort. Zum erneuten Versuch auf Aktualisieren tippen.</string>
     <string name="commerce_balance_refreshing">Wird aktualisiert…</string>
-    <string name="commerce_buy_land_balance_unavailable">Live L$-Guthaben ist derzeit nicht verfügbar.</string>
+    <string name="commerce_buy_land_balance_unavailable">Das Live-L$-Guthaben ist derzeit nicht verfügbar. Aktualisieren Sie, um das Guthaben zu prüfen.</string>
     <string name="commerce_buy_land_confirm_price">Kauf bestätigen · L$ %1$s</string>
     <string name="commerce_buy_land_covenant_accept">Ich akzeptiere den Estate Covenant</string>
     <string name="commerce_buy_land_covenant_empty">Die Notecard des Estate Covenant ist leer.</string>

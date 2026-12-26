@@ -150,6 +150,9 @@ internal fun WorldScreenState.WorldViewportSurface(
                                     sv.onPointerCaptureStateChanged = { hasCapture ->
                                         host.worldInput.setPointerCaptured(hasCapture)
                                     }
+                                    sv.setViewportPointerSuppressed(
+                                        !latestIsActive || latestIsInPip || currentAnyOverlayOpen || (hud2dEditLayoutMode && !zenMode),
+                                    )
                                     renderer.attach(sv)
                                     if (isActive && !anyOverlayOpen && !desktopFloaterFocused) {
                                         sv.post {
@@ -183,6 +186,8 @@ internal fun WorldScreenState.WorldViewportSurface(
                                 sv.onStylusHover = null
                                 sv.onStylusHoverPrimaryButton = null
                                 sv.onMouseScroll = null
+                                sv.isViewportPointerSuppressedProvider = null
+                                sv.setViewportPointerSuppressed(false)
                                 sv.shouldConsumePrimaryMouseClickForRecapture = null
                                 pointerCaptureTracker.onPolicyUpdated(false)
                                 mouselookRecapturePromptVisible = false

@@ -464,6 +464,19 @@ interface WorldRenderEngine :
      */
     fun setViewportTouchSuppressed(suppressed: Boolean) = Unit
 
+    /**
+     * Cancel any in-flight hover pick, clear [hoveredWorldTarget], and reset the attached
+     * [WorldSurfaceView] cursor state on the main thread.
+     */
+    fun clearViewportHover() = Unit
+
+    /**
+     * Suppress or re-enable 3D viewport mouse hover picking and cursor updates (for example,
+     * while an overlay is open, in PiP, inactive, or in 2D HUD layout edit mode). Enabling
+     * suppression also clears any active hover target and resets the cursor icon.
+     */
+    fun setViewportHoverSuppressed(suppressed: Boolean) = Unit
+
     /** True when this renderer supports presenting onto a secondary Android `Presentation` display. */
     val supportsExternalPresentationDisplay: Boolean
         get() = false
@@ -536,5 +549,11 @@ interface WorldRenderEngine :
 
     /** Schedule GPU eviction of all synthetic Local Texture UUIDs on the owning render/GL thread. */
     fun evictLocalTextures() = Unit
+
+    /** Schedule GPU eviction of specific mesh UUIDs (static & rigged) on the owning render/GL thread. */
+    fun evictMeshes(ids: Collection<UUID>) = Unit
+
+    /** Schedule GPU eviction of all synthetic Local Mesh UUIDs on the owning render/GL thread. */
+    fun evictLocalMeshes() = Unit
     fun destroy()
 }

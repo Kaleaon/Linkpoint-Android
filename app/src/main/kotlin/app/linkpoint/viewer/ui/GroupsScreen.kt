@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -71,6 +72,7 @@ import java.util.UUID
 fun GroupsScreen(
     host: ViewerHost,
     showSubViewFilterBar: Boolean = false,
+    initialSelectedGroupId: UUID? = null,
 ) {
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val activeSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
@@ -126,7 +128,11 @@ fun GroupsScreen(
             attachmentStates = digestAttachmentStates,
         )
     }
-    var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var selectedGroup by remember(initialSelectedGroupId) {
+        mutableStateOf(
+            initialSelectedGroupId?.let { id -> groups.firstOrNull { it.id == id } },
+        )
+    }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
     val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -169,10 +175,12 @@ fun GroupsScreen(
 
     Column(Modifier.fillMaxSize()) {
         if (showSubViewFilterBar) {
-            PeopleSubScreenFilterStrip(
-                host = host,
-                screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
-            )
+            ResponsiveReadingChromeContainer {
+                PeopleSubScreenFilterStrip(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (activeSubView == "notices") {

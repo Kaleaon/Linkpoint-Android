@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -679,6 +680,39 @@ fun resolveAdaptiveDialogSpec(
 }
 
 /**
+ * Pure, JVM-testable resolver computing the effective maximum width for [ThemedDialog].
+ *
+ * Computes `availableWidthDp * widthFraction` (using [safePaneWidthDp] when constrained on a
+ * separating foldable or [windowWidthDp] otherwise) and caps it at [dialogMaxWidth] when
+ * specified. Applying `Modifier.widthIn(max = resolvedMaxWidth).fillMaxWidth()` preserves the
+ * `widthFraction` margin on phones and narrow panes while letting tablets use the full
+ * [dialogMaxWidth] budget without an extra fractional reduction.
+ */
+internal fun resolveThemedDialogMaxWidth(
+    windowWidthDp: Dp,
+    dialogMaxWidth: Dp,
+    widthFraction: Float = 0.92f,
+    safePaneWidthDp: Dp = Dp.Unspecified,
+): Dp {
+    val availableWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
+        safePaneWidthDp
+    } else {
+        windowWidthDp
+    }
+    val clampedFraction = widthFraction.coerceIn(0f, 1f)
+    val fractionalWidth = if (availableWidthDp != Dp.Unspecified && availableWidthDp > 0.dp) {
+        availableWidthDp * clampedFraction
+    } else {
+        Dp.Unspecified
+    }
+    return when {
+        fractionalWidth == Dp.Unspecified -> dialogMaxWidth
+        dialogMaxWidth == Dp.Unspecified -> fractionalWidth
+        else -> fractionalWidth.coerceAtMost(dialogMaxWidth)
+    }
+}
+
+/**
  * Shared layout-pack-native modal dialog replacing raw Material 3 `AlertDialog` across Linkpoint.
  *
  * Applies [LocalLinkpointLook] and [panelChromeStyle] (shape, contrast-verified border, pack
@@ -953,12 +987,18 @@ internal fun ThemedDialog(
                     } else {
                         effectiveMaxHeight
                     }
+                    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
+                        windowWidthDp = windowWidthDp,
+                        dialogMaxWidth = dialogMaxWidth,
+                        widthFraction = widthFraction,
+                        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                    )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
                     val baseModifier = modifier
                         .safeAreaChromePadding()
-                        .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
-                        .fillMaxWidth(widthFraction)
+                        .then(if (resolvedMaxWidth != Dp.Unspecified) Modifier.widthIn(max = resolvedMaxWidth) else Modifier)
+                        .fillMaxWidth()
                         .then(
                             when {
                                 fillMaxHeight -> Modifier.fillMaxHeight()
@@ -1071,7 +1111,7 @@ internal fun ThemedDialog(
                                             PaddingValues(
                                                 start = dialogPad,
                                                 end = dialogPad,
-                                                top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
+                                                top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
                                                 bottom = dialogPad,
                                             ),
                                         ),

@@ -235,6 +235,7 @@
     <string name="core_notice_cannot_create_in_library_folder">ライブラリ内にフォルダを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_gesture">ライブラリ内にジェスチャーを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_landmark">ライブラリにランドマークを保存できません。</string>
+    <string name="core_notice_cannot_create_in_library_material">ライブラリ内ではマテリアルを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_notecard">ライブラリ内にノートカードを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_script">ライブラリ内にスクリプトを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_upload">ライブラリ内にアイテムをアップロードできません。</string>
@@ -2213,6 +2214,47 @@
     <string name="render_fallback_dismiss_cd">レンダリングのフォールバックの通知を却下</string>
     <string name="render_fallback_settings_action">グラフィック設定</string>
     <string name="render_fallback_title">OpenGL ES に転換される</string>
+    <string name="script_dialog_delete_macro_cd">マクロ %1$s を削除</string>
+    <string name="script_dialog_history_close_preview">非表示</string>
+    <string name="script_dialog_history_empty">このセッションで記録されたスクリプトダイアログはまだありません。</string>
+    <string name="script_dialog_history_muted_notice">このオブジェクトまたは所有者はミュートされています。</string>
+    <string name="script_dialog_history_outcome_dismissed">却下済み</string>
+    <string name="script_dialog_history_outcome_replied">返信済み</string>
+    <string name="script_dialog_history_outcome_selected">選択済み: %1$s</string>
+    <string name="script_dialog_history_outcome_superseded">上書き済み</string>
+    <string name="script_dialog_history_reopen">再度開く</string>
+    <string name="script_dialog_history_staleness_notice">セッション履歴から再度開きました — LSL スクリプトのリスナーは 60 秒後に期限切れになる場合があります。</string>
+    <string name="script_dialog_macro_cancel">キャンセル</string>
+    <plurals name="script_dialog_macro_chip_label">
+        <item quantity="other">%1$s · %2$d ステップ</item>
+    </plurals>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">マクロ「%1$s」が完了しました（%2$d ステップ）。</item>
+    </plurals>
+    <string name="script_dialog_macro_halted_cancelled">マクロ %1$s を停止しました。</string>
+    <string name="script_dialog_macro_halted_different_object">マクロ %1$s を一時停止しました: 別のオブジェクトがダイアログを開きました。</string>
+    <string name="script_dialog_macro_halted_disconnected">マクロ %1$s を一時停止しました: シミュレーターから切断されました。</string>
+    <string name="script_dialog_macro_halted_failed">マクロ %1$s を一時停止しました: 返信を送信できませんでした。</string>
+    <string name="script_dialog_macro_halted_missing">マクロ %1$s を一時停止しました: ボタン「%2$s」が見つかりません。</string>
+    <string name="script_dialog_macro_halted_muted">マクロ %1$s を一時停止しました: オブジェクトまたは所有者がミュートされています。</string>
+    <string name="script_dialog_macro_halted_textbox">マクロ %1$s を一時停止しました: テキスト入力プロンプトが期待されていました。</string>
+    <string name="script_dialog_macro_halted_timeout">マクロ %1$s を一時停止しました: スクリプトが 4 秒以内に応答しませんでした。</string>
+    <string name="script_dialog_macro_name_label">マクロ名</string>
+    <string name="script_dialog_macro_running">%1$s を実行中: ステップ %2$d/%3$d…</string>
+    <string name="script_dialog_macro_save">保存</string>
+    <string name="script_dialog_macro_stop">停止</string>
+    <string name="script_dialog_pin_action_cd">%1$s をピン留め</string>
+    <string name="script_dialog_pinned_indicator_cd">ピン留め済み</string>
+    <string name="script_dialog_record_macro">マクロを記録</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">マクロ記録中: %1$d / %2$d ステップ</item>
+    </plurals>
+    <string name="script_dialog_recording_empty_hint">このオブジェクトのボタンをタップしてステップを記録します。</string>
+    <string name="script_dialog_recording_stop_save">停止して保存（%1$d）</string>
+    <string name="script_dialog_shortcuts_heading">このオブジェクトのショートカット</string>
+    <string name="script_dialog_tab_active">アクティブ</string>
+    <string name="script_dialog_tab_history">履歴（%1$d）</string>
+    <string name="script_dialog_unpin_action_cd">%1$s のピン留めを解除</string>
     <string name="service_action_disconnect">切断</string>
     <string name="service_action_mute_readout">読み上げをミュート</string>
     <string name="service_action_return">戻る</string>

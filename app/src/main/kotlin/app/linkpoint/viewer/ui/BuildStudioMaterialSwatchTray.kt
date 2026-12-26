@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -180,8 +181,9 @@ internal fun BuildStudioMaterialSwatchTray(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(
-                                R.string.world_build_studio_swatch_count_format,
+                            text = pluralStringResource(
+                                R.plurals.world_build_studio_swatch_count_format,
+                                swatches.size,
                                 swatches.size,
                                 BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
                             ),
@@ -333,9 +335,15 @@ private fun MaterialSwatchTile(
             R.string.world_build_studio_mode_legacy
         },
     )
+    val displayLabel = swatch.label.ifBlank {
+        stringResource(
+            R.string.world_build_studio_swatch_default_face_label,
+            (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+        )
+    }
     val tileCd = stringResource(
         R.string.world_build_studio_swatch_tile_cd,
-        swatch.label,
+        displayLabel,
         modeBadgeText,
     )
 
@@ -406,7 +414,7 @@ private fun MaterialSwatchTile(
                 }
             }
             Text(
-                text = swatch.label,
+                text = displayLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                 maxLines = 1,
