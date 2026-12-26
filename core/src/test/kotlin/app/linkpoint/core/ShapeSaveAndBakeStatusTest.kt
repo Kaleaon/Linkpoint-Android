@@ -4204,7 +4204,7 @@ class ShapeSaveAndBakeStatusTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 if (url == "https://sim.test/seed") {
-                    return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                    return HttpResponse(200, Llsd.toXml(mapOf("UpdateAvatarAppearance" to "https://sim.test/ssa-bake")).toByteArray())
                 }
                 return HttpResponse(404, ByteArray(0))
             }
@@ -4215,6 +4215,12 @@ class ShapeSaveAndBakeStatusTest {
             val session = createTestViewerSession(http = fakeHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
+                // This test exercises server appearance merge only. An independent startup
+                // legacy bake resets absent wearable slots to defaults; use an SSA region so
+                // that asynchronous client-side bake cannot replace the injected wire bytes.
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(what = "SSA enabled") {
+                    it.isSsaEnabled
+                }
                 syncInitialWearables(sim, session)
 
                 val localParams = VisualParams.defaultParams().also {
@@ -4252,6 +4258,7 @@ class ShapeSaveAndBakeStatusTest {
                     }
                 }
 
+                assertArrayEquals(serverParamsWhileDirty, mergedAppearanceWhileDirty.persistedVisualParams)
                 val mergedWhileDirty = mergedAppearanceWhileDirty.visualParams
                 assertEquals(
                     "Dirty SOCKS slot must preserve local uncurated wire byte",
@@ -4286,6 +4293,7 @@ class ShapeSaveAndBakeStatusTest {
                     }
                 }
 
+                assertArrayEquals(serverParamsWhenClean, mergedAppearanceWhenClean.persistedVisualParams)
                 val mergedWhenClean = mergedAppearanceWhenClean.visualParams
                 assertEquals(
                     "Clean SOCKS slot must adopt server wire byte",
