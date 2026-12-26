@@ -2683,6 +2683,12 @@
     <string name="world_build_studio_status_updated_sale_settings">Настройки продажи обновлены</string>
     <string name="world_build_studio_status_updated_texture">Текстура и внешний вид обновлены</string>
     <string name="world_build_studio_surface_reflectance">Отражение поверхности</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d образец</item>
+        <item quantity="few">%1$d / %2$d образца</item>
+        <item quantity="many">%1$d / %2$d образцов</item>
+        <item quantity="other">%1$d / %2$d образца</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
@@ -4174,6 +4180,7 @@
     <string name="world_parcel_budget_action_inspect">Осмотреть</string>
     <string name="world_parcel_budget_action_return">Вернуть</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, уровень %3$s, нажмите, чтобы открыть в бюджете участка</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">Функция LandResources недоступна в этом регионе — показаны число примов и оценка резидентной VRAM GPU.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">Функция GetObjectCost недоступна в этом регионе — показаны число примов и оценка резидентной VRAM GPU.</string>
     <string name="world_parcel_budget_empty">На этом участке пока не найдено размещённых объектов.</string>
@@ -4186,17 +4193,36 @@
     <string name="world_parcel_budget_refresh">Обновить</string>
     <string name="world_parcel_budget_return_confirm_message">Вернуть «%1$s» в папку «Потерянное и найденное» владельца?</string>
     <string name="world_parcel_budget_return_confirm_title">Вернуть объект?</string>
-    <string name="world_parcel_budget_row_li_prims">ВНЗ %1$s · %2$d прим.</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">ВНЗ %1$s · %2$d прим</item>
+        <item quantity="few">ВНЗ %1$s · %2$d прима</item>
+        <item quantity="many">ВНЗ %1$s · %2$d примов</item>
+        <item quantity="other">ВНЗ %1$s · %2$d прима</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Скрипты %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (оценка резидентной GPU)</string>
     <string name="world_parcel_budget_scan_progress">Сканирование стоимости объектов… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Ход сканирования стоимости объектов участка</string>
+    <string name="world_parcel_budget_severity_critical">Крит.</string>
+    <string name="world_parcel_budget_severity_high">Выс.</string>
+    <string name="world_parcel_budget_severity_low">Низк.</string>
+    <string name="world_parcel_budget_severity_medium">Сред.</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM отражает только дедуплицированные резидентные текстуры GPU (оценка резидентной GPU).</string>
     <string name="world_parcel_budget_summary_li">ВНЗ %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d наборов</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d набор</item>
+        <item quantity="few">%1$d набора</item>
+        <item quantity="many">%1$d наборов</item>
+        <item quantity="other">%1$d набора</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Скрипты %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">Оценка резидентной GPU %1$s</string>
     <string name="world_parcel_budget_title">Инспектор бюджета участка</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s КБ</string>
+    <string name="world_parcel_budget_unit_li">%1$s ВНЗ</string>
+    <string name="world_parcel_budget_unit_mb">%1$s МБ</string>
+    <string name="world_parcel_budget_unit_prim">%1$s прим.</string>
     <string name="world_parcel_budget_unnamed_object">Безымянный объект</string>
     <string name="world_parcel_budget_xray_chip_cd">Показатель рентгена бюджета: %1$s, нажмите для переключения</string>
     <string name="world_parcel_budget_xray_chip_label">Бюджет: %1$s</string>

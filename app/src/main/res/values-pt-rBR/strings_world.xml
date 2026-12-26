@@ -742,7 +742,7 @@
     <string name="render_fallback_retry_vulkan">Tentar Vulkan novamente</string>
     <string name="render_fallback_running_gles">Correndo em OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan não pôde inicializar nesta GPU (%1$s). Filament automaticamente mudou para OpenGL ES.</string>
-    <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ suporte de hardware não está disponível neste dispositivo.</string>
+    <string name="render_fallback_vulkan_unavailable">O suporte de hardware Vulkan 1.1+ não está disponível neste dispositivo. O Filament alternou automaticamente para OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Este dispositivo relata Vulkan %1$d.%2$d, enquanto Linkpoint requer Vulkan 1.1+. Filament automaticamente mudou para OpenGL ES.</string>
     <string name="roleplay_dice_expression_hint">ex.: 2d6+3 ou 1d20</string>
     <string name="roleplay_dice_expression_label">Expressão de dados</string>
@@ -1184,8 +1184,8 @@
     <string name="world_action_unblock_particle_owner">Desbloquear dono das partículas</string>
     <string name="world_action_unpack_chip">Desempacotar</string>
     <string name="world_always_run_locked_cd">Correr sempre bloqueado pelo RLVa</string>
-    <string name="world_always_run_off_cd">Sempre desativada.</string>
-    <string name="world_always_run_on_cd">Sempre corra ativado, toque para andar</string>
+    <string name="world_always_run_off_cd">Sempre correr desativado. Toque para correr</string>
+    <string name="world_always_run_on_cd">Sempre correr ativado. Toque para andar</string>
     <string name="world_always_run_state_locked">Bloqueado pelo RLVa</string>
     <string name="world_always_run_state_off">Desligado.</string>
     <string name="world_always_run_state_on">Em frente.</string>
@@ -1874,7 +1874,7 @@
     <string name="world_build_section_selected_actions">Ações do objeto selecionado</string>
     <string name="world_build_section_target_face">Face alvo</string>
     <string name="world_build_studio_add_item">Adicionar Item</string>
-    <string name="world_build_studio_add_item_empty">Não há itens carregados que combinem, abram pastas no inventário para carregar itens.</string>
+    <string name="world_build_studio_add_item_empty">Nenhum item carregado do inventário corresponde. Abra pastas no Inventário para carregar itens.</string>
     <string name="world_build_studio_add_item_empty_transferable">Nenhum item transferível carregado do inventário corresponde. Abra pastas no Inventário para carregar itens.</string>
     <string name="world_build_studio_add_item_search">Filtrar itens de inventário carregados.</string>
     <string name="world_build_studio_add_item_title">Adicionar item de inventário para objeto</string>
@@ -2338,7 +2338,7 @@
     <string name="world_build_studio_perms_owner_summary">Suas Permissões.</string>
     <string name="world_build_studio_perms_rule_hint">Próximo proprietário não pode exceder suas permissões e deve manter cópia ou transferência.</string>
     <string name="world_build_studio_perms_share_group">Compartilhe com o grupo.</string>
-    <string name="world_build_studio_picker_empty">Abra uma subpasta ou pesquise o inventário carregado.</string>
+    <string name="world_build_studio_picker_empty">Nenhum recurso correspondente nesta pasta. Abra uma subpasta ou pesquise o inventário carregado.</string>
     <string name="world_build_studio_picker_loading">Carregando o conteúdo da pasta…</string>
     <string name="world_build_studio_picker_refresh">Atualizar pasta</string>
     <string name="world_build_studio_picker_root">Inventário</string>
@@ -2576,6 +2576,11 @@
     <string name="world_build_studio_status_updated_sale_settings">Configurações de venda atualizadas</string>
     <string name="world_build_studio_status_updated_texture">Textura e aparência atualizadas</string>
     <string name="world_build_studio_surface_reflectance">Refletância da superfície</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d amostra</item>
+        <item quantity="many">%1$d / %2$d amostras</item>
+        <item quantity="other">%1$d / %2$d amostras</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizar com UV difuso</string>
     <string name="world_build_studio_tab_align">Alinhar</string>
     <string name="world_build_studio_tab_contents">Conteúdo</string>
@@ -2734,7 +2739,7 @@
     <string name="world_confirm_delete_action">Excluir</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" está bloqueado para evitar alterações acidentais. Tem certeza de que deseja excluí-lo da região?</string>
     <string name="world_confirm_delete_locked_object_title">Excluir objeto bloqueado?</string>
-    <string name="world_confirm_delete_object_message">Apaga \"%1$s\" da região e envia para o Lixo se você tiver permissão.</string>
+    <string name="world_confirm_delete_object_message">Exclui \"%1$s\" da região e o envia para a Lixeira se você tiver permissão. Esta ação é executada no simulador.</string>
     <string name="world_confirm_delete_object_title">Excluir objeto no mundo?</string>
     <string name="world_confirm_derender_perm_action">Desrenderizar (Perm.)</string>
     <string name="world_confirm_derender_perm_message">Oculta \"%1$s\" permanentemente da sua visualização 3D e o adiciona à sua lista negra local de recursos até que você o remova.</string>
@@ -2986,7 +2991,7 @@
     <string name="world_gestures_inactive_gesture">Gesto inativo</string>
     <string name="world_gestures_inventory_section">Gestos do inventário (%1$d)</string>
     <string name="world_gestures_loading_asset">carregando ativo…</string>
-    <string name="world_gestures_no_active_gestures_yet_activate">Ative um gesto do seu inventário.</string>
+    <string name="world_gestures_no_active_gestures_yet_activate">Nenhum gesto ativo ainda. Ative um gesto do seu inventário abaixo.</string>
     <string name="world_gestures_no_search_matches">Nenhum gesto corresponde a \"%1$s\".</string>
     <string name="world_gestures_open_manager">Abrir o gerenciador de gestos</string>
     <string name="world_gestures_open_your_gestures_folder_in">Abra sua pasta de Gestures no Inventário se seus gestos ainda não foram carregados.</string>
@@ -3242,9 +3247,9 @@
     <string name="world_inventory_rez_in_world">Materializar no mundo</string>
     <string name="world_inventory_rez_in_world_desc">Coloque o objeto na frente do seu avatar.</string>
     <string name="world_joystick_mode_strafe">Deslizar</string>
-    <string name="world_joystick_mode_strafe_cd">Toque para mudar para a rotação.</string>
+    <string name="world_joystick_mode_strafe_cd">Modo horizontal do joystick: Deslocar lateralmente. Toque para alternar para Girar</string>
     <string name="world_joystick_mode_turn">Vire.</string>
-    <string name="world_joystick_mode_turn_cd">Toque para mudar para Strafe.</string>
+    <string name="world_joystick_mode_turn_cd">Modo horizontal do joystick: Girar. Toque para alternar para Deslocar lateralmente</string>
     <string name="world_lag_meter_age_days">há %1$dd</string>
     <string name="world_lag_meter_age_hours">há %1$dh</string>
     <string name="world_lag_meter_age_minutes">há %1$dm</string>
@@ -3395,7 +3400,7 @@
     <string name="world_lsl_script_editor_dictate_listening_muted">Ouvindo… (voz espacial silenciada)</string>
     <string name="world_lsl_script_editor_dictate_start">Iniciar ditado por voz</string>
     <string name="world_lsl_script_editor_dictate_stop">Parar ditado por voz</string>
-    <string name="world_lsl_script_editor_discard_body">Suas edições para \"%1$s\" ainda não foram salvas e compiladas.</string>
+    <string name="world_lsl_script_editor_discard_body">Suas edições em \"%1$s\" ainda não foram salvas e compiladas. Fechar agora irá descartá-las.</string>
     <string name="world_lsl_script_editor_discard_confirm">Descarte.</string>
     <string name="world_lsl_script_editor_discard_keep">Continue editando.</string>
     <string name="world_lsl_script_editor_discard_title">Descartar mudanças não salvas?</string>
@@ -4020,6 +4025,7 @@
     <string name="world_parcel_budget_action_inspect">Inspecionar</string>
     <string name="world_parcel_budget_action_return">Devolver</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, severidade %3$s, toque para inspecionar no Orçamento do terreno</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources indisponível nesta região — exibindo contagem de prims e estimativas de VRAM residente na GPU.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost indisponível nesta região — exibindo contagem de prims e estimativas de VRAM residente na GPU.</string>
     <string name="world_parcel_budget_empty">Nenhum objeto rezzado encontrado neste terreno ainda.</string>
@@ -4032,17 +4038,34 @@
     <string name="world_parcel_budget_refresh">Atualizar</string>
     <string name="world_parcel_budget_return_confirm_message">Devolver \"%1$s\" para a pasta Achados e Perdidos do proprietário?</string>
     <string name="world_parcel_budget_return_confirm_title">Devolver objeto?</string>
-    <string name="world_parcel_budget_row_li_prims">IT %1$s · %2$d prims</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">IT %1$s · %2$d prim</item>
+        <item quantity="many">IT %1$s · %2$d prims</item>
+        <item quantity="other">IT %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Scripts %1$s · Endereços URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (est. GPU residente)</string>
     <string name="world_parcel_budget_scan_progress">Analisando custos de objetos… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Progresso da análise de custos de objetos do terreno</string>
+    <string name="world_parcel_budget_severity_critical">Crít.</string>
+    <string name="world_parcel_budget_severity_high">Alto</string>
+    <string name="world_parcel_budget_severity_low">Baixo</string>
+    <string name="world_parcel_budget_severity_medium">Médio</string>
     <string name="world_parcel_budget_subtitle_vram_note">A VRAM reflete apenas texturas residentes na GPU deduplicadas (est. GPU residente).</string>
     <string name="world_parcel_budget_summary_li">Impacto %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d conjuntos vinculados</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d conjunto vinculado</item>
+        <item quantity="many">%1$d conjuntos vinculados</item>
+        <item quantity="other">%1$d conjuntos vinculados</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s endereços URL</string>
     <string name="world_parcel_budget_summary_vram">Est. GPU residente %1$s</string>
     <string name="world_parcel_budget_title">Inspetor de orçamento do terreno</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s IT</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s prims</string>
     <string name="world_parcel_budget_unnamed_object">Objeto sem nome</string>
     <string name="world_parcel_budget_xray_chip_cd">Métrica de raio-X do orçamento %1$s, toque para alternar métrica</string>
     <string name="world_parcel_budget_xray_chip_label">Orçamento: %1$s</string>
@@ -4239,9 +4262,9 @@
     <string name="world_places_destinations_reload">Recarregar</string>
     <string name="world_places_destinations_reload_cd">Recarregar guia de destinos</string>
     <string name="world_places_edit_landmark_title">Editar marco</string>
-    <string name="world_places_empty_favorites">Não há favoritos marcados ainda, ache um marco na guia Landmarks ou marque sua localização atual.</string>
+    <string name="world_places_empty_favorites">Nenhum favorito fixado ainda. Fixe um marco na aba Marcos ou salve sua localização atual.</string>
     <string name="world_places_empty_history">Nenhum teletransporte recente registrado ainda.</string>
-    <string name="world_places_empty_landmarks">Marque seu ponto atual no Mapa Mundial para criar um.</string>
+    <string name="world_places_empty_landmarks">Nenhum marco carregado ainda. Salve seu local atual no Mapa Mundial para criar um.</string>
     <string name="world_places_favorites_bar_order">Ordem da barra de favoritos</string>
     <string name="world_places_favorites_bar_toggle">Mostrar barra de favoritos</string>
     <string name="world_places_favorites_done">Concluído</string>
@@ -5044,7 +5067,7 @@
     <string name="world_world_action_beacon">Sinalizador</string>
     <string name="world_world_action_cancel">Cancelar</string>
     <string name="world_world_action_creator_profile">Perfil do Criador</string>
-    <string name="world_world_action_delete_desc">Se mudar para o Lixo tem uma cópia recuperável na sua pasta Lixo.</string>
+    <string name="world_world_action_delete_desc">Mover para a Lixeira mantém uma cópia recuperável na pasta Lixeira. Excluir permanentemente remove o objeto sem enviá-lo para a Lixeira.</string>
     <string name="world_world_action_delete_permanently">Apague permanentemente.</string>
     <string name="world_world_action_delete_title">Remover \"%1$s\"?</string>
     <string name="world_world_action_move_to_trash">Mude para o Lixo.</string>
@@ -5085,8 +5108,8 @@
     <string name="world_world_ao_loading_notecards_folder">Carregando pasta de cartões de notas…</string>
     <string name="world_world_ao_new_ao_set">Novo AO Set</string>
     <string name="world_world_ao_no_animation_assigned_yet_tap">Nenhuma animação de %1$s atribuída ainda. Toque em \"Adicionar animação\" ou escolha qualquer animação no inventário.</string>
-    <string name="world_world_ao_no_loaded_animations_found_browse">Procure sua pasta de Animações no Inventário ou carregue agora.</string>
-    <string name="world_world_ao_no_loaded_notecards_found">Procure sua pasta AO no Inventário ou carregue a pasta Notecards agora.</string>
+    <string name="world_world_ao_no_loaded_animations_found_browse">Nenhuma animação carregada encontrada. Navegue pela pasta Animações no Inventário ou carregue-a agora.</string>
+    <string name="world_world_ao_no_loaded_notecards_found">Nenhuma nota carregada encontrada. Navegue pela pasta AO no Inventário ou carregue a pasta Notas agora.</string>
     <string name="world_world_ao_playing_now">Jogando agora.</string>
     <string name="world_world_ao_set_name">Defina o nome</string>
     <plurals name="world_world_ao_slot_count">

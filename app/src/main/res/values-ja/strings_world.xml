@@ -271,7 +271,7 @@
     <string name="enum_build_studio_tab_permissions">パーム</string>
     <string name="enum_build_studio_tab_shape">形状</string>
     <string name="enum_build_studio_tab_texture">テクスチャ</string>
-    <string name="enum_camera_mode_focus">無料の軌道</string>
+    <string name="enum_camera_mode_focus">フリーオービット</string>
     <string name="enum_camera_mode_free_pan">カメラパン</string>
     <string name="enum_camera_mode_mouselook">マウスルック</string>
     <string name="enum_camera_mode_orbit">フォロー</string>
@@ -2362,6 +2362,9 @@
     <string name="world_build_studio_status_updated_sale_settings">販売設定を更新しました</string>
     <string name="world_build_studio_status_updated_texture">テクスチャと外観を更新しました</string>
     <string name="world_build_studio_surface_reflectance">表面反射率</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="other">%1$d / %2$d スウォッチ</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">ディフューズ UV と同期</string>
     <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_contents">コンテンツ</string>
@@ -3712,6 +3715,7 @@
     <string name="world_parcel_budget_action_inspect">調べる</string>
     <string name="world_parcel_budget_action_return">返却</string>
     <string name="world_parcel_budget_badge_cd">%1$s、%2$s、重要度 %3$s、タップして区画バジェットで調査</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">このリージョンでは LandResources を利用できません — プリム数と常駐 GPU VRAM の推定値を表示しています。</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">このリージョンでは GetObjectCost を利用できません — プリム数と常駐 GPU VRAM の推定値を表示しています。</string>
     <string name="world_parcel_budget_empty">この区画にはまだ配置されたオブジェクトがありません。</string>
@@ -3724,17 +3728,30 @@
     <string name="world_parcel_budget_refresh">更新</string>
     <string name="world_parcel_budget_return_confirm_message">「%1$s」を所有者の遺失物フォルダに返却しますか？</string>
     <string name="world_parcel_budget_return_confirm_title">オブジェクトを返却しますか？</string>
-    <string name="world_parcel_budget_row_li_prims">LI %1$s · %2$d プリム</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="other">LI %1$s · %2$d プリム</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">スクリプト %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s（常駐 GPU 推定）</string>
     <string name="world_parcel_budget_scan_progress">オブジェクトコストをスキャン中… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">区画オブジェクトコストのスキャン進行状況</string>
+    <string name="world_parcel_budget_severity_critical">重大</string>
+    <string name="world_parcel_budget_severity_high">高</string>
+    <string name="world_parcel_budget_severity_low">低</string>
+    <string name="world_parcel_budget_severity_medium">中</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM は重複排除された常駐 GPU テクスチャのみを反映します（常駐 GPU 推定）。</string>
     <string name="world_parcel_budget_summary_li">ランドインパクト %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d リンクセット</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="other">%1$d リンクセット</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">スクリプト %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">常駐 GPU 推定 %1$s</string>
     <string name="world_parcel_budget_title">区画バジェットインスペクター</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s LI</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s プリム</string>
     <string name="world_parcel_budget_unnamed_object">無名のオブジェクト</string>
     <string name="world_parcel_budget_xray_chip_cd">バジェット X線指標 %1$s、タップして指標を切り替え</string>
     <string name="world_parcel_budget_xray_chip_label">バジェット: %1$s</string>
