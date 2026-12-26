@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -11,6 +13,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 
 /**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
@@ -76,6 +79,60 @@ internal fun settingsChatBehaviorSubtitle(
         stringResource(R.string.settings_chat_behavior_subtitle_default)
     } else {
         activeLabels.joinToString(" · ")
+    }
+}
+
+@Composable
+internal fun SettingsChatBehaviorPanel(
+    host: ViewerHost,
+    autoSendDictatedChat: Boolean,
+    accentColor: Color,
+    collapsible: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    collapseToggleTestTag: String,
+    buttonShape: Shape,
+) {
+    val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
+    val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
+    val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
+    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
+    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_chat_behavior_panel_title),
+        subtitle = settingsChatBehaviorSubtitle(
+            autoSendDictatedChat = autoSendDictatedChat,
+            typingIndicatorsActive = playTypingAnimation || sendLocalTypingIndicators || sendImTypingIndicators,
+            chatAutoReplaceEnabled = chatAutoReplaceEnabled,
+            showChatBubbles = showChatBubbles,
+        ),
+        accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag(SETTINGS_CHAT_BEHAVIOR_PANEL_KEY),
+    ) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_auto_send_dictated_chat_title),
+            summary =
+            stringResource(
+                if (autoSendDictatedChat) {
+                    R.string.settings_auto_send_dictated_chat_summary_on
+                } else {
+                    R.string.settings_auto_send_dictated_chat_summary_off
+                },
+            ),
+            checked = autoSendDictatedChat,
+            onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
+            modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
+        )
+        SettingsChatTypingSection(host = host)
+        SettingsChatCommandAndAutoReplaceSection(
+            host = host,
+            buttonShape = buttonShape,
+        )
+        SettingsOverheadChatBubblesSection(host = host)
     }
 }
 

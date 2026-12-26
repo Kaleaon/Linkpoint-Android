@@ -452,6 +452,7 @@ jobs:
             :viewer-host:compileDebugKotlin \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
+            :app:mergeDexBenchmark \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
@@ -1451,16 +1452,6 @@ jobs:
             rm -rf "${RUNNER_TEMP}/build-cache-delta"
           fi
 
-      - name: Restore Gradle configuration cache (app-instrumentation)
-        id: restore-config-cache
-        uses: ./.github/actions/setup-gradle-config-cache
-        with:
-          scope: app-instrumentation
-          key-version: v3
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-
       - name: Set up and restore ccache (app-instrumentation)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
@@ -1481,13 +1472,6 @@ jobs:
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: |
           set -euo pipefail
-          snapshot_config_cache() {
-            if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
-            fi
-          }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
-          GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
@@ -1497,15 +1481,9 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            --no-configuration-cache \
             --no-daemon \
-            --stacktrace || GRADLE_RC=$?
-          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
-          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
-            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
-          fi
-          exit "$GRADLE_RC"
+            --stacktrace
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -1622,15 +1600,6 @@ jobs:
         if: ${{ inputs.instrumentation_non_blocking && (steps.app-instrumentation-tests.outcome == 'failure' || steps.pss-soak-report.outcome == 'failure' || steps.thermal-stability-report.outcome == 'failure') }}
         run: echo "::warning::Instrumentation tests or report verifiers failed and were explicitly overridden for this manual Publish only; see the JUnit/soak/thermal reports and uploaded artifacts. Scheduled Publish runs keep the full gate."
 
-      - name: Save Gradle configuration cache (app-instrumentation)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-instrumentation-tests.outputs.save_config_cache == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-          key: ${{ steps.restore-config-cache.outputs.cache-key }}
-
       - name: Check local ccache (app-instrumentation)
         id: check-ccache
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.app-instrumentation-tests.outcome != 'skipped'
@@ -1723,17 +1692,6 @@ jobs:
             rm -rf "${RUNNER_TEMP}/build-cache-delta"
           fi
 
-      - name: Restore Gradle configuration cache (app-macrobenchmark)
-        id: restore-config-cache
-        if: github.event_name != 'pull_request'
-        uses: ./.github/actions/setup-gradle-config-cache
-        with:
-          scope: app-macrobenchmark-full
-          key-version: v3
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-
       - name: Set up and restore ccache (app-macrobenchmark)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
@@ -1750,13 +1708,6 @@ jobs:
         if: ${{ inputs.instrumentation_non_blocking }}
         run: |
           set -euo pipefail
-          snapshot_config_cache() {
-            if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
-            fi
-          }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
-          GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :macrobenchmark:checkBenchmarkAarMetadata \
@@ -1767,14 +1718,7 @@ jobs:
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
-            --stacktrace || GRADLE_RC=$?
-          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
-          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
-            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
-          fi
-          exit "$GRADLE_RC"
+            --stacktrace
 
       # Same contract as app-instrumentation: the step timeout (60) fires
       # before the 70-minute job timeout, so a hang is a step failure the
@@ -1789,12 +1733,6 @@ jobs:
           INSTRUMENTATION_NON_BLOCKING: ${{ inputs.instrumentation_non_blocking }}
         run: |
           set -euo pipefail
-          snapshot_config_cache() {
-            if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
-            fi
-          }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_ARGS=()
           if [ "${INSTRUMENTATION_NON_BLOCKING:-false}" != "true" ]; then
             GRADLE_ARGS+=(
@@ -1805,7 +1743,6 @@ jobs:
           GRADLE_ARGS+=(
             :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
           )
-          GRADLE_RC=0
           ./gradlew "${GRADLE_ARGS[@]}" \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             -Plinkpoint.benchmarkAbis=x86_64 \
@@ -1818,15 +1755,9 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            --no-configuration-cache \
             --no-daemon \
-            --stacktrace || GRADLE_RC=$?
-          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
-          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
-            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
-          fi
-          exit "$GRADLE_RC"
+            --stacktrace
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -1940,15 +1871,6 @@ jobs:
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
             macrobenchmark/build/reports/androidTests/managedDevice/benchmark/pixel6Api34Atd/**
           if-no-files-found: ignore
-
-      - name: Save Gradle configuration cache (app-macrobenchmark)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && (steps.app-macrobenchmark-check.outputs.save_config_cache == 'true' || steps.app-macrobenchmark-tests.outputs.save_config_cache == 'true')
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-          key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Check local ccache (app-macrobenchmark)
         id: check-ccache

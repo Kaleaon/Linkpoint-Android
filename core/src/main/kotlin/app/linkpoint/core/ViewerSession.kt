@@ -4107,10 +4107,10 @@ class ViewerSession(
     val hasPendingHoverHeightOverride: Boolean
         get() = synchronized(hoverOverrideLock) { localHoverHeightOverride != null }
 
+    internal val hoverHeightSync = ViewerSessionHoverHeightSync(this)
+    val hoverSyncRegionGeneration: StateFlow<Long> get() = hoverHeightSync.regionGeneration
     internal fun clearLocalHoverHeightOverride() = shapeAppearanceHandler.clearLocalHoverHeightOverride()
-    internal fun activeAvatarHoverZ(
-        appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId),
-    ): Float = shapeAppearanceHandler.activeAvatarHoverZ(appearance)
+    internal fun activeAvatarHoverZ(appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId)): Float = shapeAppearanceHandler.activeAvatarHoverZ(appearance)
     internal val udpAssetUploader = UdpAssetUploader(
         scope = scope,
         sendPacket = { packet -> circuit?.send(packet) },
@@ -6554,16 +6554,3 @@ class ViewerSession(
     internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
         messageSyncHandler.appendLiveChat(trackUnread, create)
 }
-
-internal enum class AutoPilotFlightSuppressionReason {
-    SIM_FORCED_LANDING,
-    VERTICAL_STALL,
-}
-
-internal data class AutoPilotFlightSuppression(
-    val reason: AutoPilotFlightSuppressionReason,
-    val suppressedAtMs: Long,
-    val targetX: Float,
-    val targetY: Float,
-    val targetZ: Float,
-)

@@ -100,6 +100,7 @@ import kotlin.math.roundToInt
 internal const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 internal const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"
 internal const val SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY = "settings_display_accessibility_panel"
+internal const val SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY = "settings_navigation_layout_panel"
 internal const val SETTINGS_LANGUAGE_PANEL_KEY = "settings_language_panel"
 internal const val SETTINGS_DISPLAY_NAME_PANEL_KEY = "settings_display_name_panel"
 internal const val SETTINGS_CHAT_BEHAVIOR_PANEL_KEY = "settings_chat_behavior_panel"
@@ -175,6 +176,14 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
             "reduce",
             "motion",
         ),
+        category = SettingsPanelCategory.APPEARANCE,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
+        titleRes = R.string.settings_nav_layout_panel_title,
+        keywordsRes = R.string.settings_search_keywords_navigation_layout,
+        keywords = listOf("navigation", "nav", "tabs", "bar", "reorder", "hide", "layout", "preset"),
         category = SettingsPanelCategory.APPEARANCE,
         defaultExpanded = false,
     ),
@@ -473,6 +482,13 @@ internal fun settingsPanelSearchText(
         ).joinToString(" "),
         SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY to
             stringResource(R.string.hud_layout_panel_subtitle, 0, 0, 0, 0),
+        SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY to
+            stringResource(
+                R.string.settings_nav_layout_panel_subtitle,
+                12,
+                12,
+                stringResource(R.string.settings_nav_layout_preset_default),
+            ),
         SETTINGS_CHAT_TRANSLATION_PANEL_KEY to
             pluralStringResource(R.plurals.settings_chat_translation_subtitle, 2, "", 2),
         SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY to listOf(
@@ -1094,47 +1110,16 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_CHAT_BEHAVIOR_PANEL_KEY -> item(key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY) {
-                                val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
-                                val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
-                                val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
-                                val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
-                                val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
-                                ThemedToolPanel(
-                                    title = stringResource(R.string.settings_chat_behavior_panel_title),
-                                    subtitle = settingsChatBehaviorSubtitle(
-                                        autoSendDictatedChat = autoSendDictatedChat,
-                                        typingIndicatorsActive = playTypingAnimation || sendLocalTypingIndicators || sendImTypingIndicators,
-                                        chatAutoReplaceEnabled = chatAutoReplaceEnabled,
-                                        showChatBubbles = showChatBubbles,
-                                    ),
+                                SettingsChatBehaviorPanel(
+                                    host = host,
+                                    autoSendDictatedChat = autoSendDictatedChat,
                                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, activeGroup, cs, lp),
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
                                     collapseToggleTestTag = headerTag,
-                                    modifier = Modifier.testTag(SETTINGS_CHAT_BEHAVIOR_PANEL_KEY),
-                                ) {
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_auto_send_dictated_chat_title),
-                                        summary =
-                                        stringResource(
-                                            if (autoSendDictatedChat) {
-                                                R.string.settings_auto_send_dictated_chat_summary_on
-                                            } else {
-                                                R.string.settings_auto_send_dictated_chat_summary_off
-                                            },
-                                        ),
-                                        checked = autoSendDictatedChat,
-                                        onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
-                                        modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
-                                    )
-                                    SettingsChatTypingSection(host = host)
-                                    SettingsChatCommandAndAutoReplaceSection(
-                                        host = host,
-                                        buttonShape = buttonShape,
-                                    )
-                                    SettingsOverheadChatBubblesSection(host = host)
-                                }
+                                    buttonShape = buttonShape,
+                                )
                             }
 
                             SETTINGS_KEYWORD_ALERTS_PANEL_KEY -> item(key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY) {
@@ -1321,6 +1306,22 @@ internal fun SettingsScreen(
                                     onToggleExpanded = togglePanel,
                                     collapseToggleTestTag = headerTag,
                                     onEdit2dHudLayout = onEdit2dHudLayout,
+                                )
+                            }
+
+                            SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY -> item(key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY) {
+                                SettingsNavigationLayoutPanel(
+                                    host = host,
+                                    accentColor = SettingsThemeStyle.sectionAccent(
+                                        SettingsSectionRole.APPEARANCE,
+                                        activeGroup,
+                                        cs,
+                                        lp,
+                                    ),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
                                 )
                             }
 
