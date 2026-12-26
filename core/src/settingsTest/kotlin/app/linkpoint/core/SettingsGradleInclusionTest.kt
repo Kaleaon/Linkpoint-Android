@@ -579,6 +579,29 @@ class SettingsGradleInclusionTest {
     }
 
     @Test
+    fun allAndroidLibraryModulesApplySharedConventionPlugin() {
+        val repoRoot = resolveRepoRoot()
+        val androidLibraryScripts =
+            listOf(
+                "viewer-contracts/build.gradle.kts",
+                "world/build.gradle.kts",
+                "viewer-data/build.gradle.kts",
+                "media-audio/build.gradle.kts",
+                "viewer-host/build.gradle.kts",
+            )
+
+        for (relativePath in androidLibraryScripts) {
+            val scriptFile = repoRoot.resolve(relativePath)
+            assertTrue("Expected Gradle script at $relativePath", scriptFile.isFile)
+            val content = scriptFile.readText(Charsets.UTF_8)
+            assertTrue(
+                "Expected $relativePath to apply id(\"linkpoint.android-library\")",
+                content.contains("id(\"linkpoint.android-library\")"),
+            )
+        }
+    }
+
+    @Test
     fun buildLogicHelperMatchesSettingsMarkersAndAndroidLibraryPluginDelegates() {
         val repoRoot = resolveRepoRoot()
         val settingsMarkers = extractSettingsGradleMarkers(repoRoot)
