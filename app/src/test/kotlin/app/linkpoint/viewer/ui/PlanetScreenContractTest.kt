@@ -77,7 +77,13 @@ class PlanetScreenContractTest {
 
     @Test
     fun loginScreenMyWorldBranchUsesThemedControlsAndLocalizedResources() {
-        val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         val myWorldBranch = loginSrc
             .substringAfter("if (grid.kind == DestinationKind.LINKPOINT_WORLD) {")
             .substringBefore("} else {")

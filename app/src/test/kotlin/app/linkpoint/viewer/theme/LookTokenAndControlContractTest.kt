@@ -1272,7 +1272,8 @@ class LookTokenAndControlContractTest {
         val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
         assertTrue("ChatScreen must gate thread strips on look.chips", chat.contains("look.chips"))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
         assertTrue("LoginScreen must switch on look.loginHeaderStyle", login.contains("when (look.loginHeaderStyle)"))
         assertTrue("LoginScreen must expose login_header_swiss", login.contains("login_header_swiss"))
         assertTrue("LoginScreen must expose login_header_brutalist", login.contains("login_header_brutalist"))
@@ -3510,7 +3511,10 @@ class LookTokenAndControlContractTest {
     @Test
     fun skinSliderAlphaAndThemedIconButtonContainerStyleMatchPackContracts() {
         assertEquals(1f, resolveSkinSliderAlpha(enabled = true), 0.0001f)
+        assertEquals(1f, resolveSkinSliderAlpha(enabled = true, highContrast = true), 0.0001f)
         assertEquals(0.45f, resolveSkinSliderAlpha(enabled = false), 0.0001f)
+        assertEquals(0.45f, resolveSkinSliderAlpha(enabled = false, highContrast = false), 0.0001f)
+        assertEquals(0.65f, resolveSkinSliderAlpha(enabled = false, highContrast = true), 0.0001f)
         assertEquals(ChamferedCornerShape(8.dp), ChamferedCornerShape(8.dp))
 
         val palette = Palettes.ALL.first()

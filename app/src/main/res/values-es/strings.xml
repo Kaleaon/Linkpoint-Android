@@ -2813,6 +2813,10 @@
     <string name="transactions_receipt_copy">Copiar recibo</string>
     <string name="transactions_receipt_counterparty">Contraparte: %1$s</string>
     <string name="transactions_receipt_details">Detalles: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">Saldo posterior</string>
+    <string name="transactions_receipt_label_details">Detalles</string>
+    <string name="transactions_receipt_label_status">Estado</string>
+    <string name="transactions_receipt_label_timestamp">Marca de tiempo</string>
     <string name="transactions_receipt_status">Estado: %1$s</string>
     <string name="transactions_receipt_timestamp">Marca de tiempo: %1$s</string>
     <string name="transactions_receipt_title">Recibo de transacción</string>
