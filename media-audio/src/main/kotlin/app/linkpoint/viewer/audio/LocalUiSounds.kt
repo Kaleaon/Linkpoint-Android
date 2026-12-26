@@ -296,6 +296,9 @@ class LocalUiSounds constructor(
     private val pendingInteractions = HashMap<CueCacheKey, Boolean>()
     private val lastPlayedMs = EnumMap<UiSoundCooldownBucket, Long>(UiSoundCooldownBucket::class.java)
     private val activeStreams = ArrayList<ActiveStream>(MAX_UI_STREAMS)
+
+    // Reserved for eviction but still playing natively until the serialized worker stops them.
+    private val pendingInteractionStops = LinkedHashSet<Int>()
     private val inFlightTokens = ArrayList<InFlightToken>(MAX_UI_STREAMS)
     private val focusReleaseJobs = HashSet<FocusReleaseEntry>()
     private val cueCache = ConcurrentHashMap<CueCacheKey, ShortArray>()
@@ -429,6 +432,7 @@ class LocalUiSounds constructor(
 
         val dispatch = playDispatch
         if (dispatch != null) {
+            enqueueEvictionCleanup(dispatch)
             audioWorkQueue.enqueue {
                 val _ = executePlayUnlocked(dispatch)
             }
@@ -1055,6 +1059,8 @@ class LocalUiSounds constructor(
                     streamIterator.remove()
                 }
             }
+            val _ = stoppedStreams.addAll(pendingInteractionStops)
+            pendingInteractionStops.clear()
             streamsToStop = stoppedStreams
 
             val _ = pendingEffects.values.removeAll { !it.bypassDnd }
@@ -1142,8 +1148,9 @@ class LocalUiSounds constructor(
             customToneSeq++
             invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
-            streamsToStop = activeStreams.map { it.streamId }
+            streamsToStop = activeStreams.map { it.streamId } + pendingInteractionStops
             activeStreams.clear()
+            pendingInteractionStops.clear()
             pendingEffects.clear()
             pendingInteractions.clear()
             jobsToCancel = focusReleaseJobs.map { it.job }
@@ -1212,8 +1219,9 @@ class LocalUiSounds constructor(
             invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
             pool = null
-            streamsToStop = activeStreams.map { it.streamId }
+            streamsToStop = activeStreams.map { it.streamId } + pendingInteractionStops
             activeStreams.clear()
+            pendingInteractionStops.clear()
             jobsToCancel = focusReleaseJobs.map { it.job }
             focusReleaseJobs.clear()
             customToneToStop = activeCustomTone
@@ -1313,6 +1321,7 @@ class LocalUiSounds constructor(
             if (onlyWhenIdle) {
                 pruneExpiredStreamsLocked(clockMs())
                 val busy = activeStreams.isNotEmpty() ||
+                    pendingInteractionStops.isNotEmpty() ||
                     inFlightPlays > 0 ||
                     pendingEffects.isNotEmpty() ||
                     pendingInteractions.isNotEmpty() ||
@@ -1323,8 +1332,9 @@ class LocalUiSounds constructor(
             backgroundGeneration++
             activePool = pool
             pool = null
-            streamsToStop = activeStreams.map { it.streamId }
+            streamsToStop = activeStreams.map { it.streamId } + pendingInteractionStops
             activeStreams.clear()
+            pendingInteractionStops.clear()
             sampleIds.clear()
             sampleToEffect.clear()
             interactionSampleIds.clear()
@@ -1658,6 +1668,7 @@ class LocalUiSounds constructor(
         val pendingPlay = playDispatch
         val pendingInteraction = interactionDispatch
         if (pendingPlay != null || pendingInteraction != null) {
+            pendingPlay?.let(::enqueueEvictionCleanup)
             audioWorkQueue.enqueue {
                 val _ = pendingPlay?.let { executePlayUnlocked(it) }
                 pendingInteraction?.let { executeInteractionPlayUnlocked(it) }
@@ -1739,6 +1750,7 @@ class LocalUiSounds constructor(
         val activeInteractionIndex = activeStreams.indexOfFirst { it.isInteraction }
         if (activeInteractionIndex >= 0) {
             val evicted = activeStreams.removeAt(activeInteractionIndex)
+            val _ = pendingInteractionStops.add(evicted.streamId)
             return AlertSlotReservation.Reserved(evictedStreamId = evicted.streamId)
         }
         val inFlightInteractionIndex = inFlightTokens.indexOfFirst { it.active && it.isInteraction }
@@ -1794,7 +1806,26 @@ class LocalUiSounds constructor(
         }
     }
 
+    private fun enqueueEvictionCleanup(dispatch: PlayDispatch) {
+        if (dispatch.evictedStreamId == null) return
+        // Cleanup must outlive the alert that reserved the slot (focus failure, stop, scope cancellation).
+        audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+            drainInteractionStopsUnlocked(dispatch.pool)
+        }
+    }
+
+    private fun drainInteractionStopsUnlocked(activePool: UiSoundPoolHandle) {
+        val stops = synchronized(lock) {
+            if (pool !== activePool) return
+            pendingInteractionStops.toList().also { pendingInteractionStops.clear() }
+        }
+        for (streamId in stops) {
+            val _ = runCatching { activePool.stop(streamId) }
+        }
+    }
+
     private fun executePlayUnlocked(dispatch: PlayDispatch): Boolean {
+        drainInteractionStopsUnlocked(dispatch.pool)
         val staleBeforeFocus = synchronized(lock) {
             if (
                 released ||
@@ -1846,9 +1877,8 @@ class LocalUiSounds constructor(
             return false
         }
 
-        dispatch.evictedStreamId?.let { evictedStreamId ->
-            val _ = runCatching { dispatch.pool.stop(evictedStreamId) }
-        }
+        // Another alert may have reserved an eviction while focus was being obtained.
+        drainInteractionStopsUnlocked(dispatch.pool)
 
         val streamId = runCatching {
             dispatch.pool.play(dispatch.sampleId, dispatch.volume, dispatch.volume)
@@ -1900,6 +1930,7 @@ class LocalUiSounds constructor(
     }
 
     private fun executeInteractionPlayUnlocked(dispatch: InteractionPlayDispatch) {
+        drainInteractionStopsUnlocked(dispatch.pool)
         val staleBeforePlay = synchronized(lock) {
             if (
                 !dispatch.inFlightToken.active ||

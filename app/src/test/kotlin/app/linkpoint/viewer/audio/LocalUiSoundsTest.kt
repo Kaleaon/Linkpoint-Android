@@ -3201,4 +3201,50 @@ class LocalUiSoundsTest {
 
         sounds.release()
     }
+
+    @Test
+    fun `background before queued alert playback stops its evicted interaction stream too`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = MutableStateFlow(AudioSettings()),
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        for (effect in listOf(UiSoundEffect.TELEPORT, UiSoundEffect.ALERT, UiSoundEffect.KEYWORD_ALERT)) {
+            assertTrue(sounds.play(effect))
+            testScope.advanceUntilIdle()
+            clock.advance(1_000L)
+        }
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.advanceUntilIdle()
+        clock.advance(1_000L)
+        pool.playCalls.clear()
+        pool.stoppedStreams.clear()
+
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.runCurrent()
+        assertEquals(3, pool.playCalls.size)
+        val allActiveStreamIds = pool.playCalls.map { it.streamId }
+
+        // The urgent alert reserves the interaction slot, but no native stop or play has run.
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        assertTrue(pool.stoppedStreams.isEmpty())
+        sounds.onAppBackgrounded()
+        testScope.runCurrent()
+
+        assertEquals(3, pool.playCalls.size)
+        assertEquals(allActiveStreamIds.sorted(), pool.stoppedStreams.sorted())
+        sounds.release()
+        testScope.runCurrent()
+    }
 }
