@@ -130,6 +130,16 @@ class ChatTailScanDeltaBenchmarkTest {
         }
         assertTrue(warmSum > 0L)
 
+        val groupIds = List(16) { idx -> UUID(10L, idx.toLong() + 1L) }
+        repeat(3) {
+            val (_, legacyLocalWarmSum, _) = legacyLocalRun()
+            val (_, tailLocalWarmSum, _) = tailLocalRun()
+            assertEquals(legacyLocalWarmSum, tailLocalWarmSum)
+            val (_, legacyGroupWarmSum) = legacyGroupRun(groupIds)
+            val (_, tailGroupWarmSum) = tailGroupRun(groupIds)
+            assertEquals(legacyGroupWarmSum, tailGroupWarmSum)
+        }
+
         val samples = 30
         val legacyLocalSamples = LongArray(samples)
         val tailLocalSamples = LongArray(samples)
@@ -142,7 +152,6 @@ class ChatTailScanDeltaBenchmarkTest {
             tailLocalSamples[idx] = tailNs
         }
 
-        val groupIds = List(16) { idx -> UUID(10L, idx.toLong() + 1L) }
         val legacyGroupSamples = LongArray(samples)
         val tailGroupSamples = LongArray(samples)
         repeat(samples) { idx ->
