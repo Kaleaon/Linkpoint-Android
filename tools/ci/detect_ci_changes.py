@@ -231,7 +231,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|core/build\.gradle"
     r"|\.github/actions/setup-(android-(sdk|gmd)|ccache|filament-matc)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager|MemoryBudgetProfile|BoundedBitmapDecoder|CacheOperationCoordinator|TerrainTileBitmapPipeline|ReactivePreloadingPolicy|ViewerHostCacheMaintenance|ViewerReconnect)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|input|mediaaudio|net|notifications|search|tiles|ui|voice|widgets|xr)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|host|input|mediaaudio|net|notifications|search|tiles|ui|voice|widgets|xr)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/(OfflineInventorySnapshotStore|.*CacheController)\.kt$"

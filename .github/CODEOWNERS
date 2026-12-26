@@ -21,6 +21,8 @@
 # security
 /app/src/main/kotlin/app/linkpoint/viewer/security/ @Kaleaon
 /viewer-host/src/main/kotlin/app/linkpoint/viewer/security/ @Kaleaon
+/app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt @Kaleaon
+/viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt @Kaleaon
 /.github/workflows/ @Kaleaon
 /.github/actions/ @Kaleaon
 /.github/rulesets/ @Kaleaon
@@ -42,7 +44,6 @@
 /gradle/verification-metadata.xml @Kaleaon
 /gradle/verification-keyring.keys @Kaleaon
 /gradle/libs.versions.toml @Kaleaon
-/gradle/signing.gradle.kts @Kaleaon
 /gradle.properties @Kaleaon
 /app/build.gradle.kts @Kaleaon
 /viewer-contracts/build.gradle.kts @Kaleaon

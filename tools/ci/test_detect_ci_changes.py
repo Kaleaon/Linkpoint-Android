@@ -796,6 +796,39 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
 
+    def test_current_viewer_host_and_relocated_sources_trigger_instrumentation(self) -> None:
+        # Real source locations are additive to the historical app fixtures:
+        # removed-path diffs and long-lived branches must still route verification.
+        current_paths = (
+            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostResources.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttp.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/search/AppSearchIndexManager.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/xr/OpenXrSessionManager.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/BugReportExporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/AndroidWebRtcVoiceEngine.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
+        )
+        for path in current_paths:
+            with self.subTest(path=path):
+                self.assertTrue((Path(__file__).resolve().parents[2] / path).is_file(), path)
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["opensim"], flags)
+        self.assertTrue(detector.classify_changed_files(
+            ["viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/FutureDiagnosticsExporter.kt"]
+        )["app_instrumentation"])
+
     def test_macrobenchmark_paths_trigger_app_instrumentation(self) -> None:
         refresh_workflows = (
             ".github/workflows/thermal-stability-baseline-refresh.yml",
@@ -2031,7 +2064,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "gradle/wrapper/gradle-wrapper.jar",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
-            "gradle/signing.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "macrobenchmark/build.gradle.kts",
@@ -2045,10 +2078,14 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
             "core/src/main/kotlin/app/linkpoint/core/net/EndpointPolicy.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
             "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpLocalServer.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
@@ -2074,7 +2111,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
                 if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
             }
         )
-        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+        self.assertIn("build-logic/build.gradle.kts", tracked_gradle_scripts)
         for path in tracked_gradle_scripts:
             with self.subTest(gradle_script=path):
                 result = detector.classify_sensitive_paths([path])
@@ -3528,6 +3565,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
+        # app-compile-debug compiles debug artifacts and runs an opt-in Gradle Project Isolation
+        # dry-run configuration check (-Dorg.gradle.unsafe.isolated-projects=true --dry-run);
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
         # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
         # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
@@ -3535,6 +3574,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
+            "app-compile-debug": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,
             "wear-test-and-lint": 2,
@@ -4428,7 +4468,7 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
         re.M,
     )
     _STABILITY_FILE_ARG_RE = re.compile(
-        r"(rootProject\s*\.\s*)?(?:layout\s*\.\s*projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
+        r"((?:(?:isolated\s*\.\s*)?rootProject\s*\.\s*|rootProjectDir\s*\.\s*))?(?:(?:layout\s*\.\s*)?projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
     )
 
     @classmethod

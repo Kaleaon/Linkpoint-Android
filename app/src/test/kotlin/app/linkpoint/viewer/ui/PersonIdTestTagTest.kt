@@ -152,6 +152,63 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun roleTagsKeepNilUuidForEveryoneRole() {
+        val nil = UUID(0L, 0L)
+        assertEquals(
+            "group_assign_role_switch_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("group_assign_role_switch", nil),
+        )
+        assertEquals(
+            "group_role_row_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("group_role_row", nil),
+        )
+        assertEquals(
+            "profile_group_invite_role_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("profile_group_invite_role", nil),
+        )
+    }
+
+    @Test
+    fun roleTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "group_role_card_123e4567-e89b-12d3-a456-426614174000",
+            roleIdTestTag("group_role_card", id),
+        )
+        assertEquals(
+            "group_roles_title_123e4567-e89b-12d3-a456-426614174000",
+            roleIdTestTag("group_roles_title", id),
+        )
+    }
+
+    @Test
+    fun nilStringContactIdGetsNoTag() {
+        assertNull(contactIdTestTag("contact_im", "00000000-0000-0000-0000-000000000000"))
+        assertNull(contactIdTestTag("contact_edit", "00000000-0000-0000-0000-000000000000"))
+        assertNull(contactIdTestTag("contact_delete", ""))
+        assertNull(contactIdTestTag("contact_open_profile", "  "))
+    }
+
+    @Test
+    fun nilStringContactCompositeTagOmitsWholeTag() {
+        assertNull(contactIdTestTag("contact_set_badge", "00000000-0000-0000-0000-000000000000", "set-1"))
+    }
+
+    @Test
+    fun realContactIdStringKeepsExactPreviousTag() {
+        assertEquals(
+            "contact_im_123e4567-e89b-12d3-a456-426614174000",
+            contactIdTestTag("contact_im", "123e4567-e89b-12d3-a456-426614174000"),
+        )
+        assertEquals(
+            "contact_set_badge_123e4567-e89b-12d3-a456-426614174000_set-1",
+            contactIdTestTag("contact_set_badge", "123e4567-e89b-12d3-a456-426614174000", "set-1"),
+        )
+        // A legacy non-UUID key is still the contact's unique local identity.
+        assertEquals("contact_edit_legacy-key", contactIdTestTag("contact_edit", "legacy-key"))
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",

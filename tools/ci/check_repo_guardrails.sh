@@ -1768,7 +1768,7 @@ else
           gradle/wrapper/
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
-          gradle/signing.gradle.kts
+          build-logic/
           app/build.gradle.kts
           world/build.gradle.kts
           core/build.gradle.kts
