@@ -809,6 +809,7 @@ class GlesPreparedTextureUploadTest {
     fun togglingPreferCompactRgb565FalseToTrueReusesStrippedLosslessRgba8WithoutReDecode() = runTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val pool = SharedRenderResourcePool()
+        var frameClockNs = 0L
         try {
             val fetcher = TextureFetcher(dummyHttp, scope, { null })
             val glOps = RecordingGlesTextureGlOps()
@@ -817,6 +818,7 @@ class GlesPreparedTextureUploadTest {
                 isEs3 = true,
                 sharedPool = pool,
                 blockCompressor = null,
+                clockNs = { frameClockNs },
                 glOps = glOps,
             )
 
@@ -839,7 +841,8 @@ class GlesPreparedTextureUploadTest {
             val srgbEntry = pool.putTexture(srgbId, srgbStripped, srgbPrepared)
 
             // Toggle preferCompactOpaqueRgb565 -> true.
-            cache.beginFrame(compactBudgetSnapshot(preferRgb565 = true))
+            val compactBudget = compactBudgetSnapshot(preferRgb565 = true)
+            cache.beginFrame(compactBudget)
             assertTrue(
                 "Stripped lossless RGBA8 entry must remain compatible when RGB565 compaction turns on",
                 cache.isUploadCompatible(srgbStripped, srgbEntry, TextureColorSpace.SRGB, allowCompactRgb565 = true),
@@ -894,6 +897,14 @@ class GlesPreparedTextureUploadTest {
             assertArrayEquals(TextureOps.packRgb565NativeOrder(linPrepared.levels[0], 64), glOps.texImage2DCalls[0].payload)
             assertEquals(1, glOps.generateMipmapCalls)
             assertNull("Linear fallback must not trigger a re-decode request on TextureFetcher", fetcher.requestedTargetDimension(linId))
+
+            // The byte/count budget still permits another upload. Advancing only the
+            // injected clock proves that expiration, not preparation, can defer it.
+            assertTrue(cache.canAcceptForegroundUpload())
+            frameClockNs += compactBudget.uploadTimeBudgetNs
+            assertFalse(cache.canAcceptForegroundUpload())
+            cache.beginFrame(compactBudget)
+            assertTrue(cache.canAcceptForegroundUpload())
         } finally {
             pool.shutdown()
             scope.cancel()
