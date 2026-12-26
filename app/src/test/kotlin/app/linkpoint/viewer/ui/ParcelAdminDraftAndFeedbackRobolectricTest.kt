@@ -817,10 +817,16 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
 
-        // Disconnected manager also disables Undo button
-        emitParcel(app.host.session, parcel)
-        configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
-        composeRule.waitForIdle()
+        // Disconnected manager also disables Undo button. Mutate session
+        // state on the UI thread and await the recomposed node, matching
+        // the initial terraform-mode wait above.
+        composeRule.runOnUiThread {
+            emitParcel(app.host.session, parcel)
+            configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
     }
 
