@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -46,6 +47,7 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -314,6 +316,48 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("chat_composer_more_menu").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("chat_shout_switch").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun chatComposerRetainsReadableEditorAt412dpWithRoleplayActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_region", RegionInfo(name = "Ahern", access = 13, handle = 1L))
+
+        composeRule.setContent {
+            WithFontScale(fontScale = 1.0f) {
+                Box(Modifier.fillMaxSize()) {
+                    ChatScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_composer_input")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(160.dp)
+        val _ = composeRule.onNodeWithTag("chat_composer_send")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+        composeRule.runOnIdle { host.chatDrafts.setDraft(ChatDraftKey.Local, "/42 test") }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("local_chat_channel_label")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.world_chat_channel_label, 42))
+        val _ = composeRule.onNodeWithTag("chat_composer_input").assertWidthIsAtLeast(160.dp)
+        composeRule.runOnIdle { host.chatDrafts.setDraft(ChatDraftKey.Local, "") }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("chat_composer_more_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_composer_more_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_shout_switch").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_composer_roleplay_toggle").assertIsDisplayed()
     }
 
     @Test
