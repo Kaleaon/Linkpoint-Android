@@ -110,9 +110,7 @@ world/src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt 2880
 world/src/main/kotlin/app/linkpoint/viewer/world/Terrain.kt 3885
 world/src/main/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorder.kt 4084
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderOptimization.kt 2494
-world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt 4260
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt 2493
-world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt 4277
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawList.kt 2733
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt 5895
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt 2561

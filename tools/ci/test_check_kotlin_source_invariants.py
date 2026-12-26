@@ -1702,8 +1702,11 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
         particle_rel = (
             "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt"
         )
-        scene_sync_rel = (
-            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt"
+        scene_sync_frame_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt"
+        )
+        scene_sync_objects_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt"
         )
         env_rel = (
             "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt"
@@ -1718,12 +1721,16 @@ fun stepParticles(dt: Float) {
     )
 }
 """,
-            scene_sync_rel: """
+            scene_sync_frame_rel: """
 fun sync() {
     gizmoController.updateFrame(
         nearPlane = CAMERA_NEAR,
         farPlane = effectiveDrawDistanceMeters(),
     )
+}
+""",
+            scene_sync_objects_rel: """
+fun syncPreload() {
     predictivePreloadCoordinator.scheduleAsync(
         drawDistanceMeters = effectiveDrawDistanceMeters(),
     )
@@ -1758,12 +1765,16 @@ fun stepParticles(dt: Float) {
     )
 }
 """,
-            scene_sync_rel: """
+            scene_sync_frame_rel: """
 fun sync() {
     gizmoController.updateFrame(
         nearPlane = CAMERA_NEAR,
         farPlane = drawDistanceMeters,
     )
+}
+""",
+            scene_sync_objects_rel: """
+fun syncPreload() {
     predictivePreloadCoordinator.scheduleAsync(
         drawDistanceMeters = drawDistanceMeters,
     )
