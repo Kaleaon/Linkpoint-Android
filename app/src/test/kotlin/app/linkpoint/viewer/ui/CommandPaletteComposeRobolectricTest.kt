@@ -1388,7 +1388,8 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("command_palette_feedback_banner").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("bridge offline", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Failed to run Set Dynamic Weather.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("bridge offline", substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag("command_palette_undo_button").assertDoesNotExist()
         val _ = runBtn.assertIsEnabled()
 
