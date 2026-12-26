@@ -122,6 +122,44 @@ class RlvaSafetyHubComposeRobolectricTest {
     }
 
     @Test
+    fun togglingCategoryAfterFurnitureSafeTransitionsToFailClosedCustomAndKeepsEmergencyFooter() {
+        val host = createHost("rlva_hub_furniture_to_custom_prefs")
+        host.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    initialTab = RlvaHubTab.TRUST_POLICIES,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rlva_preset_furniture_safe")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(RlvaTrustPreset.FURNITURE_SAFE, host.rlvaTrustPolicy.value.preset)
+        assertTrue(host.rlvaTrustPolicy.value.allowNonOwnerSafeCategories)
+
+        val _ = composeRule.onNodeWithTag("rlva_category_toggle_outfit_and_inventory")
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(RlvaTrustPreset.CUSTOM, host.rlvaTrustPolicy.value.preset)
+        assertFalse(host.rlvaTrustPolicy.value.allowNonOwnerSafeCategories)
+        assertTrue(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.MOVEMENT_AND_SIT))
+        assertTrue(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.OUTFIT_AND_INVENTORY))
+        val _ = composeRule.onNodeWithTag("rlva_emergency_clear").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rlva_disable_button").assertIsDisplayed()
+    }
+
+    @Test
     fun commandLogTabShowsRejectedOwnerWithTrustOwnerAndClearLogActions() {
         val host = createHost("rlva_hub_command_log_prefs")
         host.setRlvaEnabled(true)
