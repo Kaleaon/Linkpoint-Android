@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CustomTheme
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
@@ -133,6 +134,10 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     private fun runMatrixAcrossAll23CanonicalScreens(config: FormFactorMatrixConfig) {
+        assertTrue(
+            "Matrix config '${config.name}' must be registered in FULL_CATALOG_MATRIX_CONFIG_NAMES",
+            config.name in FULL_CATALOG_MATRIX_CONFIG_NAMES,
+        )
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
         assertTrue(
@@ -576,6 +581,72 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 useSplitHost = true,
                 useShellChrome = true,
                 palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpDensityCompactAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_density_compact",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                densityProfile = DensityProfile.COMPACT,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpDensityCompactAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_density_compact",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                densityProfile = DensityProfile.COMPACT,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpFontScale150PercentAll23CanonicalScreensRespectHingeAndSplitHost() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_font_scale_1.5x",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTabletop600dpFontScale150PercentAll23CanonicalScreensRespectHorizontalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_600dp_font_scale_1.5x",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -2320,6 +2391,219 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_book_600dp_shell_chrome_pack",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            postureKind = DevicePostureKind.BOOK,
+            screenIds = listOf("chat", "world"),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_tabletop_840dp_shell_chrome_pack",
+            viewportWidthDp = 840f,
+            viewportHeightDp = 1200f,
+            postureKind = DevicePostureKind.TABLETOP,
+            screenIds = listOf("chat", "world"),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_shell_chrome_ime_open",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_840dp_shell_chrome_ime_open",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = true,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    private fun runAll21NavChromePacksOnFoldablePosture(
+        configNamePrefix: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        postureKind: DevicePostureKind,
+        screenIds: List<String>,
+    ) {
+        val packs = LayoutPacks.ALL
+        assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
+        assertEquals(
+            "Expected LayoutPacks.ALL to cover every NavChrome enum value",
+            NavChrome.entries.toSet(),
+            packs.map { it.navChrome }.toSet(),
+        )
+        val entries = screenIds.map { id ->
+            requireNotNull(CatalogScreenRegistry.BY_ID[id]) {
+                "Expected canonical '$id' screen in CatalogScreenRegistry.BY_ID"
+            }
+        }
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+
+        var activeEntry by mutableStateOf(entries.first())
+        var activePack by mutableStateOf(packs.first())
+        activeEntry.setup(app)
+
+        composeRule.setContent {
+            key("${activeEntry.id}_${activePack.key}") {
+                CatalogScreenRegistry.MatrixScreenHost(
+                    host = app.host,
+                    entry = activeEntry,
+                    config = FormFactorMatrixConfig(
+                        name = "${configNamePrefix}_${activePack.key}",
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        postureKind = postureKind,
+                        fontScale = 1.0f,
+                        useSplitHost = true,
+                        useShellChrome = true,
+                        sidePaneVisible = true,
+                        layoutPack = activePack,
+                    ),
+                )
+            }
+        }
+
+        val allViolations = mutableListOf<String>()
+        var isFirst = true
+        for (entry in entries) {
+            for (pack in packs) {
+                if (!isFirst) {
+                    composeRule.runOnUiThread {
+                        entry.setup(app)
+                        activeEntry = entry
+                        activePack = pack
+                    }
+                }
+                isFirst = false
+                val config = FormFactorMatrixConfig(
+                    name = "${configNamePrefix}_${pack.key}",
+                    viewportWidthDp = viewportWidthDp,
+                    viewportHeightDp = viewportHeightDp,
+                    postureKind = postureKind,
+                    fontScale = 1.0f,
+                    useSplitHost = true,
+                    useShellChrome = true,
+                    sidePaneVisible = true,
+                    layoutPack = pack,
+                )
+                advanceDeterministicFrames(
+                    expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
+                )
+                val violations = CatalogScreenRegistry.collectInvariantViolations(
+                    composeRule = composeRule,
+                    entry = entry,
+                    config = config,
+                )
+                for (v in violations) {
+                    allViolations += "[screen=${entry.id}, pack=${pack.key} (${pack.navChrome})] ${v.formatMessage()}"
+                }
+            }
+        }
+        assertTrue(
+            "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on $postureKind " +
+                "(${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, screens=$screenIds); " +
+                "got ${allViolations.size}:\n" + allViolations.joinToString("\n"),
+            allViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun layoutInvariantCheckerCatchesVerticalSplitPaneOverflowIntoHorizontalHinge() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_vertical_pane_overflow",
+            displayName = "Synthetic Vertical Pane Overflow",
+            tier = "core",
+            composableName = "SyntheticVerticalPaneOverflow",
+            primaryRootTag = "world_split_primary_pane",
+            content = {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(380.dp)
+                            .testTag("world_split_primary_pane"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .offset(y = 350.dp)
+                                .size(width = 120.dp, height = 60.dp)
+                                .clickable(onClick = {})
+                                .testTag("overflowing_top_pane_control"),
+                        )
+                    }
+                }
+            },
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_tabletop_vertical_overflow",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.TABLETOP,
+            fontScale = 1.0f,
+            useSplitHost = false,
+            useShellChrome = false,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames(
+            expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${syntheticEntry.id}",
+        )
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING violation when top split pane child overflows into horizontal hinge; " +
+                "got: ${violations.map { it.formatMessage() }}",
+            violations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor.contains("overflowing_top_pane_control")
+            },
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun layoutInvariantCheckerCatchesHudSiblingOverlapInsideWorldScreenHudRoot() {
         val syntheticEntry = CatalogScreenEntry(
@@ -2515,8 +2799,12 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         )
     }
 
-    private companion object {
-        val KNOWN_MATRIX_CONFIG_NAMES = setOf(
+    companion object {
+        /**
+         * Config names executed across all 45 screens in [CatalogScreenRegistry.ALL_ENTRIES]
+         * by [CatalogFormFactorMatrixComposeRobolectricTest].
+         */
+        val FULL_CATALOG_MATRIX_CONFIG_NAMES: Set<String> = setOf(
             "flip_phone_sc3218_320dp",
             "flip_phone_sc3218_320dp_shell_chrome",
             "flip_phone_sc3218_320dp_shell_chrome_keypad",
@@ -2526,13 +2814,17 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_shell_chrome",
             "compact_phone_360dp_shell_chrome_font_scale_1.5x",
             "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+            "compact_phone_360dp_density_compact",
             "tablet_1024dp_shell_chrome_wide_split",
+            "tablet_1024dp_density_compact",
             "compact_phone_360dp_shell_chrome_lcars_compact",
             "tablet_1024dp_shell_chrome_terminal_standard",
             "foldable_book_600dp",
+            "foldable_book_600dp_font_scale_1.5x",
             "foldable_book_600dp_orbital_hud",
             "foldable_book_600dp_polished_glass",
             "foldable_tabletop_600dp",
+            "foldable_tabletop_600dp_font_scale_1.5x",
             "foldable_tabletop_600dp_collapsed",
             "foldable_tabletop_840dp",
             "foldable_tabletop_840dp_orbital_hud",
@@ -2559,7 +2851,12 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
             "compact_phone_360dp_shell_chrome_ime_open",
-        ) + VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES +
-            OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
+        )
+
+        private val KNOWN_MATRIX_CONFIG_NAMES: Set<String> by lazy {
+            FULL_CATALOG_MATRIX_CONFIG_NAMES +
+                VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES +
+                OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
+        }
     }
 }

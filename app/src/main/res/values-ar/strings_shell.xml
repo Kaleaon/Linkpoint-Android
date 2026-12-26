@@ -593,7 +593,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">إنشاء بريم</string>
     <string name="offline_build_edit_kind_delete">حذف بريم</string>
-    <string name="offline_build_edit_kind_nudge">إزاحة</string>
     <string name="offline_build_edit_kind_position">الموضع</string>
     <string name="offline_build_edit_kind_prim_params">معلمات الشكل</string>
     <string name="offline_build_edit_kind_rotation">الدوران</string>
