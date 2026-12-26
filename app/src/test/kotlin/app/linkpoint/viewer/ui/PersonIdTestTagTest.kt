@@ -74,6 +74,31 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun chatComposeAndConferenceTagsOmitNilUuid() {
+        assertNull(personIdTestTag("im_compose_resident_row", UUID(0L, 0L)))
+        assertNull(personIdTestTag("im_compose_online_dot", UUID(0L, 0L)))
+        assertNull(personIdTestTag("conference_picker_row", UUID(0L, 0L)))
+        assertNull(personIdTestTag("conference_picker_selected_chip", UUID(0L, 0L)))
+    }
+
+    @Test
+    fun chatComposeAndConferenceTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "im_compose_resident_row_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("im_compose_resident_row", id),
+        )
+        assertEquals(
+            "conference_picker_row_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("conference_picker_row", id),
+        )
+        assertEquals(
+            "conference_picker_selected_chip_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("conference_picker_selected_chip", id),
+        )
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",

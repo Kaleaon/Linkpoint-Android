@@ -546,6 +546,16 @@ class WorldRenderer(
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
+        /** True while hidden by CPU software Hi-Z occlusion culling (preserving GPU buffers). */
+        var hiddenByOcclusion = false
+
+        /** Number of consecutive syncs this entity's GPU buffers have been retained while occluded. */
+        var occludedFramesRetained = 0
+
+        /** True when removed from the active Filament Scene for any visibility reason. */
+        val isHiddenInScene: Boolean
+            get() = hiddenByCameraInsideAlpha || hiddenByOcclusion
+
         /** Companion blended entity for mixed-face world objects (`0` when unsplit). */
         var blendEntity: Int = 0
 
@@ -737,8 +747,8 @@ class WorldRenderer(
         FilamentSplitTransmissionThicknessCache(
             engine = engine,
             textureDestroyer = textureDestroyer,
-            maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-            maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+            maxEntries = lastResolvedBudget.gpuSplitTransmissionThicknessCacheEntries,
+            maxBytes = lastResolvedBudget.gpuSplitTransmissionThicknessCacheBytes,
             stagingPool = sharedPool.textureStagingPool,
         ).also { cache ->
             cache.onBeforeDestroyTexture = { oldTexture ->
@@ -997,6 +1007,9 @@ class WorldRenderer(
             monoRefractionTargetValid = false
             leftRefractionTargetValid = false
             rightRefractionTargetValid = false
+            sceneDepthTargetValid = false
+            sceneDepthLastPose = null
+            sceneDepthFramesSinceRedraw = 0
         }
         refractionPass.setGuardBandEnabled(enabled)
         sceneDepthPass.setGuardBandEnabled(enabled)
@@ -1202,6 +1215,10 @@ class WorldRenderer(
     internal var monoRefractionLastPose: CameraPose? = null
     internal var monoRefractionFramesSinceRedraw: Int = 0
     internal var monoRefractionLastWaterBoundsCount: Int = -1
+    internal var sceneDepthTargetValid: Boolean = false
+    internal var sceneDepthWasActive: Boolean = false
+    internal var sceneDepthLastPose: CameraPose? = null
+    internal var sceneDepthFramesSinceRedraw: Int = 0
     internal var leftRefractionTargetValid: Boolean = false
     internal var leftRefractionWasActive: Boolean = false
     internal var leftRefractionLastPose: CameraPose? = null
@@ -1311,7 +1328,11 @@ class WorldRenderer(
     @Volatile override var cubemapPoseOverride: CameraPose? = null
         set(value) {
             if (field != value) {
+                val previousPose = field
                 field = value
+                if (WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(previousPose, value)) {
+                    qualityPostDirty = true
+                }
                 if (cubemapCapture.onPoseOverrideChanged(value)) {
                     forceSync = true
                     framePacing.resetPresentedTimestamp()
@@ -2295,6 +2316,7 @@ class WorldRenderer(
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     internal var appliedPostFxCapped: Boolean = false
+    internal var appliedCubemapCaptureActive: Boolean = false
     internal var lastBudgetAllowSecondaryMaps: Boolean = true
     internal var sunShadowsDirty: Boolean = false
 
@@ -2627,16 +2649,30 @@ class WorldRenderer(
 
     internal val externalSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (!destroyed && externalSurfaceView?.holder === holder && holder.surface.isValid) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            if (holder.surface.isValid) {
                 lastBackgroundWarmupNanos = 0L
                 framePacing.resetPresentedTimestamp()
+                var creationFailed = false
                 val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
-                        null
-                    } else {
-                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
-                    }
+                    createSwapChainGuarded(
+                        isDestroyed = destroyed || externalSurfaceView?.holder !== holder,
+                        isSurfaceValid = holder.surface.isValid,
+                        create = {
+                            engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                        },
+                        onFailure = { t ->
+                            creationFailed = true
+                            android.util.Log.w("WorldRenderer", "Failed to create external Filament SwapChain", t)
+                            externalViewportWidth = 0
+                            externalViewportHeight = 0
+                            onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
+                        },
+                    )
                 }
+                val hasExternalSwapChainOrPending =
+                    swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+                if (creationFailed || !hasExternalSwapChainOrPending) return
                 val sv = externalSurfaceView
                 if (sv != null && sv.width > 0 && sv.height > 0) {
                     externalViewportWidth = sv.width
@@ -2656,7 +2692,7 @@ class WorldRenderer(
         }
 
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            if (destroyed) return
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
             if (width <= 0 || height <= 0) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
@@ -2675,7 +2711,7 @@ class WorldRenderer(
         }
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
-            if (destroyed) return
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
             externalViewportWidth = 0
             externalViewportHeight = 0
             val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
@@ -3357,10 +3393,7 @@ class WorldRenderer(
                         if (shaderPath.startsWith("prim_lit")) {
                             materials.registerStaticBatchLitInstance(dup)
                         } else {
-                            materials.registerStaticBatchUnlitInstance(
-                                dup,
-                                hasWaterFog = WorldRenderOptimization.isBlendShaderPath(shaderPath),
-                            )
+                            materials.registerStaticBatchUnlitInstance(dup)
                         }
                         val _ = ownedMaterialInstances.add(dup)
                     }
@@ -4091,6 +4124,9 @@ class WorldRenderer(
 
         /** Camera near/far planes (design §6, E-7: the near plane is also the sun-split near input). */
         const val CAMERA_NEAR = 0.1f
+
+        /** Number of sync ticks to preserve GPU buffers of occluded entities via setDrawnSceneHidden before evicting. */
+        internal const val OCCLUSION_BUFFER_RETENTION_FRAMES = 120
         const val CAMERA_FAR = 1100f
         val WHITE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
         val INVISIBLE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0f), 1f, 1f, 0f)

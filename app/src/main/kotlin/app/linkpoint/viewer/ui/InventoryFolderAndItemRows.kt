@@ -93,6 +93,8 @@ internal fun FolderRow(
         PipBoyFolderRow(
             folder = folder,
             parentPath = parentPath,
+            isUserProtected = isUserProtected,
+            showSuitcaseBadge = showSuitcaseBadge,
             isMultiSelectMode = isMultiSelectMode,
             isSelected = isSelected,
             isPipBoyInverted = isPipBoyInverted,

@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import org.junit.Assert.assertEquals
@@ -22,11 +23,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 class BodyShapeEditorTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun categoryChipFilteringCoversAllCategoriesWithNonEmptySliders() {
@@ -99,7 +96,7 @@ class BodyShapeEditorTest {
         assertTrue(screenSrc.contains("saveAndSyncShape("))
         assertTrue(screenSrc.contains("worldTool = \"BODY_SHAPE\""))
 
-        val stringsXml = resolveAppFile("src/main/res/values/strings_settings.xml").readText()
+        val stringsXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_settings.xml").readText()
         assertNotNull(stringsXml)
         assertTrue(stringsXml.contains("settings_outfits_appearance_live_shape_morphs"))
         assertTrue(stringsXml.contains("settings_outfits_appearance_live_3d_preview"))
@@ -420,7 +417,7 @@ class BodyShapeEditorTest {
         assertEquals(savedSkinByte, state.params[skinSpec.paramIndex])
         assertEquals(savedShirtByte, state.params[shirtSpec.paramIndex])
         assertEquals(savedSkinByte, state.baselineParams!![skinSpec.paramIndex])
-        assertEquals(savedShirtByte, state.baselineParams[shirtSpec.paramIndex])
+        assertEquals(savedShirtByte, state.baselineParams!![shirtSpec.paramIndex])
         assertEquals(editedSkin, state.draftWearables[WearableType.SKIN to skinId])
         assertEquals(editedShirt, state.draftWearables[WearableType.SHIRT to shirtId])
         assertEquals(emptySet<Pair<WearableType, UUID?>>(), state.dirtySlots)
@@ -435,7 +432,7 @@ class BodyShapeEditorTest {
         assertEquals(savedSkinByte, state.params[skinSpec.paramIndex])
         assertEquals(savedShirtByte, state.params[shirtSpec.paramIndex])
         assertEquals(savedSkinByte, state.baselineParams!![skinSpec.paramIndex])
-        assertEquals(savedShirtByte, state.baselineParams[shirtSpec.paramIndex])
+        assertEquals(savedShirtByte, state.baselineParams!![shirtSpec.paramIndex])
         assertEquals(editedSkin, state.draftWearables[WearableType.SKIN to skinId])
         assertEquals(editedShirt, state.draftWearables[WearableType.SHIRT to shirtId])
         assertEquals(setOf(WearableType.SHAPE to shapeId), state.dirtySlots)

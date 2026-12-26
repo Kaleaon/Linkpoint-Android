@@ -176,4 +176,30 @@ target_link_libraries(
     GLESv2
 )
 
+add_library(
+    linkpoint_occlusion
+    SHARED
+    linkpoint_occlusion.cpp
+    linkpoint_occlusion_jni.cpp
+)
+
+target_compile_features(linkpoint_occlusion PRIVATE cxx_std_17)
+target_compile_options(
+    linkpoint_occlusion
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -Wall
+    -Wextra
+    -fvisibility=hidden
+)
+target_link_options(linkpoint_occlusion PRIVATE -Wl,-z,max-page-size=16384)
+target_link_libraries(
+    linkpoint_occlusion
+    PRIVATE
+    m
+)
+
+
 

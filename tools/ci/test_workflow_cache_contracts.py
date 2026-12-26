@@ -355,6 +355,57 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             msg="Workflow cache safety contract violations:\n" + "\n".join(errors),
         )
 
+    def test_all_config_cache_restores_are_content_addressed_and_single_setup_gradle_writer_disables_cleanup(
+        self,
+    ) -> None:
+        paths = sorted(
+            list(WORKFLOWS_DIR.glob("*.yml")) + list(WORKFLOWS_DIR.glob("*.yaml"))
+        )
+        workflows = _load_workflows(paths)
+        config_cache_count = 0
+        non_readonly_setup_gradle: list[tuple[str, str, dict]] = []
+
+        for wf_name, wf in sorted(workflows.items()):
+            jobs = wf.get("jobs")
+            if not isinstance(jobs, dict):
+                continue
+            for job_id, job in jobs.items():
+                if not isinstance(job, dict):
+                    continue
+                for step in job.get("steps") or []:
+                    if not isinstance(step, dict):
+                        continue
+                    uses = str(step.get("uses") or "")
+                    with_cfg = step.get("with") or {}
+                    if uses == "./.github/actions/setup-gradle-config-cache":
+                        config_cache_count += 1
+                        with self.subTest(workflow=wf_name, job=job_id):
+                            self.assertEqual(
+                                str(with_cfg.get("key-version") or "v3").strip(),
+                                "v3",
+                            )
+                            self.assertEqual(
+                                str(with_cfg.get("key-suffix") or "").strip(),
+                                "",
+                                f"{wf_name}:{job_id} must omit key-suffix so v3 config-cache keys are content-addressed",
+                            )
+                    elif uses.startswith("gradle/actions/setup-gradle@"):
+                        if with_cfg.get("cache-read-only") is not True:
+                            non_readonly_setup_gradle.append((wf_name, job_id, with_cfg))
+
+        self.assertGreater(config_cache_count, 0)
+        self.assertEqual(
+            [(wf, job) for wf, job, _ in non_readonly_setup_gradle],
+            [("reusable-verify.yml", "app-checks")],
+            "Expected reusable-verify.yml:app-checks to be the sole writable setup-gradle job",
+        )
+        writer_with = non_readonly_setup_gradle[0][2]
+        self.assertEqual(
+            writer_with.get("cache-read-only"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+        self.assertEqual(writer_with.get("cache-cleanup"), "never")
+
     def test_physical_device_lab_isolates_debug_and_benchmark_arm64_ccache_keys(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
         jobs = wf["jobs"]

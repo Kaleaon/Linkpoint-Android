@@ -29,6 +29,10 @@ import xml.etree.ElementTree as ET
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ALLOWLIST_REL_PATH = Path("app/src/test/resources/localization/english_passthrough_allowlist.txt")
 DEFAULT_RES_REL_PATH = Path("app/src/main/res")
+DEFAULT_APP_TEST_REL_PATH = Path("app/src/test")
+SHARED_LOCALE_CATALOG_HELPER_REL_PATH = (
+    "app/src/test/kotlin/app/linkpoint/viewer/ImportBuildGuardrailModeTest.kt"
+)
 
 TIER1_LOCALES: dict[str, frozenset[str]] = {
     "values-es": frozenset({"one", "many", "other"}),
@@ -64,6 +68,17 @@ PLURAL_SUFFIX_RE = re.compile(r"\b[A-Za-z]+\(s\)")
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
 TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
 TIME_24_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
+_KOTLIN_TOKEN_RE = re.compile(
+    r'"""[\s\S]*?"""'
+    r'|"(?:\\.|[^"\\])*"'
+    r"|//[^\n]*"
+    r"|/\*[\s\S]*?\*/"
+)
+DIRECT_OPEN_CALL_RE = re.compile(
+    r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
+)
+SPLIT_CATALOG_LITERAL_RE = re.compile(r"""["'][^"'\n]*strings_[A-Za-z0-9_]+\.xml["']""")
+SYNTHETIC_WRITE_FOLLOWUP_RE = re.compile(r"""^\s*\.\s*(?:writeText|writeBytes|createNewFile)\s*\(""")
 
 
 @dataclass(frozen=True)
@@ -529,6 +544,101 @@ def check_xml_localization(
     return violations
 
 
+def _strip_kotlin_comments(source: str) -> str:
+    """Strip // and /* ... */ comments while preserving string literals and line numbers."""
+    def _replace(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token.startswith('"'):
+            return token
+        return "\n" * token.count("\n")
+
+    return _KOTLIN_TOKEN_RE.sub(_replace, source)
+
+
+def _find_matching_paren(source: str, open_args_start: int) -> int | None:
+    """Return index of the closing ')' matching the '(' just before open_args_start."""
+    depth = 1
+    idx = open_args_start
+    length = len(source)
+    while idx < length:
+        ch = source[idx]
+        if ch == '"':
+            if source.startswith('"""', idx):
+                end_triple = source.find('"""', idx + 3)
+                if end_triple == -1:
+                    return None
+                idx = end_triple + 3
+                continue
+            idx += 1
+            while idx < length:
+                c = source[idx]
+                if c == "\\":
+                    idx += 2
+                    continue
+                if c == '"':
+                    idx += 1
+                    break
+                idx += 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return idx
+        idx += 1
+    return None
+
+
+def check_direct_split_catalog_opens(
+    *,
+    app_test_dir: Path,
+    repo_root: Path,
+) -> list[LocalizationViolation]:
+    """Reject direct strings_*.xml file opens in app/src/test/ outside the shared helper."""
+    if not app_test_dir.is_dir():
+        return []
+
+    violations: list[LocalizationViolation] = []
+    for kt_file in sorted(app_test_dir.rglob("*.kt"), key=lambda p: p.as_posix()):
+        try:
+            rel_path = kt_file.relative_to(repo_root).as_posix()
+        except ValueError:
+            rel_path = kt_file.as_posix()
+        if rel_path == SHARED_LOCALE_CATALOG_HELPER_REL_PATH:
+            continue
+
+        raw = kt_file.read_text(encoding="utf-8")
+        code = _strip_kotlin_comments(raw)
+        reported_lines: set[int] = set()
+        for match in DIRECT_OPEN_CALL_RE.finditer(code):
+            close_idx = _find_matching_paren(code, match.end())
+            if close_idx is None:
+                continue
+            args_text = code[match.end() : close_idx]
+            if not SPLIT_CATALOG_LITERAL_RE.search(args_text):
+                continue
+            followup = code[close_idx + 1 : close_idx + 49]
+            if SYNTHETIC_WRITE_FOLLOWUP_RE.match(followup):
+                continue
+            line_no = code.count("\n", 0, match.start()) + 1
+            if line_no in reported_lines:
+                continue
+            reported_lines.add(line_no)
+            violations.append(
+                LocalizationViolation(
+                    "direct-split-catalog-open",
+                    f"{rel_path}:{line_no}",
+                    (
+                        "direct strings_*.xml open bypasses shared slim-export helper; "
+                        "use resolveLocaleCatalogFile(...), resolveAppLocaleCatalogFile(...), "
+                        "or readAppLocaleCatalogText(...) from app.linkpoint.viewer"
+                    ),
+                )
+            )
+    return violations
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -555,6 +665,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional override for english_passthrough_allowlist.txt.",
     )
     parser.add_argument(
+        "--app-test-dir",
+        type=Path,
+        default=None,
+        help="Optional override for app/src/test directory scanned for direct strings_*.xml opens.",
+    )
+    parser.add_argument(
         "--require-tier1",
         action="store_true",
         help="Fail if Tier-1 locale directories are absent.",
@@ -574,6 +690,20 @@ def main(argv: list[str] | None = None) -> int:
         allowlist_path=allowlist_path,
         require_tier1=args.require_tier1,
     )
+    if args.app_test_dir is not None:
+        violations.extend(
+            check_direct_split_catalog_opens(
+                app_test_dir=args.app_test_dir.resolve(),
+                repo_root=repo_root,
+            )
+        )
+    elif args.res_dir is None:
+        violations.extend(
+            check_direct_split_catalog_opens(
+                app_test_dir=repo_root / DEFAULT_APP_TEST_REL_PATH,
+                repo_root=repo_root,
+            )
+        )
     if violations:
         print(
             f"check_xml_localization_guardrails error: found {len(violations)} XML localization violation(s):",

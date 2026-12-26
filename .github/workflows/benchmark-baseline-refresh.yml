@@ -2,8 +2,9 @@ name: Benchmark Baseline Refresh
 
 on:
   schedule:
-    # Nightly at 07:00 UTC (staggered away from opensim-live.yml at 04:00 UTC)
-    # to generate fresh JVM and OpenSim candidate baseline artifacts on main.
+    # Nightly at 07:00 UTC (staggered away from opensim-live.yml at 04:00 UTC
+    # and opensim-workload-baseline-refresh.yml at 07:30 UTC)
+    # to generate a fresh JVM and host native candidate baseline artifact on main.
     - cron: '0 7 * * *'
   workflow_dispatch:
     inputs:
@@ -27,26 +28,6 @@ on:
         required: false
         default: '30'
         type: string
-      opensim_soft_threshold_pct:
-        description: 'Soft regression warning threshold (%) to record in OpenSim workload baseline defaults'
-        required: false
-        default: '35'
-        type: string
-      opensim_hard_threshold_pct:
-        description: 'Hard regression failure threshold (%) to record in OpenSim workload baseline defaults'
-        required: false
-        default: '100'
-        type: string
-      opensim_p95_hard_threshold_pct:
-        description: 'Hard p95 regression failure threshold (%) to record in OpenSim workload baseline defaults'
-        required: false
-        default: '125'
-        type: string
-      opensim_samples:
-        description: 'Number of samples per OpenSim workload profile to capture for baseline calibration'
-        required: false
-        default: '5'
-        type: string
 
 # Read-only permissions: this workflow produces a downloadable candidate baseline artifact
 # for manual review and PR promotion; it never auto-commits directly to main.
@@ -61,7 +42,7 @@ jobs:
   refresh-baseline:
     name: Generate Candidate Benchmark Baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,7 +89,6 @@ jobs:
         with:
           scope: benchmarks
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -133,6 +113,7 @@ jobs:
             :app:benchmarkNativeJ2k \
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --max-workers=1 \
             --build-cache \
@@ -190,6 +171,8 @@ jobs:
 
           if [ -s "${RERUN_FILE}" ]; then
             MAX_SPREAD_RERUNS=3
+            MAX_SPREAD_RERUN_SECONDS=1800
+            SPREAD_RERUN_START_EPOCH="$(date +%s)"
             mkdir -p \
               build/reports/benchmarks-pass1/core \
               build/reports/benchmarks-pass1/world \
@@ -209,6 +192,11 @@ jobs:
               if [ ! -s "${RERUN_FILE}" ]; then
                 break
               fi
+              ELAPSED_SECONDS=$(( $(date +%s) - SPREAD_RERUN_START_EPOCH ))
+              if [ "${ELAPSED_SECONDS}" -ge "${MAX_SPREAD_RERUN_SECONDS}" ]; then
+                echo "::warning::Stopping spread-rerun loop before attempt ${attempt}/${MAX_SPREAD_RERUNS}: elapsed ${ELAPSED_SECONDS}s reached ${MAX_SPREAD_RERUN_SECONDS}s wall-clock budget; uploading best candidate so far."
+                break
+              fi
               echo "Bimodal p95-to-median spread detected; targeted rerun attempt ${attempt}/${MAX_SPREAD_RERUNS} for:"
               cat "${RERUN_FILE}"
 
@@ -224,17 +212,17 @@ jobs:
                 RERUN_SUITES+=("${suite}")
                 case "${suite}" in
                   NativeJ2kBenchmark)
-                    NATIVE_TASKS+=(:app:benchmarkNativeJ2k)
+                    NATIVE_TASKS+=(:app:benchmarkNativeJ2k --rerun)
                     rm -f "app/build/reports/benchmarks/${suite}.json"
                     continue
                     ;;
                   NativeTexcompBenchmark)
-                    NATIVE_TASKS+=(:app:benchmarkNativeTexcomp)
+                    NATIVE_TASKS+=(:app:benchmarkNativeTexcomp --rerun)
                     rm -f "app/build/reports/benchmarks/${suite}.json"
                     continue
                     ;;
                   NativeVorbisBenchmark)
-                    NATIVE_TASKS+=(:app:benchmarkNativeVorbis)
+                    NATIVE_TASKS+=(:app:benchmarkNativeVorbis --rerun)
                     rm -f "app/build/reports/benchmarks/${suite}.json"
                     continue
                     ;;
@@ -272,19 +260,19 @@ jobs:
 
               GRADLE_ARGS=()
               if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
-                GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}")
+                GRADLE_ARGS+=(:core:benchmarkTest --rerun "${CORE_TESTS[@]}")
               fi
               if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
-                GRADLE_ARGS+=(:world:benchmarkTest "${WORLD_TESTS[@]}")
+                GRADLE_ARGS+=(:world:benchmarkTest --rerun "${WORLD_TESTS[@]}")
               fi
               if [ "${#VIEWER_DATA_TESTS[@]}" -gt 0 ]; then
-                GRADLE_ARGS+=(:viewer-data:benchmarkTest "${VIEWER_DATA_TESTS[@]}")
+                GRADLE_ARGS+=(:viewer-data:benchmarkTest --rerun "${VIEWER_DATA_TESTS[@]}")
               fi
               if [ "${#MEDIA_AUDIO_TESTS[@]}" -gt 0 ]; then
-                GRADLE_ARGS+=(:media-audio:benchmarkTest "${MEDIA_AUDIO_TESTS[@]}")
+                GRADLE_ARGS+=(:media-audio:benchmarkTest --rerun "${MEDIA_AUDIO_TESTS[@]}")
               fi
               if [ "${#APP_TESTS[@]}" -gt 0 ]; then
-                GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}")
+                GRADLE_ARGS+=(:app:benchmarkTest --rerun "${APP_TESTS[@]}")
               fi
               if [ "${#NATIVE_TASKS[@]}" -gt 0 ]; then
                 GRADLE_ARGS+=("${NATIVE_TASKS[@]}")
@@ -292,7 +280,7 @@ jobs:
 
               ./gradlew \
                 "${GRADLE_ARGS[@]}" \
-                --rerun-tasks \
+                -Plinkpoint.enableSpotless=false \
                 --dependency-verification=strict \
                 --max-workers=1 \
                 --build-cache \
@@ -384,139 +372,3 @@ jobs:
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
-
-  refresh-opensim-baseline:
-    name: Generate Candidate OpenSim Workload Baseline
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Set up .NET 8
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Install libgdiplus for OpenSim
-        run: ./tools/opensim/install_libgdiplus.sh
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-          gradle-home-cache-excludes: caches/build-cache-1
-
-      - name: Cache OpenSim 0.9.3.0 distribution
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
-          key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
-
-      - name: Run multi-sample OpenSim workload profiles
-        id: run_opensim_profiles
-        env:
-          OPENSIM_SAMPLES: ${{ inputs.opensim_samples || '5' }}
-        run: |
-          set -euo pipefail
-          rm -rf build/opensim-workload-samples build/opensim-workload-failed-samples
-          failed_profiles=()
-          passed_profiles=()
-          for profile in sparse-baseline dense-pbr crowded-avatars teleport-churn; do
-            profile_ok=1
-            for sample_idx in $(seq 1 "${OPENSIM_SAMPLES}"); do
-              sample_dir="build/opensim-workload-samples/${profile}/sample-${sample_idx}"
-              sample_ok=0
-              for attempt in 1 2; do
-                echo "=== Capturing OpenSim workload profile=${profile} sample=${sample_idx}/${OPENSIM_SAMPLES} (attempt ${attempt}/2) ==="
-                rm -rf "${sample_dir}"
-                if python3 tools/opensim/live.py \
-                  --profile "${profile}" \
-                  --report-dir "${sample_dir}" \
-                  --strict-budgets; then
-                  sample_ok=1
-                  break
-                fi
-                echo "::warning::OpenSim workload profile=${profile} sample=${sample_idx} attempt ${attempt}/2 failed; retrying..."
-              done
-              if [ "${sample_ok}" -ne 1 ]; then
-                echo "::error::OpenSim workload profile=${profile} sample=${sample_idx} failed after 2 attempts; continuing with remaining profiles."
-                profile_ok=0
-                break
-              fi
-            done
-            if [ "${profile_ok}" -eq 1 ]; then
-              passed_profiles+=("${profile}")
-            else
-              failed_profiles+=("${profile}")
-              if [ -d "build/opensim-workload-samples/${profile}" ]; then
-                mkdir -p build/opensim-workload-failed-samples
-                mv "build/opensim-workload-samples/${profile}" "build/opensim-workload-failed-samples/${profile}"
-              fi
-            fi
-          done
-          echo "passed_profiles=${passed_profiles[*]:-}" >> "${GITHUB_OUTPUT}"
-          echo "failed_profiles=${failed_profiles[*]:-}" >> "${GITHUB_OUTPUT}"
-          echo "Passed OpenSim profiles: ${passed_profiles[*]:-none}"
-          if [ "${#failed_profiles[@]}" -gt 0 ]; then
-            echo "::warning::Failed OpenSim profiles (will fail closed after reporting and artifact upload): ${failed_profiles[*]}"
-          fi
-
-      - name: Aggregate multi-sample OpenSim workload baseline candidate
-        if: ${{ steps.run_opensim_profiles.outputs.passed_profiles != '' }}
-        env:
-          OPENSIM_SOFT_THRESHOLD_PCT: ${{ inputs.opensim_soft_threshold_pct || '35' }}
-          OPENSIM_HARD_THRESHOLD_PCT: ${{ inputs.opensim_hard_threshold_pct || '100' }}
-          OPENSIM_P95_HARD_THRESHOLD_PCT: ${{ inputs.opensim_p95_hard_threshold_pct || '125' }}
-          OPENSIM_SAMPLES: ${{ inputs.opensim_samples || '5' }}
-        run: |
-          set -euo pipefail
-          mkdir -p build/reports
-          python3 tools/ci/report_benchmarks.py \
-            --title "Nightly OpenSim Workload Baseline Candidate" \
-            --results-dir build/opensim-workload-samples \
-            --baseline tools/ci/opensim_workload_baseline.json \
-            --write-baseline build/reports/opensim_workload_baseline_candidate.json \
-            --soft-threshold-pct "${OPENSIM_SOFT_THRESHOLD_PCT}" \
-            --hard-threshold-pct "${OPENSIM_HARD_THRESHOLD_PCT}" \
-            --p95-hard-threshold-pct "${OPENSIM_P95_HARD_THRESHOLD_PCT}" \
-            --min-samples "${OPENSIM_SAMPLES}" \
-            --provenance-workflow "${GITHUB_WORKFLOW}" \
-            --provenance-run-id "${GITHUB_RUN_ID}" \
-            --no-fail-on-regression \
-            --allow-missing-metrics
-          python3 tools/ci/report_benchmarks.py \
-            --validate-baseline build/reports/opensim_workload_baseline_candidate.json \
-            --require-commit \
-            --require-run-provenance \
-            --require-max-spread \
-            --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
-            --warn-on-spread
-
-      - name: Upload OpenSim workload baseline candidate and raw samples
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: opensim-workload-baseline-candidate-${{ github.run_attempt }}
-          path: |
-            build/reports/opensim_workload_baseline_candidate.json
-            build/opensim-workload-samples/**/*.json
-            build/opensim-workload-failed-samples/**/*.json
-          if-no-files-found: ignore
-
-      - name: Fail if any OpenSim workload profile failed
-        if: ${{ steps.run_opensim_profiles.outputs.failed_profiles != '' }}
-        env:
-          FAILED_PROFILES: ${{ steps.run_opensim_profiles.outputs.failed_profiles }}
-        run: |
-          echo "::error::OpenSim workload baseline refresh failed for profile(s): ${FAILED_PROFILES}"
-          exit 1
