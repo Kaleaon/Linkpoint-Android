@@ -130,6 +130,7 @@ import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
@@ -160,6 +161,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
@@ -181,6 +183,15 @@ import kotlin.math.hypot
 
 /** True when [friend] is online, not the local resident, and has granted map location permission. */
 internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = friend.id != selfId && friend.online == true && (friend.rightsHas and FriendRights.MAP) != 0
+
+/**
+ * Nil UUID is no identity: a coarse-location entry with the nil id is not a
+ * resident who can be counted, keyed, selected or acted on (profile, IM,
+ * teleport, moderation, conference), and two nil entries would collide on
+ * the radar list key. Partial-zero ids are real identities and are kept.
+ */
+internal fun nearbyWithIdentity(nearby: List<NearbyAvatar>): List<NearbyAvatar> =
+    nearby.filter { it.id.mostSignificantBits != 0L || it.id.leastSignificantBits != 0L }
 
 internal enum class FriendSortOrder(@param:StringRes val labelRes: Int) {
     STATUS(R.string.social_people_friends_sort_status),
@@ -350,7 +361,8 @@ fun AutoPilotStatusBanner(
 @Composable
 fun PeopleHubScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
     val contacts by host.contacts.collectAsStateWithLifecycle()
@@ -542,7 +554,8 @@ fun FriendsScreen(
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val region by host.session.region.collectAsStateWithLifecycle()
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
     val friendLocations by host.session.friendLocations.collectAsStateWithLifecycle()
@@ -1734,7 +1747,7 @@ internal fun RadarScreenContent(
         val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
         val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
         val isObjectMode = activeRadarSubView == "object"
-        val nearby = rawNearby
+        val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
         val objectTick = rememberRadarObjectSceneTick(
             isObjectMode = isObjectMode,
             scene = host.session.scene,
@@ -2889,7 +2902,8 @@ internal fun RadarScope(
     modifier: Modifier = Modifier,
     tapToTeleportMode: Boolean = false,
 ) {
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
@@ -3329,6 +3343,7 @@ private fun RadarPlotCanvas(
             host.session.startAutoPilotTo(128f, 128f, safeZ)
         }
     }
+    val performUiAudio = LocalUiAudioFeedback.current
     Canvas(
         Modifier
             .fillMaxSize()
@@ -3341,11 +3356,14 @@ private fun RadarPlotCanvas(
                     onActivate = {
                         if (isObjectMode) {
                             nearestObject?.let { obj ->
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
                                 onSelectObject(obj.localId)
                             }
                         } else if (nearestAvatar != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectAvatar(nearestAvatar.id)
                         } else {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             activateRegionCenter()
                         }
                     },
@@ -3397,6 +3415,7 @@ private fun RadarPlotCanvas(
                             hitRadiusPx = hitRadiusPx,
                         )
                         if (hitObj != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectObject(hitObj.localId)
                         }
                     } else {
@@ -3411,8 +3430,10 @@ private fun RadarPlotCanvas(
                             hitRadiusPx = hitRadiusPx,
                         )
                         if (hit != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectAvatar(hit.id)
                         } else {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             val (rx, ry) = RadarAccessibility.polarCanvasOffsetToRegionCoords(
                                 tapX = offset.x,
                                 tapY = offset.y,
