@@ -342,10 +342,8 @@ internal fun WinampClassicShell(
                                     state = state,
                                     showBalance = !state.isDesktopMode,
                                     showAppearance = !state.isDesktopMode,
-                                    compactDesktop = state.isDesktopMode,
                                 )
                             },
-                            minHeight = if (state.isDesktopMode) 32.dp else state.packGeometry.toolbarHeightDp.dp,
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
                                 .padding(

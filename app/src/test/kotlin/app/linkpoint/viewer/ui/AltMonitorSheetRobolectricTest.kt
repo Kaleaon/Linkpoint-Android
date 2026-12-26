@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,6 +31,7 @@ import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
 import app.linkpoint.viewer.CompanionStartResult
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -450,5 +454,56 @@ class AltMonitorSheetRobolectricTest {
             listOf(expectedWithoutPeer),
             noPeerNode.config.getOrNull(SemanticsProperties.ContentDescription),
         )
+    }
+
+    @Test
+    fun swissGridAltMonitorTabStripRendersHairlineTabsAndSwitchesSelection() {
+        val alts = sampleAlts()
+        var selectedScope by mutableStateOf(alts[0].accountScope)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+            ) {
+                AltMonitorSheetContent(
+                    alts = alts,
+                    selectedAccountScope = selectedScope,
+                    onSelectAlt = { selectedScope = it },
+                    onManageAlts = {},
+                    onClose = {},
+                    onPromoteTo3d = {},
+                    onDisconnect = {},
+                    onAcceptOffer = { _, _ -> true },
+                    onDeclineOffer = { _, _ -> true },
+                    onSelectReplyPeer = { _, _, _ -> },
+                    onSendReply = { _, _, _, _ -> true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstTab = composeRule.onNodeWithTag("alt_monitor_tab_${alts[0].accountScope}")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Tab, firstTab.config.getOrNull(SemanticsProperties.Role))
+
+        val secondTab = composeRule.onNodeWithTag("alt_monitor_tab_${alts[1].accountScope}")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Tab, secondTab.config.getOrNull(SemanticsProperties.Role))
+
+        composeRule.onNodeWithText("Aria.Trader").assertIsDisplayed()
+        composeRule.onNodeWithText("Kai.Builder").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("alt_monitor_tab_${alts[1].accountScope}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(alts[1].accountScope, selectedScope)
+        val _ = composeRule.onNodeWithTag("alt_monitor_tab_${alts[1].accountScope}").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("alt_monitor_tab_${alts[0].accountScope}").assertIsNotSelected()
     }
 }
