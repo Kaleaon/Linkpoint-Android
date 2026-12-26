@@ -126,19 +126,20 @@ internal class AsyncSplitPackCache<K, V>(
     }
 
     fun trimMemory(aggressive: Boolean) {
+        if (aggressive) {
+            // Fence pending packs as well as resident data, just like the shared texture pool's
+            // aggressive trim. Jobs from the pre-trim generation must not repopulate it later.
+            clear()
+            return
+        }
         synchronized(lock) {
-            if (aggressive) {
-                lru.clear()
-                currentBytes = 0L
-            } else {
-                val targetEntries = minOf(maxEntries / 2, lru.size / 2)
-                val targetBytes = minOf(maxBytes / 2L, currentBytes / 2L)
-                val _ = evictToLimitsLocked(
-                    targetEntries = targetEntries,
-                    targetBytes = targetBytes,
-                    keepAtLeastOne = false,
-                )
-            }
+            val targetEntries = minOf(maxEntries / 2, lru.size / 2)
+            val targetBytes = minOf(maxBytes / 2L, currentBytes / 2L)
+            val _ = evictToLimitsLocked(
+                targetEntries = targetEntries,
+                targetBytes = targetBytes,
+                keepAtLeastOne = false,
+            )
         }
     }
 
