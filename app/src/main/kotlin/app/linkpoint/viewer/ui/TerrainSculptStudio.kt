@@ -717,7 +717,8 @@ private fun TerrainCompactSliderCard(
                 valueRange = valueRange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = label },
             )
         }
     }
