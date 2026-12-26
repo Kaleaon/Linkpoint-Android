@@ -4406,6 +4406,7 @@ private fun PolishedGlassShell(
                         iconSize = if (isCompressed) 18.dp else 20.dp,
                         labelColor = pillFg,
                         uncompressedVerticalSpacing = 2.dp,
+                        useRowWhenCompressed = true,
                     )
                 }
             }
