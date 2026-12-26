@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
@@ -561,7 +560,7 @@ fun VisualLensCropOverlay(
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.visual_lens_crop_recapture),
-                            icon = Icons.Filled.CameraAlt,
+                            icon = LinkpointIcons.Media.CameraSnapshot,
                             onClick = onRecapture,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

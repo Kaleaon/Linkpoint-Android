@@ -1092,6 +1092,7 @@
     <string name="shell_bug_report_clear_all">Clear All</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Clear Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Clear selected snapshot image</string>
+    <string name="shell_bug_report_clear_staging_failed">Could not safely clear reports. Recoverable diagnostic files were retained.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Cleared %1$d cached mobile .filamat file. It will recompile on next 3D view load.</item>
         <item quantity="other">Cleared %1$d cached mobile .filamat files. They will recompile on next 3D view load.</item>
@@ -1224,6 +1225,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Replace Snapshot</string>
     <string name="shell_bug_report_reporting">Reporting: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Re-Scan 3D Assets</string>
+    <string name="shell_bug_report_restore_staging_failed">Undo could not restore every file. Existing and staged diagnostic files were retained.</string>
     <string name="shell_bug_report_save">Save</string>
     <string name="shell_bug_report_save_all">Save All</string>
     <string name="shell_bug_report_save_all_downloads_cd">Save all captured bug reports to Downloads folder</string>
@@ -1925,6 +1927,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Unavailable</string>
     <string name="shell_rail_scroll_down">Scroll navigation rail down</string>
     <string name="shell_rail_scroll_up">Scroll navigation rail up</string>
+    <string name="shell_reader_typography_large">Aa LARGE</string>
+    <string name="shell_reader_typography_normal">Aa NORMAL</string>
+    <string name="shell_reader_typography_state_large">Large text</string>
+    <string name="shell_reader_typography_state_normal">Normal text</string>
+    <string name="shell_reader_typography_toggle_cd">Reader text size</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>

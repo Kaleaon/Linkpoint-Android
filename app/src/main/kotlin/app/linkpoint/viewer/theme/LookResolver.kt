@@ -358,62 +358,6 @@ data class WorldChatChromeTokens(
 )
 
 /**
- * Exhaustive tactical perimeter style for the People radar scope, resolved per [NavChrome]
- * by [LookResolver.radarChromeProfileFor].
- */
-enum class RadarPerimeterStyle {
-    PIP_BOY_SCOPE,
-    STARGATE_CHEVRONS,
-    LIQUID_GLASS_HALO,
-    ORBITAL_DUAL_RING,
-    M3_SUBTLE_FILL,
-    RETRO_BEVEL_RING,
-    GLOSS_SPECULAR_RING,
-    XMB_SILK_RING,
-    CYBERPUNK_CHAMFER,
-    TOP_PIVOT_TICKS,
-    ART_DECO_PERIMETER,
-    STANDARD,
-}
-
-/**
- * Exhaustive peripheral reticle style for SoundRadarOverlay, resolved per [NavChrome]
- * by [LookResolver.radarChromeProfileFor].
- */
-enum class SoundRadarReticleStyle {
-    STARGATE_CHEVRONS,
-    PIP_BOY_COMPASS,
-    CYBERPUNK_OCTAGON,
-    FRUTIGER_AERO_ORB,
-    ART_DECO_PERIMETER,
-    CARDINAL_TICKS,
-}
-
-/**
- * Exhaustive crosshair color policy for the People radar scope, resolved per [NavChrome]
- * by [LookResolver.radarChromeProfileFor].
- */
-enum class RadarCrosshairStyle {
-    STARGATE_RETICLE,
-    CYBERPUNK,
-    TOP_PIVOT_PRIMARY,
-    ART_DECO,
-    PIP_BOY_DELEGATED,
-    STANDARD_OUTLINE,
-}
-
-/**
- * Exhaustive concentric ring color policy for the People radar scope, resolved per [NavChrome]
- * by [LookResolver.radarChromeProfileFor].
- */
-enum class RadarRingStyle {
-    CYBERPUNK,
-    ART_DECO,
-    PIP_BOY,
-    STANDARD,
-}
-
-/**
  * Immutable shared tool panel chrome tokens resolved exhaustively for every [NavChrome] pack.
  */
 @Immutable
@@ -1051,6 +995,16 @@ data class ResolvedLook(
      */
     val cardElevation: Dp
         get() = cardShadowElevation
+
+    /**
+     * Press uses flush cards even in stacks whose non-Press rhythm is compact or section spacing.
+     * Preserve the caller-specific density token in every other layout, including Rule Rail.
+     */
+    val compactCardStackSpacing: Dp
+        get() = if (layoutKey == LayoutPacks.PRESS.key) cardStackSpacing else densityTokens.compactSpacing
+
+    val sectionCardStackSpacing: Dp
+        get() = if (layoutKey == LayoutPacks.PRESS.key) cardStackSpacing else densityTokens.sectionSpacing
 
     /**
      * Whether this look uses command-prompt terminal chrome (`>` prefixes, wireframe log rows,
@@ -4219,10 +4173,19 @@ object LookResolver {
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
         val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
-        val surfaceTreatment = surfaceTreatmentFor(layout)
+        val requestedSurfaceTreatment = surfaceTreatmentFor(layout)
+        // The renderer consumes this same treatment token: do not draw gloss or frosted
+        // chrome after calculating contrast against their opaque, unglossed surfaces.
+        val surfaceTreatment = if (
+            highContrast && (requestedSurfaceTreatment == SurfaceTreatment.FROSTED || requestedSurfaceTreatment == SurfaceTreatment.GLOSS)
+        ) {
+            SurfaceTreatment.STANDARD
+        } else {
+            requestedSurfaceTreatment
+        }
         val chromeProfile = chromeProfileFor(layout)
-        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast
-        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast
+        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
         val glossCardSurface = if (isGloss) {
             ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)

@@ -787,13 +787,11 @@ class WorldRenderer(
         0L
     }
 
-    internal fun totalTrackedGpuTextureBytes(): Long = computeTrackedGpuTextureBytes(
-        textureBytesUsed = gpuTextures.textureBytesUsed,
-        mediaTextureBytesUsed = gpuTextures.mediaTextureBytesUsed,
-        splitSpecularBytes = splitSpecularGpuBytes(),
-        splitTransmissionThicknessBytes = splitTransmissionThicknessGpuBytes(),
-        terrainTextureBytes = terrain.estimatedGpuTextureBytes,
-    )
+    private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
+    internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
+        get() = _gpuMemoryBreakdown ?: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown().also { _gpuMemoryBreakdown = it }
+
+    internal fun totalTrackedGpuTextureBytes(): Long = computeGpuMemoryBreakdown().textureBytes
 
     internal data class FilamentTransmissionThicknessBinding(
         val texture: Texture,
@@ -2690,7 +2688,7 @@ class WorldRenderer(
     override fun detachExternalDisplay() = frameLoopDelegate.detachExternalDisplay()
     internal fun syncMonoOffscreenTargetSize(width: Int, height: Int) = frameLoopDelegate.syncMonoOffscreenTargetSize(width, height)
     internal fun recomputeDrawnLoadMetrics() = frameLoopDelegate.recomputeDrawnLoadMetrics()
-    internal fun estimateShadowAndPassBufferBytes(): Long = frameLoopDelegate.estimateShadowAndPassBufferBytes()
+    internal fun estimateShadowAndPassBufferBytes(): Long = computeGpuMemoryBreakdown().passBufferBytes
     override fun start() = frameLoopDelegate.start()
     override fun stop() = frameLoopDelegate.stop()
 
@@ -2775,7 +2773,9 @@ class WorldRenderer(
 
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
-            if (width <= 0 || height <= 0) {
+            // A positive resize can follow a failed native creation or deferred hot-unplug.
+            // It must not resurrect readiness when this target has no active/queued SwapChain.
+            if (!swapChainCoordinator.canAcceptExternalViewport(holder.surface?.isValid == true, width, height)) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
                 onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
@@ -3659,12 +3659,7 @@ class WorldRenderer(
         morphTargetBuffer: MorphTargetBuffer? = null,
     ): Drawn? = sceneSyncDelegate.buildDrawn(o, sig, faces, target, hud, ownsFaces, ownedFaces, isRiggedAttachment, isAnimesh, animeshRootLocalId, ownerAvatarLocalId, riggedSkin, jointBounds, initialPosedBounds, cpuSkinningFaces, baseFlexMesh, isGpuSkinned, boneCount, activeJointIndices, castShadows, isSelfAvatar, isBodyAttachment, isSelfAttachment, attachmentPointName, meshAssetId, meshLod, geometryKind, pendingSceneAdditions, morphTargetBuffer)
 
-    internal fun totalTrackedGeometryBytes(): Long = primCache.totalEstimatedBytes +
-        foliageCache.totalEstimatedBytes +
-        meshCache.totalEstimatedBytes +
-        riggedMeshCache.totalEstimatedBytes +
-        sculptCache.totalEstimatedBytes +
-        ownedDrawnGeometryTracker.totalBytes
+    internal fun totalTrackedGeometryBytes(): Long = computeGpuMemoryBreakdown().geometryBytes
     internal fun refreshTextures(d: Drawn, o: SimObject, hud: Boolean = false, distMeters: Float = 0f) = materialTextureDelegate.refreshTextures(d, o, hud, distMeters)
     internal fun fetchResolvedBaseFaceTexture(
         effectiveId: UUID,
@@ -4235,22 +4230,14 @@ class WorldRenderer(
         /** Number of sync ticks to preserve GPU buffers of occluded entities via setDrawnSceneHidden before evicting. */
         internal const val OCCLUSION_BUFFER_RETENTION_FRAMES = 120
         const val CAMERA_FAR = 1100f
-        val WHITE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
-        val INVISIBLE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0f), 1f, 1f, 0f)
-        val HIGHLIGHT_TRANSPARENT_APPEARANCE = FaceAppearance(
-            textureId = FaceAppearance.NULL_ID,
-            color = floatArrayOf(1.0f, 0.12f, 0.12f, 0.45f),
-            repeatU = 1f,
-            repeatV = 1f,
-            rotation = 0f,
-            glow = 0.15f,
-            fullbright = true,
-        )
-        val AVATAR_HEAD_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.84f, 0.67f, 0.56f, 1f), 1f, 1f, 0f)
-        val AVATAR_SILHOUETTE_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.24f, 0.56f, 0.78f, 0.38f), 1f, 1f, 0f)
-        val AVATAR_UPPER_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.30f, 0.44f, 0.58f, 1f), 1f, 1f, 0f)
-        val AVATAR_LOWER_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.22f, 0.26f, 0.34f, 1f), 1f, 1f, 0f)
-        val AVATAR_EYES_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.92f, 0.93f, 0.95f, 1f), 1f, 1f, 0f)
+        val WHITE_APPEARANCE = WorldRendererFallbackAppearances.WHITE_APPEARANCE
+        val INVISIBLE_APPEARANCE = WorldRendererFallbackAppearances.INVISIBLE_APPEARANCE
+        val HIGHLIGHT_TRANSPARENT_APPEARANCE = WorldRendererFallbackAppearances.HIGHLIGHT_TRANSPARENT_APPEARANCE
+        val AVATAR_HEAD_FALLBACK = WorldRendererFallbackAppearances.AVATAR_HEAD_FALLBACK
+        val AVATAR_SILHOUETTE_FALLBACK = WorldRendererFallbackAppearances.AVATAR_SILHOUETTE_FALLBACK
+        val AVATAR_UPPER_FALLBACK = WorldRendererFallbackAppearances.AVATAR_UPPER_FALLBACK
+        val AVATAR_LOWER_FALLBACK = WorldRendererFallbackAppearances.AVATAR_LOWER_FALLBACK
+        val AVATAR_EYES_FALLBACK = WorldRendererFallbackAppearances.AVATAR_EYES_FALLBACK
         val AVATAR_SKIN_PBR = LitMaterial.AVATAR_SKIN_PBR
         val LEGACY_PRIM_PBR = LitMaterial.LEGACY_PRIM_PBR
     }

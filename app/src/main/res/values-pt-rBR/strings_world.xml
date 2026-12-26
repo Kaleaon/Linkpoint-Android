@@ -516,7 +516,7 @@
     <string name="hud_layout_padding_top_label">Margem superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margem H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensione globalmente os HUDs vestidos e ajuste as margens das bordas da tela para manter as sobreposições longe de entalhes, bordas curvas e controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, %2$d/%7$d visíveis) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
+    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, visíveis: %2$d/%7$d) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
     <string name="hud_layout_reset_button">Redefinir todas as escalas, margens e posições</string>
     <string name="hud_layout_reset_undo">Todas as escalas, margens e posições retrato e paisagem do HUD redefinidas para o padrão</string>
     <string name="hud_layout_section_title">Sobreposições de HUD e margens</string>
@@ -1681,7 +1681,7 @@
     <string name="world_build_default_perms_category_gestures">Gestos</string>
     <string name="world_build_default_perms_category_notecards">Cartões de notas</string>
     <string name="world_build_default_perms_category_objects">Objetos</string>
-    <string name="world_build_default_perms_category_scripts">Roteiros</string>
+    <string name="world_build_default_perms_category_scripts">Scripts de programação</string>
     <string name="world_build_default_perms_category_uploads">Envios</string>
     <string name="world_build_default_perms_category_wearables">Vestuário</string>
     <string name="world_build_default_perms_chip">Permissões padrão</string>
@@ -3703,6 +3703,7 @@
     <string name="world_map_canvas_cd">Mapa mundial</string>
     <string name="world_map_canvas_state">%1$s · zoom %2$d%%</string>
     <string name="world_map_center_badge_you">VOCÊ</string>
+    <string name="world_map_clear_search_cd">Limpar pesquisa</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>

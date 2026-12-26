@@ -41,7 +41,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -67,7 +67,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(
     host: ViewerHost,
@@ -1134,7 +1133,7 @@ internal fun InviteGroupMemberDialog(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             shape = MaterialTheme.shapes.small,
-                            containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                            containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()

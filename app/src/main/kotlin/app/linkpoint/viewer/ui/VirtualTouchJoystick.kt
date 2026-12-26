@@ -58,6 +58,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -708,8 +709,13 @@ fun VirtualTouchJoystick(
         val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
         val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
         val cyberpunkOctagonPath = remember { Path() }
-        val pipBoyRunKnobFill = remember(cs) { cs.subtleContainerTint(ContainerTone.TERTIARY) }
-        val pipBoyPressedKnobFill = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
+        val highContrast = LocalHighContrastEnabled.current
+        val pipBoyRunKnobFill = remember(cs, highContrast) {
+            cs.subtleContainerTint(ContainerTone.TERTIARY, highContrast = highContrast)
+        }
+        val pipBoyPressedKnobFill = remember(cs, highContrast) {
+            cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+        }
         Canvas(modifier = Modifier.size(diameter)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.46f
@@ -771,14 +777,13 @@ fun VirtualTouchJoystick(
                     haloPadPx = strokePx * 2.0f,
                     cap = StrokeCap.Square,
                 )
-                drawCyberpunkOctagonWireframe(
+                drawCyberpunkCircularRunDetentGuide(
                     center = center,
                     radius = runRingRadius,
                     strokeColor = colors.runGuideRing,
                     haloColor = colors.guideHalo,
                     strokeWidthPx = strokePx * 1.25f,
                     haloPadPx = strokePx * 1.4f,
-                    cap = StrokeCap.Square,
                 )
                 val tickInner = outerRadius * 0.72f
                 val tickOuter = outerRadius * 0.88f

@@ -2,11 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -32,7 +31,7 @@ enum class NavDestination(
         labelRes = R.string.tab_chat,
         railLabelRes = R.string.tab_chat,
         compactShortLabelRes = R.string.tab_chat_compact,
-        icon = Icons.AutoMirrored.Filled.Chat,
+        icon = LinkpointIcons.Comms.ChatThread,
         isCompactPrimary = true,
         testTagKey = "chat",
     ),
@@ -65,7 +64,7 @@ enum class NavDestination(
         label = "3D World",
         labelRes = R.string.tab_world,
         railLabelRes = R.string.tab_world_rail,
-        icon = Icons.Filled.Public,
+        icon = LinkpointIcons.World.PublicGlobe,
         isCompactPrimary = true,
         testTagKey = "world",
     ),
@@ -147,10 +146,24 @@ enum class NavDestination(
         else -> null
     }
 
-    /** Projects wide-only destinations to their compact 6-item bottom bar tab ([FRIENDS] for [RADAR], [MORE] otherwise). */
-    fun compactSelection(): NavDestination = when {
-        isCompactPrimary -> this
-        this == RADAR -> FRIENDS
+    /** Whether this destination is pinned as an invariant recovery path and cannot be hidden. */
+    val isPinnedRecovery: Boolean
+        get() = this in PINNED_RECOVERY_DESTINATIONS
+
+    /**
+     * Projects this destination onto the active [visibleCompactItems] rendered in a compact bar.
+     *
+     * - Returns `this` when present in [visibleCompactItems].
+     * - Projects [RADAR] to [FRIENDS] when [FRIENDS] is visible.
+     * - Otherwise falls back to [MORE] when visible, or to the first item in [visibleCompactItems].
+     */
+    fun compactSelection(
+        visibleCompactItems: List<NavDestination> = COMPACT_ITEMS,
+    ): NavDestination = when {
+        this in visibleCompactItems -> this
+        this == RADAR && FRIENDS in visibleCompactItems -> FRIENDS
+        MORE in visibleCompactItems -> MORE
+        visibleCompactItems.isNotEmpty() -> visibleCompactItems.first()
         else -> MORE
     }
 
@@ -170,6 +183,15 @@ enum class NavDestination(
             INVENTORY,
         )
 
+        /**
+         * Invariant recovery floor: 3D World and More remain visible across navigation
+         * customization so users can never strand 3D World, Settings, or displaced tabs.
+         */
+        val PINNED_RECOVERY_DESTINATIONS: Set<NavDestination> = setOf(
+            WORLD,
+            MORE,
+        )
+
         /** Resolves both canonical 12-destination names and legacy telemetry / MCP route names. */
         fun fromRouteName(raw: String): NavDestination? {
             val normalized = raw.trim().uppercase()
@@ -182,6 +204,220 @@ enum class NavDestination(
             }
         }
     }
+}
+
+/**
+ * Normalized user navigation customization configuration.
+ *
+ * [order] always contains all 12 canonical [NavDestination] entries without duplicates so pinned
+ * destinations remain reorderable. [hidden] never contains [NavDestination.PINNED_RECOVERY_DESTINATIONS].
+ */
+data class NavigationBarConfig(
+    val order: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val hidden: Set<NavDestination> = emptySet(),
+) {
+    /** Visible destinations for wide rails, spines, and taskbars. */
+    val visibleAllItems: List<NavDestination>
+        get() = normalizeVisibleDestinations(
+            candidates = order.filterNot { it in hidden },
+            required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+        )
+
+    /** Visible destinations for compact phone bottom bars (`< 720.dp`). */
+    val visibleCompactItems: List<NavDestination>
+        get() = normalizeVisibleDestinations(
+            candidates = order.filter { it.isCompactPrimary && it !in hidden },
+            required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+        )
+
+    /**
+     * Visible destinations for compact Metro/XMB panorama pivots.
+     * [NavDestination.WORLD] remains pinned in the pivot while any omitted destination
+     * (including [NavDestination.MORE]) is surfaced in [metroOverflowMenuActions].
+     */
+    val visibleCompactPivotItems: List<NavDestination>
+        get() = normalizeVisibleDestinations(
+            candidates = order.filter { it in NavDestination.COMPACT_PIVOT_ITEMS && it !in hidden },
+            required = setOf(NavDestination.WORLD),
+        )
+
+    /** Returns `true` when [destination] may be hidden in the navigation customization UI. */
+    fun canHide(destination: NavDestination): Boolean = !destination.isPinnedRecovery
+
+    /** Builds the immutable [NavigationLayoutProjection] consumed by all layout-pack shells. */
+    fun toLayoutProjection(): NavigationLayoutProjection {
+        val wide = visibleAllItems
+        val compact = visibleCompactItems
+        val pivot = visibleCompactPivotItems
+        return NavigationLayoutProjection(
+            compactItems = compact,
+            wideItems = wide,
+            pivotItems = pivot,
+            overflowItems = wide.filterNot { it in pivot },
+        )
+    }
+
+    /** Projects this configuration into ordered rows for navigation customization UIs. */
+    fun toCustomizationRows(): List<NavigationCustomizationRow> {
+        val normalized = normalizeNavigationConfig(order = order, hidden = hidden)
+        return normalized.order.mapIndexed { index, destination ->
+            NavigationCustomizationRow(
+                destination = destination,
+                isVisible = destination !in normalized.hidden,
+                isPinnedRecovery = destination.isPinnedRecovery,
+                canToggleVisibility = !destination.isPinnedRecovery,
+                canMoveUp = index > 0,
+                canMoveDown = index < normalized.order.lastIndex,
+            )
+        }
+    }
+}
+
+/** UI state model for a single row in navigation bar/rail customization controls. */
+data class NavigationCustomizationRow(
+    val destination: NavDestination,
+    val isVisible: Boolean,
+    val isPinnedRecovery: Boolean,
+    val canToggleVisibility: Boolean,
+    val canMoveUp: Boolean,
+    val canMoveDown: Boolean,
+)
+
+/**
+ * Normalizes a navigation customization configuration, deduplicating [order], appending any
+ * missing [NavDestination.ALL_ITEMS], and stripping [NavDestination.PINNED_RECOVERY_DESTINATIONS]
+ * from [hidden] so 3D World and More can never be hidden.
+ */
+internal fun normalizeNavigationConfig(
+    order: List<NavDestination> = NavDestination.ALL_ITEMS,
+    hidden: Set<NavDestination> = emptySet(),
+): NavigationBarConfig {
+    val normalizedOrder = buildList {
+        val seen = LinkedHashSet<NavDestination>(NavDestination.ALL_ITEMS.size)
+        for (dest in order) {
+            if (seen.add(dest)) {
+                add(dest)
+            }
+        }
+        for (dest in NavDestination.ALL_ITEMS) {
+            if (seen.add(dest)) {
+                add(dest)
+            }
+        }
+    }
+    val normalizedHidden = hidden - NavDestination.PINNED_RECOVERY_DESTINATIONS
+    return NavigationBarConfig(
+        order = normalizedOrder,
+        hidden = normalizedHidden,
+    )
+}
+
+/**
+ * Normalizes a persisted or caller-supplied list of visible destinations so every destination in
+ * [required] is present without duplicates while preserving caller-specified ordering.
+ */
+internal fun normalizeVisibleDestinations(
+    candidates: List<NavDestination>,
+    required: Set<NavDestination> = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+): List<NavDestination> {
+    val deduped = candidates.distinct().toMutableList()
+    for (pinned in NavDestination.ALL_ITEMS) {
+        if (pinned in required && pinned !in deduped) {
+            deduped.add(pinned)
+        }
+    }
+    return deduped
+}
+
+/** Decodes persisted route names into a normalized [NavigationBarConfig] with recovery floor enforced. */
+internal fun decodeNavigationConfig(
+    encodedOrder: List<String>,
+    encodedHidden: Collection<String>,
+): NavigationBarConfig {
+    val decodedOrder = encodedOrder.mapNotNull(NavDestination::fromRouteName)
+    val decodedHidden = encodedHidden.mapNotNull(NavDestination::fromRouteName).toSet()
+    return normalizeNavigationConfig(order = decodedOrder, hidden = decodedHidden)
+}
+
+/**
+ * Toggles visibility of [destination] in [config]. Pinned recovery destinations
+ * ([NavDestination.WORLD] and [NavDestination.MORE]) cannot be hidden and always remain visible.
+ */
+internal fun toggleNavDestinationVisibility(
+    config: NavigationBarConfig,
+    destination: NavDestination,
+): NavigationBarConfig {
+    val normalized = normalizeNavigationConfig(config.order, config.hidden)
+    if (destination.isPinnedRecovery) {
+        return normalized
+    }
+    val updatedHidden = if (destination in normalized.hidden) {
+        normalized.hidden - destination
+    } else {
+        normalized.hidden + destination
+    }
+    return normalizeNavigationConfig(order = normalized.order, hidden = updatedHidden)
+}
+
+/**
+ * Reorders a destination from [fromIndex] to [toIndex] within [config.order].
+ * Pinned recovery destinations remain freely reorderable.
+ */
+internal fun moveNavDestination(
+    config: NavigationBarConfig,
+    fromIndex: Int,
+    toIndex: Int,
+): NavigationBarConfig {
+    val normalized = normalizeNavigationConfig(config.order, config.hidden)
+    if (normalized.order.isEmpty()) return normalized
+    val safeFrom = fromIndex.coerceIn(0, normalized.order.lastIndex)
+    val safeTo = toIndex.coerceIn(0, normalized.order.lastIndex)
+    if (safeFrom == safeTo) return normalized
+    val reordered = normalized.order.toMutableList()
+    val moved = reordered.removeAt(safeFrom)
+    reordered.add(safeTo, moved)
+    return normalizeNavigationConfig(order = reordered, hidden = normalized.hidden)
+}
+
+/**
+ * Immutable navigation destination projection consumed by all 21 Linkpoint layout-pack shells,
+ * Zen exit previews, Metro overflow menus, and shared wide-rail fit solvers.
+ */
+@Immutable
+data class NavigationLayoutProjection(
+    val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    val wideItems: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val pivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
+    val overflowItems: List<NavDestination> = wideItems.filterNot { it in pivotItems },
+) {
+    /**
+     * Resolves which destination should be highlighted in compact bottom bars for [destination]:
+     * prefers [destination] directly when visible in [compactItems], then its canonical compact
+     * parent ([NavDestination.compactSelection]), then [NavDestination.MORE] if visible, and
+     * finally the first visible compact item so active selection is never lost.
+     */
+    fun compactSelectionFor(destination: NavDestination): NavDestination = destination.compactSelection(compactItems)
+
+    companion object {
+        val DEFAULT: NavigationLayoutProjection = NavigationLayoutProjection()
+    }
+}
+
+/**
+ * Pure helper that advances or rewinds a compact [NavDestination] within [items] (clamped to bounds),
+ * projecting wide-only destinations through [NavDestination.compactSelection] when not directly visible.
+ */
+internal fun stepCompactDestination(
+    current: NavDestination,
+    step: Int,
+    items: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+): NavDestination {
+    if (items.isEmpty() || step == 0) return current
+    val compactCurrent = current.compactSelection(items)
+    val currentIndex = items.indexOf(compactCurrent)
+    if (currentIndex < 0) return items.first()
+    val targetIndex = (currentIndex + step).coerceIn(0, items.lastIndex)
+    return items[targetIndex]
 }
 
 /**

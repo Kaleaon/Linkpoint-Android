@@ -99,8 +99,11 @@ import kotlin.math.roundToInt
 
 internal const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 internal const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"
+internal const val SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY = "settings_display_accessibility_panel"
+internal const val SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY = "settings_navigation_layout_panel"
 internal const val SETTINGS_LANGUAGE_PANEL_KEY = "settings_language_panel"
 internal const val SETTINGS_DISPLAY_NAME_PANEL_KEY = "settings_display_name_panel"
+internal const val SETTINGS_CHAT_BEHAVIOR_PANEL_KEY = "settings_chat_behavior_panel"
 internal const val SETTINGS_MATURITY_PANEL_KEY = "settings_account_maturity_panel"
 internal const val SETTINGS_GRAPHICS_PANEL_KEY = "settings_graphics_panel"
 internal const val SETTINGS_CONTROLS_PANEL_KEY = "settings_controls_panel"
@@ -111,6 +114,7 @@ internal const val SETTINGS_LOVENSE_PANEL_KEY = "settings_lovense_panel"
 internal const val SETTINGS_ADVANCED_PANEL_KEY = "settings_advanced_panel"
 internal const val SETTINGS_LOCAL_REGION_PANEL_KEY = "settings_local_region_panel"
 internal const val SETTINGS_SECURITY_PANEL_KEY = "settings_security_panel"
+internal const val SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY = "settings_firebase_account_panel"
 internal const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_restore_reset_panel"
 internal const val SETTINGS_DIAGNOSTICS_PANEL_KEY = "settings_diagnostics_panel"
 
@@ -157,6 +161,33 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = true,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY,
+        titleRes = R.string.settings_display_accessibility_panel_title,
+        keywordsRes = R.string.settings_search_keywords_display_accessibility,
+        keywords = listOf(
+            "display",
+            "accessibility",
+            "density",
+            "compact",
+            "large",
+            "type",
+            "floaters",
+            "desktop",
+            "reduce",
+            "motion",
+        ),
+        category = SettingsPanelCategory.APPEARANCE,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
+        titleRes = R.string.settings_nav_layout_panel_title,
+        keywordsRes = R.string.settings_search_keywords_navigation_layout,
+        keywords = listOf("navigation", "nav", "tabs", "bar", "reorder", "hide", "layout", "preset"),
+        category = SettingsPanelCategory.APPEARANCE,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_LANGUAGE_PANEL_KEY,
         titleRes = R.string.settings_language_title,
         keywordsRes = R.string.settings_search_keywords_language,
@@ -170,6 +201,24 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_display_name,
         keywords = listOf("display", "name", "username", "legacy", "avatar"),
         category = SettingsPanelCategory.ACCOUNT_SAFETY,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY,
+        titleRes = R.string.settings_chat_behavior_panel_title,
+        keywordsRes = R.string.settings_search_keywords_chat_behavior,
+        keywords = listOf(
+            "chat",
+            "dictation",
+            "typing",
+            "animation",
+            "indicator",
+            "bubbles",
+            "overhead",
+            "auto-replace",
+            "command",
+        ),
+        category = SettingsPanelCategory.CHAT_ALERTS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -237,7 +286,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONTROLS_PANEL_KEY,
         titleRes = R.string.settings_controls_panel_title,
         keywordsRes = R.string.settings_search_keywords_controls,
-        keywords = listOf("controls", "gamepad", "controller", "haptics", "typing", "animation", "indicator", "compact", "density"),
+        keywords = listOf("controls", "gamepad", "controller", "haptics", "rumble"),
         category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),
@@ -306,6 +355,14 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
+        titleRes = R.string.firebase_account_title,
+        keywordsRes = R.string.settings_search_keywords_firebase_account,
+        keywords = listOf("firebase", "account", "google", "email", "cloud"),
+        category = SettingsPanelCategory.ACCOUNT_SAFETY,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
         titleRes = R.string.settings_backup_panel_title,
         keywordsRes = R.string.settings_search_keywords_backup_restore_reset,
@@ -345,33 +402,6 @@ internal fun isSettingsPanelExpanded(
 }
 
 /**
- * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
- * its composable-size ceiling holds, like [settingsPanelSearchText].
- */
-@Composable
-private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String = if (rlvaEnabled) {
-    pluralStringResource(
-        R.plurals.settings_advanced_subtitle_rlva_active,
-        restrictionCount,
-        restrictionCount,
-    )
-} else {
-    stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
-}
-
-/** Diagnostics-panel subtitle (auto-capture state + report count). */
-@Composable
-private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String = pluralStringResource(
-    if (autoCapture) {
-        R.plurals.settings_diagnostics_subtitle_auto_capture_on
-    } else {
-        R.plurals.settings_diagnostics_subtitle_auto_capture_off
-    },
-    reportCount,
-    reportCount,
-)
-
-/**
  * Searchable header text for every settings panel: the displayed
  * subtitle vocabulary (all state variants, so a word visible in any
  * state finds its panel) plus the localized category name beside the
@@ -398,12 +428,26 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_appearance_crt_on),
             stringResource(R.string.settings_appearance_crt_off),
         ).joinToString(" "),
+        SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY to listOf(
+            stringResource(R.string.settings_display_accessibility_subtitle_default),
+            stringResource(R.string.settings_compact_density_title),
+            stringResource(R.string.settings_large_type_title),
+            stringResource(R.string.settings_desktop_floaters_title),
+            stringResource(R.string.settings_reduce_motion),
+        ).joinToString(" "),
         SETTINGS_LANGUAGE_PANEL_KEY to
             stringResource(R.string.settings_language_system_default_summary, ""),
         SETTINGS_DISPLAY_NAME_PANEL_KEY to listOf(
             stringResource(R.string.social_display_name_format_display_and_username),
             stringResource(R.string.social_display_name_format_display_only),
             stringResource(R.string.social_display_name_format_legacy_only),
+        ).joinToString(" "),
+        SETTINGS_CHAT_BEHAVIOR_PANEL_KEY to listOf(
+            stringResource(R.string.settings_chat_behavior_subtitle_default),
+            stringResource(R.string.settings_chat_behavior_subtitle_typing),
+            stringResource(R.string.settings_chat_behavior_subtitle_bubbles),
+            stringResource(R.string.settings_chat_behavior_subtitle_auto_replace),
+            stringResource(R.string.settings_chat_behavior_subtitle_dictation),
         ).joinToString(" "),
         SETTINGS_KEYWORD_ALERTS_PANEL_KEY to
             stringResource(R.string.settings_keyword_alerts_subtitle),
@@ -438,6 +482,13 @@ internal fun settingsPanelSearchText(
         ).joinToString(" "),
         SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY to
             stringResource(R.string.hud_layout_panel_subtitle, 0, 0, 0, 0),
+        SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY to
+            stringResource(
+                R.string.settings_nav_layout_panel_subtitle,
+                12,
+                12,
+                stringResource(R.string.settings_nav_layout_preset_default),
+            ),
         SETTINGS_CHAT_TRANSLATION_PANEL_KEY to
             pluralStringResource(R.plurals.settings_chat_translation_subtitle, 2, "", 2),
         SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY to listOf(
@@ -466,6 +517,8 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_security_subtitle_saved_accounts),
             stringResource(R.string.settings_security_subtitle_off),
         ).joinToString(" "),
+        SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY to
+            stringResource(R.string.firebase_account_subtitle),
         SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to
             stringResource(R.string.settings_backup_panel_subtitle),
         SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
@@ -878,6 +931,81 @@ internal fun SettingsScreen(
                                 }
                             }
 
+                            SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY -> item(key = SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY) {
+                                ThemedToolPanel(
+                                    title = stringResource(R.string.settings_display_accessibility_panel_title),
+                                    subtitle = settingsDisplayAccessibilitySubtitle(
+                                        compactDensityEnabled = compactDensityEnabled,
+                                        largeTypeEnabled = largeTypeEnabled,
+                                        desktopFloatersEnabled = desktopFloatersEnabled,
+                                        reduceMotionEnabled = reduceMotionEnabled,
+                                    ),
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    modifier = Modifier.testTag(SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY),
+                                ) {
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_compact_density_title),
+                                        summary =
+                                        stringResource(
+                                            if (compactDensityEnabled) {
+                                                R.string.settings_compact_density_summary_on
+                                            } else {
+                                                R.string.settings_compact_density_summary_off
+                                            },
+                                        ),
+                                        checked = compactDensityEnabled,
+                                        onCheckedChange = { enabled -> host.setCompactDensityEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_compact_density_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_large_type_title),
+                                        summary =
+                                        stringResource(
+                                            if (largeTypeEnabled) {
+                                                R.string.settings_large_type_summary_on
+                                            } else {
+                                                R.string.settings_large_type_summary_off
+                                            },
+                                        ),
+                                        checked = largeTypeEnabled,
+                                        onCheckedChange = { enabled -> host.setLargeTypeEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_large_type_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_desktop_floaters_title),
+                                        summary =
+                                        stringResource(
+                                            if (desktopFloatersEnabled) {
+                                                R.string.settings_desktop_floaters_summary_on
+                                            } else {
+                                                R.string.settings_desktop_floaters_summary_off
+                                            },
+                                        ),
+                                        checked = desktopFloatersEnabled,
+                                        onCheckedChange = { enabled -> host.setDesktopFloatersEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_desktop_floaters_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_reduce_motion),
+                                        summary =
+                                        stringResource(
+                                            if (reduceMotionEnabled) {
+                                                R.string.settings_reduce_motion_enabled_summary
+                                            } else {
+                                                R.string.settings_reduce_motion_disabled_summary
+                                            },
+                                        ),
+                                        checked = reduceMotionEnabled,
+                                        onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_reduce_motion_toggle"),
+                                    )
+                                }
+                            }
+
                             SETTINGS_LANGUAGE_PANEL_KEY -> item(key = "settings_language_panel") {
                                 val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
                                 val shareLanguageWithObjects by host.shareLanguageWithObjects.collectAsStateWithLifecycle()
@@ -979,6 +1107,19 @@ internal fun SettingsScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            SETTINGS_CHAT_BEHAVIOR_PANEL_KEY -> item(key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY) {
+                                SettingsChatBehaviorPanel(
+                                    host = host,
+                                    autoSendDictatedChat = autoSendDictatedChat,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    buttonShape = buttonShape,
+                                )
                             }
 
                             SETTINGS_KEYWORD_ALERTS_PANEL_KEY -> item(key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY) {
@@ -1125,82 +1266,6 @@ internal fun SettingsScreen(
                                         worldHapticsIntensity = worldHapticsIntensity,
                                         worldHapticsQuietMode = worldHapticsQuietMode,
                                     )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_compact_density_title),
-                                        summary =
-                                        stringResource(
-                                            if (compactDensityEnabled) {
-                                                R.string.settings_compact_density_summary_on
-                                            } else {
-                                                R.string.settings_compact_density_summary_off
-                                            },
-                                        ),
-                                        checked = compactDensityEnabled,
-                                        onCheckedChange = { enabled -> host.setCompactDensityEnabled(enabled) },
-                                        modifier = Modifier.testTag("settings_compact_density_toggle"),
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_large_type_title),
-                                        summary =
-                                        stringResource(
-                                            if (largeTypeEnabled) {
-                                                R.string.settings_large_type_summary_on
-                                            } else {
-                                                R.string.settings_large_type_summary_off
-                                            },
-                                        ),
-                                        checked = largeTypeEnabled,
-                                        onCheckedChange = { enabled -> host.setLargeTypeEnabled(enabled) },
-                                        modifier = Modifier.testTag("settings_large_type_toggle"),
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_desktop_floaters_title),
-                                        summary =
-                                        stringResource(
-                                            if (desktopFloatersEnabled) {
-                                                R.string.settings_desktop_floaters_summary_on
-                                            } else {
-                                                R.string.settings_desktop_floaters_summary_off
-                                            },
-                                        ),
-                                        checked = desktopFloatersEnabled,
-                                        onCheckedChange = { enabled -> host.setDesktopFloatersEnabled(enabled) },
-                                        modifier = Modifier.testTag("settings_desktop_floaters_toggle"),
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_reduce_motion),
-                                        summary =
-                                        stringResource(
-                                            if (reduceMotionEnabled) {
-                                                R.string.settings_reduce_motion_enabled_summary
-                                            } else {
-                                                R.string.settings_reduce_motion_disabled_summary
-                                            },
-                                        ),
-                                        checked = reduceMotionEnabled,
-                                        onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
-                                        modifier = Modifier.testTag("settings_reduce_motion_toggle"),
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_auto_send_dictated_chat_title),
-                                        summary =
-                                        stringResource(
-                                            if (autoSendDictatedChat) {
-                                                R.string.settings_auto_send_dictated_chat_summary_on
-                                            } else {
-                                                R.string.settings_auto_send_dictated_chat_summary_off
-                                            },
-                                        ),
-                                        checked = autoSendDictatedChat,
-                                        onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
-                                        modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
-                                    )
-                                    SettingsChatTypingSection(host = host)
-                                    SettingsChatCommandAndAutoReplaceSection(
-                                        host = host,
-                                        buttonShape = buttonShape,
-                                    )
-                                    SettingsOverheadChatBubblesSection(host = host)
                                     ThemedCard(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
@@ -1241,6 +1306,22 @@ internal fun SettingsScreen(
                                     onToggleExpanded = togglePanel,
                                     collapseToggleTestTag = headerTag,
                                     onEdit2dHudLayout = onEdit2dHudLayout,
+                                )
+                            }
+
+                            SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY -> item(key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY) {
+                                SettingsNavigationLayoutPanel(
+                                    host = host,
+                                    accentColor = SettingsThemeStyle.sectionAccent(
+                                        SettingsSectionRole.APPEARANCE,
+                                        activeGroup,
+                                        cs,
+                                        lp,
+                                    ),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
                                 )
                             }
 
@@ -1830,6 +1911,16 @@ internal fun SettingsScreen(
                                 )
                             }
 
+                            SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY -> item(key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY) {
+                                FirebaseAccountSettingsPanel(
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
                             SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY -> item(key = "settings_backup_restore_reset_panel") {
                                 BackupRestoreResetSection(
                                     host = host,
@@ -1868,110 +1959,6 @@ internal fun SettingsScreen(
             }
         }
     }
-}
-
-@Composable
-private fun SettingsChatTypingSection(host: ViewerHost) {
-    val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
-    val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
-    val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
-
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_play_typing_animation_title),
-        summary =
-        stringResource(
-            if (playTypingAnimation) {
-                R.string.settings_chat_play_typing_animation_summary_on
-            } else {
-                R.string.settings_chat_play_typing_animation_summary_off
-            },
-        ),
-        checked = playTypingAnimation,
-        onCheckedChange = { enabled -> host.setPlayTypingAnimation(enabled) },
-        modifier = Modifier.testTag("settings_play_typing_animation_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_send_local_typing_indicators_title),
-        summary =
-        stringResource(
-            if (sendLocalTypingIndicators) {
-                R.string.settings_chat_send_local_typing_indicators_summary_on
-            } else {
-                R.string.settings_chat_send_local_typing_indicators_summary_off
-            },
-        ),
-        checked = sendLocalTypingIndicators,
-        onCheckedChange = { enabled -> host.setSendLocalTypingIndicators(enabled) },
-        modifier = Modifier.testTag("settings_send_local_typing_indicators_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_send_im_typing_indicators_title),
-        summary =
-        stringResource(
-            if (sendImTypingIndicators) {
-                R.string.settings_chat_send_im_typing_indicators_summary_on
-            } else {
-                R.string.settings_chat_send_im_typing_indicators_summary_off
-            },
-        ),
-        checked = sendImTypingIndicators,
-        onCheckedChange = { enabled -> host.setSendImTypingIndicators(enabled) },
-        modifier = Modifier.testTag("settings_send_im_typing_indicators_toggle"),
-    )
-}
-
-@Composable
-internal fun SettingsLookAtPrivacySection(host: ViewerHost) {
-    val hideLookAtFromOthers by host.hideLookAtFromOthers.collectAsStateWithLifecycle()
-    val dontSendAnyLookAt by host.dontSendAnyLookAt.collectAsStateWithLifecycle()
-    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
-    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
-    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
-    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
-
-    ThemedSectionTitle(stringResource(R.string.settings_privacy_lookat_section_title))
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),
-        checked = hideLookAtFromOthers,
-        onCheckedChange = host::setHideLookAtFromOthers,
-        modifier = Modifier.testTag("settings_lookat_hide_others_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_summary),
-        checked = dontSendAnyLookAt,
-        onCheckedChange = host::setDontSendAnyLookAt,
-        modifier = Modifier.testTag("settings_lookat_dont_send_any_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_summary),
-        checked = showLookAtCrosshairs,
-        onCheckedChange = host::setShowLookAtCrosshairs,
-        modifier = Modifier.testTag("settings_lookat_show_crosshairs_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_show_names_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_show_names_summary),
-        checked = showLookAtNames,
-        onCheckedChange = host::setShowLookAtNames,
-        modifier = Modifier.testTag("settings_lookat_show_names_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_hide_own_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_hide_own_summary),
-        checked = hideOwnLookAtCrosshair,
-        onCheckedChange = host::setHideOwnLookAtCrosshair,
-        modifier = Modifier.testTag("settings_lookat_hide_own_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_show_lines_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_show_lines_summary),
-        checked = showLookAtLines,
-        onCheckedChange = host::setShowLookAtLines,
-        modifier = Modifier.testTag("settings_lookat_show_lines_toggle"),
-    )
 }
 
 private fun formatLovenseError(

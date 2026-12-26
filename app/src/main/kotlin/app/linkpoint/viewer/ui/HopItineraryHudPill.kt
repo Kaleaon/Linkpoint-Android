@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
@@ -146,7 +144,7 @@ fun HopItineraryHudPill(
                         .testTag("hop_hud_collapse_toggle"),
                 ) {
                     Icon(
-                        imageVector = if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                        imageVector = if (collapsed) LinkpointIcons.Nav.ExpandMore else LinkpointIcons.Nav.ExpandLess,
                         contentDescription = stringResource(
                             if (collapsed) R.string.hop_itinerary_hud_expand_cd else R.string.hop_itinerary_hud_collapse_cd,
                         ),

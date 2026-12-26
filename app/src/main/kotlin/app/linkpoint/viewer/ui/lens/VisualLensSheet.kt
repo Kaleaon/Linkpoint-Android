@@ -12,11 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +42,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -196,7 +193,13 @@ fun VisualLensSheet(
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             Text(
-                                text = stringResource(R.string.visual_lens_empty),
+                                text = stringResource(
+                                    if (VisualLensEngineFailure.OCR_UNAVAILABLE in scanState.failedEngines) {
+                                        R.string.visual_lens_no_qr_ocr_unavailable
+                                    } else {
+                                        R.string.visual_lens_empty
+                                    },
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier
@@ -284,7 +287,7 @@ private fun VisualLensErrorCard(
 
     ThemedSurface(
         shape = look.cardShape,
-        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
         contentColor = cs.error,
         modifier = Modifier
             .fillMaxWidth()
@@ -327,7 +330,7 @@ private fun VisualLensErrorCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.visual_lens_crop_recapture),
-                    icon = Icons.Filled.CameraAlt,
+                    icon = LinkpointIcons.Media.CameraSnapshot,
                     onClick = onRecaptureViewport,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -344,6 +347,7 @@ private fun VisualLensPartialFailureNotice(
 ) {
     val cs = MaterialTheme.colorScheme
     val message = when {
+        VisualLensEngineFailure.OCR_UNAVAILABLE in failedEngines -> stringResource(R.string.visual_lens_ocr_unavailable)
         VisualLensEngineFailure.OCR in failedEngines -> stringResource(R.string.visual_lens_partial_ocr_failed)
         VisualLensEngineFailure.QR in failedEngines -> stringResource(R.string.visual_lens_partial_qr_failed)
         else -> return
@@ -449,7 +453,7 @@ private fun VisualLensActionChip(
             when (val action = item.action) {
                 is ViewerUriAction.Teleport -> Triple(
                     stringResource(R.string.visual_lens_action_open_slurl, action.destination.toDisplayLabel()),
-                    if (item.fromQr) Icons.Filled.QrCode2 else LinkpointIcons.World.LandmarkPin,
+                    if (item.fromQr) LinkpointIcons.Action.QrCode else LinkpointIcons.World.LandmarkPin,
                     cs.primary,
                 )
 
@@ -461,7 +465,7 @@ private fun VisualLensActionChip(
 
                 is ViewerUriAction.WebUrl -> Triple(
                     stringResource(R.string.visual_lens_action_open_web, action.host),
-                    if (item.fromQr) Icons.Filled.QrCode2 else Icons.Filled.Public,
+                    if (item.fromQr) LinkpointIcons.Action.QrCode else LinkpointIcons.World.PublicGlobe,
                     cs.secondary,
                 )
 
@@ -556,14 +560,14 @@ private fun VisualLensActionChip(
             }
             Triple(
                 stringResource(R.string.visual_lens_action_open_pairing, detail.take(32)),
-                Icons.Filled.QrCode2,
+                LinkpointIcons.Action.QrCode,
                 cs.tertiary,
             )
         }
 
         is VisualLensActionItem.PlainQr -> Triple(
             stringResource(R.string.visual_lens_action_copy_qr, item.text.take(36)),
-            Icons.Filled.QrCode2,
+            LinkpointIcons.Action.QrCode,
             cs.secondary,
         )
     }
@@ -730,7 +734,7 @@ private fun VisualLensTranslationFeedback(
         is VisualLensTranslationState.ModelDownloadRequired -> {
             ThemedSurface(
                 shape = look.cardShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
                 border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -801,6 +805,9 @@ private fun VisualLensTranslationFeedback(
             val errorMessage = when (translationState.reason) {
                 VisualLensTranslationErrorReason.MODEL_UNAVAILABLE ->
                     stringResource(R.string.visual_lens_translation_error_model_unavailable)
+
+                VisualLensTranslationErrorReason.LANGUAGE_DETECTION_UNAVAILABLE ->
+                    stringResource(R.string.social_chat_translation_error_language_detection_unavailable)
 
                 VisualLensTranslationErrorReason.TRANSLATION_FAILED ->
                     stringResource(R.string.visual_lens_translation_error_failed)

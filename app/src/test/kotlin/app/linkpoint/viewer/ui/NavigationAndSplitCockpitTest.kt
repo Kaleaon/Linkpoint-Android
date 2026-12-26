@@ -167,11 +167,59 @@ class NavigationAndSplitCockpitTest {
     }
 
     @Test
+    fun navigationLayoutProjection_defaultMatchesCanonicalStaticLists() {
+        val projection = NavigationLayoutProjection.DEFAULT
+        assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
+        assertEquals(NavDestination.ALL_ITEMS, projection.wideItems)
+        assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
+        assertEquals(
+            NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
+            projection.overflowItems,
+        )
+        NavDestination.ALL_ITEMS.forEach { dest ->
+            assertEquals(dest.compactSelection(), projection.compactSelectionFor(dest))
+        }
+    }
+
+    @Test
+    fun navigationLayoutProjection_compactSelectionForHandlesCustomAndHiddenDestinations() {
+        val promotedRadarAndOutfits = NavigationLayoutProjection(
+            compactItems = listOf(
+                NavDestination.WORLD,
+                NavDestination.CHAT,
+                NavDestination.RADAR,
+                NavDestination.OUTFITS,
+                NavDestination.MORE,
+            ),
+        )
+        assertEquals(NavDestination.RADAR, promotedRadarAndOutfits.compactSelectionFor(NavDestination.RADAR))
+        assertEquals(NavDestination.OUTFITS, promotedRadarAndOutfits.compactSelectionFor(NavDestination.OUTFITS))
+        assertEquals(NavDestination.MORE, promotedRadarAndOutfits.compactSelectionFor(NavDestination.FRIENDS))
+        assertEquals(NavDestination.MORE, promotedRadarAndOutfits.compactSelectionFor(NavDestination.PARCEL))
+
+        val withoutMore = NavigationLayoutProjection(
+            compactItems = listOf(NavDestination.WORLD, NavDestination.CHAT),
+        )
+        assertEquals(NavDestination.WORLD, withoutMore.compactSelectionFor(NavDestination.OUTFITS))
+        assertEquals(NavDestination.CHAT, withoutMore.compactSelectionFor(NavDestination.CHAT))
+
+        val customOrder = promotedRadarAndOutfits.compactItems
+        assertEquals(
+            NavDestination.OUTFITS,
+            stepCompactDestination(NavDestination.RADAR, step = 1, items = customOrder),
+        )
+        assertEquals(
+            NavDestination.CHAT,
+            stepCompactDestination(NavDestination.RADAR, step = -1, items = customOrder),
+        )
+    }
+
+    @Test
     fun allAppShellFiles_useCanonicalNavDestinationAndScrollableRails() {
-        listOf("Root.kt", "DesignPackShells.kt", "ClassicAppShells.kt").forEach { fileName ->
+        listOf("Root.kt", "DesignPackShells.kt", "ClassicAppShells.kt", "CanonicalPackShells.kt").forEach { fileName ->
             val src = uiSource(fileName)
-            assertTrue("$fileName must iterate NavDestination.ALL_ITEMS", src.contains("NavDestination.ALL_ITEMS"))
-            assertTrue("$fileName must project compact bars with NavDestination.COMPACT_ITEMS", src.contains("NavDestination.COMPACT_ITEMS"))
+            assertTrue("$fileName must iterate state.navLayout.wideItems", src.contains("state.navLayout.wideItems"))
+            assertTrue("$fileName must project compact bars with state.navLayout.compactItems", src.contains("state.navLayout.compactItems"))
             assertTrue(
                 "$fileName must enable verticalScroll or ScrollableShellRail on wide rails",
                 src.contains("verticalScroll(rememberScrollState())") || src.contains("ScrollableShellRail("),

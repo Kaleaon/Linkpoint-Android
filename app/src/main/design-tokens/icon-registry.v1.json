@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/icon-registry-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:7ff2b0812deaf40391b9ff5cf4a65222a073641087f4fa380b391fd16f82a398",
-  "sourceContentHash": "sha256:7ff2b0812deaf40391b9ff5cf4a65222a073641087f4fa380b391fd16f82a398",
+  "sourceCommit": "b9f826306b68df16164d0a7273129b8215bfb317",
+  "contentHash": "sha256:827e0458bde3c1c4ff78e5dc312a180e83bac3069fea6aabd1db942323ae3fcc",
+  "sourceContentHash": "sha256:827e0458bde3c1c4ff78e5dc312a180e83bac3069fea6aabd1db942323ae3fcc",
   "metadata": {
     "id": "linkpoint-icon-registry",
     "name": "Linkpoint Canonical Semantic Icon Registry",
@@ -3116,6 +3116,291 @@
       "androidMaterial": {
         "family": "Filled",
         "name": "Share",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.clear_input",
+      "lucide": "circle-x",
+      "lucideComponent": "CircleX",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Clear input field or dismiss active filter",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Clear",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.location_place",
+      "lucide": "map-pinned",
+      "lucideComponent": "MapPinned",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Region, parcel, or world place marker",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Place",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.stop",
+      "lucide": "square",
+      "lucideComponent": "Square",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Stop media playback, animation, or recording",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Stop",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "nav.expand_more",
+      "lucide": "chevrons-down",
+      "lucideComponent": "ChevronsDown",
+      "semanticRole": "navigation",
+      "usage": "data",
+      "description": "Expand collapsible section or dropdown",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ExpandMore",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "status.error_outline",
+      "lucide": "circle-alert",
+      "lucideComponent": "CircleAlert",
+      "semanticRole": "status",
+      "usage": "data",
+      "description": "Outlined error or validation alert indicator",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ErrorOutline",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "nav.expand_less",
+      "lucide": "chevrons-up",
+      "lucideComponent": "ChevronsUp",
+      "semanticRole": "navigation",
+      "usage": "data",
+      "description": "Collapse expanded section or dropdown",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ExpandLess",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "system.cloud_upload",
+      "lucide": "upload-cloud",
+      "lucideComponent": "UploadCloud",
+      "semanticRole": "system",
+      "usage": "data",
+      "description": "Upload asset or backup to cloud or grid",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CloudUpload",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "comms.chat_thread",
+      "lucide": "message-circle",
+      "lucideComponent": "MessageCircle",
+      "semanticRole": "communication",
+      "usage": "data",
+      "description": "Local chat or IM conversation thread",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "Chat",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.camera_snapshot",
+      "lucide": "aperture",
+      "lucideComponent": "Aperture",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Snapshot camera or photo capture control",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CameraAlt",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.open_external",
+      "lucide": "external-link",
+      "lucideComponent": "ExternalLink",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Open link or resource in external view",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "OpenInNew",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "status.check_circle",
+      "lucide": "circle-check",
+      "lucideComponent": "CircleCheck",
+      "semanticRole": "status",
+      "usage": "data",
+      "description": "Completed, verified, or healthy status indicator",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CheckCircle",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.clear_list",
+      "lucide": "list-x",
+      "lucideComponent": "ListX",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Clear all items from a list, queue, or log",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "DeleteSweep",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.remove_circle",
+      "lucide": "circle-minus",
+      "lucideComponent": "CircleMinus",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Remove item or revoke entry from list",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "RemoveCircleOutline",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.qr_code",
+      "lucide": "qr-code",
+      "lucideComponent": "QrCode",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Display or share QR code",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "QrCode2",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.public_globe",
+      "lucide": "globe",
+      "lucideComponent": "Globe",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Public grid, web, or global visibility",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Public",
         "autoMirrored": false
       },
       "androidDrawable": null

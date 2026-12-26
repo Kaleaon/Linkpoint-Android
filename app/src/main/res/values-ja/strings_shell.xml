@@ -1049,6 +1049,7 @@
     <string name="shell_bug_report_clear_all">全てクリア</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">明確な移動式 .filamat のシェーダーのキャッシュ</string>
     <string name="shell_bug_report_clear_snapshot_cd">選択したスナップショット画像をクリア</string>
+    <string name="shell_bug_report_clear_staging_failed">レポートを安全に消去できませんでした。復元可能な診断ファイルは保持されています。</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="other">キャッシュされたモバイル .filamat ファイル %1$d 件を消去しました。次回の 3D ビュー読み込み時に再コンパイルされます。</item>
     </plurals>
@@ -1171,6 +1172,7 @@
     <string name="shell_bug_report_replace_snapshot">スナップショットを差し替え</string>
     <string name="shell_bug_report_reporting">報告: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3Dアセットを再スキャン</string>
+    <string name="shell_bug_report_restore_staging_failed">すべてのファイルを元に戻せませんでした。既存の診断ファイルと退避したファイルは保持されています。</string>
     <string name="shell_bug_report_save">保存</string>
     <string name="shell_bug_report_save_all">すべて保存</string>
     <string name="shell_bug_report_save_all_downloads_cd">記録済みの全バグレポートをダウンロードフォルダに保存</string>
@@ -1850,6 +1852,11 @@
     <string name="shell_pipboy_telemetry_unavailable">利用不可</string>
     <string name="shell_rail_scroll_down">ナビゲーションレールを下にスクロール</string>
     <string name="shell_rail_scroll_up">ナビゲーションレールを上にスクロール</string>
+    <string name="shell_reader_typography_large">Aa 大</string>
+    <string name="shell_reader_typography_normal">Aa 標準</string>
+    <string name="shell_reader_typography_state_large">大きい文字</string>
+    <string name="shell_reader_typography_state_normal">標準の文字</string>
+    <string name="shell_reader_typography_toggle_cd">リーダーの文字サイズ</string>
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>

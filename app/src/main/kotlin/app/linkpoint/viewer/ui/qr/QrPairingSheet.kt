@@ -60,7 +60,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -360,7 +360,7 @@ fun QrPairingSheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                         border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                         modifier =
                         Modifier
@@ -628,7 +628,7 @@ fun QrPairingSheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        containerColor = if (nfcStatusIsError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
+                        containerColor = if (nfcStatusIsError) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
                         border = if (nfcStatusIsError) {
                             LocalLinkpointLook.current.borderStroke(color = cs.error)
                         } else {

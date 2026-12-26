@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
@@ -103,19 +103,21 @@ internal fun TranscriptList(
     searchQuery: String = "",
     activeSearchMatch: TranscriptSearchMatch? = null,
     searchPausedAutoScroll: Boolean = false,
-    headerContent: (LazyListScope.() -> Unit)? = null,
-    footerContent: (LazyListScope.() -> Unit)? = null,
+    headerContent: (@Composable () -> Unit)? = null,
+    footerContent: (@Composable () -> Unit)? = null,
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current
     val isCommandPromptChrome = look.isCommandPromptChrome
-    val resolvedAlertStyle = remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface) {
+    val resolvedAlertStyle = remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface, highContrast) {
         keywordAlertStyle ?: KeywordAlertStyleResolver.resolveFromAccent(
             rawAccent = keywordHighlightColor,
             baseSurface = cs.surfaceContainer,
             onSurface = cs.onSurface,
+            highContrast = highContrast,
         )
     }
     val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
@@ -138,6 +140,7 @@ internal fun TranscriptList(
         conversationKey = conversationKey,
         paused = searchPausedAutoScroll,
         initialAtBottom = initialAtBottom,
+        extraLayoutItems = (if (headerContent != null) 1 else 0) + (if (footerContent != null) 1 else 0),
     )
 
     if (!readOnly) {
@@ -182,7 +185,7 @@ internal fun TranscriptList(
             state = listState,
             contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         ) {
-            headerContent?.invoke(this)
+            if (headerContent != null) item(key = "transcript_header") { headerContent() }
             if (isEmptyTranscript) {
                 item(key = "transcript_empty_state") {
                     LinkpointStateBlock(
@@ -531,7 +534,7 @@ internal fun TranscriptList(
                     onDecline = { onDeclineLure?.invoke(item.lure) },
                 )
             }
-            footerContent?.invoke(this)
+            if (footerContent != null) item(key = "transcript_footer") { footerContent() }
         }
         TranscriptJumpToBottomOverlay(
             visible = !isEmptyTranscript && autoScroll.showJumpPill,

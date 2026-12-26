@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -710,7 +709,7 @@ internal fun WornHudPanel(
                                         .testTag("world_hud_detach_${option.localId}"),
                                 ) {
                                     Icon(
-                                        Icons.Filled.RemoveCircleOutline,
+                                        LinkpointIcons.Action.RemoveCircle,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )

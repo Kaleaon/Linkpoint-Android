@@ -1,0 +1,3 @@
+map|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Elena Vance'
+map|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Marcus Thorne'
+map|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Sora Takahashi'

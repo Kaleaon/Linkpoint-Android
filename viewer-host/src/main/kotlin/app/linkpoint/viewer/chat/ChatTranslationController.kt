@@ -30,6 +30,7 @@ enum class ChatTranslationError(
     val defaultMessage: String,
 ) {
     TRANSLATION_FAILED("Translation failed"),
+    LANGUAGE_DETECTION_UNAVAILABLE("Language detection unavailable. Check Google Play services and retry when the model is ready."),
     DOWNLOAD_FAILED("Download failed"),
     DELETE_FAILED("Delete failed"),
     INSUFFICIENT_STORAGE("Insufficient storage space"),

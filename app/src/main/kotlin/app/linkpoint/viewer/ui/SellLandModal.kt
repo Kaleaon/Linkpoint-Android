@@ -44,7 +44,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -322,7 +322,7 @@ fun SellLandModal(
             if (showFreePublicWarning) {
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                     border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -392,7 +392,7 @@ fun SellLandModal(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+                                                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
                                                 } else {
                                                     cs.surfaceContainerLow
                                                 },
@@ -576,7 +576,7 @@ private fun BuyerScopeChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+    val containerColor = if (selected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val textColor = if (selected) cs.primary else cs.onSurfaceVariant
     val chipShape = MaterialTheme.shapes.medium

@@ -16,8 +16,6 @@ import android.os.StatFs
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
-import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
@@ -333,6 +331,8 @@ import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.NavigationLayoutPreset
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
@@ -372,10 +372,9 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
-import app.linkpoint.viewer.data.loadLslPreprocessorConfig
+import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
-import app.linkpoint.viewer.data.saveLslPreprocessorConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -426,6 +425,8 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceBomPreviewCoordinator
 import app.linkpoint.viewer.ui.AppearanceDraftController
+import app.linkpoint.viewer.ui.BuildStudioMaterialSwatchSession
+import app.linkpoint.viewer.ui.BuildStudioSwatchSessionRegistry
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -1512,6 +1513,7 @@ class ViewerHost(
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
+    private val liveBuildStudioSwatchRegistry = BuildStudioSwatchSessionRegistry()
 
     private val _streamingCacheGeneration = MutableStateFlow(0L)
 
@@ -1818,7 +1820,7 @@ class ViewerHost(
         },
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
-        lslLocalIncludeReader = { includeName -> readSafLslInclude(includeName) }
+        lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
     }
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -2771,6 +2773,7 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
+    val navigationLayoutSettings = MutableStateFlow(prefs.navigationLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
@@ -2810,6 +2813,9 @@ class ViewerHost(
             when (error) {
                 ChatTranslationError.TRANSLATION_FAILED ->
                     ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED)
+
+                ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE ->
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_LANGUAGE_DETECTION_UNAVAILABLE)
 
                 ChatTranslationError.DOWNLOAD_FAILED ->
                     ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_DOWNLOAD_FAILED)
@@ -3434,8 +3440,15 @@ class ViewerHost(
             override suspend fun removeInventoryFolderAsync(folderId: UUID) = session.removeInventoryFolderAsync(folderId)
             override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
-            override fun takeObject(localId: Long) = session.takeObject(localId)
-            override fun discardTemporaryCopy(localId: Long) = session.deleteObject(localId)
+            override fun sceneContext(): BoxUnpackSceneContext? {
+                if (!isConnected()) return null
+                val agent = session.selfId ?: return null
+                val sessionId = runCatching { session.sessionId }.getOrNull() ?: return null
+                val handle = session.region.value?.handle?.takeIf { it != 0L } ?: return null
+                return BoxUnpackSceneContext(agent, sessionId, handle)
+            }
+
+            override fun takeObjectIfCurrent(localId: Long, fullId: UUID, context: BoxUnpackSceneContext): Boolean = session.takeObjectIfCurrent(localId, fullId, context.agentId, context.sessionId, context.regionHandle)
             override suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = session.wearFolderOutfitItemsResult(folderId)
             override suspend fun tryOnFolderOutfitItemsResult(folderId: UUID, demoName: String): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
                 session.wearFolderOutfitItemsResult(folderId)
@@ -5772,7 +5785,7 @@ class ViewerHost(
 
     /** Live avatar quick hover-height offset in meters (`-2.00..+2.00`). */
     val localHoverHeight = MutableStateFlow(0f)
-    private var hoverSyncJob: kotlinx.coroutines.Job? = null
+    private val hoverSyncDebouncer = HoverSyncDebouncer.forSession(scope, session)
 
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
@@ -5938,146 +5951,28 @@ class ViewerHost(
         defaultCreationPermissions.value = next
     }
 
-    val lslPreprocessorConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())
+    private val lslFolders = LslLocalIncludeFolderController(app, prefs)
+    val lslPreprocessorConfig = lslFolders.lslPreprocessorConfig
+
+    fun captureLslFolderSelectionVersion(): Long = lslFolders.captureLslFolderSelectionVersion()
 
     fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
-    ) {
-        val next = transform(lslPreprocessorConfig.value).sanitized()
-        if (next == lslPreprocessorConfig.value) return
-        prefs.saveLslPreprocessorConfig(next)
-        lslPreprocessorConfig.value = next
-    }
+    ) = lslFolders.updateLslPreprocessorConfig(transform)
 
-    @androidx.annotation.VisibleForTesting
-    var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
-        app.contentResolver.takePersistableUriPermission(uri, flags)
-    }
+    internal fun reloadLslPreprocessorConfigFromPrefs() = lslFolders.reloadLslPreprocessorConfigFromPrefs()
 
-    fun setLslLocalIncludeFolder(treeUri: android.net.Uri): Result<Unit> {
-        try {
-            takePersistableSafUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (se: SecurityException) {
-            return Result.failure(se)
-        }
-        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
-        val nextUriStr = treeUri.toString()
-        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = nextUriStr) }
-        if (previousUriStr != null && previousUriStr != nextUriStr) {
-            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
-            if (previousUri != null && previousUri != treeUri) {
-                val _ = runCatching {
-                    app.contentResolver.releasePersistableUriPermission(
-                        previousUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-            }
-        }
-        return Result.success(Unit)
-    }
+    fun setLslLocalIncludeFolder(
+        treeUri: android.net.Uri,
+        expectedSelectionVersion: Long = captureLslFolderSelectionVersion(),
+        expectedFolderUri: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
+    ): Result<Unit> = lslFolders.setLslLocalIncludeFolder(treeUri, expectedSelectionVersion, expectedFolderUri)
 
-    fun clearLslLocalIncludeFolder() {
-        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
-        if (previousUriStr != null) {
-            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
-            if (previousUri != null) {
-                val _ = runCatching {
-                    app.contentResolver.releasePersistableUriPermission(
-                        previousUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-            }
-        }
-        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
-    }
+    fun clearLslLocalIncludeFolder(): Result<Unit> = lslFolders.clearLslLocalIncludeFolder()
 
     fun hasPersistedLslIncludeFolderPermission(
         uriString: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
-    ): Boolean {
-        val cleanUri = uriString?.takeIf(String::isNotBlank) ?: return false
-        val treeUri = runCatching { cleanUri.toUri() }.getOrNull() ?: return false
-        return app.contentResolver.persistedUriPermissions.any { permission ->
-            permission.uri == treeUri && permission.isReadPermission
-        }
-    }
-
-    @androidx.annotation.VisibleForTesting
-    fun readSafLslInclude(includeName: String): String? {
-        val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
-        val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
-        val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
-        if (segments.isEmpty()) return null
-        val cr = app.contentResolver
-        if (!hasPersistedLslIncludeFolderPermission(treeUriStr)) {
-            throw SecurityException("Persisted read permission missing or revoked for local #include folder: $treeUriStr")
-        }
-        var currentDocId = runCatching {
-            android.provider.DocumentsContract.getTreeDocumentId(treeUri)
-        }.getOrNull() ?: return null
-
-        val leafName = segments.last()
-        val leafCandidates = buildSet {
-            val _ = add(leafName)
-            if (leafName.endsWith(".lsl", ignoreCase = true)) {
-                val _ = add(leafName.dropLast(4))
-            } else {
-                val _ = add("$leafName.lsl")
-            }
-        }
-
-        for ((index, segment) in segments.withIndex()) {
-            val isLast = index == segments.lastIndex
-            val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentDocId)
-            val projection = arrayOf(
-                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
-            )
-            var matchedDocId: String? = null
-            try {
-                cr.query(childrenUri, projection, null, null, null)?.use { cursor ->
-                    while (cursor.moveToNext()) {
-                        val docId = cursor.getString(0) ?: continue
-                        val displayName = cursor.getString(1) ?: continue
-                        val mimeType = cursor.getString(2) ?: ""
-                        val isDir = mimeType == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
-                        if (!isLast) {
-                            if (isDir && displayName.equals(segment, ignoreCase = true)) {
-                                matchedDocId = docId
-                                break
-                            }
-                        } else if (!isDir) {
-                            if (displayName == leafName) {
-                                matchedDocId = docId
-                                break
-                            }
-                            if (matchedDocId == null && leafCandidates.any { it.equals(displayName, ignoreCase = true) }) {
-                                matchedDocId = docId
-                            }
-                        }
-                    }
-                }
-            } catch (se: SecurityException) {
-                throw se
-            } catch (_: Exception) {
-                // Non-security query errors fall through to return null.
-            }
-            currentDocId = matchedDocId ?: return null
-        }
-
-        val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
-        return try {
-            cr.openInputStream(docUri)?.use { stream ->
-                stream.bufferedReader(Charsets.UTF_8).readText()
-            }
-        } catch (se: SecurityException) {
-            throw se
-        } catch (_: Exception) {
-            null
-        }
-    }
+    ): Boolean = lslFolders.hasPersistedLslIncludeFolderPermission(uriString)
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
@@ -6304,6 +6199,9 @@ class ViewerHost(
         }
         val _ = scope.launch {
             session.state.collect { state ->
+                if (state != ConnectionState.CONNECTED) {
+                    val _ = liveBuildStudioSwatchRegistry.bind(null)
+                }
                 if (state == ConnectionState.CONNECTED) {
                     syncFavoriteLandmarkOrderFromPrefs()
                     syncUserProtectedFoldersFromPrefs()
@@ -6729,6 +6627,7 @@ class ViewerHost(
                 )
             }
         }
+        hoverSyncDebouncer.observeSession(session)
         scope.launch {
             var lastRegionHandle: Long? = null
             session.region.collect { region ->
@@ -7132,7 +7031,7 @@ class ViewerHost(
                                 outboundChatQueue.clear()
                                 emptyList()
                             } else if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
-                                outboundChatQueue.drainAll().map { it.clientId }
+                                outboundChatQueue.drainAllIf { session.state.value == ConnectionState.DISCONNECTED }.map { it.clientId }
                             } else {
                                 emptyList()
                             }
@@ -7157,7 +7056,7 @@ class ViewerHost(
                         // later reload to restore it. If the reconnect fails, the next
                         // DISCONNECTED emission runs this cleanup then.
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
-                            hoverSyncJob?.cancel()
+                            hoverSyncDebouncer.cancel()
                             localHoverHeight.value = 0f
                             appearanceDraft.reset(selfId = null, appearance = null)
                             appearanceBomPreview.clearAll()
@@ -10053,7 +9952,9 @@ class ViewerHost(
         synchronized(groupNoticeDigestMemoryLock) {
             if (session.state.value != ConnectionState.CONNECTED ||
                 resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-            ) return
+            ) {
+                return
+            }
             if (loadedDigestAccountScope != normalizedScope) {
                 clearInMemoryGroupNoticeDigest()
             }
@@ -10066,7 +9967,9 @@ class ViewerHost(
             synchronized(groupNoticeDigestMemoryLock) {
                 if (session.state.value != ConnectionState.CONNECTED ||
                     resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-                ) return@synchronized
+                ) {
+                    return@synchronized
+                }
                 loadedDigestAccountScope = normalizedScope
                 _cachedGroupNoticeDigest.value = snapshot
                 if (snapshot != null) {
@@ -12328,6 +12231,13 @@ class ViewerHost(
         )
     }
 
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
+        liveBuildStudioSwatchRegistry.bind(
+            activeDirectReplySessionScope().takeIf {
+                session.state.value == ConnectionState.CONNECTED && session.selfId != null
+            },
+        )
+
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(
         peerId: UUID,
@@ -12905,8 +12815,8 @@ class ViewerHost(
     fun setLayout(key: String) {
         val resolvedKey = ViewerHostBridge.resolveLayoutPackKey(key)
         val changed = resolvedKey != layout.value
-        layoutPackController.switchPack(resolvedKey, palette.value)
-        inventoryPaneCoordinator.disposeAllSecondaryPanes()
+        val outcome = layoutPackController.switchPack(resolvedKey, palette.value)
+        if (outcome.switched) inventoryPaneCoordinator.disposeAllSecondaryPanes()
         prefs.layoutKey = resolvedKey
         layout.value = resolvedKey
         if (changed) {
@@ -15909,13 +15819,7 @@ class ViewerHost(
         localHoverHeight.value = clamped
         session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }
         session.setLocalHoverHeight(clamped, syncToGrid = syncImmediately)
-        hoverSyncJob?.cancel()
-        if (!syncImmediately) {
-            hoverSyncJob = scope.launch {
-                kotlinx.coroutines.delay(220L)
-                session.setLocalHoverHeight(clamped, syncToGrid = true)
-            }
-        }
+        hoverSyncDebouncer.schedule(clamped, syncImmediately)
     }
 
     /**
@@ -17971,6 +17875,23 @@ class ViewerHost(
 
     fun resetHudOverlayLayoutSettings() {
         updateHudOverlayLayoutSettings { HudOverlayLayoutSettings.DEFAULT }
+    }
+
+    fun updateNavigationLayoutSettings(
+        transform: (NavigationLayoutSettings) -> NavigationLayoutSettings,
+    ) {
+        val next = transform(navigationLayoutSettings.value).normalized()
+        if (next == navigationLayoutSettings.value) return
+        prefs.navigationLayoutSettings = next
+        navigationLayoutSettings.value = next
+    }
+
+    fun applyNavigationLayoutPreset(preset: NavigationLayoutPreset) {
+        updateNavigationLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun resetNavigationLayoutSettings() {
+        updateNavigationLayoutSettings { NavigationLayoutSettings.DEFAULT }
     }
 
     fun setHudTopEssentialsBarVisible(visible: Boolean) {
@@ -20886,53 +20807,6 @@ fun shouldReportSessionErrorNotice(
     state: ConnectionState,
     notice: ViewerNotice.Error,
 ): Boolean = !shouldSuppressSessionErrorBugReport(notice, state) && !notice.expectedUserError
-
-data class AoSlotCycleScheduleState(
-    val connected: Boolean,
-    val foregroundCycleEnabled: Boolean,
-    val aoEnabled: Boolean,
-    val activeSlot: AoSlot,
-    val yieldedToHudAo: Boolean = false,
-    val mouselookSuppressed: Boolean = false,
-    val sitSuppressed: Boolean = false,
-    val cycleEnabled: Boolean,
-    val slotAnimationCount: Int,
-    val cycleSeconds: Int,
-) {
-    val shouldCycle: Boolean
-        get() = connected &&
-            foregroundCycleEnabled &&
-            aoEnabled &&
-            !yieldedToHudAo &&
-            !mouselookSuppressed &&
-            !sitSuppressed &&
-            cycleEnabled &&
-            slotAnimationCount >= 2
-
-    val cycleIntervalMs: Long
-        get() = cycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS) * 1_000L
-}
-
-/**
- * Backward-compatible delegate to [runAoSlotCycleScheduler].
- */
-suspend fun runAoStandCycleScheduler(
-    connectionState: StateFlow<ConnectionState>,
-    powerProfile: StateFlow<BackgroundPowerProfile>,
-    aoProfile: StateFlow<AoProfile>,
-    locomotion: StateFlow<AoLocomotionState>,
-    aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
-    remainingDelayMs: (cycleIntervalMs: Long) -> Long = { it },
-    onCycle: () -> Unit,
-) = runAoSlotCycleScheduler(
-    connectionState = connectionState,
-    powerProfile = powerProfile,
-    aoProfile = aoProfile,
-    locomotion = locomotion,
-    aoRuntime = aoRuntime,
-    remainingDelayMs = { _, intervalMs -> remainingDelayMs(intervalMs) },
-    onCycle = onCycle,
-)
 
 /**
  * Returns `true` when starting a login should immediately clear queued outbound chat and session

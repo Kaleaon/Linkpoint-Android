@@ -1049,6 +1049,7 @@
     <string name="shell_bug_report_clear_all">全部清除</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">清除移动 .filamat 阴影缓存</string>
     <string name="shell_bug_report_clear_snapshot_cd">清除所选快照图片</string>
+    <string name="shell_bug_report_clear_staging_failed">无法安全地清除报告。已保留可恢复的诊断文件。</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="other">已清除 %1$d 个缓存的移动 .filamat 文件。它们将在下次加载 3D 视图时重新编译。</item>
     </plurals>
@@ -1171,6 +1172,7 @@
     <string name="shell_bug_report_replace_snapshot">更换截图</string>
     <string name="shell_bug_report_reporting">报告:%1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">重新扫描 3D 资源</string>
+    <string name="shell_bug_report_restore_staging_failed">无法撤销并恢复所有文件。已保留现有及暂存的诊断文件。</string>
     <string name="shell_bug_report_save">保存</string>
     <string name="shell_bug_report_save_all">全部保存</string>
     <string name="shell_bug_report_save_all_downloads_cd">将所有已捕获的错误报告保存到下载文件夹</string>
@@ -1850,6 +1852,11 @@
     <string name="shell_pipboy_telemetry_unavailable">不可用</string>
     <string name="shell_rail_scroll_down">向下滚动导航栏</string>
     <string name="shell_rail_scroll_up">向上滚动导航栏</string>
+    <string name="shell_reader_typography_large">Aa 大号</string>
+    <string name="shell_reader_typography_normal">Aa 标准</string>
+    <string name="shell_reader_typography_state_large">大号文本</string>
+    <string name="shell_reader_typography_state_normal">标准文本</string>
+    <string name="shell_reader_typography_toggle_cd">阅读器文字大小</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_redo_action">重做</string>

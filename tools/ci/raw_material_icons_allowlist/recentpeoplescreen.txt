@@ -1,1 +1,1 @@
-app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt 7
+app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt 2

@@ -16,9 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,7 +65,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -1581,9 +1578,9 @@ private fun LinkManagerResultBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = if (isError) {
-            cs.subtleContainerTint(ContainerTone.ERROR)
+            cs.themedSubtleContainerTint(ContainerTone.ERROR)
         } else {
-            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
+            cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
         },
         border = LocalLinkpointLook.current.borderStroke(color = if (isError) cs.error else cs.primary),
         modifier = modifier.testTag("link_manager_result_banner"),
@@ -1660,7 +1657,7 @@ private fun LinkManagerResultBanner(
                             )
                             Spacer(modifier = Modifier.size(4.dp))
                             Icon(
-                                imageVector = if (detailsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                imageVector = if (detailsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1768,8 +1765,8 @@ private fun LinkManagerItemCard(
                         .clip(MaterialTheme.shapes.small)
                         .background(
                             when {
-                                isBroken -> cs.subtleContainerTint(ContainerTone.ERROR)
-                                accentIcon -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
+                                isBroken -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+                                accentIcon -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
                                 else -> cs.surfaceContainerHighest
                             },
                         ),
@@ -1876,7 +1873,7 @@ private fun FindLinkRow(
                     .testTag("link_manager_jump_${match.linkItem.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    imageVector = LinkpointIcons.Action.OpenExternal,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -2177,7 +2174,7 @@ internal fun LinkManagerItemPickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
             ) {
                 if (scanResult.items.isEmpty()) {
                     item(key = "picker_empty") {
