@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -4324,6 +4325,7 @@ private fun PolishedGlassShell(
         if (compactPolicy.useStartRail) {
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainer,
+                contentColor = chromeFg,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 applySurfaceTreatment = true,
                 modifier = Modifier.testTag("shell_polished_rail"),
@@ -4347,13 +4349,22 @@ private fun PolishedGlassShell(
                 }
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                    ThemedHorizontalDivider(
+                        thickness = chromeRuleWidth,
+                        color = resolveLiquidGlassRailDividerColor(
+                            colorScheme = cs,
+                            look = state.look,
+                            glassEnabled = glassEnabled,
+                        ),
+                        modifier = Modifier.testTag("shell_polished_rail_header_divider"),
+                    )
                 }
+                val activeRailTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
-                    val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                    val pillFg = if (active) cs.onPrimaryContainer else chromeSecondaryFg
+                    val pillBg = if (active) activeRailTabColors.container else Color.Transparent
+                    val pillFg = if (active) activeRailTabColors.content else chromeSecondaryFg
                     val itemModifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
@@ -4398,6 +4409,7 @@ private fun PolishedGlassShell(
                     host = state.host,
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainer,
+                    contentColor = chromeFg,
                 ) {
                     val subscreenHeader = state.subscreenHeader
                     ShellHeaderRow(
@@ -4406,6 +4418,7 @@ private fun PolishedGlassShell(
                         subtitleText = if (subscreenHeader != null) "" else state.subtitle,
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleColor = chromeFg,
+                        titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                         subtitleStyle = MaterialTheme.typography.labelSmall,
                         subtitleColor = chromeSecondaryFg,
                         leadingContent = if (subscreenHeader != null) {
@@ -4491,12 +4504,23 @@ private fun PolishedGlassShell(
                             body()
                         }
                     }
+                    val snackbarBottomOverlayInset = if (showSoftKeyBar) 0.dp else bottomOverlayInsetDp
+                    val snackbarWindowInsets = safeSnackbarInsets()
+                        .only(WindowInsetsSides.Bottom)
+                        .union(WindowInsets(bottom = snackbarBottomOverlayInset))
+                        .union(safeAreaChromeInsets().only(WindowInsetsSides.Horizontal))
                     LinkpointSnackbarHost(
                         hostState = state.snack,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = bottomOverlayInsetDp),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
+                            .then(
+                                if (showSoftKeyBar && showBottomDock) {
+                                    Modifier.padding(bottom = bottomOverlayInsetDp)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        windowInsets = snackbarWindowInsets,
                     )
                     if (showBottomDock) {
                         val dockPillRadius = 999.dp
@@ -4526,6 +4550,7 @@ private fun PolishedGlassShell(
                             ShellBottomBarContainer(
                                 minHeight = dockBarHeight,
                                 color = cs.surfaceContainerHigh,
+                                contentColor = chromeFg,
                                 shape = dockPillShape,
                                 cornerRadius = dockPillRadius,
                                 border = dockBorder,
@@ -4536,6 +4561,7 @@ private fun PolishedGlassShell(
                                 verticalArrangement = Arrangement.Center,
                                 containerModifier = Modifier.testTag("shell_polished_dock"),
                             ) {
+                                val activeDockTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                                 AdaptiveCompactNavBar(
                                     items = NavDestination.COMPACT_ITEMS,
                                     selectedItem = state.selectedDestination.compactSelection(),
@@ -4549,11 +4575,12 @@ private fun PolishedGlassShell(
                                     forceScroll = forceScrollBookDock,
                                     overflowFadeColor = cs.surfaceContainerHigh,
                                     overflowChevronInset = 8.dp,
+                                    overflowChevronTint = chromeFg,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)
-                                    val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                                    val pillFg = if (active) cs.onPrimaryContainer else chromeSecondaryFg
+                                    val pillBg = if (active) activeDockTabColors.container else Color.Transparent
+                                    val pillFg = if (active) activeDockTabColors.content else chromeSecondaryFg
                                     Column(
                                         modifier =
                                         itemModifier
