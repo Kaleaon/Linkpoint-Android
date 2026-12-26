@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionDebugConsoleCapability
 import app.linkpoint.core.model.RegionDebugConsoleEntryKind
+import app.linkpoint.core.model.RegionDebugConsoleError
 import app.linkpoint.core.model.RegionDebugConsoleStore
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Caps
@@ -186,10 +187,22 @@ class RegionDebugConsoleTest {
             caps = mapOf(Caps.CAP_SIM_CONSOLE_ASYNC to "https://sim.secondlife.com/caps/async"),
         )
         assertFalse(nonManagerSession.sendRegionDebugConsoleCommand("help"))
-        assertEquals(
-            RegionDebugConsoleEntryKind.ERROR,
-            nonManagerSession.regionDebugConsoleState.value.entries.last().kind,
+        val nonManagerEntry = nonManagerSession.regionDebugConsoleState.value.entries.last()
+        assertEquals(RegionDebugConsoleEntryKind.ERROR, nonManagerEntry.kind)
+        assertEquals(RegionDebugConsoleError.PermissionDenied, nonManagerEntry.errorReason)
+
+        val disconnectedSession = createConfiguredSession(
+            http = http,
+            scope = backgroundScope,
+            connected = false,
+            isEstateManager = true,
+            regionName = "Offline Region",
+            caps = mapOf(Caps.CAP_SIM_CONSOLE_ASYNC to "https://sim.secondlife.com/caps/async"),
         )
+        assertFalse(disconnectedSession.sendRegionDebugConsoleCommand("help"))
+        val disconnectedEntry = disconnectedSession.regionDebugConsoleState.value.entries.last()
+        assertEquals(RegionDebugConsoleEntryKind.ERROR, disconnectedEntry.kind)
+        assertEquals(RegionDebugConsoleError.NotConnected, disconnectedEntry.errorReason)
 
         val noCapSession = createConfiguredSession(
             http = http,
@@ -201,10 +214,9 @@ class RegionDebugConsoleTest {
         )
         assertEquals(RegionDebugConsoleCapability.NONE, noCapSession.activeSimConsoleCapability())
         assertFalse(noCapSession.sendRegionDebugConsoleCommand("help"))
-        assertEquals(
-            RegionDebugConsoleEntryKind.ERROR,
-            noCapSession.regionDebugConsoleState.value.entries.last().kind,
-        )
+        val noCapEntry = noCapSession.regionDebugConsoleState.value.entries.last()
+        assertEquals(RegionDebugConsoleEntryKind.ERROR, noCapEntry.kind)
+        assertEquals(RegionDebugConsoleError.CapabilityUnavailable, noCapEntry.errorReason)
 
         val errorSession = createConfiguredSession(
             http = http,
@@ -220,7 +232,41 @@ class RegionDebugConsoleTest {
         assertEquals(RegionDebugConsoleEntryKind.COMMAND, entries[0].kind)
         assertEquals(RegionDebugConsoleEntryKind.ERROR, entries[1].kind)
         assertTrue(entries[1].text.contains("HTTP 500"))
+        assertEquals(
+            RegionDebugConsoleError.HttpError(Caps.CAP_SIM_CONSOLE_ASYNC, 500),
+            entries[1].errorReason,
+        )
         assertFalse(errorSession.regionDebugConsoleState.value.pendingCommand)
+
+        val throwingHttp = FakeHttp { _, _ -> throw RuntimeException("connection reset") }
+        val throwSession = createConfiguredSession(
+            http = throwingHttp,
+            scope = backgroundScope,
+            connected = true,
+            isEstateManager = true,
+            regionName = "Throw Region",
+            caps = mapOf(Caps.CAP_SIM_CONSOLE_ASYNC to "https://sim.secondlife.com/caps/async"),
+        )
+        assertFalse(throwSession.sendRegionDebugConsoleCommand("help"))
+        assertEquals(
+            RegionDebugConsoleError.RequestFailed("connection reset"),
+            throwSession.regionDebugConsoleState.value.entries.last().errorReason,
+        )
+
+        val blankThrowHttp = FakeHttp { _, _ -> throw RuntimeException("") }
+        val blankThrowSession = createConfiguredSession(
+            http = blankThrowHttp,
+            scope = backgroundScope,
+            connected = true,
+            isEstateManager = true,
+            regionName = "Unknown Throw Region",
+            caps = mapOf(Caps.CAP_SIM_CONSOLE_ASYNC to "https://sim.secondlife.com/caps/async"),
+        )
+        assertFalse(blankThrowSession.sendRegionDebugConsoleCommand("help"))
+        assertEquals(
+            RegionDebugConsoleError.Unknown,
+            blankThrowSession.regionDebugConsoleState.value.entries.last().errorReason,
+        )
     }
 
     @Test

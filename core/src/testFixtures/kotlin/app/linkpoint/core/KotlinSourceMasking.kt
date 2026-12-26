@@ -14,6 +14,16 @@ object KotlinSourceMasking {
     fun maskCommentsAndStrings(
         source: String,
         preserveStringDelimiters: Boolean = false,
+    ): String = maskCommentsAndStrings(source, preserveStringDelimiters, onLineComment = null)
+
+    /**
+     * Reports actual source line comments while masking. Comments inside strings, string
+     * templates and block comments are deliberately not surfaced to annotation consumers.
+     */
+    internal fun maskCommentsAndStrings(
+        source: String,
+        preserveStringDelimiters: Boolean,
+        onLineComment: ((start: Int, endExclusive: Int) -> Unit)?,
     ): String {
         val out = StringBuilder(source.length)
         var i = 0
@@ -22,7 +32,11 @@ object KotlinSourceMasking {
             val c = source[i]
             val next = if (i + 1 < n) source[i + 1] else '\u0000'
             i = when {
-                c == '/' && next == '/' -> maskLineComment(source, i, out)
+                c == '/' && next == '/' -> {
+                    val end = maskLineComment(source, i, out)
+                    onLineComment?.invoke(i, end)
+                    end
+                }
 
                 c == '/' && next == '*' -> maskBlockComment(source, i, out)
 

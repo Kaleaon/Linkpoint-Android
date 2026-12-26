@@ -5,6 +5,9 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
+import app.linkpoint.core.MaterialAuthoringError
+import app.linkpoint.core.MaterialAuthoringIoException
+import app.linkpoint.core.MaterialAuthoringValidationException
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
 import app.linkpoint.core.inventory.DirectDeliveryClient
 import app.linkpoint.core.inventory.DirectDeliveryError
@@ -34,6 +37,11 @@ import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.LibraryItemAction
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.OutfitFolderAction
+import app.linkpoint.core.model.PathfindingError
+import app.linkpoint.core.model.PathfindingException
+import app.linkpoint.core.model.RegionDebugConsoleEntry
+import app.linkpoint.core.model.RegionDebugConsoleEntryKind
+import app.linkpoint.core.model.RegionDebugConsoleError
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
@@ -66,6 +74,7 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 
@@ -1184,5 +1193,229 @@ class LocalizedCoreMessagesTest {
             assertTrue("Expected detail in $tag lovense error status: $localizedPrefix", localizedPrefix.contains("detail"))
             assertNotEquals("Expected $tag lovense error prefix to differ from EN", enLovensePrefix, localizedPrefix)
         }
+    }
+
+    @Test
+    fun materialPathfindingAndRegionDebugConsoleErrorsLocalizeAcrossAllTenLocales() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val nonEnglishLocales = listOf(
+            Locale.forLanguageTag("ar"),
+            Locale.forLanguageTag("de"),
+            Locale.forLanguageTag("es"),
+            Locale.forLanguageTag("fr"),
+            Locale.forLanguageTag("it"),
+            Locale.forLanguageTag("ja"),
+            Locale.forLanguageTag("ko"),
+            Locale.forLanguageTag("pt-BR"),
+            Locale.forLanguageTag("ru"),
+            Locale.forLanguageTag("zh-CN"),
+        )
+        val localizedContexts = nonEnglishLocales.map { locale ->
+            locale to context.createConfigurationContext(
+                Configuration(context.resources.configuration).apply { setLocale(locale) },
+            )
+        }
+
+        // 1. Every MaterialAuthoringError enum value (both unnamed/plain and with arguments)
+        val enMaterialPlain = MaterialAuthoringError.entries.associateWith { it.formatLocalized(enContext) }
+        val enMaterialRich = MaterialAuthoringError.entries.associateWith {
+            it.formatLocalized(
+                context = enContext,
+                itemName = "Brushed Brass",
+                httpStatus = 503,
+                detail = "Quota exceeded",
+            )
+        }
+        for ((err, rendered) in enMaterialPlain) {
+            assertTrue("Expected non-blank EN material error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+        }
+        for ((err, rendered) in enMaterialRich) {
+            assertTrue("Expected non-blank EN rich material error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+        }
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.NOT_A_MATERIAL).contains("Brushed Brass"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.NO_MODIFY_PERMISSION).contains("Brushed Brass"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.CREATE_TIMEOUT).contains("Brushed Brass"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.UPDATE_REQUEST_HTTP_ERROR).contains("503"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.UPLOAD_HTTP_ERROR).contains("503"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.UPLOAD_DENIED_BY_REGION).contains("Quota exceeded"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.SAVE_FAILED_STATE).contains("Quota exceeded"))
+
+        val validationEx = MaterialAuthoringValidationException(
+            error = MaterialAuthoringError.NO_MODIFY_PERMISSION,
+            itemName = "Brushed Brass",
+            message = "Raw English validation message",
+        )
+        assertEquals(
+            enMaterialRich.getValue(MaterialAuthoringError.NO_MODIFY_PERMISSION),
+            validationEx.formatLocalizedMaterialError(enContext),
+        )
+        val ioEx = MaterialAuthoringIoException(
+            error = MaterialAuthoringError.UPLOAD_HTTP_ERROR,
+            httpStatus = 503,
+            message = "Raw English IO message",
+        )
+        assertEquals(
+            enMaterialRich.getValue(MaterialAuthoringError.UPLOAD_HTTP_ERROR),
+            ioEx.formatLocalizedMaterialError(enContext),
+        )
+        val genericMaterialFallback = IllegalStateException("internal pcode=99")
+            .formatLocalizedMaterialError(enContext, R.string.material_editor_save_failed)
+        assertEquals(enContext.getString(R.string.material_editor_save_failed), genericMaterialFallback)
+        assertFalse(genericMaterialFallback.contains("pcode=99"))
+
+        // 2. Every PathfindingError subtype (12)
+        val pathfindingErrors = listOf(
+            PathfindingError.UnavailableInRegion,
+            PathfindingError.PermissionDeniedNavMesh,
+            PathfindingError.PermissionDeniedTerrain,
+            PathfindingError.CapabilityUnavailable("NavMeshGenerationStatus"),
+            PathfindingError.InvalidLinksetUseType,
+            PathfindingError.HttpError("ObjectNavMeshProperties", 502),
+            PathfindingError.AgentStateLoadFailed,
+            PathfindingError.NavMeshStatusLoadFailed,
+            PathfindingError.RefreshFailed,
+            PathfindingError.RebakeFailed,
+            PathfindingError.LinksetUpdateFailed,
+            PathfindingError.TerrainWalkabilityUpdateFailed,
+        )
+        val enPathfinding = pathfindingErrors.associateWith { it.formatLocalized(enContext) }
+        for ((err, rendered) in enPathfinding) {
+            assertTrue("Expected non-blank EN pathfinding error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
+        }
+        assertTrue(
+            enPathfinding.getValue(PathfindingError.CapabilityUnavailable("NavMeshGenerationStatus"))
+                .contains("NavMeshGenerationStatus"),
+        )
+        val httpPathfindingEn = enPathfinding.getValue(PathfindingError.HttpError("ObjectNavMeshProperties", 502))
+        assertTrue(httpPathfindingEn.contains("ObjectNavMeshProperties"))
+        assertTrue(httpPathfindingEn.contains("502"))
+
+        val pathfindingEx = PathfindingException(
+            error = PathfindingError.PermissionDeniedNavMesh,
+            message = "Raw English pathfinding error",
+        )
+        assertEquals(
+            enPathfinding.getValue(PathfindingError.PermissionDeniedNavMesh),
+            pathfindingEx.formatLocalizedPathfindingError(enContext, R.string.settings_estate_pathfinding_refresh_failed),
+        )
+        val genericPathfindingFallback = IllegalStateException("internal navmesh detail")
+            .formatLocalizedPathfindingError(enContext, R.string.settings_estate_pathfinding_refresh_failed)
+        assertEquals(
+            enContext.getString(R.string.settings_estate_pathfinding_refresh_failed),
+            genericPathfindingFallback,
+        )
+        assertFalse(genericPathfindingFallback.contains("navmesh detail"))
+
+        // 3. Every RegionDebugConsoleError subtype (6, including with/without detail)
+        val consoleErrors = listOf(
+            RegionDebugConsoleError.NotConnected,
+            RegionDebugConsoleError.PermissionDenied,
+            RegionDebugConsoleError.CapabilityUnavailable,
+            RegionDebugConsoleError.HttpError("SimConsoleAsync", 500),
+            RegionDebugConsoleError.RequestFailed(),
+            RegionDebugConsoleError.RequestFailed("Connection reset"),
+            RegionDebugConsoleError.Unknown,
+        )
+        val enConsole = consoleErrors.associateWith { it.formatLocalized(enContext) }
+        for ((err, rendered) in enConsole) {
+            assertTrue("Expected non-blank EN console error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
+        }
+        val httpConsoleEn = enConsole.getValue(RegionDebugConsoleError.HttpError("SimConsoleAsync", 500))
+        assertTrue(httpConsoleEn.contains("SimConsoleAsync"))
+        assertTrue(httpConsoleEn.contains("500"))
+        assertTrue(enConsole.getValue(RegionDebugConsoleError.RequestFailed("Connection reset")).contains("Connection reset"))
+
+        // 4. Verify all 10 non-English locales differ from English for every error variant
+        for ((locale, locCtx) in localizedContexts) {
+            val tag = locale.toLanguageTag()
+            for ((err, enText) in enMaterialPlain) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag material error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertNotEquals("Expected $tag material error to differ from EN for $err", enText, localized)
+            }
+            for ((err, enText) in enMaterialRich) {
+                val localized = err.formatLocalized(
+                    context = locCtx,
+                    itemName = "Brushed Brass",
+                    httpStatus = 503,
+                    detail = "Quota exceeded",
+                )
+                assertTrue("Expected non-blank $tag rich material error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertNotEquals("Expected $tag rich material error to differ from EN for $err", enText, localized)
+            }
+            for ((err, enText) in enPathfinding) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag pathfinding error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%2$"))
+                assertNotEquals("Expected $tag pathfinding error to differ from EN for $err", enText, localized)
+            }
+            for ((err, enText) in enConsole) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag console error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%2$"))
+                assertNotEquals("Expected $tag console error to differ from EN for $err", enText, localized)
+            }
+        }
+
+        // 5. Verify formatRegionDebugConsoleCopyPayload localizes ERROR and REGION_DIVIDER while preserving RESPONSE verbatim
+        val deContext = localizedContexts.first { it.first == Locale.GERMAN }.second
+        val entries = listOf(
+            RegionDebugConsoleEntry(
+                id = 1L,
+                timestampMs = 0L,
+                kind = RegionDebugConsoleEntryKind.REGION_DIVIDER,
+                text = "Ahern",
+                regionName = "Ahern",
+            ),
+            RegionDebugConsoleEntry(
+                id = 2L,
+                timestampMs = 1_000L,
+                kind = RegionDebugConsoleEntryKind.COMMAND,
+                text = "get version",
+            ),
+            RegionDebugConsoleEntry(
+                id = 3L,
+                timestampMs = 2_000L,
+                kind = RegionDebugConsoleEntryKind.RESPONSE,
+                text = "Second Life Server 2026.04.01.12345",
+            ),
+            RegionDebugConsoleEntry(
+                id = 4L,
+                timestampMs = 3_000L,
+                kind = RegionDebugConsoleEntryKind.ERROR,
+                text = "Region Debug Console requires Estate Manager or God permission.",
+                errorReason = RegionDebugConsoleError.PermissionDenied,
+            ),
+        )
+        val enPayload = formatRegionDebugConsoleCopyPayload(
+            context = enContext,
+            entries = entries,
+            zoneId = ZoneOffset.UTC,
+            locale = Locale.ENGLISH,
+        )
+        val dePayload = formatRegionDebugConsoleCopyPayload(
+            context = deContext,
+            entries = entries,
+            zoneId = ZoneOffset.UTC,
+            locale = Locale.GERMAN,
+        )
+        assertTrue(dePayload.contains("Second Life Server 2026.04.01.12345"))
+        assertTrue(dePayload.contains("Ahern"))
+        assertFalse("German payload must not contain raw English error prose", dePayload.contains("requires Estate Manager or God permission"))
+        assertFalse("German payload must not contain English ERROR prefix", dePayload.contains("] ERROR:"))
+        assertFalse("German payload must not contain English divider", dePayload.contains("--- Entered Ahern ---"))
+        assertNotEquals(enPayload, dePayload)
     }
 }

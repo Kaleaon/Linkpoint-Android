@@ -2810,8 +2810,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h1200dp-port")
     fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt840dp() {
+        // The exact foldable edge case is intentionally not a shared sandbox configuration.
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
@@ -3525,7 +3526,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     fun bookPosture840dpRendersWideNavRailSubtractsContainerOriginAndHonorsMinPaneWidth() {
-        RuntimeEnvironment.setQualifiers("w840dp-h1200dp-port")
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var observedIsWide = false
         var observedOriginX = -1f
