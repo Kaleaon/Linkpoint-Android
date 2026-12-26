@@ -79,7 +79,7 @@ core/src/test/kotlin/app/linkpoint/core/BoundedFailureAndMetadataCacheTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/BuildAndTaskInventoryTest.kt 15
 core/src/test/kotlin/app/linkpoint/core/BuildStudioFeaturesProtocolTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/BuildStudioScriptActionsProtocolTest.kt 7
-core/src/test/kotlin/app/linkpoint/core/CacheAndCredentialsTest.kt 12
+core/src/test/kotlin/app/linkpoint/core/CacheAndCredentialsTest.kt 10
 core/src/test/kotlin/app/linkpoint/core/CachingHttpTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/CameraConstraintTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/CapabilityAssetCacheTest.kt 23
