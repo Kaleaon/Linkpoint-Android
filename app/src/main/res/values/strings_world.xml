@@ -211,6 +211,46 @@
     <string name="bom_layer_sketch_bom">Sketch BoM</string>
     <string name="bom_layer_sketch_channel_action">Sketch on %1$s</string>
     <string name="bom_layer_sketch_channel_subtitle">Live client-only BoM preview on %1$s · %2$d×%3$d px (cap %4$d px)</string>
+    <string name="crowd_diet_active_badge">Active</string>
+    <plurals name="crowd_diet_active_summary">
+        <item quantity="one">Target: %1$s / %2$s ARC · %3$d shed item ready to restore</item>
+        <item quantity="other">Target: %1$s / %2$s ARC · %3$d shed items ready to restore</item>
+    </plurals>
+    <plurals name="crowd_diet_active_summary_no_arc">
+        <item quantity="one">%1$d shed item ready to restore</item>
+        <item quantity="other">%1$d shed items ready to restore</item>
+    </plurals>
+    <string name="crowd_diet_banner_restore_action">Restore Outfit</string>
+    <plurals name="crowd_diet_banner_summary">
+        <item quantity="one">%1$d item shed · Saved %2$s ARC</item>
+        <item quantity="other">%1$d items shed · Saved %2$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_banner_title">Crowd Diet active</string>
+    <string name="crowd_diet_card_description">Shed heavy non-HUD items before crowded venues. Restore anytime.</string>
+    <string name="crowd_diet_card_title">Crowd Diet</string>
+    <string name="crowd_diet_notice_already_light">Already within the selected Crowd Diet target.</string>
+    <string name="crowd_diet_notice_not_connected">Connect to Second Life before using Crowd Diet.</string>
+    <string name="crowd_diet_notice_restored">Outfit restored from Crowd Diet.</string>
+    <string name="crowd_diet_notice_rlva_blocked_restore">RLVa blocked restoring: %1$s</string>
+    <string name="crowd_diet_notice_rlva_blocked_shed">RLVa kept locked slots attached: %1$s</string>
+    <string name="crowd_diet_notice_try_on_active">Keep or revert your active Try-On demo before starting Crowd Diet.</string>
+    <string name="crowd_diet_preset_arc">Under 80k ARC</string>
+    <string name="crowd_diet_preset_scripts">Trim Heavy Scripts</string>
+    <plurals name="crowd_diet_preview_arc_summary">
+        <item quantity="one">Will shed %1$d item · Target: %2$s / %3$s ARC</item>
+        <item quantity="other">Will shed %1$d items · Target: %2$s / %3$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_preview_on_target">Target: %1$s / %2$s ARC · Already within budget</string>
+    <plurals name="crowd_diet_preview_scripts_summary">
+        <item quantity="one">Will shed %1$d scripted item · Est. %2$s KB saved</item>
+        <item quantity="other">Will shed %1$d scripted items · Est. %2$s KB saved</item>
+    </plurals>
+    <string name="crowd_diet_restore_button">Restore Outfit (%1$d)</string>
+    <string name="crowd_diet_row_rlva_locked">RLVa locked</string>
+    <string name="crowd_diet_row_shed">Shed</string>
+    <string name="crowd_diet_shed_row_metrics">%1$s · ARC %2$s · %3$s KB</string>
+    <string name="crowd_diet_shed_row_metrics_no_point">ARC %1$s · %2$s KB</string>
+    <string name="crowd_diet_start_button">Start Crowd Diet</string>
     <string name="enum_ao_slot_crouch">Crouching</string>
     <string name="enum_ao_slot_crouch_short_label">Crouch</string>
     <string name="enum_ao_slot_crouch_walk">Crouch Walking</string>
@@ -872,6 +912,11 @@
     <string name="teleport_readiness_action_skip_retry">Skip and retry later</string>
     <string name="teleport_readiness_badge_busy">%1$d in region · Busy</string>
     <string name="teleport_readiness_badge_crowded">%1$d in region · Crowded</string>
+    <plurals name="teleport_readiness_crowd_diet_toggle_summary">
+        <item quantity="one">Temporarily detach %1$d heavy item (~%2$s ARC). Restore in one tap.</item>
+        <item quantity="other">Temporarily detach %1$d heavy items (~%2$s ARC). Restore in one tap.</item>
+    </plurals>
+    <string name="teleport_readiness_crowd_diet_toggle_title">Shed heavy attachments (Crowd Diet)</string>
     <string name="teleport_readiness_kicker_busy">Busy region notice</string>
     <string name="teleport_readiness_kicker_crowded">Crowded region warning</string>
     <string name="teleport_readiness_level_busy">Busy</string>
@@ -895,6 +940,7 @@
     <string name="teleport_recovery_target_label">TARGET: %1$s</string>
     <string name="teleport_recovery_timed_out_title">Teleport timed out</string>
     <string name="teleport_safe_arrival_banner_body">64 m draw distance · Crowd impostors · Particles paused</string>
+    <string name="teleport_safe_arrival_banner_body_with_crowd_diet">Draw distance 64 m · Particles off · %1$s</string>
     <string name="teleport_safe_arrival_banner_restore">Restore normal visuals</string>
     <string name="teleport_safe_arrival_banner_title">Safe Arrival active</string>
     <string name="teleport_screen_agents_in_region">%1$d in region</string>
@@ -1083,6 +1129,7 @@
     <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_backup_object_chip">Backup Object</string>
+    <string name="world_action_block_particle_owner">Block Particle Owner</string>
     <string name="world_action_build_chip">Build</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>
     <string name="world_action_buy_linden_price">Buy L$%1$d</string>
@@ -1096,6 +1143,8 @@
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
+    <string name="world_action_particle_owner_blocked">Particles from %1$s will be hidden</string>
+    <string name="world_action_particle_owner_unblocked">Particles from %1$s allowed</string>
     <string name="world_action_render_override_always_render">Always Render</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1148,6 +1197,7 @@
     <string name="world_action_texture_refresh">Texture Refresh</string>
     <string name="world_action_touch_fallback">Touch</string>
     <string name="world_action_touched_object">Touched object</string>
+    <string name="world_action_unblock_particle_owner">Unblock Particle Owner</string>
     <string name="world_action_unpack_chip">Unpack</string>
     <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
     <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>
@@ -1571,6 +1621,7 @@
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Object flags</string>
     <string name="world_build_edit_kind_object_sale">Sale settings</string>
+    <string name="world_build_edit_kind_pbr_material">PBR material</string>
     <string name="world_build_edit_kind_shape">Shape</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transform</string>
@@ -1756,6 +1807,18 @@
     <string name="world_build_rez_studio_plan_unknown_value" translatable="false">—</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Upload referenced local textures</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
+        <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">%1$d prim could not be confirmed delinked.</item>
+        <item quantity="other">%1$d prims could not be confirmed delinked.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">%1$d linkset was not confirmed linked by the simulator.</item>
+        <item quantity="other">%1$d linksets were not confirmed linked by the simulator.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Multi-Select &amp; Linking</string>
     <string name="world_build_section_prim_flags">Prim Flags</string>
     <string name="world_build_section_prim_type_preset">Prim Type Preset</string>
@@ -1872,6 +1935,8 @@
     <string name="world_build_studio_eyedropper_swatch_cd">Apply color swatch %1$s</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Copied face appearance parameters</string>
+    <string name="world_build_studio_face_dropper_cancel_cd">Cancel face sampling</string>
+    <string name="world_build_studio_face_dropper_prompt">Tap any face to sample material</string>
     <string name="world_build_studio_face_indexed">Face F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Pasted face parameters — tap Apply to send</string>
     <string name="world_build_studio_face_selected">Face F%1$d</string>
@@ -1901,6 +1966,11 @@
     <string name="world_build_studio_features_light_intensity">Intensity</string>
     <string name="world_build_studio_features_light_radius">Radius</string>
     <string name="world_build_studio_features_light_updated">Point light updated</string>
+    <string name="world_build_studio_features_pathfinding_child_disabled">Select the linkset root prim to change Pathfinding type.</string>
+    <string name="world_build_studio_features_pathfinding_current">Current type: %1$s</string>
+    <string name="world_build_studio_features_pathfinding_readonly">Read-only: modify permission and navmesh access are required.</string>
+    <string name="world_build_studio_features_pathfinding_unavailable">Pathfinding is unavailable on this region.</string>
+    <string name="world_build_studio_features_pathfinding_updated">Pathfinding linkset type saved (navmesh rebake pending).</string>
     <string name="world_build_studio_features_physics_apply">Apply Physics</string>
     <string name="world_build_studio_features_physics_current">Current shape: %1$s</string>
     <string name="world_build_studio_features_physics_density">Density (kg/m³)</string>
@@ -1952,6 +2022,7 @@
     <string name="world_build_studio_features_section_animesh">Animated Mesh</string>
     <string name="world_build_studio_features_section_flexible">Flexible Path</string>
     <string name="world_build_studio_features_section_light">Point Light</string>
+    <string name="world_build_studio_features_section_pathfinding">Pathfinding Linkset</string>
     <string name="world_build_studio_features_section_physics">Physics</string>
     <string name="world_build_studio_features_section_projector">Light Projector</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflection Probe</string>
@@ -2449,6 +2520,28 @@
     <string name="world_build_studio_status_updated_sale_settings">Updated sale settings</string>
     <string name="world_build_studio_status_updated_texture">Updated texture &amp; appearance</string>
     <string name="world_build_studio_surface_reflectance">Surface Reflectance</string>
+    <string name="world_build_studio_swatch_applied_status">Applied material swatch %1$s</string>
+    <string name="world_build_studio_swatch_apply_failed">Failed to apply material swatch</string>
+    <string name="world_build_studio_swatch_channel_blinn_phong">Blinn-Phong</string>
+    <string name="world_build_studio_swatch_channel_diffuse">Diffuse</string>
+    <string name="world_build_studio_swatch_channel_pbr">PBR Material</string>
+    <string name="world_build_studio_swatch_channel_uv_scale">UV / Scale</string>
+    <string name="world_build_studio_swatch_clear">Clear</string>
+    <string name="world_build_studio_swatch_count_format">%1$d / %2$d swatches</string>
+    <string name="world_build_studio_swatch_default_face_label">Face %1$d</string>
+    <string name="world_build_studio_swatch_delete_cd">Delete swatch</string>
+    <string name="world_build_studio_swatch_empty_hint">Tap Pick Face or Save to store up to 12 reusable materials</string>
+    <string name="world_build_studio_swatch_missing_caps_status">Region does not support required capabilities: %1$s</string>
+    <string name="world_build_studio_swatch_object_face_label">%1$s (Face %2$d)</string>
+    <string name="world_build_studio_swatch_pick_face">Pick Face</string>
+    <string name="world_build_studio_swatch_pin_cd">Pin swatch</string>
+    <string name="world_build_studio_swatch_sampled_status">Sampled %1$s</string>
+    <string name="world_build_studio_swatch_save">Save</string>
+    <string name="world_build_studio_swatch_saved_status">Saved swatch %1$s</string>
+    <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
+    <string name="world_build_studio_swatch_tray_full_pinned">All 12 swatches are pinned; unpin or delete one to add more</string>
+    <string name="world_build_studio_swatch_tray_title">Material Swatches</string>
+    <string name="world_build_studio_swatch_unpin_cd">Unpin swatch</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sync with Diffuse UV</string>
     <string name="world_build_studio_tab_align">Align</string>
     <string name="world_build_studio_tab_contents">Contents</string>
@@ -4733,6 +4826,34 @@
     </plurals>
     <string name="world_teleport_history_search_cd">Search recent teleport locations</string>
     <string name="world_teleporting_to_destination">Teleporting to %1$s</string>
+    <string name="world_terrain_sculpt_blocked_parcel">Parcel blocks terraforming</string>
+    <string name="world_terrain_sculpt_blocked_parcel_detail">This parcel disables terraforming for your account. Brush strokes are disabled.</string>
+    <string name="world_terrain_sculpt_blocked_region">Region blocks terraforming</string>
+    <string name="world_terrain_sculpt_blocked_region_detail">This estate or region has terraforming disabled. Brush strokes are disabled.</string>
+    <string name="world_terrain_sculpt_close_cd">Close Terrain Sculpt</string>
+    <string name="world_terrain_sculpt_elevation_unknown">Z —</string>
+    <string name="world_terrain_sculpt_elevation_z">Z %1$s m</string>
+    <string name="world_terrain_sculpt_mode_camera">Camera</string>
+    <string name="world_terrain_sculpt_mode_sculpt">Sculpt</string>
+    <string name="world_terrain_sculpt_open_3d_button">Sculpt in 3D Viewport</string>
+    <string name="world_terrain_sculpt_radius_label">Radius</string>
+    <string name="world_terrain_sculpt_radius_value">%1$s m</string>
+    <string name="world_terrain_sculpt_ring_badge">%1$s · %2$s m</string>
+    <string name="world_terrain_sculpt_ring_blocked">Terraforming blocked</string>
+    <string name="world_terrain_sculpt_ring_locked_badge">%1$s · %2$s m · Z %3$s m</string>
+    <string name="world_terrain_sculpt_ring_sample_badge">Sample Z · %1$s m</string>
+    <string name="world_terrain_sculpt_sample_z">Sample Z</string>
+    <string name="world_terrain_sculpt_sample_z_locked">Z %1$s m ×</string>
+    <string name="world_terrain_sculpt_sample_z_picking">Tap ground…</string>
+    <string name="world_terrain_sculpt_size_large_short">L</string>
+    <string name="world_terrain_sculpt_size_medium_short">M</string>
+    <string name="world_terrain_sculpt_size_small_short">S</string>
+    <string name="world_terrain_sculpt_strength_label">Strength</string>
+    <string name="world_terrain_sculpt_strength_value">%1$d%%</string>
+    <string name="world_terrain_sculpt_title">Terrain Sculpt</string>
+    <string name="world_terrain_sculpt_undo">Undo</string>
+    <string name="world_terrain_sculpt_undo_cd">Undo last terrain stroke</string>
+    <string name="world_terrain_sculpt_undo_sent">Undo requested</string>
     <string name="world_theater_mode_cd">Project 3D world to external display in Theater Mode</string>
     <string name="world_theater_mode_chip">Theater</string>
     <string name="world_tool_dock_collapse">Collapse tool panel</string>
@@ -4789,6 +4910,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Teleport unavailable while offline or restricted by RLVa</string>
     <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
+    <string name="world_tools_terrain_sculpt">Terrain Sculpt</string>
     <string name="world_tools_world_map">World Map</string>
     <string name="world_touch_cockpit_disconnected_state">Disconnected</string>
     <string name="world_touch_cockpit_exit">Exit Theater</string>
