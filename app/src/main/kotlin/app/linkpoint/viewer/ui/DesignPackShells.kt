@@ -1201,6 +1201,70 @@ internal fun resolveStargateRailChromeBudget(
     }
 }
 
+private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
+private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
+private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 76.dp
+private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 64.dp
+private val STARGATE_COMPACT_INLINE_STRIP_HEIGHT: Dp = 10.dp
+private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 4.dp
+private val STARGATE_FULL_STRIP_HEIGHT: Dp = 10.dp
+
+internal enum class StargateHeaderChevronMode {
+    FULL_ROW,
+    COMPACT_INLINE,
+    COMPACT_HAIRLINE,
+}
+
+@Immutable
+internal data class StargateHeaderChevronLayout(
+    val mode: StargateHeaderChevronMode,
+    val stripWidth: Dp = Dp.Unspecified,
+    val stripHeight: Dp,
+)
+
+/**
+ * Resolves how [StargateCommandShell] renders its 7-chevron telemetry strip across normal-height
+ * and compact-height viewports, matching the tiered degradation model in
+ * [resolveDesktopMenuStargateTelemetryLayout]:
+ * - Normal height (`!collapseHeaderToSingleLine`): full-width 10dp strip + locked-sector readout.
+ * - Compact height with effective width >= 480dp: compact 64-76dp x 10dp inline strip inside the
+ *   single-line header row (keeping total header height <= 48dp and omitting the text readout).
+ * - Compact height with effective width < 480dp (narrow phones or elevated font scale >= 1.5x):
+ *   slim 4dp full-width hairline strip above the single-line header row so title and actions keep
+ *   full horizontal width.
+ */
+internal fun resolveStargateHeaderChevronLayout(
+    collapseHeaderToSingleLine: Boolean,
+    viewportWidth: Dp,
+    fontScale: Float = 1f,
+): StargateHeaderChevronLayout {
+    if (!collapseHeaderToSingleLine) {
+        return StargateHeaderChevronLayout(
+            mode = StargateHeaderChevronMode.FULL_ROW,
+            stripHeight = STARGATE_FULL_STRIP_HEIGHT,
+        )
+    }
+    val effectiveWidth = (viewportWidth.coerceAtLeast(0.dp).value / fontScale.coerceAtLeast(1f)).dp
+    return when {
+        effectiveWidth >= STARGATE_COMPACT_INLINE_WIDE_WIDTH -> StargateHeaderChevronLayout(
+            mode = StargateHeaderChevronMode.COMPACT_INLINE,
+            stripWidth = STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH,
+            stripHeight = STARGATE_COMPACT_INLINE_STRIP_HEIGHT,
+        )
+
+        effectiveWidth >= STARGATE_COMPACT_INLINE_MIN_WIDTH -> StargateHeaderChevronLayout(
+            mode = StargateHeaderChevronMode.COMPACT_INLINE,
+            stripWidth = STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH,
+            stripHeight = STARGATE_COMPACT_INLINE_STRIP_HEIGHT,
+        )
+
+        else -> StargateHeaderChevronLayout(
+            mode = StargateHeaderChevronMode.COMPACT_HAIRLINE,
+            stripHeight = STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT,
+        )
+    }
+}
+
 /**
  * 10. Stargate Command: angular tactical shell crowned by a 7-chevron telemetry strip
  * with active chevron lock indicator and geometric bottom/side navigation.
@@ -1229,6 +1293,12 @@ internal fun StargateCommandShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.25.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val viewportWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    val chevronLayout = resolveStargateHeaderChevronLayout(
+        collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+        viewportWidth = viewportWidth,
+        fontScale = currentEffectiveFontScale(),
+    )
     val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
     val railBudget = resolveStargateRailChromeBudget(
         baseGap = railBaseGap,
@@ -1341,45 +1411,60 @@ internal fun StargateCommandShell(
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
                     // 7-chevron telemetry strip + technical coordinate lock readout
-                    if (!compactPolicy.collapseHeaderToSingleLine) {
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
-                        ) {
-                            val rowSpacing = 8.dp
-                            val minStripWidth = minOf(96.dp, maxWidth * 0.35f)
-                            val readoutMaxWidth = (maxWidth - minStripWidth - rowSpacing).coerceAtLeast(0.dp)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                    when (chevronLayout.mode) {
+                        StargateHeaderChevronMode.FULL_ROW -> {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
                             ) {
-                                StargateChevronStrip(
-                                    activeSector = activeSector,
-                                    destinationLabel = destinationLabel,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(10.dp),
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.shell_design_pack_chv_0_locked,
-                                        activeSector.chevronNumber,
-                                        sectorLabelUpper,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp,
-                                    color = stargateColors.labelColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .widthIn(max = readoutMaxWidth)
-                                        .testTag("stargate_chevron_readout"),
-                                )
+                                val rowSpacing = 8.dp
+                                val minStripWidth = minOf(96.dp, maxWidth * 0.35f)
+                                val readoutMaxWidth = (maxWidth - minStripWidth - rowSpacing).coerceAtLeast(0.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                                ) {
+                                    StargateChevronStrip(
+                                        activeSector = activeSector,
+                                        destinationLabel = destinationLabel,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(chevronLayout.stripHeight),
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.shell_design_pack_chv_0_locked,
+                                            activeSector.chevronNumber,
+                                            sectorLabelUpper,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp,
+                                        color = stargateColors.labelColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .widthIn(max = readoutMaxWidth)
+                                            .testTag("stargate_chevron_readout"),
+                                    )
+                                }
                             }
                         }
+
+                        StargateHeaderChevronMode.COMPACT_HAIRLINE -> {
+                            StargateChevronStrip(
+                                activeSector = activeSector,
+                                destinationLabel = destinationLabel,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                                    .height(chevronLayout.stripHeight),
+                            )
+                        }
+
+                        StargateHeaderChevronMode.COMPACT_INLINE -> Unit
                     }
                     val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
                         "$sectorLabelUpper · ${state.subtitle.uppercase(Locale.getDefault())}"
@@ -1401,12 +1486,33 @@ internal fun StargateCommandShell(
                             titleColor = stargateColors.labelColor,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.4.sp,
-                            modifier = Modifier.padding(
-                                start = LocalLinkpointDensity.current.screenPadding,
-                                end = 4.dp,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
-                            ),
+                            trailingActions = {
+                                if (chevronLayout.mode == StargateHeaderChevronMode.COMPACT_INLINE) {
+                                    val inlineSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                                    StargateChevronStrip(
+                                        activeSector = activeSector,
+                                        destinationLabel = destinationLabel,
+                                        modifier = Modifier
+                                            .width(chevronLayout.stripWidth)
+                                            .height(chevronLayout.stripHeight),
+                                    )
+                                    Spacer(Modifier.width(inlineSpacing))
+                                    HeaderActionIcons(
+                                        state = state,
+                                        reservedLeadingWidthDp = chevronLayout.stripWidth + inlineSpacing,
+                                    )
+                                } else {
+                                    HeaderActionIcons(state)
+                                }
+                            },
+                            modifier = Modifier
+                                .testTag("shell_stargate_header")
+                                .padding(
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = 4.dp,
+                                    top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                ),
                         )
                     }
                 }
