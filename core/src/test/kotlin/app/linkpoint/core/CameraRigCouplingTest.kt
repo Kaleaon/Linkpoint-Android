@@ -1519,6 +1519,63 @@ class CameraRigCouplingTest {
     }
 
     @Test
+    fun liveFocusTargetRejectsRecycledLocalIdWithoutVerifiedFullId() {
+        val nowNanos = 3_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val trackedId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val lastPosition = Vec3(150f, 160f, 30f)
+        val wrongPosition = Vec3(10f, 10f, 10f)
+        val newPosition = Vec3(160f, 170f, 30f)
+        val anonymousReplacement = SimObject(
+            localId = 501L,
+            fullId = null,
+            pcode = PCode.PRIM,
+            position = wrongPosition,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        scene.putForTest(
+            anonymousReplacement.copy(fullId = trackedId, pcode = PCode.AVATAR, position = lastPosition),
+        )
+        val rig = CameraRig()
+        rig.focusOn(CameraFocusTarget(fallbackPosition = lastPosition, localId = 501L, fullId = trackedId))
+        assertEquals(lastPosition, rig.updateFocusTargetPosition(scene, nowNanos))
+
+        // A recycled local ID without its full ObjectUpdate must not overwrite the last anchor.
+        scene.clear()
+        scene.putForTest(anonymousReplacement)
+        assertEquals(lastPosition, rig.updateFocusTargetPosition(scene, nowNanos))
+        assertEquals(lastPosition, rig.focusTarget?.fallbackPosition)
+
+        // When the tracked resident becomes visible under a different local ID, reacquire by UUID.
+        scene.putForTest(
+            anonymousReplacement.copy(localId = 777L, fullId = trackedId, pcode = PCode.AVATAR, position = newPosition),
+        )
+        assertEquals(newPosition, rig.updateFocusTargetPosition(scene, nowNanos))
+        assertEquals(newPosition, rig.focusTarget?.fallbackPosition)
+    }
+
+    @Test
+    fun liveFocusTargetWithOnlyLocalIdStillTracksAnonymousObject() {
+        val nowNanos = 3_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val position = Vec3(10f, 10f, 10f)
+        scene.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = null,
+                pcode = PCode.PRIM,
+                position = position,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val rig = CameraRig()
+        rig.focusOn(CameraFocusTarget(fallbackPosition = Vec3.ZERO, localId = 501L))
+        assertEquals(position, rig.updateFocusTargetPosition(scene, nowNanos))
+    }
+
+    @Test
     fun rlvaDistanceLimitsClampFreePanEyeToHeadAndAllowInBoundsPanning() {
         val avatarPos = Vec3(128f, 128f, 25f)
         val eyeHeight = 1.62f
