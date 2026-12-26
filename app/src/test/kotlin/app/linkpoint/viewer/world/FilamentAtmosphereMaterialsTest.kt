@@ -396,12 +396,28 @@ class FilamentAtmosphereMaterialsTest {
                 "clamp(c.a, 0.0, 1.0)" in screenParticleFragment,
         )
 
-        val mirrorFragment = MatFileParser.parse(readCanonicalMat("prim_mirror.mat")).fragmentCode
+        val mirrorSource = readCanonicalMat("prim_mirror.mat")
+        val mirrorFragment = MatFileParser.parse(mirrorSource).fragmentCode
+        assertTrue("prim_mirror.mat must use shared aerial fog", "//!include pbr_aerial_fog.glsl" in mirrorSource)
+        assertTrue("prim_mirror.mat must resolve camera exposure", "float exposure = getExposure();" in mirrorFragment)
         assertTrue(
-            "prim_mirror.mat must scale reflected postAdd by getExposure() above water without scaling postLightingColor.a",
-            "float exposure = getExposure();" in mirrorFragment &&
-                "material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);" in mirrorFragment &&
-                "(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure," in mirrorFragment,
+            "prim_mirror.mat must expose aerial-fogged reflected RGB above water, while alpha remains fogFactor",
+            Regex(
+                """if\s*\(fragPos\.z > materialParams\.uWaterHeight\)\s*\{\s*material\.postLightingColor\s*=\s*vec4\(\(postAdd \* \(1\.0 - fogFactor\) \+ fogColor \* fogFactor\) \* exposure, fogFactor\);""",
+            ).containsMatchIn(mirrorFragment),
+        )
+        assertTrue(
+            "prim_mirror.mat must expose underwater reflected RGB, while alpha remains clamped water transmittance",
+            Regex(
+                """material\.postLightingColor\s*=\s*vec4\(\s*\(postAdd \* D \+ srgbToLinear\(materialParams\.uWaterFogColor\) \* L\) \* exposure,\s*clamp\(1\.0 - D, 0\.0, 1\.0\)\s*\);""",
+            ).containsMatchIn(mirrorFragment),
+        )
+        val aerialFog = readCanonicalMat("include/pbr_aerial_fog.glsl")
+        assertTrue(
+            "Without aerial fog density the above-water reflection must reduce to exposed postAdd with zero alpha",
+            "float fogFactor = 0.0;" in aerialFog &&
+                "if (aerialDensity > 1e-5)" in aerialFog &&
+                "fogFactor = clamp(1.0 - exp(-aerialEffDist * aerialDensity * aerialHeightAtten), 0.0, aerialMaxOpacity);" in aerialFog,
         )
 
         val flatFragment = MatFileParser.parse(readCanonicalMat("flat.mat")).fragmentCode
