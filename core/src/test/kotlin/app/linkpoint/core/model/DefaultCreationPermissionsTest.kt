@@ -21,8 +21,37 @@ class DefaultCreationPermissionsTest {
             assertEquals(581632, perms.nextOwnerMask.toInt())
             assertEquals(0L, perms.groupMask)
             assertEquals(0L, perms.everyoneMask)
-            assertFalse(perms.needsPostRezPermissionsUpdate())
+            assertTrue(perms.needsPostRezPermissionsUpdate())
         }
+    }
+
+    @Test
+    fun needsPostRezPermissionsUpdateMatchesSimulatorTransferOnlyBaseline() {
+        val transferOnly = CategoryDefaultPermissions(
+            nextOwnerModify = false,
+            nextOwnerCopy = false,
+            nextOwnerTransfer = true,
+            shareWithGroup = false,
+            allowEveryoneCopy = false,
+        )
+        assertEquals(CategoryDefaultPermissions.SIMULATOR_PRIM_DEFAULT_NEXT_OWNER_MASK, transferOnly.nextOwnerMask)
+        assertFalse(transferOnly.needsPostRezPermissionsUpdate())
+
+        // Enabling any extra next-owner bit (Modify or Copy) or switching to Copy-only requires post-rez update.
+        assertTrue(CategoryDefaultPermissions.DEFAULT.needsPostRezPermissionsUpdate())
+        assertTrue(transferOnly.withNextOwnerModify(true).needsPostRezPermissionsUpdate())
+        assertTrue(transferOnly.withNextOwnerCopy(true).needsPostRezPermissionsUpdate())
+        assertTrue(
+            CategoryDefaultPermissions(
+                nextOwnerModify = false,
+                nextOwnerCopy = true,
+                nextOwnerTransfer = false,
+            ).needsPostRezPermissionsUpdate(),
+        )
+
+        // Enabling Group or Everyone sharing on a transfer-only prim also requires post-rez update.
+        assertTrue(transferOnly.withShareWithGroup(true).needsPostRezPermissionsUpdate())
+        assertTrue(transferOnly.withAllowEveryoneCopy(true).needsPostRezPermissionsUpdate())
     }
 
     @Test

@@ -275,6 +275,28 @@ class LocalGridServer(
             totalBytes = resultingBytes
         }
 
+        /**
+         * Stores as many entries from [assets] as fit within [maxBytes] and [maxCount], making
+         * defensive byte copies under [lock] and returning the set of committed asset UUIDs.
+         */
+        fun putWithinBudget(assets: Map<UUID, ByteArray>): Set<UUID> = synchronized(lock) {
+            if (assets.isEmpty()) return@synchronized emptySet()
+            val committed = LinkedHashSet<UUID>(assets.size)
+            for ((id, raw) in assets) {
+                if (raw.isEmpty()) continue
+                val prior = entries[id]
+                val nextCount = if (prior == null) entries.size + 1 else entries.size
+                if (nextCount > maxCount) continue
+                val priorSize = prior?.size?.toLong() ?: 0L
+                val size = raw.size.toLong()
+                if (size > maxBytes || (totalBytes - priorSize) > maxBytes - size) continue
+                entries[id] = raw.copyOf()
+                totalBytes = totalBytes - priorSize + size
+                committed += id
+            }
+            committed
+        }
+
         fun get(assetId: UUID): ByteArray? = synchronized(lock) {
             entries[assetId]
         }
@@ -458,23 +480,82 @@ class LocalGridServer(
     /** Returns a snapshot of the local region's hosted scene prims. */
     fun sceneObjectsSnapshot(): List<LocalScenePrim> = sceneObjects.toList()
 
-    /** Exports the local region's current scene prims into a `.oar` archive stream. */
-    fun exportOar(output: OutputStream): OarExportResult = LocalGridOarCodec.exportOar(
-        regionName = REGION_NAME,
-        prims = sceneObjects.toList(),
-        output = output,
-    )
+    /**
+     * Exports the local region's current scene prims and referenced bundled assets into a `.oar`
+     * archive stream.
+     */
+    fun exportOar(
+        output: OutputStream,
+        additionalAssets: Map<UUID, OarArchiveAsset> = emptyMap(),
+    ): OarExportResult {
+        val prims = sceneObjects.toList()
+        val referencedTypes = LocalGridOarCodec.collectReferencedAssetTypes(prims)
+        val bundledAssets = LinkedHashMap<UUID, OarArchiveAsset>(referencedTypes.size + additionalAssets.size)
+        for ((assetId, assetType) in referencedTypes) {
+            val extra = additionalAssets[assetId]
+            if (extra != null && extra.data.isNotEmpty()) {
+                bundledAssets[assetId] = extra
+                continue
+            }
+            val stored = importedAssets.get(assetId)
+            if (stored != null && stored.isNotEmpty()) {
+                val suffix = LocalGridOarCodec.assetFileSuffixForType(assetType)
+                bundledAssets[assetId] = OarArchiveAsset(
+                    assetId = assetId,
+                    assetType = assetType,
+                    extension = suffix,
+                    path = "assets/${assetId}_$suffix",
+                    data = stored.copyOf(),
+                )
+            }
+        }
+        // Include any additional assets that were explicitly supplied (e.g. textures referenced by retained PBR materials).
+        for ((assetId, extra) in additionalAssets) {
+            if (assetId !in bundledAssets && extra.data.isNotEmpty()) {
+                bundledAssets[assetId] = extra
+            }
+        }
+        return LocalGridOarCodec.exportOar(
+            regionName = REGION_NAME,
+            prims = prims,
+            output = output,
+            assets = bundledAssets,
+        )
+    }
 
-    /** Imports scene prims from a `.oar` archive stream and broadcasts them to connected peers. */
+    /**
+     * Imports scene prims and bundled `assets/` payloads from a `.oar` archive stream, committing
+     * admitted assets into [importedAssets] before replacing hosted scene objects and broadcasting
+     * updates to connected peers.
+     */
     fun importOar(
         input: InputStream,
         limits: OarReadLimits = OarReadLimits(),
     ): OarImportResult {
-        val result = LocalGridOarCodec.importOar(input, limits)
-        if (result.prims.isNotEmpty()) {
-            replaceSceneObjects(result.prims)
+        val effectiveLimits = limits.copy(
+            maxAssetBytes = minOf(limits.maxAssetBytes, config.maxImportedAssetBytes),
+            maxAssetCount = minOf(limits.maxAssetCount, config.maxImportedAssetCount),
+        )
+        val parsed = LocalGridOarCodec.importOar(input, effectiveLimits)
+        val committedIds = if (parsed.assets.isNotEmpty()) {
+            importedAssets.putWithinBudget(parsed.assets.mapValues { (_, asset) -> asset.data })
+        } else {
+            emptySet()
         }
-        return result
+        val committedAssets = if (committedIds.size == parsed.assets.size) {
+            parsed.assets
+        } else {
+            parsed.assets.filterKeys { it in committedIds }
+        }
+        val storeSkipped = parsed.assets.size - committedAssets.size
+        if (parsed.prims.isNotEmpty()) {
+            replaceSceneObjects(parsed.prims)
+        }
+        return parsed.copy(
+            assets = committedAssets,
+            loadedAssetCount = committedAssets.size,
+            skippedAssetCount = parsed.skippedAssetCount + storeSkipped,
+        )
     }
 
     /**
