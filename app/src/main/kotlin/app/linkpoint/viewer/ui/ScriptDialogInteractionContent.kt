@@ -1,13 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,21 +22,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.model.ScriptDialogMacroHaltReason
+import app.linkpoint.core.model.ScriptDialogMacroReplayState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.ScriptDialogMacro
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
@@ -69,6 +88,27 @@ internal object ScriptDialogLayoutLogic {
         return items.chunked(GRID_COLUMNS).asReversed()
     }
 
+    /**
+     * Resolves pinned button labels that match buttons present on [dialog], preserving the
+     * pinned order and each button's original wire index.
+     */
+    fun resolvePinnedItems(
+        dialog: ScriptDialog,
+        pinnedLabels: List<String>,
+    ): List<ScriptDialogButtonItem> {
+        if (dialog.isTextBox || pinnedLabels.isEmpty()) return emptyList()
+        val indexByLabel = LinkedHashMap<String, Int>()
+        dialog.effectiveButtons.forEachIndexed { index, label ->
+            if (!indexByLabel.containsKey(label)) {
+                indexByLabel[label] = index
+            }
+        }
+        return pinnedLabels.mapNotNull { label ->
+            val wireIndex = indexByLabel[label] ?: return@mapNotNull null
+            ScriptDialogButtonItem(wireIndex = wireIndex, label = label)
+        }
+    }
+
     fun measureTextBoxBytes(
         text: String,
         maxBytes: Int = ScriptDialog.MAX_REPLY_BYTES,
@@ -93,10 +133,26 @@ internal fun ScriptDialogInteractionContent(
     modifier: Modifier = Modifier,
     reconnectingNotice: String? = null,
     secondaryTextBoxAction: (@Composable RowScope.() -> Unit)? = null,
+    pinnedLabels: List<String> = emptyList(),
+    onTogglePin: ((label: String) -> Unit)? = null,
+    macros: List<ScriptDialogMacro> = emptyList(),
+    onRunMacro: ((ScriptDialogMacro) -> Unit)? = null,
+    onDeleteMacro: ((ScriptDialogMacro) -> Unit)? = null,
+    macroReplayState: ScriptDialogMacroReplayState = ScriptDialogMacroReplayState.Idle,
+    onCancelMacroReplay: (() -> Unit)? = null,
+    onDismissMacroStatus: (() -> Unit)? = null,
+    stalenessNotice: String? = null,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val pinnedSet = remember(pinnedLabels) { pinnedLabels.toSet() }
+    val pinnedItems = remember(dialog, pinnedLabels) {
+        ScriptDialogLayoutLogic.resolvePinnedItems(dialog, pinnedLabels)
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_dialog_reconnecting_banner")
@@ -104,11 +160,49 @@ internal fun ScriptDialogInteractionContent(
             ThemedInlineStatusText(
                 text = reconnectingNotice,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = cs.error,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("script_dialog_disconnected_notice"),
             )
         }
+
+        if (!stalenessNotice.isNullOrBlank()) {
+            ThemedSurface(
+                shape = look.cardShape,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerHigh,
+                contentColor = cs.onSurfaceVariant,
+                border = look.borderStroke(color = cs.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {}
+                    .testTag("script_dialog_staleness_notice"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.History,
+                        contentDescription = null,
+                        tint = cs.tertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stalenessNotice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        ScriptDialogMacroReplayBanner(
+            replayState = macroReplayState,
+            onCancel = onCancelMacroReplay,
+            onDismissStatus = onDismissMacroStatus,
+        )
 
         if (dialog.isTextBox) {
             var typed by remember(dialog) { mutableStateOf("") }
@@ -129,7 +223,7 @@ internal fun ScriptDialogInteractionContent(
                 isError = byteState.isOverLimit,
                 errorMessage = overLimitMessage,
                 supportingText = {
-                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
                         Text(
                             text = pluralStringResource(
                                 R.plurals.world_script_dialog_byte_count,
@@ -139,9 +233,9 @@ internal fun ScriptDialogInteractionContent(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (byteState.isOverLimit) {
-                                MaterialTheme.colorScheme.error
+                                cs.error
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                cs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("script_dialog_textbox_byte_counter"),
                         )
@@ -149,7 +243,7 @@ internal fun ScriptDialogInteractionContent(
                             ThemedInlineStatusText(
                                 text = overLimitMessage.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
+                                color = cs.error,
                                 liveRegionMode = LiveRegionMode.Polite,
                                 modifier = Modifier.testTag("script_dialog_textbox_error"),
                             )
@@ -164,7 +258,7 @@ internal fun ScriptDialogInteractionContent(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -183,41 +277,381 @@ internal fun ScriptDialogInteractionContent(
                 secondaryTextBoxAction?.invoke(this)
             }
         } else {
+            if (macros.isNotEmpty() || pinnedItems.isNotEmpty()) {
+                ScriptDialogShortcutDeck(
+                    macros = macros,
+                    pinnedItems = pinnedItems,
+                    isConnected = isConnected,
+                    isReplayRunning = macroReplayState is ScriptDialogMacroReplayState.Running,
+                    onRunMacro = onRunMacro,
+                    onDeleteMacro = onDeleteMacro,
+                    onSelectButton = onSelectButton,
+                    onUnpinLabel = onTogglePin,
+                )
+            }
+
             val rows = remember(dialog) { ScriptDialogLayoutLogic.buildButtonRows(dialog) }
+            val pinnedIndicatorCd = stringResource(R.string.script_dialog_pinned_indicator_cd)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("script_dialog_button_grid"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
             ) {
                 rows.forEachIndexed { rowIndex, row ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("script_dialog_button_row_$rowIndex"),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {
                         row.forEach { item ->
-                            ThemedButton(
-                                onClick = { onSelectButton(item.wireIndex) },
-                                enabled = isConnected,
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("script_dialog_button_${item.wireIndex}"),
-                            ) {
-                                Text(
-                                    text = item.label,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            val isPinned = item.label in pinnedSet
+                            if (onTogglePin != null) {
+                                val longClickLabel = if (isPinned) {
+                                    stringResource(R.string.script_dialog_unpin_action_cd, item.label)
+                                } else {
+                                    stringResource(R.string.script_dialog_pin_action_cd, item.label)
+                                }
+                                ThemedSurface(
+                                    shape = look.buttonShape,
+                                    role = ThemedSurfaceRole.CARD,
+                                    containerColor = if (isConnected) {
+                                        cs.surfaceContainerHigh
+                                    } else {
+                                        cs.surfaceContainerLow
+                                    },
+                                    contentColor = if (isConnected) {
+                                        cs.onSurface
+                                    } else {
+                                        cs.onSurface.copy(alpha = 0.38f)
+                                    },
+                                    border = look.borderStroke(
+                                        color = if (isPinned) {
+                                            cs.primary.copy(alpha = 0.55f)
+                                        } else {
+                                            cs.outlineVariant.copy(alpha = 0.5f)
+                                        },
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(look.buttonShape)
+                                        .combinedClickable(
+                                            enabled = isConnected,
+                                            role = Role.Button,
+                                            onLongClickLabel = longClickLabel,
+                                            onClick = { onSelectButton(item.wireIndex) },
+                                            onLongClick = { onTogglePin(item.label) },
+                                        )
+                                        .testTag("script_dialog_button_${item.wireIndex}"),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = item.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (isPinned) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Action.Pin,
+                                                contentDescription = pinnedIndicatorCd,
+                                                tint = cs.primary,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(13.dp)
+                                                    .testTag("script_dialog_button_pin_indicator_${item.wireIndex}"),
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                ThemedButton(
+                                    onClick = { onSelectButton(item.wireIndex) },
+                                    enabled = isConnected,
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("script_dialog_button_${item.wireIndex}"),
+                                ) {
+                                    Text(
+                                        text = item.label,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                         repeat(ScriptDialogLayoutLogic.GRID_COLUMNS - row.size) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScriptDialogShortcutDeck(
+    macros: List<ScriptDialogMacro>,
+    pinnedItems: List<ScriptDialogButtonItem>,
+    isConnected: Boolean,
+    isReplayRunning: Boolean,
+    onRunMacro: ((ScriptDialogMacro) -> Unit)?,
+    onDeleteMacro: ((ScriptDialogMacro) -> Unit)?,
+    onSelectButton: (wireIndex: Int) -> Unit,
+    onUnpinLabel: ((label: String) -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("script_dialog_shortcut_deck"),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+    ) {
+        Text(
+            text = stringResource(R.string.script_dialog_shortcuts_heading),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        if (macros.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("script_dialog_macro_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                macros.forEachIndexed { index, macro ->
+                    val deleteCd = stringResource(R.string.script_dialog_delete_macro_cd, macro.name)
+                    val chipEnabled = isConnected && !isReplayRunning && onRunMacro != null
+                    ThemedSurface(
+                        shape = look.chipShape,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.primaryContainer.copy(alpha = if (chipEnabled) 0.22f else 0.10f),
+                        contentColor = if (chipEnabled) cs.primary else cs.onSurfaceVariant,
+                        border = look.borderStroke(color = cs.primary.copy(alpha = if (chipEnabled) 0.45f else 0.2f)),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(look.chipShape)
+                            .combinedClickable(
+                                enabled = chipEnabled,
+                                role = Role.Button,
+                                onLongClickLabel = deleteCd,
+                                onClick = { onRunMacro?.invoke(macro) },
+                                onLongClick = onDeleteMacro?.let { { it(macro) } },
+                            )
+                            .testTag("script_dialog_macro_chip_$index"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Media.Play,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.script_dialog_macro_chip_label,
+                                    macro.steps.size,
+                                    macro.name,
+                                    macro.steps.size,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (pinnedItems.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("script_dialog_pinned_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pinnedItems.forEach { item ->
+                    val unpinCd = stringResource(R.string.script_dialog_unpin_action_cd, item.label)
+                    ThemedSurface(
+                        shape = look.chipShape,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.primaryContainer.copy(alpha = if (isConnected) 0.20f else 0.10f),
+                        contentColor = if (isConnected) cs.primary else cs.onSurfaceVariant,
+                        border = look.borderStroke(color = cs.primary.copy(alpha = if (isConnected) 0.40f else 0.2f)),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(look.chipShape)
+                            .combinedClickable(
+                                enabled = isConnected,
+                                role = Role.Button,
+                                onLongClickLabel = unpinCd,
+                                onClick = { onSelectButton(item.wireIndex) },
+                                onLongClick = onUnpinLabel?.let { { it(item.label) } },
+                            )
+                            .testTag("script_dialog_pinned_chip_${item.wireIndex}"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Pin,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ScriptDialogMacroReplayBanner(
+    replayState: ScriptDialogMacroReplayState,
+    onCancel: (() -> Unit)?,
+    onDismissStatus: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    if (replayState is ScriptDialogMacroReplayState.Idle) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val isError = replayState is ScriptDialogMacroReplayState.Halted &&
+        replayState.reason != ScriptDialogMacroHaltReason.CANCELLED
+    val message = when (replayState) {
+        ScriptDialogMacroReplayState.Idle -> ""
+
+        is ScriptDialogMacroReplayState.Running -> stringResource(
+            R.string.script_dialog_macro_running,
+            replayState.macroName,
+            replayState.displayStepNumber,
+            replayState.totalSteps,
+        )
+
+        is ScriptDialogMacroReplayState.Completed -> stringResource(
+            R.string.script_dialog_macro_completed,
+            replayState.macroName,
+            replayState.stepsExecuted,
+        )
+
+        is ScriptDialogMacroReplayState.Halted -> when (replayState.reason) {
+            ScriptDialogMacroHaltReason.MISSING_BUTTON -> stringResource(
+                R.string.script_dialog_macro_halted_missing,
+                replayState.macroName,
+                replayState.expectedValue.orEmpty(),
+            )
+
+            ScriptDialogMacroHaltReason.TEXT_BOX_MISMATCH -> stringResource(
+                R.string.script_dialog_macro_halted_textbox,
+                replayState.macroName,
+            )
+
+            ScriptDialogMacroHaltReason.TIMEOUT -> stringResource(
+                R.string.script_dialog_macro_halted_timeout,
+                replayState.macroName,
+            )
+
+            ScriptDialogMacroHaltReason.DISCONNECTED -> stringResource(
+                R.string.script_dialog_macro_halted_disconnected,
+                replayState.macroName,
+            )
+
+            ScriptDialogMacroHaltReason.DIFFERENT_OBJECT -> stringResource(
+                R.string.script_dialog_macro_halted_different_object,
+                replayState.macroName,
+            )
+
+            ScriptDialogMacroHaltReason.MUTED -> stringResource(
+                R.string.script_dialog_macro_halted_muted,
+                replayState.macroName,
+            )
+
+            ScriptDialogMacroHaltReason.REPLY_FAILED -> stringResource(
+                R.string.script_dialog_macro_halted_failed,
+                replayState.macroName,
+            )
+
+            ScriptDialogMacroHaltReason.CANCELLED -> stringResource(
+                R.string.script_dialog_macro_halted_cancelled,
+                replayState.macroName,
+            )
+        }
+    }
+    ThemedSurface(
+        shape = look.cardShape,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = if (isError) cs.errorContainer else cs.surfaceContainerHigh,
+        contentColor = if (isError) cs.onErrorContainer else cs.onSurface,
+        border = look.borderStroke(color = if (isError) cs.error else cs.primary.copy(alpha = 0.5f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("script_dialog_macro_replay_status"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedInlineStatusText(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) cs.onErrorContainer else cs.onSurface,
+                liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
+                modifier = Modifier.weight(1f),
+            )
+            if (replayState is ScriptDialogMacroReplayState.Running && onCancel != null) {
+                ThemedButton(
+                    onClick = onCancel,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("script_dialog_macro_stop"),
+                ) {
+                    Text(stringResource(R.string.script_dialog_macro_stop))
+                }
+            } else if (replayState !is ScriptDialogMacroReplayState.Running && onDismissStatus != null) {
+                ThemedButton(
+                    onClick = onDismissStatus,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("script_dialog_macro_dismiss_status"),
+                ) {
+                    Text(stringResource(R.string.shell_notification_center_dismiss))
                 }
             }
         }
