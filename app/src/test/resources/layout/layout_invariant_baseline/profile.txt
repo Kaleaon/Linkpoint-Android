@@ -1,1 +1,1 @@
-profile|catalog_snapshot_foldable_book_font_scale_1.5x|text_visual_overflow|text='Open Full Profile Editor'
+profile|foldable_book_600dp_font_scale_1.5x|text_visual_overflow|text='Open Full Profile Editor'
