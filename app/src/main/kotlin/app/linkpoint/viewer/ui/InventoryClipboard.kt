@@ -37,53 +37,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
-/**
- * Session-scoped inventory clipboard snapshot: the item a resident chose
- * with Copy, held only for the current login session (never persisted).
- * Mirrors the Apple shell's clipboard contract so both shells gate Paste
- * and Paste as Link identically.
- */
-data class InventoryClipboardItem(
-    val itemId: UUID,
-    val assetType: Int,
-    val invType: Int,
-    val name: String,
-    val description: String,
-    val canOwnerCopy: Boolean,
-    val assetId: UUID? = null,
-    val gridCacheKey: String? = null,
-    val agentId: UUID? = null,
-) {
-    val isLink: Boolean
-        get() = assetType == InventoryActionLogic.ASSET_LINK ||
-            assetType == InventoryActionLogic.ASSET_LINK_FOLDER
-
-    /**
-     * Duplication via a copy request is allowed only when the owner has
-     * copy permission and the copied entry is not an inventory link.
-     */
-    val canPasteCopy: Boolean
-        get() = canOwnerCopy && !isLink
-
-    companion object {
-        fun from(
-            item: InventoryItem,
-            gridCacheKey: String? = null,
-            agentId: UUID? = null,
-        ): InventoryClipboardItem = InventoryClipboardItem(
-            itemId = item.id,
-            assetType = item.assetType,
-            invType = item.invType,
-            name = item.name,
-            description = item.description,
-            canOwnerCopy = item.canOwnerCopy,
-            assetId = item.assetId,
-            gridCacheKey = gridCacheKey,
-            agentId = agentId,
-        )
-    }
-}
-
 /** Payload for creating an `AT_LINK` entry from a clipboard item. */
 data class InventoryPasteLinkPayload(
     val targetId: UUID,
@@ -183,15 +136,7 @@ object InventoryClipboardPolicy {
      * A folder may receive a paste only when it exists and is outside
      * Trash (root included), Current Outfit, and the Library.
      */
-    fun canReceivePaste(state: InventoryState, folderId: UUID): Boolean {
-        val folder = state.folders[folderId] ?: return false
-        val trashId = state.trashFolderId()
-        val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folderId == trashId)
-        return !isTrashRoot &&
-            !state.isFolderInTrash(folderId) &&
-            !state.isCurrentOutfitFolder(folderId) &&
-            !state.isLibraryFolder(folderId)
-    }
+    fun canReceivePaste(state: InventoryState, folderId: UUID): Boolean = canInventoryFolderReceivePaste(state, folderId)
 
     /**
      * True when [entry] was captured in the same grid cache and account scope as

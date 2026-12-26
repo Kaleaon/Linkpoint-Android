@@ -111,6 +111,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|world/"
     r"|viewer-data/"
     r"|media-audio/"
+    r"|viewer-host/"
     r"|core/src/main/"
     r"|core/src/mcpSchema/"
     r"|core/src/testFixtures/"
@@ -165,6 +166,8 @@ APP_BUILD_RE = re.compile(
     r"|viewer-data/build\.gradle"
     r"|media-audio/src/main/"
     r"|media-audio/build\.gradle"
+    r"|viewer-host/src/main/"
+    r"|viewer-host/build\.gradle"
     r"|core/src/main/"
     r"|core/src/mcpSchema/"
     r"|core/build\.gradle"
@@ -234,6 +237,8 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|viewer-data/build\.gradle"
     r"|media-audio/src/main/"
     r"|media-audio/build\.gradle"
+    r"|viewer-host/src/main/"
+    r"|viewer-host/build\.gradle"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )
@@ -261,6 +266,7 @@ OPENSIM_RE = re.compile(
     r"|gradle\.properties$"
     r"|\.github/workflows/opensim-live\.yml$"
     r"|\.github/workflows/opensim-live-latency-baseline-refresh\.yml$"
+    r"|\.github/workflows/opensim-workload-baseline-refresh\.yml$"
     r")"
 )
 
@@ -278,6 +284,7 @@ IMPORT_BUILD_RE = re.compile(
     r"|world/build\.gradle"
     r"|viewer-data/build\.gradle"
     r"|media-audio/build\.gradle"
+    r"|viewer-host/build\.gradle"
     r"|app/build\.gradle"
     r"|app/src/main/cpp/"
     r"|app/src/debug/"
