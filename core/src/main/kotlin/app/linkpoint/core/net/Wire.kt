@@ -366,7 +366,7 @@ object Msg {
     val DeRezObject = low(291)
     val DeRezAck = low(292)
     val RezObject = low(293)
-    val UpdateScriptTask = low(337)
+    val ScriptDataRequest = low(337)
     val AcceptFriendship = low(297)
     val DeclineFriendship = low(298)
     val TerminateFriendship = low(300)
