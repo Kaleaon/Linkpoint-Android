@@ -419,4 +419,26 @@ class InventoryItemActionControllerTest {
         assertEquals(InventoryUndoOutcome.NothingToApply, clearedOutcome)
         assertEquals("Updated Note", gateway.inventory.findItem(notecardItem.id)?.name)
     }
+
+    @Test
+    fun trashItemPassesPreDeleteInventoryStateToClipboardPrune() = runBlocking {
+        val initialState = baseState()
+        val capturedPruneStates = mutableListOf<Pair<UUID, InventoryState?>>()
+        val delegate = FakeGateway(inventory = initialState)
+        val gateway = object : InventoryItemActionGateway by delegate {
+            override fun pruneClipboardOnItemDeleted(itemId: UUID, preDeleteState: InventoryState?) {
+                capturedPruneStates.add(itemId to preDeleteState)
+                delegate.pruneClipboardOnItemDeleted(itemId)
+            }
+        }
+        val controller = InventoryItemActionController(gateway, InventoryUndoCoordinator())
+
+        val result = controller.trashItem(notecardItem)
+        assertTrue(result is InventoryItemTrashResult.Trashed)
+        assertEquals(1, capturedPruneStates.size)
+        val (prunedId, preDeleteState) = capturedPruneStates.single()
+        assertEquals(notecardItem.id, prunedId)
+        assertEquals(customFolderId, preDeleteState?.findItem(notecardItem.id)?.parentId)
+        assertEquals(trashId, delegate.inventory.findItem(notecardItem.id)?.parentId)
+    }
 }

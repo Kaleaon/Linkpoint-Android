@@ -20,6 +20,16 @@ THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 WIDGETS_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/widgets")
 CORE_MAIN_KOTLIN_REL_PATH = Path("core/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
+VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
+VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
+WEAR_CONTRACT_MAIN_KOTLIN_REL_PATH = Path("wear-contract/src/main/kotlin")
+NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS = (
+    CORE_MAIN_KOTLIN_REL_PATH,
+    WORLD_MAIN_KOTLIN_REL_PATH,
+    VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
+    VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
+    WEAR_CONTRACT_MAIN_KOTLIN_REL_PATH,
+)
 UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifest.json")
 
 _UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
@@ -1800,8 +1810,8 @@ def find_module_lcars_reference_violations(source: str, display_path: str) -> li
         if idx not in reported:
             reported.add(idx)
             violations.append(
-                f"{display_path}:{idx + 1}: LCARS reference in core/world module "
-                f"(UI layout packs must not leak into core or world): {raw_lines[idx].strip()}"
+                f"{display_path}:{idx + 1}: LCARS reference in non-UI module "
+                f"(UI layout packs must not leak into non-UI modules): {raw_lines[idx].strip()}"
             )
     return violations
 
@@ -2822,8 +2832,8 @@ def check_ui_semantic_token_invariants(
             )
             violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
 
-    # --- core/ and world/ modules: zero LCARS references ---
-    for mod_rel in (CORE_MAIN_KOTLIN_REL_PATH, WORLD_MAIN_KOTLIN_REL_PATH):
+    # --- Non-UI modules: zero LCARS references ---
+    for mod_rel in NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS:
         mod_dir = repo_root / mod_rel
         if not mod_dir.is_dir():
             continue

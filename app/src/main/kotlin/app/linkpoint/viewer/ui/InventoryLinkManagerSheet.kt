@@ -382,13 +382,12 @@ internal fun InventoryLinkManagerSheet(
         modifier = modifier.testTag("inventory_link_manager_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
+        val sheetSpec = LocalAdaptiveSheetSpec.current
         InventoryLinkManagerSheetContent(
             inv = inv,
             crawlProgress = crawlProgress,
             request = request,
-            onScanRemainingFolders = {
-                session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
-            },
+            onScanRemainingFolders = { session.startInventoryCrawl(essentialOnly = false, includeLibrary = true) },
             onJumpToLink = { link ->
                 onDismiss()
                 onJumpToLink(link)
@@ -401,12 +400,10 @@ internal fun InventoryLinkManagerSheet(
                 )
             },
             onDeleteLinks = { links, onProgress ->
-                session.deleteInventoryLinksAsync(
-                    links = links,
-                    onProgress = onProgress,
-                )
+                session.deleteInventoryLinksAsync(links = links, onProgress = onProgress)
             },
             onDismiss = onDismiss,
+            twoColumn = sheetSpec.twoColumn,
         )
     }
 }
@@ -429,10 +426,11 @@ internal fun InventoryLinkManagerSheetContent(
     ) -> LinkBulkOperationResult,
     onDismiss: () -> Unit,
     scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    twoColumn: Boolean = LocalAdaptiveSheetSpec.current.twoColumn,
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val columnCount = linkManagerColumnCount(LocalAdaptiveSheetSpec.current.twoColumn)
+    val columnCount = linkManagerColumnCount(twoColumn)
 
     var activeTab by rememberSaveable(request) { mutableStateOf(request.initialTab) }
     var source by rememberSaveable(request, stateSaver = LinkManagerSourceSaver) { mutableStateOf(request.source) }

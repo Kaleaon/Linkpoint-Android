@@ -51,6 +51,12 @@ internal data class ProjectedLookAtFrameStyle(
     val cornerRadiusDp: Dp = 0.dp,
 )
 
+private fun lookAtPillContrastBackdrops(fillColor: Color): List<Color> = listOf(
+    fillColor.copy(alpha = 1f),
+    ColorContrast.compositeOver(fillColor, ColorContrast.BLACK),
+    ColorContrast.compositeOver(fillColor, ColorContrast.WHITE),
+)
+
 internal fun resolveProjectedLookAtFrameStyle(
     layout: LayoutPack,
     look: ResolvedLook,
@@ -59,12 +65,13 @@ internal fun resolveProjectedLookAtFrameStyle(
 ): ProjectedLookAtFrameStyle = when {
     layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> {
         val rawBorder = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+        val fillColor = look.panelSurface.copy(alpha = LOOKAT_PILL_ALPHA)
         ProjectedLookAtFrameStyle(
             cornerStyle = HudOverlayCornerStyle.CHAMFER,
-            fillColor = look.panelSurface.copy(alpha = LOOKAT_PILL_ALPHA),
-            borderColor = ColorContrast.ensureMinContrast(
+            fillColor = fillColor,
+            borderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawBorder,
-                bg = look.panelSurface,
+                backgrounds = lookAtPillContrastBackdrops(fillColor),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             ),
             borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
@@ -73,44 +80,53 @@ internal fun resolveProjectedLookAtFrameStyle(
         )
     }
 
-    layout.collapsesToZeroCornerRadius -> ProjectedLookAtFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.SHARP,
-        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
-        borderColor = ColorContrast.ensureMinContrast(
-            fg = extraColors.trackOutline,
-            bg = colorScheme.surfaceContainerLowest,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        ),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        cornerRadiusDp = 0.dp,
-    )
+    layout.collapsesToZeroCornerRadius -> {
+        val fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA)
+        ProjectedLookAtFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.SHARP,
+            fillColor = fillColor,
+            borderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = extraColors.trackOutline,
+                backgrounds = lookAtPillContrastBackdrops(fillColor),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            ),
+            borderWidthDp = 1.dp,
+            chamferCutDp = 0.dp,
+            cornerRadiusDp = 0.dp,
+        )
+    }
 
-    layout.isSharpCorners -> ProjectedLookAtFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
-        borderColor = ColorContrast.ensureMinContrast(
-            fg = extraColors.trackOutline,
-            bg = colorScheme.surfaceContainerLowest,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        ),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        cornerRadiusDp = layout.cornerSmall,
-    )
+    layout.isSharpCorners -> {
+        val fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA)
+        ProjectedLookAtFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.ROUNDED,
+            fillColor = fillColor,
+            borderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = extraColors.trackOutline,
+                backgrounds = lookAtPillContrastBackdrops(fillColor),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            ),
+            borderWidthDp = 1.dp,
+            chamferCutDp = 0.dp,
+            cornerRadiusDp = layout.cornerSmall,
+        )
+    }
 
-    else -> ProjectedLookAtFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
-        borderColor = ColorContrast.ensureMinContrast(
-            fg = extraColors.trackOutline,
-            bg = colorScheme.surfaceContainerLowest,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        ),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        cornerRadiusDp = 999.dp,
-    )
+    else -> {
+        val fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA)
+        ProjectedLookAtFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.ROUNDED,
+            fillColor = fillColor,
+            borderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = extraColors.trackOutline,
+                backgrounds = lookAtPillContrastBackdrops(fillColor),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            ),
+            borderWidthDp = 1.dp,
+            chamferCutDp = 0.dp,
+            cornerRadiusDp = 999.dp,
+        )
+    }
 }
 
 /**

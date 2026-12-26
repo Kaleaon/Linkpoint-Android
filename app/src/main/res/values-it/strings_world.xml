@@ -2037,6 +2037,7 @@
     <string name="world_build_studio_custom_uuid">UUID personalizzato</string>
     <string name="world_build_studio_delink">Scollega</string>
     <string name="world_build_studio_description">Descrizione</string>
+    <string name="world_build_studio_discard_body">Hai modifiche non salvate all\'oggetto. Scartarle e chiudere lo studio?</string>
     <string name="world_build_studio_edit">Modifica</string>
     <string name="world_build_studio_edit_linked">Modifica parti collegate</string>
     <string name="world_build_studio_edit_permissions">Modifica permessi</string>
@@ -2876,6 +2877,7 @@
     <string name="world_eep_editor_confirm_region_body">Sovrascrivere l\'ambiente EEP della regione \"%1$s\"? Tutti i residenti in questa regione vedranno subito la modifica.</string>
     <string name="world_eep_editor_confirm_region_title">Applicare alla regione?</string>
     <string name="world_eep_editor_default_asset_name">Ambiente Linkpoint</string>
+    <string name="world_eep_editor_discard_body">Hai modifiche non salvate all\'ambiente. Scartarle e chiudere lo studio?</string>
     <string name="world_eep_editor_eep_environment_studio">Studio ambiente EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Cielo fisso + Acqua</string>
     <string name="world_eep_editor_peek_collapse">Comprimi editor EEP per ispezionare la scena 3D</string>
@@ -5068,6 +5070,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d f/s)%3$s</string>
     <string name="world_stats_simple_loading">Caricamento dettagli scena…</string>
     <string name="world_stats_simple_shadows_suffix">" · Ombre attive"</string>
+    <string name="world_studio_discard_edits_title">Scartare le modifiche non salvate?</string>
+    <string name="world_studio_unsaved_edits">Modifiche non salvate</string>
     <string name="world_target_picker_close_cd">Chiudi selettore bersagli</string>
     <string name="world_target_picker_empty_all">Nessun avatar o oggetto vicino entro %1$s.</string>
     <string name="world_target_picker_empty_avatars">Nessun avatar vicino entro %1$s.</string>
