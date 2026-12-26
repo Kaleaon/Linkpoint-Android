@@ -105,49 +105,67 @@ internal class ViewerSessionMessageSyncHandler(
                     // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
                     val selfId = agentIdBacking
                     if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
-                        rlva.isRlvaCommand(m.message) && selfId != null && rlva.isAuthorizedOwner(m.ownerId, selfId)
+                        rlva.isRlvaCommand(m.message) && selfId != null
                     ) {
-                        val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
-                        var needsAgentUpdate = false
-                        if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
-                            clearFlightState(clearPending = true)
-                            needsAgentUpdate = true
-                        }
-                        var runStateCleared = false
-                        if (!rlva.canAlwaysRun() && _alwaysRun.value) {
-                            _alwaysRun.value = false
-                            runStateCleared = true
-                        }
-                        if (!rlva.canTempRun() && transientRunActive) {
-                            transientRunActive = false
-                            runStateCleared = true
-                        }
-                        val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
-                        if (!effectiveRunAllowed) {
-                            val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
-                            synchronized(autoPilotLock) {
-                                if ((controlFlags and fastMask) != 0L) {
-                                    controlFlags = controlFlags and fastMask.inv()
-                                    needsAgentUpdate = true
-                                }
-                                if (_locomotion.value.isRunning) {
-                                    _locomotion.update { it.copy(isRunning = false) }
+                        val nowMs = clock()
+                        val ownerAuthorized = rlva.isAuthorizedOwner(m.ownerId, selfId)
+                        if (ownerAuthorized || rlva.trustPolicy.allowNonOwnerSafeCategories) {
+                            val effects = rlva.processCommand(
+                                objectId = m.sourceId,
+                                objectName = m.fromName,
+                                rawMessage = m.message,
+                                ownerId = m.ownerId,
+                                timestampMs = nowMs,
+                            )
+                            var needsAgentUpdate = false
+                            if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
+                                clearFlightState(clearPending = true)
+                                needsAgentUpdate = true
+                            }
+                            var runStateCleared = false
+                            if (!rlva.canAlwaysRun() && _alwaysRun.value) {
+                                _alwaysRun.value = false
+                                runStateCleared = true
+                            }
+                            if (!rlva.canTempRun() && transientRunActive) {
+                                transientRunActive = false
+                                runStateCleared = true
+                            }
+                            val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
+                            if (!effectiveRunAllowed) {
+                                val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
+                                synchronized(autoPilotLock) {
+                                    if ((controlFlags and fastMask) != 0L) {
+                                        controlFlags = controlFlags and fastMask.inv()
+                                        needsAgentUpdate = true
+                                    }
+                                    if (_locomotion.value.isRunning) {
+                                        _locomotion.update { it.copy(isRunning = false) }
+                                    }
                                 }
                             }
+                            _rlvaRestrictions.value = rlva.activeRestrictions()
+                            _rlvaVisionSphere.value = rlva.visionSphereState()
+                            _rlvaAuditLog.value = rlva.auditLog()
+                            if (!rlva.canReceiveChat()) {
+                                clearLocalTypingPeers()
+                            }
+                            if (runStateCleared || !effectiveRunAllowed) {
+                                syncSimulatorAlwaysRun()
+                            }
+                            if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
+                                sendAgentUpdate()
+                            }
+                            dispatchRlvaEffects(effects)
+                            return
                         }
-                        _rlvaRestrictions.value = rlva.activeRestrictions()
-                        _rlvaVisionSphere.value = rlva.visionSphereState()
-                        if (!rlva.canReceiveChat()) {
-                            clearLocalTypingPeers()
-                        }
-                        if (runStateCleared || !effectiveRunAllowed) {
-                            syncSimulatorAlwaysRun()
-                        }
-                        if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
-                            sendAgentUpdate()
-                        }
-                        dispatchRlvaEffects(effects)
-                        return
+                        recordRlvaRejectedOwnerCommand(
+                            objectId = m.sourceId,
+                            objectName = m.fromName,
+                            ownerId = m.ownerId,
+                            rawMessage = m.message,
+                            timestampMs = nowMs,
+                        )
                     }
                     // Lovense OwnerSay interception (opt-in, disabled by default): a recognized
                     // command from a trusted/approved object is handled by the bridge and kept

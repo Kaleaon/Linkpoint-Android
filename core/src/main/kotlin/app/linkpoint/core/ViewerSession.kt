@@ -92,10 +92,12 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.PresenceTransitionReason
 import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.tools.RlvaAuditEntry
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.core.tools.RlvaTrustPolicy
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.core.tools.SlurlDestination
 import kotlinx.coroutines.*
@@ -1482,6 +1484,8 @@ class ViewerSession(
     val rlvaRestrictions: StateFlow<List<RlvaRestriction>> = _rlvaRestrictions
     internal val _rlvaVisionSphere = MutableStateFlow(RlvaVisionSphereState.INACTIVE)
     val rlvaVisionSphere: StateFlow<RlvaVisionSphereState> = _rlvaVisionSphere
+    internal val _rlvaAuditLog = MutableStateFlow<List<RlvaAuditEntry>>(emptyList())
+    val rlvaAuditLog: StateFlow<List<RlvaAuditEntry>> = _rlvaAuditLog
 
     /** Reactive set of inventory item IDs attached during this session. */
     val wornAttachmentIds: StateFlow<Set<UUID>> = attachmentStateReconciler.wornAttachmentIds
@@ -1552,6 +1556,34 @@ class ViewerSession(
 
     fun setRlvaTrustedOwners(owners: Set<UUID>) {
         rlva.setTrustedOwners(owners)
+    }
+
+    fun setRlvaTrustPolicy(policy: RlvaTrustPolicy) {
+        rlva.trustPolicy = policy
+    }
+
+    fun releaseRlvaObject(objectId: UUID) = mediaVoiceHandler.releaseRlvaObject(objectId)
+
+    fun clearRlvaAuditLog() {
+        rlva.clearAuditLog()
+        _rlvaAuditLog.value = emptyList()
+    }
+
+    fun recordRlvaRejectedOwnerCommand(
+        objectId: UUID,
+        objectName: String,
+        ownerId: UUID,
+        rawMessage: String,
+        timestampMs: Long = clock(),
+    ) {
+        rlva.recordRejectedOwnerCommand(
+            objectId = objectId,
+            objectName = objectName,
+            ownerId = ownerId,
+            rawMessage = rawMessage,
+            timestampMs = timestampMs,
+        )
+        _rlvaAuditLog.value = rlva.auditLog()
     }
 
     fun clearRlvaRestrictions() = mediaVoiceHandler.clearRlvaRestrictions()

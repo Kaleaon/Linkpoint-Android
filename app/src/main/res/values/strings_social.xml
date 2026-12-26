@@ -1616,7 +1616,54 @@
         <item quantity="other">%1$d active restrictions</item>
     </plurals>
     <string name="social_rlva_audit_panel_subtitle_off">RLVa is OFF (opt-in via Settings)</string>
-    <string name="social_rlva_audit_panel_title">RLVa Status &amp; Audit</string>
+    <string name="social_rlva_cat_camera_vision">Camera &amp; Vision</string>
+    <string name="social_rlva_cat_camera_vision_desc" translatable="false">@camunlock, @camdistmax, @setsphere</string>
+    <string name="social_rlva_cat_chat_im">Chat &amp; IM</string>
+    <string name="social_rlva_cat_chat_im_desc" translatable="false">@sendchat, @recvchat, @sendim, @recvim, @shownames</string>
+    <string name="social_rlva_cat_movement_sit">Movement &amp; Sit</string>
+    <string name="social_rlva_cat_movement_sit_desc" translatable="false">@sit, @unsit, @fly, @alwaysrun, @sittp</string>
+    <string name="social_rlva_cat_outfit_inventory">Outfit &amp; Inventory</string>
+    <string name="social_rlva_cat_outfit_inventory_desc" translatable="false">@detach, @remoutfit, @attach, @showinv, @share</string>
+    <string name="social_rlva_cat_teleport_map">Teleport &amp; Map</string>
+    <string name="social_rlva_cat_teleport_map_desc" translatable="false">@tpto, @tplm, @tploc, @tplure, @showworldmap</string>
+    <string name="social_rlva_cat_world_environment">World &amp; Environment</string>
+    <string name="social_rlva_cat_world_environment_desc" translatable="false">@setenv, @rez, @fartouch, @showhud, @touchhud</string>
+    <string name="social_rlva_categories_title">Allowed Command Categories</string>
+    <string name="social_rlva_desc_addattach">Prevent Adding Attachments</string>
+    <string name="social_rlva_desc_addoutfit">Prevent Adding Outfit</string>
+    <string name="social_rlva_desc_alwaysrun">Always Run Locked</string>
+    <string name="social_rlva_desc_camdist">Limit Camera Distance</string>
+    <string name="social_rlva_desc_camunlock">Lock Camera</string>
+    <string name="social_rlva_desc_detach">Prevent Detach</string>
+    <string name="social_rlva_desc_fartouch">Limit Touch Distance</string>
+    <string name="social_rlva_desc_fly">Fly Locked</string>
+    <string name="social_rlva_desc_generic">Restriction Active</string>
+    <string name="social_rlva_desc_recvchat">Block Incoming Chat</string>
+    <string name="social_rlva_desc_recvim">Block Incoming IMs</string>
+    <string name="social_rlva_desc_remattach">Prevent Removing Attachments</string>
+    <string name="social_rlva_desc_remoutfit">Prevent Removing Outfit</string>
+    <string name="social_rlva_desc_rez">Block Rezzing</string>
+    <string name="social_rlva_desc_sendchat">Block Local Chat</string>
+    <string name="social_rlva_desc_sendim">Block Outgoing IMs</string>
+    <string name="social_rlva_desc_setenv">Lock Environment</string>
+    <string name="social_rlva_desc_setsphere">Vision Sphere Active</string>
+    <string name="social_rlva_desc_share">Block Sharing</string>
+    <string name="social_rlva_desc_showhud">Hide HUDs</string>
+    <string name="social_rlva_desc_showinv">Lock Inventory</string>
+    <string name="social_rlva_desc_showloc">Hide Location</string>
+    <string name="social_rlva_desc_showminimap">Hide Mini-Map</string>
+    <string name="social_rlva_desc_shownames">Hide Names</string>
+    <string name="social_rlva_desc_showworldmap">Hide World Map</string>
+    <string name="social_rlva_desc_sit">Prevent Sitting</string>
+    <string name="social_rlva_desc_sitground">Prevent Ground Sit</string>
+    <string name="social_rlva_desc_sittp">Limit Sit Distance</string>
+    <string name="social_rlva_desc_standtp">Return on Stand</string>
+    <string name="social_rlva_desc_temprun">Sprint Locked</string>
+    <string name="social_rlva_desc_touchhud">Lock HUD Touch</string>
+    <string name="social_rlva_desc_tplm">Block Landmark Teleports</string>
+    <string name="social_rlva_desc_tploc">Block Location Teleports</string>
+    <string name="social_rlva_desc_tplure">Block Teleport Lures</string>
+    <string name="social_rlva_desc_unsit">Prevent Standing</string>
     <string name="social_rlva_disable">Disable RLVa</string>
     <string name="social_rlva_emergency_clear_all">Emergency Clear All Restrictions</string>
     <string name="social_rlva_flag_always_run_locked">Always Run locked</string>
@@ -1633,14 +1680,43 @@
     <string name="social_rlva_flag_sit_locked">Sit locked</string>
     <string name="social_rlva_flag_sprint_locked">Sprint locked</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP lures blocked</string>
+    <string name="social_rlva_flag_unsit_locked">Unsit locked</string>
     <string name="social_rlva_flag_vision_sphere">Vision sphere</string>
     <string name="social_rlva_flag_world_map_locked">World Map locked</string>
     <string name="social_rlva_guard_cam_max">Cam ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Cam ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Sit ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Touch ≤ %1$s</string>
+    <string name="social_rlva_hub_subtitle_with_policy" translatable="false">%1$s · %2$s</string>
+    <string name="social_rlva_hub_title">RLVa Safety Hub</string>
+    <string name="social_rlva_last_blocked_preview">Last blocked: %1$s from %2$s</string>
+    <string name="social_rlva_log_clear">Clear Log</string>
+    <string name="social_rlva_log_empty">No RLVa commands recorded yet in this session.</string>
+    <string name="social_rlva_log_entry_meta" translatable="false">%1$s · %2$s</string>
+    <string name="social_rlva_log_owner_trusted">Owner trusted</string>
+    <string name="social_rlva_log_status_applied">Applied</string>
+    <string name="social_rlva_log_status_blocked_policy">Blocked by policy</string>
+    <string name="social_rlva_log_status_rejected_owner">Rejected owner</string>
+    <string name="social_rlva_log_trust_owner">Trust Owner</string>
     <string name="social_rlva_object_fallback">Object</string>
+    <string name="social_rlva_owner_public_furniture">Owner: Public Object · Allowed by Furniture Safe</string>
+    <string name="social_rlva_owner_self">Owner: Your Avatar</string>
+    <string name="social_rlva_owner_uuid">Owner: %1$s</string>
+    <string name="social_rlva_preset_custom">Custom</string>
+    <string name="social_rlva_preset_custom_desc">Custom category permissions. Toggle any category below to allow or block incoming commands.</string>
+    <string name="social_rlva_preset_furniture_safe">Furniture Safe</string>
+    <string name="social_rlva_preset_furniture_safe_desc">Allows public seating and furniture to run sit and movement commands while blocking teleport, outfit, inventory, chat, camera, and world overrides.</string>
+    <string name="social_rlva_preset_roleplay_relay">Roleplay Relay</string>
+    <string name="social_rlva_preset_roleplay_relay_desc">Allows your objects and trusted owners to control movement, teleports, chat, camera, and world while blocking outfit and inventory changes.</string>
+    <string name="social_rlva_preset_strict_owner_only">Strict Owner Only</string>
+    <string name="social_rlva_preset_strict_owner_only_desc">Only objects you own may run RLVa commands. All categories are enabled for your own attachments.</string>
+    <string name="social_rlva_presets_title">Trust Policy Presets</string>
+    <string name="social_rlva_release_object">Release Object</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa Restriction Active</string>
+    <string name="social_rlva_tab_active_locks">Active Locks</string>
+    <string name="social_rlva_tab_command_log">Command Log</string>
+    <string name="social_rlva_tab_trust_policies">Trust Policies</string>
+    <string name="social_rlva_view_command_log">View Command Log</string>
     <string name="social_script_caution_announcement">%1$s from %2$s, owner %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Granting Debit lets this script withdraw L$ directly from your account without asking again. Only allow objects from owners you completely trust.</string>
     <string name="social_script_caution_debit_title">Allow script to take your L$?</string>

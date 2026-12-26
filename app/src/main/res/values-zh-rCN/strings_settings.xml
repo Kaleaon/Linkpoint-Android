@@ -2306,16 +2306,17 @@
     <plurals name="settings_rlva_enabled_summary">
         <item quantity="other">已开启（%1$d 项限制）— 穿戴的物品可发出 @指令</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">隐藏生效中的限制</string>
-    <string name="settings_rlva_inspect_active_restrictions">查看生效中的限制 (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">隐藏 RLVa 安全中心</string>
     <string name="settings_rlva_mode_allow_all">允许全部</string>
     <string name="settings_rlva_mode_allow_all_desc">警告: 主人检查已禁用 —— 任何在范围中的对象都可以发布 RLVa @ commands.</string>
     <string name="settings_rlva_mode_owner_only">仅拥有者</string>
     <string name="settings_rlva_mode_owner_only_desc">只有您的avatar所拥有的对象才能执行 RLVa @ commands 。</string>
     <string name="settings_rlva_mode_trusted_owners">信任的拥有者</string>
     <string name="settings_rlva_mode_trusted_owners_desc">允许 RLVa @ commands 从您自己的对象和下面列出的可信任的拥有者 UUID 中获取命令 。</string>
+    <string name="settings_rlva_open_safety_hub">打开 RLVa 安全中心（%1$d 项生效）</string>
     <string name="settings_rlva_owner_verification_title">命令所有者验证</string>
     <string name="settings_rlva_remove_trusted_owner_cd">删除信任的拥有者 %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">信任策略：%1$s</string>
     <string name="settings_rlva_trusted_owner_add">添加</string>
     <string name="settings_rlva_trusted_owner_empty">尚未添加可信任的拥有者。 上面粘贴一个可显示对象的 UUID 。</string>
     <string name="settings_rlva_trusted_owner_invalid">输入有效的非零 UUID(例如:a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
