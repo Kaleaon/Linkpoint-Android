@@ -5389,7 +5389,10 @@ private fun LcarsSplitFrameShell(
                     }
 
                     // Split-frame body on wide screens; full-width viewport on compact phones
-                    val railHostedSubViewKey: String? = if (compactPolicy.useStartRail) {
+                    val railHostedSubViewKey: String? = if (
+                        compactPolicy.useStartRail &&
+                        state.selectedDestination in state.navLayout.wideItems
+                    ) {
                         val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
                         val activeWorldToolName by host.activeWorldToolName.collectAsStateWithLifecycle()
                         val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
