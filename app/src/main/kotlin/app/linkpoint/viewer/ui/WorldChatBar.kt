@@ -137,7 +137,6 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
@@ -3409,8 +3408,8 @@ private fun NearbyChatOverlayStrip(
                 Modifier
             } else {
                 when (look.worldChatChrome.toastChromeStyle) {
-                    NearbyChatToastChromeStyle.BEVEL_3D ->
-                        Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
+                    // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
+                    NearbyChatToastChromeStyle.BEVEL_3D -> Modifier
 
                     NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
                         Modifier.roundedTactileBevel(
@@ -3508,7 +3507,7 @@ private fun NearbyChatOverlayStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = if (isMacAquaGel) Color.Transparent else pillContainerColor,
+                containerColor = if (isMacAquaGel || isPspXmbFrostedToast) Color.Transparent else pillContainerColor,
                 contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
@@ -3517,6 +3516,7 @@ private fun NearbyChatOverlayStrip(
                 applySurfaceTreatment = resolveNearbyChatToastApplySurfaceTreatment(
                     navChrome = pack.navChrome,
                     toastChromeStyle = look.worldChatChrome.toastChromeStyle,
+                    glassEnabled = glassEnabled,
                 ),
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)

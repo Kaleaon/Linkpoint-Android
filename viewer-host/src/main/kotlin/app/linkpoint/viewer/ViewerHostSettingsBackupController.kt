@@ -57,6 +57,7 @@ class ViewerHostSettingsBackupController(
         host.customTheme.value = CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson)
         host.layout.value = resolvedLayoutKey
         val reloadedLayout = host.layoutPackController.reloadFromStore(resolvedLayoutKey, resolvedPalette)
+        host.inventoryPaneCoordinator.disposeAllSecondaryPanes()
         host.zenModeActive.value = reloadedLayout.zen
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
@@ -294,9 +295,12 @@ class ViewerHostSettingsBackupController(
         host.rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(activeGridScope)
         host.rlvaTrustedOwners.value = reloadedRlvaOwners
+        val reloadedRlvaPolicy = prefs.loadRlvaTrustPolicy(activeGridScope)
+        host.rlvaTrustPolicy.value = reloadedRlvaPolicy
         host.session.setRlvaEnabled(prefs.rlvaEnabled)
         host.session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         host.session.setRlvaTrustedOwners(reloadedRlvaOwners)
+        host.session.setRlvaTrustPolicy(reloadedRlvaPolicy)
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)

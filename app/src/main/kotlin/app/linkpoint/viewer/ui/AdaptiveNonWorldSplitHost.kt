@@ -72,53 +72,27 @@ import java.util.Locale
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
-internal const val PORTRAIT_STACKED_IME_FOCUSED_WEIGHT = 0.64f
-internal const val PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT = 0.36f
 internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
 internal const val PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP = 180f
 internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
 
-internal data class SplitPaneWeights(
-    val primaryWeight: Float,
-    val secondaryWeight: Float,
-)
-
 /**
- * Resolves live primary/secondary pane weights for [NonWorldSplitHost].
- *
- * When [SplitCockpitMode.PORTRAIT_STACKED] and the soft keyboard (IME) are both active, vertical
- * allocation temporarily shifts in favor of the focused pane so text inputs and action buttons
- * remain unobstructed above the keyboard without altering structural [LocalWindowLayoutClass].
+ * Resolves live primary/secondary pane weights for [NonWorldSplitHost] by delegating to the
+ * shared [resolveSplitPaneWeights] resolver.
  */
 internal fun resolveNonWorldSplitWeights(
     splitMode: SplitCockpitMode,
     imeVisible: Boolean,
     primaryFocused: Boolean,
     secondaryFocused: Boolean,
-): SplitPaneWeights {
-    if (splitMode != SplitCockpitMode.PORTRAIT_STACKED || !imeVisible) {
-        return SplitPaneWeights(
-            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
-        )
-    }
-    return when {
-        secondaryFocused -> SplitPaneWeights(
-            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
-            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
-        )
-
-        primaryFocused -> SplitPaneWeights(
-            primaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
-            secondaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
-        )
-
-        else -> SplitPaneWeights(
-            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
-            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
-        )
-    }
-}
+): SplitPaneWeights = resolveSplitPaneWeights(
+    splitMode = splitMode,
+    imeVisible = imeVisible,
+    primaryFocused = primaryFocused,
+    secondaryFocused = secondaryFocused,
+    defaultPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+    defaultSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+)
 
 /** Display mode for the persistent Radar and Map side pane on non-detail destinations. */
 enum class PersistentSidePaneMode {
@@ -1301,6 +1275,7 @@ internal fun PersistentRadarMapPane(
                             .fillMaxWidth(),
                     ) {
                         val contentPadding = if (compactChrome) 6.dp else 8.dp
+                        val useScrollableHorizontalMap = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
                         if (shouldStackPersistentBothHorizontally(
                                 availableWidthDp = maxWidth.value,
                                 availableHeightDp = maxHeight.value,
@@ -1331,6 +1306,13 @@ internal fun PersistentRadarMapPane(
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .testTag("persistent_pane_map_section")
+                                        .then(
+                                            if (useScrollableHorizontalMap) {
+                                                Modifier.verticalScroll(rememberScrollState())
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .padding(contentPadding),
                                     contentAlignment = Alignment.TopCenter,
                                 ) {
