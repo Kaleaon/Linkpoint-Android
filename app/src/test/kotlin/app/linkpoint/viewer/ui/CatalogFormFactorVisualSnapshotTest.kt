@@ -123,6 +123,13 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "mcp_agent",
         "performance_deck",
         "outfits",
+        "auto_replace_settings",
+        "cache",
+        "experiences",
+        "group_detail",
+        "login",
+        "offline_grid",
+        "transactions",
     )
 
     val ACCESSIBILITY_AND_DENSITY_BUCKETS: List<String> = listOf(
@@ -168,15 +175,14 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     override val expectedSnapshotFileNames: List<String>
         get() = buildList {
-            val representativeSet = REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
             for (entry in CatalogScreenRegistry.CATALOG_ENTRIES) {
                 for (bucket in ALL_FULL_CATALOG_BUCKETS) {
                     add(snapshotFileName(screenId = entry.id, bucket = bucket))
                 }
-                if (entry.id in representativeSet) {
-                    for (bucket in ACCESSIBILITY_AND_DENSITY_BUCKETS) {
-                        add(snapshotFileName(screenId = entry.id, bucket = bucket))
-                    }
+            }
+            for (screenId in REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS) {
+                for (bucket in ACCESSIBILITY_AND_DENSITY_BUCKETS) {
+                    add(snapshotFileName(screenId = screenId, bucket = bucket))
                 }
             }
         }
