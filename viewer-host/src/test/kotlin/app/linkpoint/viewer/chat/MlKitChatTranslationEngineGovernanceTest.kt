@@ -308,7 +308,7 @@ class MlKitChatTranslationEngineGovernanceTest {
     }
 
     @Test
-    fun identifyLanguageReturnsNullWithoutInitializingClientWhenPlayServicesUnavailable() = runTest {
+    fun languageDetectionReportsTranslationErrorWithoutClientWhenPlayServicesUnavailable() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val backend = FakeRemoteModelBackend(initialModels = setOf("en", "es"))
         var identifierCreated = false
@@ -325,7 +325,7 @@ class MlKitChatTranslationEngineGovernanceTest {
         )
 
         val detected = engine.identifyLanguage("Hola mundo")
-        val skipped = engine.translate(
+        val unavailable = engine.translate(
             text = "Hola mundo",
             targetLanguage = "en",
             sourceLanguageHint = null,
@@ -339,7 +339,13 @@ class MlKitChatTranslationEngineGovernanceTest {
 
         assertNull(detected)
         assertFalse(identifierCreated)
-        assertEquals(TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE), skipped)
+        assertEquals(
+            TranslationResult.Error(
+                message = ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE.defaultMessage,
+                kind = TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE,
+            ),
+            unavailable,
+        )
         assertTrue(translatedWithHint is TranslationResult.Translated)
         assertEquals("[es->en] Hola mundo", (translatedWithHint as TranslationResult.Translated).translatedText)
     }
@@ -413,9 +419,45 @@ class MlKitChatTranslationEngineGovernanceTest {
         )
 
         val detected = engine.identifyLanguage("Hola mundo")
+        val unavailable = engine.translate("Hola mundo", targetLanguage = "en")
         engine.close()
 
         assertNull(detected)
+        assertEquals(
+            TranslationResult.Error(
+                message = ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE.defaultMessage,
+                kind = TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE,
+            ),
+            unavailable,
+        )
         assertEquals(0, identifyCalls)
+    }
+
+    @Test
+    fun genuinelyUndeterminedLanguageStillSkipsAndDoesNotReportUnavailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fakeIdentifier = Proxy.newProxyInstance(
+            LanguageIdentifier::class.java.classLoader,
+            arrayOf(LanguageIdentifier::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "identifyLanguage" -> ImmediateSuccessTask(LanguageIdentifier.UNDETERMINED_LANGUAGE_TAG)
+                else -> null
+            }
+        } as LanguageIdentifier
+        val engine = MlKitChatTranslationEngine(
+            context = ContextWrapper(null),
+            ioDispatcher = dispatcher,
+            remoteModelBackend = FakeRemoteModelBackend(),
+            gmsAvailabilityChecker = GmsAvailabilityChecker { true },
+            languageIdentifierFactory = { fakeIdentifier },
+            languageIdModuleAvailabilityChecker = { _, _ -> true },
+        )
+
+        assertEquals(
+            TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE),
+            engine.translate("Hola mundo", targetLanguage = "en"),
+        )
+        engine.close()
     }
 }

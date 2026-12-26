@@ -608,7 +608,7 @@ object StudioPlanCodec {
             ?: throw StudioPlanParseException(StudioPlanParseFailure.InvalidLocalTextureId)
         val name = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Texture" }
         val encoded = obj["imageBytesBase64"]?.jsonPrimitive?.content.orEmpty()
-        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.Default.decode(encoded)
+        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded)
         return StudioPlanLocalTexture(localTextureId = id, name = name, imageBytes = bytes)
     }
 

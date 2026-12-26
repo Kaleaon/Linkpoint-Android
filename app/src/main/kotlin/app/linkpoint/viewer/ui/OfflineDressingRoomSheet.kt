@@ -592,11 +592,12 @@ private fun DressingRoomStatusBanners(
         }
 
         audit != null && audit.hasMissingAssets -> {
+            val missingGeometryCount = audit.missingMeshes + audit.missingSculpts
             val missingTexturesCount = audit.missingTextures + audit.missingMaterials
             val missingMeshesLabel = pluralStringResource(
                 R.plurals.offline_dressing_room_missing_meshes,
-                audit.missingMeshes,
-                audit.missingMeshes,
+                missingGeometryCount,
+                missingGeometryCount,
             )
             val missingTexturesLabel = pluralStringResource(
                 R.plurals.offline_dressing_room_missing_textures,

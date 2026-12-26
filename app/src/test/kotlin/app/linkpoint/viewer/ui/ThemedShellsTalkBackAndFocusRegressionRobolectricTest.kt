@@ -96,9 +96,11 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         onSelectDestination = onSelect,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
-        railItems = railItems,
-        compactItems = compactItems,
-        compactPivotItems = compactPivotItems,
+        navLayout = NavigationLayoutProjection(
+            compactItems = compactItems,
+            wideItems = railItems,
+            pivotItems = compactPivotItems,
+        ),
     )
 
     @Test
