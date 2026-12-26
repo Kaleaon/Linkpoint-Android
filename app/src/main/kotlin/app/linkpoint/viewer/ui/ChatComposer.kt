@@ -44,12 +44,10 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
+import app.linkpoint.viewer.ui.components.rememberChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
-import app.linkpoint.viewer.ui.components.resolveStargateChromeFramingSpec
-import app.linkpoint.viewer.ui.components.stargateChromeSurfaceFrame
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -212,49 +210,29 @@ internal fun Composer(
     } else {
         null
     }
-    val stargateBarChrome = resolveStargateChromeFramingSpec(
+    val barChrome = resolveChromeSurfaceFramingSpec(
         pack = pack,
         colorScheme = cs,
         containerColor = composerContainerColor,
         border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
     )
-    val composerBarModifier = when {
-        isPipBoy ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .pipBoyCornerBrackets(
-                    color = resolvePipBoyTacticalAccentColor(
-                        accentColor = cs.primary,
-                        surfaceBackground = composerContainerColor,
-                    ),
-                )
-                .testTag("chat_composer_bar")
-
-        stargateBarChrome.isStargateFrame ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .stargateChromeSurfaceFrame(
-                    pack = pack,
-                    colorScheme = cs,
-                    containerColor = composerContainerColor,
-                    chamferSize = stargateBarChrome.chamferSize,
-                )
-                .testTag("chat_composer_bar")
-
-        else ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .testTag("chat_composer_bar")
-    }
+    val composerBarModifier = Modifier
+        .fillMaxWidth()
+        .shellOverlayBottomPadding()
+        .rememberChromeSurfaceFrame(
+            pack = pack,
+            colorScheme = cs,
+            containerColor = composerContainerColor,
+            chamferSize = barChrome.chamferSize,
+            includePipBoyBrackets = isPipBoy,
+        )
+        .testTag("chat_composer_bar")
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = composerContainerColor,
-        border = stargateBarChrome.surfaceBorder,
+        border = barChrome.surfaceBorder,
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {
@@ -263,7 +241,7 @@ internal fun Composer(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ThemedHorizontalDivider(
-                color = stargateBarChrome.tacticalColors?.divider ?: Color.Unspecified,
+                color = barChrome.stargateTacticalColors?.divider ?: Color.Unspecified,
             )
             Column(
                 modifier = Modifier
