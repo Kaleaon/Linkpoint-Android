@@ -602,22 +602,14 @@ fun SnapshotPreviewSheet(
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",
     ) {
-        val isBottomSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (isBottomSheet) {
-                        Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                    } else {
-                        Modifier
-                    },
-                )
-                .testTag("snapshot_preview_sheet")
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        val isBottomSheet = adaptiveSpec.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
+        val twoColumn = adaptiveSpec.twoColumn
+        val sectionSpacing = LocalLinkpointDensity.current.sectionSpacing
+        val cardPadding = LocalLinkpointDensity.current.cardPadding
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+
+        val headerContent: @Composable () -> Unit = {
             // Header: title + Retake + Close
             SnapshotPreviewHeader(
                 sheetTitle = sheetTitle,
@@ -636,7 +628,9 @@ fun SnapshotPreviewSheet(
                     }
                 },
             )
+        }
 
+        val previewImageContent: @Composable () -> Unit = {
             // 1. Framed Preview Image + Crop/Fit corner toggle + resolution caption
             val previewLocalW = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localW
             val previewLocalH = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localH
@@ -670,7 +664,9 @@ fun SnapshotPreviewSheet(
                     }
                 },
             )
+        }
 
+        val controlsContent: @Composable () -> Unit = {
             // 2. Destination Selector Chips (Profile Feed, Postcard, Inventory, Device)
             SnapshotPreviewDestinationRow(
                 selectedDestination = selectedDestination,
@@ -1127,6 +1123,65 @@ fun SnapshotPreviewSheet(
                         )
                     }
                 }
+            }
+        }
+
+        val sheetContainerModifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isBottomSheet) {
+                    Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                } else {
+                    Modifier
+                },
+            )
+            .testTag("snapshot_preview_sheet")
+
+        if (twoColumn) {
+            Column(
+                modifier = sheetContainerModifier
+                    .padding(horizontal = sectionSpacing, vertical = cardPadding),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                headerContent()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .testTag("snapshot_preview_two_column_row"),
+                    horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("snapshot_preview_preview_pane"),
+                        verticalArrangement = Arrangement.spacedBy(listSpacing),
+                    ) {
+                        previewImageContent()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("snapshot_preview_controls_pane"),
+                        verticalArrangement = Arrangement.spacedBy(listSpacing),
+                    ) {
+                        controlsContent()
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = sheetContainerModifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = sectionSpacing, vertical = cardPadding),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                headerContent()
+                previewImageContent()
+                controlsContent()
             }
         }
     }

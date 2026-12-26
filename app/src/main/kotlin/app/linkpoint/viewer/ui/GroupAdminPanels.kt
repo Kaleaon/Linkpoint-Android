@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -1015,6 +1016,7 @@ internal fun RoleEditorDialog(
         onDismissRequest = onDismiss,
         canDismiss = !hasUnsavedChanges,
         onDismissBlocked = { showDiscardConfirm = true },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -1833,6 +1835,7 @@ internal fun EditGroupInfoDialog(
         onDismissRequest = onDismiss,
         canDismiss = !hasUnsavedChanges,
         onDismissBlocked = { showDiscardConfirm = true },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -2081,6 +2084,7 @@ internal fun CreateGroupDialog(
                 showDiscardConfirm = true
             }
         },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
