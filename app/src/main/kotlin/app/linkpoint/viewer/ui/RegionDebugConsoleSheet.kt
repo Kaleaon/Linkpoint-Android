@@ -1,0 +1,545 @@
+package app.linkpoint.viewer.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.RegionDebugConsoleCapability
+import app.linkpoint.core.model.RegionDebugConsoleEntry
+import app.linkpoint.core.model.RegionDebugConsoleEntryKind
+import app.linkpoint.core.model.RegionDebugConsoleState
+import app.linkpoint.core.net.Caps
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.util.Locale
+
+internal val REGION_DEBUG_QUICK_COMMANDS: List<String> = listOf(
+    "help",
+    "get region_info",
+    "get top_scripts",
+    "get top_colliders",
+)
+
+internal fun resolveActiveSimConsoleCapability(caps: Map<String, String>): RegionDebugConsoleCapability = when {
+    !caps[Caps.CAP_SIM_CONSOLE_ASYNC].isNullOrBlank() -> RegionDebugConsoleCapability.SIM_CONSOLE_ASYNC
+    !caps[Caps.CAP_SIM_CONSOLE].isNullOrBlank() -> RegionDebugConsoleCapability.SIM_CONSOLE
+    else -> RegionDebugConsoleCapability.NONE
+}
+
+internal fun formatRegionDebugConsoleTimestamp(
+    timestampMs: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String = LocaleFormatters.formatLocalizedTime(
+    timestampMs = timestampMs,
+    zoneId = zoneId,
+    locale = locale,
+)
+
+internal fun formatRegionDebugConsoleCopyPayload(
+    entries: List<RegionDebugConsoleEntry>,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String = entries.joinToString("\n") { entry ->
+    val ts = formatRegionDebugConsoleTimestamp(entry.timestampMs, zoneId, locale)
+    when (entry.kind) {
+        RegionDebugConsoleEntryKind.COMMAND -> "$ts > ${entry.text}"
+        RegionDebugConsoleEntryKind.RESPONSE -> entry.text
+        RegionDebugConsoleEntryKind.ERROR -> "[$ts] ERROR: ${entry.text}"
+        RegionDebugConsoleEntryKind.REGION_DIVIDER -> "--- Entered ${entry.text} ---"
+    }
+}
+
+/**
+ * Full-height mobile Region Debug Console sheet bound to [ViewerHost.session].
+ *
+ * Reachable from both `EstateDebugTabContent` and `DeveloperSettingsScreen`, sharing a single
+ * bounded, region-scoped transcript and command history on `ViewerSession`.
+ */
+@Composable
+fun RegionDebugConsoleHostSheet(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    onCopyText: ((String) -> Unit)? = null,
+) {
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val caps by host.session.capabilities.collectAsStateWithLifecycle()
+    val consoleState by host.session.regionDebugConsoleState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val canManageEstate = host.session.canManageEstate(region)
+    val activeCapability = remember(caps) { resolveActiveSimConsoleCapability(caps) }
+
+    RegionDebugConsoleSheet(
+        state = consoleState,
+        regionName = region?.name ?: consoleState.regionName,
+        isConnected = isConnected,
+        canManageEstate = canManageEstate,
+        capability = activeCapability,
+        onSendCommand = { command ->
+            scope.launch {
+                val _ = host.session.sendRegionDebugConsoleCommand(command)
+            }
+        },
+        onClear = { host.session.clearRegionDebugConsole() },
+        onDismiss = onDismiss,
+        onCopyText = onCopyText,
+    )
+}
+
+/**
+ * Interactive Region Debug Console modal sheet modeled on desktop `LLFloaterRegionDebugConsole`
+ * and Linkpoint's `ScriptDebugConsoleSheet`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RegionDebugConsoleSheet(
+    state: RegionDebugConsoleState,
+    regionName: String?,
+    isConnected: Boolean,
+    canManageEstate: Boolean,
+    capability: RegionDebugConsoleCapability,
+    onSendCommand: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onCopyText: ((String) -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+
+    val canSubmit = isConnected && canManageEstate && capability != RegionDebugConsoleCapability.NONE
+    val unavailableReason: String? = when {
+        !isConnected -> stringResource(R.string.region_debug_console_unavailable_disconnected)
+        !canManageEstate -> stringResource(R.string.region_debug_console_unavailable_permissions)
+        capability == RegionDebugConsoleCapability.NONE -> stringResource(R.string.region_debug_console_unavailable_capability)
+        else -> null
+    }
+
+    val regionLabel = regionName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.region_debug_console_unknown_region)
+    val capabilityLabel = capability.capabilityName ?: stringResource(R.string.region_debug_console_capability_unavailable)
+    val subtitleText = stringResource(R.string.region_debug_console_subtitle_format, regionLabel, capabilityLabel)
+
+    var commandInput by remember { mutableStateOf("") }
+    var historyIndex by remember(state.commandHistory.size) { mutableIntStateOf(state.commandHistory.size) }
+    var copiedFeedback by remember { mutableStateOf(false) }
+
+    AccessibleAutoDismissEffect(
+        key = copiedFeedback,
+        active = copiedFeedback,
+        baseTimeoutMs = 2_000L,
+        containsText = true,
+        containsControls = false,
+        onDismiss = { copiedFeedback = false },
+    )
+
+    LaunchedEffect(state.entries.size) {
+        if (state.entries.isNotEmpty()) {
+            listState.animateScrollToItem(state.entries.lastIndex)
+        }
+    }
+
+    val copyToClipboard: (String) -> Unit = { payload ->
+        if (onCopyText != null) {
+            onCopyText(payload)
+        } else {
+            val cm = context.getSystemService(ClipboardManager::class.java)
+            cm?.setPrimaryClip(
+                ClipData.newPlainText(
+                    context.getString(R.string.region_debug_console_clipboard_label),
+                    payload,
+                ),
+            )
+        }
+        copiedFeedback = true
+    }
+
+    val submitCommand: () -> Unit = {
+        val trimmed = commandInput.trim()
+        if (canSubmit && trimmed.isNotEmpty()) {
+            onSendCommand(trimmed)
+            commandInput = ""
+            historyIndex = state.commandHistory.size + 1
+        }
+    }
+
+    val monoStyle = MaterialTheme.typography.bodySmall.copy(
+        fontFamily = look.monoFontFamily,
+    )
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.region_debug_console_title),
+        subtitle = subtitleText,
+        sheetState = sheetState,
+        onClose = onDismiss,
+        closeTestTag = "region_debug_console_close_button",
+        scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("region_debug_console_sheet"),
+        headerActions = {
+            val stateTokens = rememberThemedControlStateTokens()
+            val hasEntries = state.entries.isNotEmpty()
+            ThemedIconButton(
+                onClick = { copyToClipboard(formatRegionDebugConsoleCopyPayload(state.entries)) },
+                enabled = hasEntries,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("region_debug_console_copy_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Copy,
+                    contentDescription = stringResource(R.string.region_debug_console_copy_cd),
+                    tint = if (hasEntries) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                )
+            }
+            ThemedIconButton(
+                onClick = onClear,
+                enabled = hasEntries,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("region_debug_console_clear_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.ClearCache,
+                    contentDescription = stringResource(R.string.region_debug_console_clear_cd),
+                    tint = if (hasEntries) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                )
+            }
+        },
+        footer = {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val hasHistory = canSubmit && state.commandHistory.isNotEmpty()
+                val stateTokens = rememberThemedControlStateTokens()
+                ThemedIconButton(
+                    onClick = {
+                        if (state.commandHistory.isNotEmpty()) {
+                            val nextIdx = (historyIndex - 1).coerceAtLeast(0)
+                            historyIndex = nextIdx
+                            commandInput = state.commandHistory[nextIdx]
+                        }
+                    },
+                    enabled = hasHistory,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("region_debug_console_history_prev"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                        contentDescription = stringResource(R.string.region_debug_console_history_prev_cd),
+                        tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = {
+                        if (state.commandHistory.isNotEmpty()) {
+                            val nextIdx = (historyIndex + 1).coerceAtMost(state.commandHistory.size)
+                            historyIndex = nextIdx
+                            commandInput = if (nextIdx < state.commandHistory.size) {
+                                state.commandHistory[nextIdx]
+                            } else {
+                                ""
+                            }
+                        }
+                    },
+                    enabled = hasHistory,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("region_debug_console_history_next"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = stringResource(R.string.region_debug_console_history_next_cd),
+                        tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    )
+                }
+                ThemedTextField(
+                    value = commandInput,
+                    onValueChange = { commandInput = it },
+                    enabled = canSubmit,
+                    singleLine = true,
+                    textStyle = monoStyle.copy(color = cs.onSurface),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.region_debug_console_input_placeholder),
+                            style = monoStyle,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Send,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSend = { submitCommand() },
+                    ),
+                    accessibilityLabel = stringResource(R.string.region_debug_console_input_cd),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("region_debug_console_input"),
+                )
+                ThemedButton(
+                    onClick = submitCommand,
+                    enabled = canSubmit && commandInput.isNotBlank(),
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("region_debug_console_send_button"),
+                ) {
+                    Text(stringResource(R.string.region_debug_console_send))
+                }
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = true),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            if (unavailableReason != null) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("region_debug_console_unavailable_banner"),
+                ) {
+                    Text(
+                        text = unavailableReason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(density.cardPadding),
+                    )
+                }
+            }
+
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("region_debug_console_quick_chips"),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(REGION_DEBUG_QUICK_COMMANDS, key = { it }) { cmd ->
+                    val chipCd = stringResource(R.string.region_debug_console_quick_chip_cd, cmd)
+                    ThemedButton(
+                        onClick = {
+                            commandInput = cmd
+                            historyIndex = state.commandHistory.size
+                        },
+                        enabled = canSubmit,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = chipCd }
+                            .testTag("region_debug_console_chip_${cmd.replace(' ', '_')}"),
+                    ) {
+                        Text(
+                            text = cmd,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = look.monoFontFamily),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            if (copiedFeedback) {
+                Text(
+                    text = stringResource(R.string.region_debug_console_copied_feedback),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = lp.ok,
+                    modifier = Modifier.testTag("region_debug_console_copied_feedback"),
+                )
+            }
+
+            ThemedSurface(
+                containerColor = cs.surfaceContainerLowest,
+                borderColor = cs.outlineVariant,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = true)
+                    .heightIn(min = 220.dp)
+                    .testTag("region_debug_console_transcript"),
+            ) {
+                SelectionContainer {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(density.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        if (state.entries.isEmpty()) {
+                            item(key = "region_debug_console_empty") {
+                                Text(
+                                    text = stringResource(R.string.region_debug_console_empty_hint),
+                                    style = monoStyle,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("region_debug_console_empty_state"),
+                                )
+                            }
+                        } else {
+                            items(state.entries, key = { it.id }) { entry ->
+                                val ts = remember(entry.timestampMs, activeLocaleTags) {
+                                    formatRegionDebugConsoleTimestamp(entry.timestampMs)
+                                }
+                                when (entry.kind) {
+                                    RegionDebugConsoleEntryKind.COMMAND -> {
+                                        val promptLine = buildAnnotatedString {
+                                            withStyle(SpanStyle(color = cs.onSurfaceVariant)) {
+                                                append(ts)
+                                            }
+                                            append(" ")
+                                            withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.Medium)) {
+                                                append(">")
+                                            }
+                                            append(" ")
+                                            withStyle(SpanStyle(color = cs.onSurface)) {
+                                                append(entry.text)
+                                            }
+                                        }
+                                        Text(
+                                            text = promptLine,
+                                            style = monoStyle,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = density.microSpacing)
+                                                .testTag("region_debug_console_entry_${entry.id}"),
+                                        )
+                                    }
+
+                                    RegionDebugConsoleEntryKind.RESPONSE -> {
+                                        Text(
+                                            text = entry.text,
+                                            style = monoStyle,
+                                            color = cs.onSurface,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("region_debug_console_entry_${entry.id}"),
+                                        )
+                                    }
+
+                                    RegionDebugConsoleEntryKind.ERROR -> {
+                                        Text(
+                                            text = entry.text,
+                                            style = monoStyle,
+                                            color = cs.error,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("region_debug_console_entry_${entry.id}"),
+                                        )
+                                    }
+
+                                    RegionDebugConsoleEntryKind.REGION_DIVIDER -> {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = density.compactSpacing)
+                                                .testTag("region_debug_console_entry_${entry.id}"),
+                                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                        ) {
+                                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.region_debug_console_region_divider,
+                                                    entry.text,
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = look.monoFontFamily,
+                                                ),
+                                                color = cs.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
