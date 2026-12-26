@@ -625,6 +625,16 @@ class SceneStore(
         version++
     }
 
+    /** Insert or replace a client-only local object (e.g. Local Mesh placeholder) and bump [version]. */
+    fun putObjectLocal(obj: SimObject) {
+        val prev = objects.put(obj.localId, obj)
+        onObjectReplaced(prev, obj)
+        recordMediaAndWaterDirty(prev, obj)
+        if (isLightRelevantReplacement(prev, obj)) lightVersion++
+        bumpStructuralVersion()
+        version++
+    }
+
     /** Apply an optimistic local edit (shape, texture entry, flags, transform) to [localId] and bump [version]. */
     fun updateObjectLocal(localId: Long, transform: (SimObject) -> SimObject) {
         var prev: SimObject? = null

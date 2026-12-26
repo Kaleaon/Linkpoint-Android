@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.scene.LocalMeshRegistry
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
@@ -168,6 +169,81 @@ internal fun BuildStudioShapeTab(
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
     val sculptPickerTitle = stringResource(R.string.world_build_studio_sculpt_map_picker_title)
     val sculptUpdatedMsg = stringResource(R.string.world_build_studio_sculpt_status_updated)
+    var showLocalMeshManager by remember(selectedObject.localId) { mutableStateOf(false) }
+    val hasLocalMeshOverride = (selectedObject.sculpt?.assetId ?: sculptInfo?.assetId)?.let(
+        LocalMeshRegistry::isLocalMeshId,
+    ) == true
+
+    if (host != null) {
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_shape_local_mesh_card"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_local_mesh_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = if (hasLocalMeshOverride) {
+                        stringResource(R.string.world_local_mesh_override_active_hint)
+                    } else {
+                        stringResource(R.string.world_local_mesh_entry_hint)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedButton(
+                        onClick = { showLocalMeshManager = true },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_shape_open_local_mesh_button"),
+                    ) {
+                        Text(text = stringResource(R.string.world_local_mesh_open_action))
+                    }
+                    if (hasLocalMeshOverride) {
+                        ThemedButton(
+                            onClick = {
+                                if (host.localMeshController.clearLocalMeshOverride(selectedObject.localId)) {
+                                    onStatus(
+                                        resources.getString(R.string.world_local_mesh_cleared_status),
+                                        false,
+                                    )
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_shape_clear_local_mesh_button"),
+                        ) {
+                            Text(text = stringResource(R.string.world_local_mesh_clear_action))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLocalMeshManager && host != null) {
+        LocalMeshManagerSheet(
+            host = host,
+            onDismiss = { showLocalMeshManager = false },
+            initialTargetMode = LocalMeshTargetMode.SELECTED_PRIM,
+            initialTargetLocalId = selectedObject.localId,
+        )
+    }
 
     if (isMeshObject) {
         ThemedCard(

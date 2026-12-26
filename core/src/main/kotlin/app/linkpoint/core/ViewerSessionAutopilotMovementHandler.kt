@@ -613,6 +613,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 } else {
                     clearLocalTextures()
                 }
+                val _ = clearLocalMeshes()
                 rlvaSharedEffectsChannel?.close()
                 rlvaSharedEffectsChannel = null
                 val drainedSessionJobs = drainSessionJobs()

@@ -1613,6 +1613,9 @@ private fun ColumnScope.LoginStatusBanners(
         is PendingInboundUpload.LocalPbrMaterialPromotion ->
             stringResource(R.string.upload_pbr_pack_banner, upload.displayName)
 
+        is PendingInboundUpload.LocalMeshPromotion ->
+            stringResource(R.string.world_local_mesh_promotion_banner, upload.displayName)
+
         null -> when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->

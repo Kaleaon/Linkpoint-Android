@@ -3756,9 +3756,13 @@ class WorldRenderer(
     internal fun drainPendingBudget() = diagnosticsDelegate.drainPendingBudget()
     internal val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
     internal val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+    internal val pendingMeshEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    internal val pendingLocalMeshEviction = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun evictTextures(ids: Collection<UUID>) = diagnosticsDelegate.evictTextures(ids)
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()
+    override fun evictMeshes(ids: Collection<UUID>) = diagnosticsDelegate.evictMeshes(ids)
+    override fun evictLocalMeshes() = diagnosticsDelegate.evictLocalMeshes()
     internal fun drainPendingGpuCacheFlush() = diagnosticsDelegate.drainPendingGpuCacheFlush()
     internal fun evictInactiveCachesOnRegionChange() = diagnosticsDelegate.evictInactiveCachesOnRegionChange()
     internal fun collectActiveTextureIds(): Set<UUID> = diagnosticsDelegate.collectActiveTextureIds()

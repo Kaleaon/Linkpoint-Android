@@ -55,6 +55,7 @@ class MeshFetcher(
     maxMetadataEntries: Int = DEFAULT_MAX_METADATA_ENTRIES,
     retryAfterMs: Long = 30_000L,
     clock: () -> Long = System::currentTimeMillis,
+    private val localMeshResolver: (UUID, String) -> LlMesh.Decoded? = { _, _ -> null },
 ) {
     private val decodeGate = DynamicConcurrencyGate(maxDecodeConcurrent)
     private val priorityDecodeGate = DynamicConcurrencyGate(maxPriorityDecodeConcurrent)
@@ -433,6 +434,9 @@ class MeshFetcher(
     ): LlMesh.Decoded? {
         if (isNullUuid(id)) return null
         val normalizedLod = normalizeLod(preferredLod)
+        if (LocalMeshRegistry.isLocalMeshId(id)) {
+            return localMeshResolver(id, normalizedLod)
+        }
         val key = id to normalizedLod
         val done = decoded[key]
         if (done != null) {
@@ -476,10 +480,14 @@ class MeshFetcher(
         forceRetry: Boolean = false,
     ): Deferred<Result<LlMesh.Decoded>>? {
         if (isNullUuid(id)) return null
+        val normalizedLod = normalizeLod(preferredLod)
+        if (LocalMeshRegistry.isLocalMeshId(id)) {
+            val localDecoded = localMeshResolver(id, normalizedLod) ?: return null
+            return CompletableDeferred(Result.success(localDecoded))
+        }
         val reqGen = generation.get()
         val downloadGen = downloads.currentGeneration()
         val expectedDirGen = diskCache?.dirGeneration()
-        val normalizedLod = normalizeLod(preferredLod)
         val key = id to normalizedLod
         decoded[key]?.let { existing ->
             if (existing.isCancelled) {
@@ -541,7 +549,7 @@ class MeshFetcher(
     }
 
     fun failure(id: UUID): Throwable? {
-        if (isNullUuid(id)) return null
+        if (isNullUuid(id) || LocalMeshRegistry.isLocalMeshId(id)) return null
         return decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }
             ?: decodeFailures.firstMatching { it.first == id }
             ?: downloads.failure(id)
@@ -859,6 +867,7 @@ class MeshFetcher(
             maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
             maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
             maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+            localMeshResolver: (UUID, String) -> LlMesh.Decoded? = { _, _ -> null },
         ): MeshFetcher = MeshFetcher(
             http = http,
             scope = scope,
@@ -873,6 +882,7 @@ class MeshFetcher(
             maxPriorityDecodeConcurrent = tier.meshMaxPriorityDecodeConcurrent,
             maxResponseBytes = tier.meshMaxResponseBytes,
             maxInflatedBytes = tier.meshMaxInflatedBytes,
+            localMeshResolver = localMeshResolver,
         )
 
         /** Estimate JVM heap footprint of a decoded LLMesh (faces + optional rig skin arrays). */
