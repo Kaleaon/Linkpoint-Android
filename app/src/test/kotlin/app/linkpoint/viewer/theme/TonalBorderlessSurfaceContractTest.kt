@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChromeElevation
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.modalChromeTokens
@@ -13,20 +15,33 @@ import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
+import app.linkpoint.viewer.ui.components.resolveLinkpointInlineTextFieldBorder
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
+import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarContainerBorder
+import app.linkpoint.viewer.ui.components.resolveSliderNumericValueChipBorder
+import app.linkpoint.viewer.ui.components.resolveSliderResetButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerColors
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.resolveAutopilotStripBorder
+import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveDesktopBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
 import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
 import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
 import app.linkpoint.viewer.ui.resolvePaletteRowBorder
+import app.linkpoint.viewer.ui.resolvePhototoolsDofStatusRowBorder
+import app.linkpoint.viewer.ui.resolvePhototoolsVideoTimerBorder
 import app.linkpoint.viewer.ui.resolvePresetGroupCardBorder
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
+import app.linkpoint.viewer.ui.resolveWorldActionTileBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarTonalElevation
@@ -692,5 +707,254 @@ class TonalBorderlessSurfaceContractTest {
                 suppressTonalElevation = pipBoyStyle.suppressTonalElevation,
             ),
         )
+    }
+
+    @Test
+    fun worldAndDesktopOverlayControlsAreBorderlessForTonalAndPreserveBordersForNonTonalPacks() {
+        val palette = Palettes.byKey("material_design")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+
+            val floaterPopoverBorder = resolveFloaterGeometryPopoverBorder(resolved)
+            val videoTimerIdleBorder = resolvePhototoolsVideoTimerBorder(resolved, cs.outlineVariant)
+            val videoTimerRecordingBorder = resolvePhototoolsVideoTimerBorder(resolved, cs.error)
+            val dofStatusRowBorder = resolvePhototoolsDofStatusRowBorder(resolved, cs.outlineVariant)
+            val sharedMediaBannerBorder = resolveWorldActionTileBorder(resolved, cs.primary)
+            val accordionNormalBorder = resolveWorldActionTileBorder(resolved, cs.outlineVariant)
+            val accordionDangerBorder = resolveWorldActionTileBorder(resolved, cs.error)
+            val autopilotStripBorder = resolveAutopilotStripBorder(resolved, cs)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} floater geometry popover border must be null", floaterPopoverBorder)
+                assertNull("${pack.key} Phototools idle video timer border must be null", videoTimerIdleBorder)
+                assertNull("${pack.key} Phototools recording video timer border must be null", videoTimerRecordingBorder)
+                assertNull("${pack.key} Phototools DoF status row border must be null", dofStatusRowBorder)
+                assertNull("${pack.key} WorldActionSharedMediaBanner border must be null", sharedMediaBannerBorder)
+                assertNull("${pack.key} WorldActionAccordionSection border must be null", accordionNormalBorder)
+                assertNull("${pack.key} WorldActionAccordionSection danger border must be null", accordionDangerBorder)
+                assertNull("${pack.key} world_autopilot_strip borderOverride must be null", autopilotStripBorder)
+
+                val explicitBorder = resolved.borderStroke(cs.outlineVariant)
+                val borderedTonalLook = resolved.copy(
+                    panelBorder = explicitBorder,
+                    cardBorder = explicitBorder,
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit panelBorder must preserve floater geometry popover border",
+                    resolveFloaterGeometryPopoverBorder(borderedTonalLook),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit cardBorder must preserve Phototools video timer border",
+                    resolvePhototoolsVideoTimerBorder(borderedTonalLook, cs.outlineVariant),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit cardBorder must preserve Phototools DoF status row border",
+                    resolvePhototoolsDofStatusRowBorder(borderedTonalLook, cs.outlineVariant),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit cardBorder must preserve WorldAction tile border",
+                    resolveWorldActionTileBorder(borderedTonalLook, cs.primary),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit cardBorder must preserve world_autopilot_strip borderOverride",
+                    resolveAutopilotStripBorder(borderedTonalLook, cs),
+                )
+            } else {
+                assertNotNull("${pack.key} non-tonal floater geometry popover border must be preserved", floaterPopoverBorder)
+                assertNotNull("${pack.key} non-tonal Phototools idle video timer border must be preserved", videoTimerIdleBorder)
+                assertNotNull("${pack.key} non-tonal Phototools recording video timer border must be preserved", videoTimerRecordingBorder)
+                assertNotNull("${pack.key} non-tonal Phototools DoF status row border must be preserved", dofStatusRowBorder)
+                assertNotNull("${pack.key} non-tonal WorldActionSharedMediaBanner border must be preserved", sharedMediaBannerBorder)
+                assertNotNull("${pack.key} non-tonal WorldActionAccordionSection border must be preserved", accordionNormalBorder)
+                assertNotNull("${pack.key} non-tonal WorldActionAccordionSection danger border must be preserved", accordionDangerBorder)
+                assertNotNull("${pack.key} non-tonal world_autopilot_strip borderOverride must be preserved", autopilotStripBorder)
+                assertEquals(
+                    "${pack.key} non-tonal world_autopilot_strip border must match resolveAutopilotStripBorderColor",
+                    resolved.borderStroke(color = resolveAutopilotStripBorderColor(cs)),
+                    autopilotStripBorder,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun inlineTextFieldAndSliderControlsAreBorderlessForTonalAndPreserveNonTonalAndCallerOverrides() {
+        val palette = Palettes.ALL.first()
+        val explicitCallerBorder = BorderStroke(2.dp, Color.Magenta)
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+
+            val inlineDefaultBorder = resolveLinkpointInlineTextFieldBorder(
+                look = resolved,
+                outlineColor = cs.outlineVariant,
+            )
+            val inlineExplicitBorder = resolveLinkpointInlineTextFieldBorder(
+                look = resolved,
+                outlineColor = cs.outlineVariant,
+                explicitBorder = explicitCallerBorder,
+            )
+            val resetBorder = resolveSliderResetButtonBorder(
+                look = resolved,
+                outlineColor = cs.outlineVariant,
+            )
+            val chipBorder = resolveSliderNumericValueChipBorder(
+                look = resolved,
+                outlineColor = cs.outlineVariant,
+            )
+            val enabledChipColors = resolveThemedClickableSurfaceColors(
+                enabled = true,
+                color = cs.surfaceContainerHigh,
+                contentColor = cs.onSurface,
+                border = chipBorder,
+            )
+            val disabledChipColors = resolveThemedClickableSurfaceColors(
+                enabled = false,
+                color = cs.surfaceContainerHigh,
+                contentColor = cs.onSurface,
+                border = chipBorder,
+            )
+
+            assertEquals(
+                "${pack.key} LinkpointInlineTextField must preserve explicit caller border override",
+                explicitCallerBorder,
+                inlineExplicitBorder,
+            )
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} LinkpointInlineTextField default border must be null", inlineDefaultBorder)
+                assertNull("${pack.key} slider reset button border must be null", resetBorder)
+                assertNull("${pack.key} SliderNumericValueChip border must be null", chipBorder)
+                assertNull("${pack.key} enabled SliderNumericValueChip surface border must be null", enabledChipColors.border)
+                assertNull("${pack.key} disabled SliderNumericValueChip surface border must be null", disabledChipColors.border)
+            } else {
+                val expectedOutline = resolved.borderStroke(cs.outlineVariant)
+                assertEquals(
+                    "${pack.key} LinkpointInlineTextField must preserve outlineVariant border",
+                    expectedOutline,
+                    inlineDefaultBorder,
+                )
+                assertEquals(
+                    "${pack.key} slider reset button must preserve outlineVariant border",
+                    expectedOutline,
+                    resetBorder,
+                )
+                assertEquals(
+                    "${pack.key} SliderNumericValueChip must preserve outlineVariant border",
+                    expectedOutline,
+                    chipBorder,
+                )
+                assertEquals(
+                    "${pack.key} enabled SliderNumericValueChip surface border must preserve outlineVariant",
+                    expectedOutline,
+                    enabledChipColors.border,
+                )
+                assertNotNull(
+                    "${pack.key} disabled SliderNumericValueChip surface border must remain non-null",
+                    disabledChipColors.border,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun hudSegmentedSubViewBarContainerBorderOmitsStrokeForTonalAndRetroBevelAndPreservesNonTonalFillPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+
+            val hudFillBorder = resolveSegmentedSubViewBarContainerBorder(
+                look = resolved,
+                colorScheme = cs,
+                segStyle = SegStyle.FILL,
+                isPipBoy = pack.navChrome == NavChrome.PIP_BOY,
+                useFrostedGlass = false,
+                nestedInFrostedHost = false,
+                useHudScrim = true,
+            )
+
+            val expectNull = pack.navChrome == NavChrome.PIP_BOY ||
+                pack.look.card == CardStyle.TONAL ||
+                resolved.usesRetroBevelChrome()
+
+            if (expectNull) {
+                assertNull(
+                    "${pack.key} HUD segmented bar (SegStyle.FILL) must omit flat border for TONAL/retro-bevel/Pip-Boy",
+                    hudFillBorder,
+                )
+            } else {
+                val expectedBorder = resolveSegmentedSubViewBarBorder(resolved)
+                    ?: resolved.borderStroke(cs.hudOverlayBorderColor(resolved))
+                assertEquals(
+                    "${pack.key} non-tonal HUD segmented bar (SegStyle.FILL) must preserve container border",
+                    expectedBorder,
+                    hudFillBorder,
+                )
+                assertNotNull("${pack.key} non-tonal HUD segmented bar border must be non-null", hudFillBorder)
+            }
+        }
+    }
+
+    @Test
+    fun themedInlineStatusBannerOmitsBorderColorForTonalAndPreservesRuleAndNonTonalPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+
+            for (tone in StatusBadgeTone.entries) {
+                val expectedColors = resolveThemedInlineStatusBannerColors(
+                    tone = tone,
+                    cs = cs,
+                    lp = extra,
+                )
+                val style = resolveThemedInlineStatusBannerStyle(
+                    tone = tone,
+                    look = resolved,
+                    colorScheme = cs,
+                    linkpointColors = extra,
+                )
+
+                when (pack.look.card) {
+                    CardStyle.TONAL -> {
+                        assertEquals("${pack.key}/$tone must use TILE role", ThemedSurfaceRole.TILE, style.role)
+                        assertNull("${pack.key}/$tone must resolve null borderColor for CardStyle.TONAL", style.borderColor)
+                        val surfaceStyle = resolveThemedSurfaceStyle(
+                            look = resolved,
+                            colorScheme = cs,
+                            role = style.role,
+                            shape = style.shape,
+                            containerColor = style.containerColor,
+                            borderColor = style.borderColor,
+                        )
+                        assertNull("${pack.key}/$tone ThemedSurface border must be null for CardStyle.TONAL", surfaceStyle.border)
+                    }
+
+                    CardStyle.RULE -> {
+                        assertEquals("${pack.key}/$tone must route to CARD role for top hairline", ThemedSurfaceRole.CARD, style.role)
+                        assertEquals(
+                            "${pack.key}/$tone must preserve semantic borderColor for CardStyle.RULE",
+                            expectedColors.borderColor,
+                            style.borderColor,
+                        )
+                    }
+
+                    else -> {
+                        assertEquals("${pack.key}/$tone must use TILE role", ThemedSurfaceRole.TILE, style.role)
+                        assertEquals(
+                            "${pack.key}/$tone must preserve semantic borderColor for non-tonal pack",
+                            expectedColors.borderColor,
+                            style.borderColor,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

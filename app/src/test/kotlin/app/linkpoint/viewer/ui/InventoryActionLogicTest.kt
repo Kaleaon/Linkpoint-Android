@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCopyBatchOutcome
 import app.linkpoint.core.model.InventoryCopyBatchResult
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryLinkBatchOutcome
@@ -3377,6 +3378,33 @@ class InventoryActionLogicTest {
         val noLibCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.LIBRARY, rootId, noLibVisible)
         assertNull(noLibCtx.unloadedRefreshFolderId)
         assertEquals(emptyList<UUID>(), noLibCtx.unloadedRefreshFolderIds)
+    }
+
+    @Test
+    fun isFullCrawlCompleteRequiresIdleCrawlerAndZeroUnloadedPersonalAndLibraryFolders() {
+        val base = sampleState()
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000800")
+        val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000801")
+        val allPersonalLoadedWithUnloadedLib = base.copy(
+            libraryRootId = libRootId,
+            folders = base.folders + mapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+            ),
+            loaded = base.folders.keys + libRootId,
+        )
+        val unloadedPersonalOnly = base.copy(
+            loaded = base.folders.keys - customFolderId,
+        )
+        val fullyLoaded = allPersonalLoadedWithUnloadedLib.copy(
+            loaded = allPersonalLoadedWithUnloadedLib.folders.keys,
+        )
+
+        assertFalse(InventoryActionLogic.isFullCrawlComplete(unloadedPersonalOnly, InventoryCrawlProgress(isCrawling = false)))
+        assertFalse(InventoryActionLogic.isFullCrawlComplete(allPersonalLoadedWithUnloadedLib, InventoryCrawlProgress(isCrawling = false)))
+        assertFalse(InventoryActionLogic.isFullCrawlComplete(fullyLoaded, InventoryCrawlProgress(isCrawling = true)))
+        assertTrue(InventoryActionLogic.isFullCrawlComplete(fullyLoaded, InventoryCrawlProgress(isCrawling = false)))
+        assertTrue(InventoryActionLogic.isFullCrawlComplete(fullyLoaded))
     }
 
     @Test

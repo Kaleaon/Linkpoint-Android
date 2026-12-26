@@ -1054,6 +1054,7 @@
     <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
     <string name="world_action_backup_object_chip">오브젝트 백업</string>
+    <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
     <string name="world_action_build_chip">빌드</string>
     <string name="world_action_buy_linden">L$%1$d 구매</string>
     <string name="world_action_buy_linden_price">L$%1$d 구매</string>
@@ -1067,6 +1068,8 @@
     <string name="world_action_object_blocked">오브젝트를 차단했습니다</string>
     <string name="world_action_object_unblocked">오브젝트 차단을 해제했습니다</string>
     <string name="world_action_owner_fallback">소유자</string>
+    <string name="world_action_particle_owner_blocked">%1$s의 파티클이 숨겨집니다</string>
+    <string name="world_action_particle_owner_unblocked">%1$s의 파티클이 허용되었습니다</string>
     <string name="world_action_render_override_always_render">항상 렌더링</string>
     <string name="world_action_render_override_auto">자동</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1118,6 +1121,7 @@
     <string name="world_action_texture_refresh">텍스처 새로 고침</string>
     <string name="world_action_touch_fallback">터치</string>
     <string name="world_action_touched_object">오브젝트를 터치했습니다</string>
+    <string name="world_action_unblock_particle_owner">파티클 소유자 차단 해제</string>
     <string name="world_action_unpack_chip">압축 풀기</string>
     <string name="world_always_run_locked_cd">항상 달리기가 RLVa에 의해 잠겨 있습니다</string>
     <string name="world_always_run_off_cd">항상 비활성화를 실행합니다. 실행 탭</string>
@@ -1505,6 +1509,7 @@
     <string name="world_build_edit_kind_legacy_material">재질</string>
     <string name="world_build_edit_kind_object_flags">오브젝트 플래그</string>
     <string name="world_build_edit_kind_object_sale">판매 설정</string>
+    <string name="world_build_edit_kind_pbr_material">PBR 재질</string>
     <string name="world_build_edit_kind_shape">모양</string>
     <string name="world_build_edit_kind_texture">텍스처</string>
     <string name="world_build_edit_kind_transform">변환</string>
@@ -1663,6 +1668,15 @@
     <string name="world_build_rez_studio_plan_title">여기에 스튜디오 플랜 레즈</string>
     <string name="world_build_rez_studio_plan_upload_toggle">참조된 로컬 텍스처 업로드</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">레즈 전에 로컬 텍스처를 그리드 에셋으로 승격합니다. 끄면 합성 로컬 UUID가 제거됩니다.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="other">다른 루트에 아직 연결된 프림이 있어 링크셋 %1$d개를 건너뛰었습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="other">프림 %1$d개의 연결 해제를 확인하지 못했습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="other">시뮬레이터에서 링크셋 %1$d개의 연결이 확인되지 않았습니다.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">다중 선택 및 연결</string>
     <string name="world_build_section_prim_flags">프림 플래그</string>
     <string name="world_build_section_prim_type_preset">프림 유형 프리셋</string>
@@ -3678,6 +3692,40 @@
     <string name="world_oxp_import_subtitle">에셋과 콘텐츠가 포함된 Firestorm .oxp v2 백업 복원</string>
     <string name="world_oxp_import_title">링크셋 가져오기 (.oxp)</string>
     <string name="world_oxp_import_upload_assets_toggle">포함된 에셋 및 콘텐츠 업로드</string>
+    <string name="world_parcel_budget_action_beacon">비콘</string>
+    <string name="world_parcel_budget_action_beacon_clear">비콘 해제</string>
+    <string name="world_parcel_budget_action_focus">초점</string>
+    <string name="world_parcel_budget_action_inspect">살펴보기</string>
+    <string name="world_parcel_budget_action_return">반환</string>
+    <string name="world_parcel_budget_badge_cd">%1$s, %2$s, 심각도 %3$s, 탭하여 토지 구획 예산에서 확인</string>
+    <string name="world_parcel_budget_cap_land_resources_unavailable">이 리전에서는 LandResources를 사용할 수 없습니다 — 프림 수와 상주 GPU VRAM 추정치를 표시합니다.</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">이 리전에서는 GetObjectCost를 사용할 수 없습니다 — 프림 수와 상주 GPU VRAM 추정치를 표시합니다.</string>
+    <string name="world_parcel_budget_empty">이 토지 구획에서 아직 배치된 오브젝트가 발견되지 않았습니다.</string>
+    <string name="world_parcel_budget_metric_combined">통합</string>
+    <string name="world_parcel_budget_metric_land_impact">랜드 임팩트</string>
+    <string name="world_parcel_budget_metric_script_kb">스크립트 KB</string>
+    <string name="world_parcel_budget_metric_texture_vram">텍스처 VRAM</string>
+    <string name="world_parcel_budget_offline">실시간 토지 구획 오브젝트 예산을 확인하려면 다시 연결하세요.</string>
+    <string name="world_parcel_budget_open_button">토지 구획 예산 검사기</string>
+    <string name="world_parcel_budget_refresh">새로고침</string>
+    <string name="world_parcel_budget_return_confirm_message">“%1$s”을(를) 소유자의 분실물 보관함으로 반환하시겠습니까?</string>
+    <string name="world_parcel_budget_return_confirm_title">오브젝트를 반환하시겠습니까?</string>
+    <string name="world_parcel_budget_row_li_prims">LI %1$s · %2$d 프림</string>
+    <string name="world_parcel_budget_row_scripts">스크립트 %1$s · URL %2$s</string>
+    <string name="world_parcel_budget_row_vram">VRAM %1$s (상주 GPU 추정)</string>
+    <string name="world_parcel_budget_scan_progress">오브젝트 비용 스캔 중… %1$d/%2$d</string>
+    <string name="world_parcel_budget_scan_progress_cd">토지 구획 오브젝트 비용 스캔 진행률</string>
+    <string name="world_parcel_budget_subtitle_vram_note">VRAM은 중복 제거된 상주 GPU 텍스처만 반영합니다(상주 GPU 추정).</string>
+    <string name="world_parcel_budget_summary_li">랜드 임팩트 %1$s / %2$s</string>
+    <string name="world_parcel_budget_summary_objects">%1$d 링크셋</string>
+    <string name="world_parcel_budget_summary_scripts">스크립트 %1$s · %2$s URL</string>
+    <string name="world_parcel_budget_summary_vram">상주 GPU 추정 %1$s</string>
+    <string name="world_parcel_budget_title">토지 구획 예산 검사기</string>
+    <string name="world_parcel_budget_unnamed_object">이름 없는 오브젝트</string>
+    <string name="world_parcel_budget_xray_chip_cd">예산 X-레이 지표 %1$s, 탭하여 지표 전환</string>
+    <string name="world_parcel_budget_xray_chip_label">예산: %1$s</string>
+    <string name="world_parcel_budget_xray_off_cd">예산 X-레이 끄기</string>
+    <string name="world_parcel_budget_xray_toggle">3D 예산 X-레이</string>
     <string name="world_parcel_flag_allow_all_object_entry">오브젝트 진입 허용</string>
     <string name="world_parcel_flag_allow_damage">피해 허용 (전투)</string>
     <string name="world_parcel_flag_allow_fly">비행 허용</string>
@@ -4535,6 +4583,7 @@
     <string name="world_tools_more_diagnostics">진단</string>
     <string name="world_tools_more_mcp_agent">MCP 에이전트</string>
     <string name="world_tools_panic_stop">공황 정지</string>
+    <string name="world_tools_parcel_budget">토지 구획 예산</string>
     <string name="world_tools_photo">의 특징</string>
     <string name="world_tools_pip">화면 속 화면</string>
     <string name="world_tools_pip_on">화면 속 화면 · 켜짐</string>

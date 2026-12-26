@@ -378,6 +378,9 @@ internal class WorldScreenState(
     var buildMultiSelectMode by mutableStateOf(false)
     var buildMultiSelectedIds by mutableStateOf<List<Long>>(emptyList())
     var buildEditLinkedMode by mutableStateOf(false)
+    var buildFaceDropperActive by mutableStateOf(false)
+    var buildFaceDropperPreviousDetent by mutableStateOf<DockedViewportDetent?>(null)
+    var buildFaceDropperStatus by mutableStateOf<Pair<Int, BuildStudioStatus>?>(null)
     var gizmoMode by mutableStateOf(GizmoMode.TRANSLATE)
     var gizmoCoordFrame by mutableStateOf(GizmoCoordFrame.WORLD)
     var gizmoSnapEnabled by mutableStateOf(false)
@@ -387,6 +390,16 @@ internal class WorldScreenState(
     var measureAvatarHeightMeters by mutableStateOf(
         app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
     )
+    var terrainSculptAction by mutableStateOf(app.linkpoint.core.model.TerraformAction.RAISE)
+    var terrainSculptBrushSize by mutableIntStateOf(1)
+    var terrainSculptRadiusMeters by mutableFloatStateOf(4.0f)
+    var terrainSculptStrength by mutableFloatStateOf(0.65f)
+    var terrainSculptCameraMode by mutableStateOf(false)
+    var terrainSculptSampleMode by mutableStateOf(false)
+    var terrainSculptLockedHeight by mutableStateOf<Float?>(null)
+    var terrainSculptLiveElevation by mutableStateOf<Float?>(null)
+    var terrainSculptStylusPressure by mutableStateOf<Float?>(null)
+    var terrainSculptUndoFeedback by mutableStateOf<String?>(null)
 
     fun pinMeasurePoint(worldPoint: Vec3) {
         when {
