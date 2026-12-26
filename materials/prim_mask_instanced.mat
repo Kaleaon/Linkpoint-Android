@@ -102,7 +102,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             finalColor = mix(finalColor, fogColor, fogFactor);
         } else {
-//!include pbr_water_fog_unlit.glsl
+//!include pbr_water_fog.glsl
             finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;
         }
         vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor);

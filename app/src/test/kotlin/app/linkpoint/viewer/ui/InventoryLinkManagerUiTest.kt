@@ -1486,4 +1486,59 @@ class InventoryLinkManagerUiTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
     }
+
+    @Test
+    fun unloadedFoldersBannerStaysVisibleForUnloadedLibraryFoldersAndHidesWhenFullScanCompletes() {
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000300")
+        val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000301")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val base = sampleState()
+        val allPersonalLoadedWithUnloadedLibrary = base.copy(
+            folders = base.folders + mapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+            ),
+            loaded = base.folders.keys, // All personal folders loaded; 2 Library folders remain unloaded
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+        )
+        var currentInv by mutableStateOf(allPersonalLoadedWithUnloadedLibrary)
+        var currentProgress by mutableStateOf(InventoryCrawlProgress(isCrawling = false))
+        var scanClicks = 0
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = currentInv,
+                    crawlProgress = currentProgress,
+                    request = LinkManagerLaunchRequest(initialTab = LinkManagerTab.BROKEN_LINKS),
+                    onScanRemainingFolders = { scanClicks += 1 },
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Banner stays visible when only Library folders remain unloaded and triggers full scan.
+        val _ = composeRule.onNodeWithTag("link_manager_unloaded_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_scan_remaining").assertIsDisplayed().performClick()
+        assertEquals(1, scanClicks)
+
+        // Broken link with deleted target is suppressed until Library folders finish loading.
+        composeRule.onNodeWithTag("link_manager_broken_row_${brokenOutfitLink.id}").assertDoesNotExist()
+
+        // Once Library folders finish loading and crawl is idle, banner hides and broken link appears.
+        composeRule.runOnIdle {
+            currentInv = currentInv.copy(loaded = currentInv.folders.keys)
+            currentProgress = InventoryCrawlProgress(isCrawling = false)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("link_manager_unloaded_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("link_manager_broken_row_${brokenOutfitLink.id}").assertIsDisplayed()
+    }
 }

@@ -65,7 +65,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             transmittance = mix(transmittance, vec3(1.0), fogFactor);
         } else {
-//!include pbr_water_fog_unlit.glsl
+//!include pbr_water_fog.glsl
             transmittance = mix(transmittance, vec3(1.0), clamp(1.0 - D, 0.0, 1.0));
         }
         material.baseColor = vec4(mix(vec3(1.0), transmittance, alpha), alpha);

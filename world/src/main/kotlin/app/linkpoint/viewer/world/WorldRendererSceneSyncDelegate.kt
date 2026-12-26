@@ -1049,6 +1049,21 @@ internal class WorldRendererSceneSyncDelegate(
             val allowLitBlendForSync = isLitBlendAllowed()
             val allowTwoPassBlendForSync = isTwoPassBlendAllowed(allowLitBlendForSync)
             val highlightTransparentForSync = renderDebugFilter.highlightTransparent
+            val wireframeForSync = renderDebugFilter.showWireframe
+            if (lastAppliedWireframeMode != wireframeForSync) {
+                lastAppliedWireframeMode = wireframeForSync
+                staticInstancePool.destroyAll()
+                for (d in drawn.values) destroyDrawn(d)
+                drawn.clear()
+                ownedDrawnGeometryTracker.clear()
+                animatedDrawnIds.clear()
+                flexDrawnIds.clear()
+                texAnimDrawnIds.clear()
+                cpuSkinRequiredIds.clear()
+                if (!wireframeForSync) {
+                    evictWireframeIndexBuffers()
+                }
+            }
             sceneAddBatch.clear()
             for (c in budgetedCandidates) {
                 if (drawnCount >= maxObjects) break
@@ -2346,10 +2361,11 @@ internal class WorldRendererSceneSyncDelegate(
             } else {
                 null
             }
+            val wireframe = !hud && renderDebugFilter.showWireframe
             for ((primIdx, faceIdx) in faceIndices.withIndex()) {
                 val f = d.faces[faceIdx]
                 val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
-                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                bindFaceGeometry(b, primIdx, f, wireframe)
                 b.material(primIdx, mi)
                 if (morphFaceOffsets != null) {
                     b.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
@@ -4067,9 +4083,10 @@ internal class WorldRendererSceneSyncDelegate(
             } else {
                 null
             }
+            val wireframe = !hud && renderDebugFilter.showWireframe
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                bindFaceGeometry(b, primIdx, f, wireframe)
                 b.material(primIdx, initialMaterials[faceIdx]!!)
                 if (morphFaceOffsets != null) {
                     b.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
@@ -4107,7 +4124,7 @@ internal class WorldRendererSceneSyncDelegate(
                 }
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
-                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                    bindFaceGeometry(bb, primIdx, f, wireframe)
                     bb.material(primIdx, initialMaterials[faceIdx]!!)
                     if (morphFaceOffsets != null) {
                         bb.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))

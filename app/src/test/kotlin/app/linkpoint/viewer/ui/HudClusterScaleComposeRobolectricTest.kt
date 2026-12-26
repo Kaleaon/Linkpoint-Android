@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -1734,6 +1735,90 @@ class HudClusterScaleComposeRobolectricTest {
             }
         } finally {
             RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun phoneTopEssentialsStaysSingleRowAcross100To140ScaleWithConditionalChipsAndMcpKillSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLayout = host.hudOverlayLayoutSettings.value
+        val originalFilter = host.renderDebugFilter.value
+        val originalMuted = host.audioSettings.value.masterMuted
+        val originalXRay = host.complexityXRayEnabled.value
+        val originalKillSwitch = host.mcpKillSwitchEngaged.value
+
+        val phoneViewports = listOf(
+            390.dp to 844.dp,
+            430.dp to 932.dp,
+        )
+        val scales = listOf(1.0f, 1.25f, 1.40f)
+        var currentViewport by mutableStateOf(phoneViewports.first())
+
+        try {
+            if (!originalMuted) {
+                host.toggleMasterMute()
+            }
+            host.setHighlightTransparent(true)
+            host.setComplexityXRayEnabled(true)
+            host.triggerMcpKillSwitch(source = "test")
+            host.hudOverlayLayoutSettings.value = originalLayout.copy(topEssentialsScale = scales.first())
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                    val (vpWidth, vpHeight) = currentViewport
+                    Box(modifier = Modifier.size(vpWidth, vpHeight)) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                        )
+                    }
+                }
+            }
+
+            for (vp in phoneViewports) {
+                for (scale in scales) {
+                    composeRule.runOnUiThread {
+                        currentViewport = vp
+                        host.hudOverlayLayoutSettings.value = originalLayout.copy(topEssentialsScale = scale)
+                    }
+                    composeRule.waitForIdle()
+
+                    val label = "${vp.first.value.toInt()}x${vp.second.value.toInt()}dp @ ${scale}x"
+                    val expectedHeight = computeScaledTouchTargetDp(scale = scale).value
+                    val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertEquals(
+                        "Phone top essentials bar must remain single-row (${expectedHeight}dp) on $label (measured=${barBounds.height})",
+                        expectedHeight,
+                        barBounds.height.value,
+                        1.5f,
+                    )
+
+                    val killSwitchBounds = composeRule.onNodeWithTag("world_mcp_kill_switch_chip")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Top essentials bar (${barBounds.right}) must not overlap MCP Kill Switch (${killSwitchBounds.left}) on $label",
+                        barBounds.right <= killSwitchBounds.left + 1.dp,
+                    )
+                    val _ = composeRule.onNodeWithTag("world_top_essentials_overflow_hint")
+                        .assertIsDisplayed()
+                }
+            }
+        } finally {
+            host.hudOverlayLayoutSettings.value = originalLayout
+            host.renderDebugFilter.value = originalFilter
+            if (host.audioSettings.value.masterMuted != originalMuted) {
+                host.toggleMasterMute()
+            }
+            host.setComplexityXRayEnabled(originalXRay)
+            if (!originalKillSwitch) {
+                host.resetMcpKillSwitch()
+            }
         }
     }
 }

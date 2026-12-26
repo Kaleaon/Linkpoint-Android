@@ -142,33 +142,25 @@ class MaterialsBroadcastScopeTest {
     }
 
     @Test
-    fun `refog visits every world unlit variant and still attached retired materials but skips HUD`() {
+    fun `refog unlit visits active world-blend and live static blend batches only`() {
         val app = defaultWhiteFace()
         val opaqueKey = UnlitMaterialKey.of(app = app, textureNative = 1L, blend = false, hud = false)
         val worldBlendKey = UnlitMaterialKey.of(app = app, textureNative = 2L, blend = true, hud = false)
         val hudBlendKey = UnlitMaterialKey.of(app = app, textureNative = 3L, blend = true, hud = true)
-        val instancedKey = opaqueKey.copy(instancedTint = true)
         val activeMap = linkedMapOf(
             opaqueKey to "active-opaque",
             worldBlendKey to "active-world-blend",
             hudBlendKey to "active-hud-blend",
-            instancedKey to "active-instanced",
         )
         val visited = mutableListOf<String>()
-        UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
+        MaterialBroadcastScopeLogic.forEachRefogUnlitTarget(
             activeUnlitEntries = activeMap.entries,
-            isHud = { it.hud },
-            retiredUnlitInstances = listOf("retired-world"),
-            staticBatchUnlitInstances = listOf("batch-live", "batch-dead"),
-            unlitTerrainInstance = "terrain",
-            particleInstances = listOf("particle"),
+            isWorldBlend = { it.blend && !it.hud },
+            staticBatchUnlitBlend = listOf("batch-blend-live", "batch-blend-dead"),
             isAlive = { !it.endsWith("-dead") },
-            applyWaterFog = { visited.add(it) },
-        )
-        assertEquals(
-            listOf("active-opaque", "active-world-blend", "active-instanced", "retired-world", "batch-live", "terrain", "particle"),
-            visited,
-        )
+        ) { visited.add(it) }
+
+        assertEquals(listOf("active-world-blend", "batch-blend-live"), visited)
     }
 
     @Test

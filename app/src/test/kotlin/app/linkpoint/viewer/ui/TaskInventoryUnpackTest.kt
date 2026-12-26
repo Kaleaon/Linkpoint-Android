@@ -135,24 +135,44 @@ class TaskInventoryUnpackTest {
         val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
         val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
         val unpackBody = hostSrc.substringAfter("fun unpackBoxItem(").substringBefore("fun unpackRezzedObject(")
+        val unpackBoxBody = coordinatorSrc.substringAfter("private suspend fun runInventoryBoxUnpack(")
+            .substringBefore("private suspend fun takeNoCopyBoxAndCaptureReturnedId(")
+        val unpackRezzedBody = coordinatorSrc.substringAfter("private suspend fun runRezzedObjectUnpack(")
+            .substringBefore("private suspend fun loadTaskInventory(")
         assertFalse("unpackBoxItem must never call deleteObject", unpackBody.contains("deleteObject"))
-        assertFalse("BoxUnpackCoordinator must never call deleteObject", coordinatorSrc.contains("deleteObject"))
-        assertTrue("BoxUnpackCoordinator must use selectRezzedBoxCandidate", coordinatorSrc.contains("selectRezzedBoxCandidate"))
+        assertFalse("BoxUnpackCoordinator must never call deleteObject directly", coordinatorSrc.contains("deleteObject"))
+        val forbiddenRezzedTokens = listOf("discardTemporaryCopy", "deleteObject").filter { unpackRezzedBody.contains(it) }
+        assertTrue("runRezzedObjectUnpack must never delete objects: $forbiddenRezzedTokens", forbiddenRezzedTokens.isEmpty())
+        val requiredCopyableGuardMarkers = listOf(
+            "selectRezzedBoxCandidate",
+            "canDiscardTemporaryCopy()",
+            "if (isNoCopySourceBox) return false",
+            "if (resolvedItem.assetType == AT_LINK) return false",
+            "if (!resolvedItem.canOwnerCopy) return false",
+            "resolvedItem.id in gateway.folderItemIds(resolvedItem.parentId)",
+        ).filterNot { unpackBoxBody.contains(it) }
+        assertTrue("runInventoryBoxUnpack missing copyable-only guard markers: $requiredCopyableGuardMarkers", requiredCopyableGuardMarkers.isEmpty())
 
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
             readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
-        assertTrue(buildSrc.contains("world_build_studio_copy_all_to_inventory"))
-        assertTrue(buildSrc.contains("contents_copy_to_inventory"))
-        assertTrue(buildSrc.contains("contents_copy_item"))
-        assertTrue(buildSrc.contains("contents_error_banner"))
-        assertTrue(buildSrc.contains("contents_retry"))
-        assertTrue(buildSrc.contains("TaskInventoryLoadState.Failed"))
+        val missingBuildMarkers = listOf(
+            "world_build_studio_copy_all_to_inventory",
+            "contents_copy_to_inventory",
+            "contents_copy_item",
+            "contents_error_banner",
+            "contents_retry",
+            "TaskInventoryLoadState.Failed",
+        ).filterNot { buildSrc.contains(it) }
+        assertTrue("BuildStudio missing markers: $missingBuildMarkers", missingBuildMarkers.isEmpty())
 
         val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
-        assertTrue(worldActionSrc.contains("world_action_unpack"))
-        assertTrue(worldActionSrc.contains("host.unpackRezzedObject("))
-        assertTrue(worldActionSrc.contains("host.unpackProgress.collectAsStateWithLifecycle()"))
-        assertTrue(worldActionSrc.contains("enabled = !unpackRunning"))
+        val missingWorldActionMarkers = listOf(
+            "world_action_unpack",
+            "host.unpackRezzedObject(",
+            "host.unpackProgress.collectAsStateWithLifecycle()",
+            "enabled = !unpackRunning",
+        ).filterNot { worldActionSrc.contains(it) }
+        assertTrue("WorldActionSheet missing markers: $missingWorldActionMarkers", missingWorldActionMarkers.isEmpty())
     }
 
     @Test

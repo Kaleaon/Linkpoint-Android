@@ -522,6 +522,16 @@
         <item quantity="many"> · %1$d avvisi</item>
         <item quantity="other"> · %1$d avvisi</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Impossibile eliminare %1$d prim bloccato. Sbloccalo prima nella scheda Permessi.</item>
+        <item quantity="many">Impossibile eliminare %1$d prim bloccati. Sbloccali prima nella scheda Permessi.</item>
+        <item quantity="other">Impossibile eliminare %1$d prim bloccati. Sbloccali prima nella scheda Permessi.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">%1$d prim eliminato · %2$d bloccato protetto</item>
+        <item quantity="many">%1$d prim eliminati · %2$d bloccati protetti</item>
+        <item quantity="other">%1$d prim eliminati · %2$d bloccati protetti</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">%1$d prim eliminato</item>
         <item quantity="many">%1$d prim eliminati</item>
@@ -758,7 +768,7 @@
     <string name="offline_outbox_banner_title">Posta in uscita pronta</string>
     <string name="offline_outbox_build_dialog_edit_title">Modifica costruzione in coda</string>
     <string name="offline_outbox_build_fee_cap_label">Limite tariffa approvato (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Sovrascrivi le modifiche remote in caso di conflitto</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Ultima tariffa di caricamento stimata: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Carica texture e materiali PBR inclusi</string>
     <string name="offline_outbox_compose_notecard">Nuova bozza nota</string>
     <string name="offline_outbox_discard_confirm_body">Questo elemento in coda verrà rimosso definitivamente dalla posta in uscita offline.</string>
@@ -811,8 +821,10 @@
     <string name="offline_outbox_status_syncing">Sincronizzazione…</string>
     <string name="offline_outbox_sync_error_build_conflict">Le modifiche remote nel mondo sono in conflitto con questa costruzione.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Le tariffe superano il limite L$ approvato. Modifica l\'elemento per approvare.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Le tariffe di caricamento (L$%1$d) superano il limite L$ approvato. Modifica l\'elemento in coda per approvare.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossibile leggere il file .pfs in coda.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronizzazione interrotta. Riprova per riprendere senza duplicare i prim.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Non ti trovi nella parcella di destinazione per questa costruzione in coda.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Permessi parcella, Land Impact o RLVa hanno bloccato questa costruzione.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Non ti trovi nella regione di destinazione di questa costruzione.</string>
     <string name="offline_outbox_sync_error_generic">Sincronizzazione non riuscita. Riprova quando la connessione è stabile.</string>
@@ -1552,9 +1564,14 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">Importazione OAR non riuscita: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Impossibile aprire l\'archivio OAR selezionato</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Importato %1$d prim (%2$d voci archivio) da %3$s.</item>
-        <item quantity="many">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
-        <item quantity="other">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
+        <item quantity="one">Importato %1$d prim (%2$d risorse caricate) da %3$s.</item>
+        <item quantity="many">Importati %1$d prim (%2$d risorse caricate) da %3$s.</item>
+        <item quantity="other">Importati %1$d prim (%2$d risorse caricate) da %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Importato %1$d prim (%2$d risorse caricate, %3$d saltate) da %4$s.</item>
+        <item quantity="many">Importati %1$d prim (%2$d risorse caricate, %3$d saltate) da %4$s.</item>
+        <item quantity="other">Importati %1$d prim (%2$d risorse caricate, %3$d saltate) da %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">L\'archivio supera il limite di %1$s voci di questo dispositivo.</string>
     <string name="shell_dest_oar_limit_entry_size">Una voce dell\'archivio supera il limite di dimensione file di %1$s di questo dispositivo.</string>

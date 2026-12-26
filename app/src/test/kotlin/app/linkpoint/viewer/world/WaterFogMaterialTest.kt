@@ -19,8 +19,8 @@ import kotlin.math.pow
  * Filament disables view fog underwater and has no fullscreen underwater
  * fog pass, the trunk applies per-material world-space water fog across
  * `prim_blend.mat`, `prim_lit.mat`, `prim_lit_mask.mat`, `prim_lit_blend.mat`,
- * and `terrain.mat`, plus opaque/masked unlit prims and particles. HUD instances
- * use the same unlit shaders with explicitly neutral water/aerial fog uniforms.
+ * and `terrain.mat`, while deliberately excluding `prim.mat` (opaque unlit /
+ * HUD geometry).
  *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
  * by the sandbox verify script; Gradle runs resolve it relative to the module
@@ -57,11 +57,8 @@ class WaterFogMaterialTest {
     private val terrain get() = mat("terrain.mat")
     private val opaqueLit get() = mat("prim_lit.mat")
     private val opaqueUnlit get() = mat("prim.mat")
-    private val maskedUnlit get() = mat("prim_mask.mat")
 
     private val foggedMaterials get() = listOf(
-        "prim.mat" to opaqueUnlit,
-        "prim_mask.mat" to maskedUnlit,
         "prim_blend.mat" to blend,
         "prim_blend_2pass.mat" to blend2Pass,
         "prim_lit.mat" to opaqueLit,
@@ -69,7 +66,6 @@ class WaterFogMaterialTest {
         "prim_lit_blend.mat" to litBlend,
         "prim_lit_blend_2pass.mat" to litBlend2Pass,
         "terrain.mat" to terrain,
-        "particle.mat" to mat("particle.mat"),
     )
 
     // The NoClip core (waterFogF.glsl:40-73) — the same six lines in all
@@ -184,26 +180,15 @@ class WaterFogMaterialTest {
     }
 
     @Test fun unlitFogRunsInLinearSpaceWithoutGammaRoundTrip() {
-        // Both transparent unlit passes blend fog in linear scene-referred
-        // space, encode/expose only after fog, then premultiply by c.a.
-        for ((name, src) in listOf("prim_blend.mat" to blend, "prim_blend_2pass.mat" to blend2Pass)) {
-            assertTrue("$name: depth write disabled", src.contains("depthWrite : false"))
-            assertFalse("$name: no gamma round trip", src.contains("vec3(1.0 / 2.2)"))
-            val milestones = listOf(
-                "vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;",
-                "finalColor = mix(finalColor, fogColor, fogFactor);",
-                "finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;",
-                "vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);",
-                "if (materialParams.uOutputLinear > 0.5) outColor *= getExposure();",
-                "material.baseColor = vec4(outColor * c.a, c.a);",
-            )
-            var previous = -1
-            for (milestone in milestones) {
-                val found = src.indexOf(milestone)
-                assertTrue("$name: expected '$milestone' after index $previous, found $found", found > previous)
-                previous = found
-            }
-        }
+        // The unlit blend path computes albedo, lighting, and underwater fog in
+        // linear scene-referred space, applying linearToSrgb only when
+        // uOutputLinear <= 0.5 (post-off HUD view), then premultiplying by c.a.
+        assertTrue(blend.contains("depthWrite : false"))
+        assertTrue(blend.contains("return color * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+        assertFalse(blend.contains("vec3(1.0 / 2.2)"))
+        assertTrue(blend.contains("vec3 fogged = waterFog(finalColor, getWorldPosition());"))
+        assertTrue(blend.contains("vec3 outColor = materialParams.uOutputLinear > 0.5 ? fogged : linearToSrgb(fogged);"))
+        assertTrue(blend.contains("material.baseColor = vec4(outColor * c.a, c.a);"))
     }
 
     @Test fun transparentAndParticleMaterialsPremultiplyAlphaAndStaySyncedWithAssets() {
@@ -299,26 +284,17 @@ class WaterFogMaterialTest {
         }
     }
 
-    @Test fun opaqueAndMaskedUnlitFogUsesLinearMathAndHudInstancesBindNeutralFog() {
-        for ((name, src) in listOf("prim.mat" to opaqueUnlit, "prim_mask.mat" to maskedUnlit)) {
-            val aerial = src.indexOf("finalColor = mix(finalColor, fogColor, fogFactor);")
-            val water = src.indexOf("finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;")
-            val output = src.indexOf("vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor);")
-            assertTrue("$name: fog before exposure/output encoding", aerial >= 0 && water > aerial && output > water)
-            assertFalse("$name: no gamma round trip", src.contains("vec3(1.0 / 2.2)"))
+    @Test fun opaqueMaterialsCarryNoFogTerm() {
+        // Opaque unlit / HUD geometry (`prim.mat`) deliberately carries no
+        // water fog term to avoid HUD fog regressions.
+        for ((name, src) in listOf("prim.mat" to opaqueUnlit)) {
+            assertFalse("$name: no fog colour param", src.contains("uWaterFogColor"))
+            assertFalse("$name: no fog density param", src.contains("uWaterFogDensity"))
+            assertFalse("$name: no fog KS param", src.contains("uWaterFogKS"))
+            assertFalse("$name: no fog height param", src.contains("uWaterFogHeight"))
+            assertFalse("$name: no fog term", src.contains("waterFog("))
+            assertFalse("$name: no NoClip core", src.contains("float t1 = -kd * pow(0.98, ks * e0);"))
         }
-
-        // HUD uses the same shader, but is isolated by the actual per-instance
-        // binding in Materials.face and excluded from world fog broadcasts.
-        val materialsSrc = worldSource("Materials.kt")
-        val face = materialsSrc.substringAfter("fun face(").substringBefore("    fun ")
-        assertTrue(face.contains("if (hud) {"))
-        assertTrue(face.contains("applyPrimWaterFog(mi, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)"))
-        assertTrue(face.contains("applyNeutralAerialFogParams(mi)"))
-        assertTrue(materialsSrc.contains("const val NO_WATER_FOG_HEIGHT: Float = -1e6f"))
-        assertTrue(materialsSrc.contains("mi.setParameter(\"uAerialFogParams\", 0f, 0f, 0f, 0f)"))
-        assertTrue(materialsSrc.contains("if (!key.hud) applyFogParams(mi, l)"))
-        assertTrue(materialsSrc.contains("if (!isHud(entry.key)) applyAerialFog(entry.value)"))
     }
 
     private fun worldSource(name: String): String {

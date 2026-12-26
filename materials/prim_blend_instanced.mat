@@ -50,9 +50,6 @@ vertex {
 fragment {
 //!include pbr_lit_helpers.glsl
 
-    // sRGB→linear EOTF (design §6, sRGB bullet; pinned srgbF.glsl:26-42) —
-    // the fog colour is linearised with it, exactly as the viewer does
-    // (waterFogF.glsl:73, srgb_to_linear(kc.rgb)).
     vec3 srgbToLinear(vec3 c) {
         vec3 low = c / vec3(12.92);
         vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
@@ -104,7 +101,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             finalColor = mix(finalColor, fogColor, fogFactor);
         } else {
-//!include pbr_water_fog_unlit.glsl
+//!include pbr_water_fog.glsl
             finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;
         }
         vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);

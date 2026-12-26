@@ -1187,6 +1187,16 @@ internal object UnlitAndParticleFogBindingLogic {
         }
     }
 
+    inline fun <T> forEachRetiredLitAndMirrorFogTarget(
+        retiredLit: Iterable<T>,
+        retiredMirror: Iterable<T>,
+        isAlive: (T) -> Boolean,
+        applyFog: (T) -> Unit,
+    ) {
+        for (mi in retiredLit) if (isAlive(mi)) applyFog(mi)
+        for (mi in retiredMirror) if (isAlive(mi)) applyFog(mi)
+    }
+
     inline fun <K, T> broadcastWaterFogToUnlitAndParticles(
         activeUnlitEntries: Iterable<Map.Entry<K, T>>,
         isHud: (K) -> Boolean,
@@ -1200,7 +1210,7 @@ internal object UnlitAndParticleFogBindingLogic {
         for (entry in activeUnlitEntries) {
             if (!isHud(entry.key)) applyWaterFog(entry.value)
         }
-        for (mi in retiredUnlitInstances) applyWaterFog(mi)
+        for (mi in retiredUnlitInstances) if (isAlive(mi)) applyWaterFog(mi)
         for (mi in staticBatchUnlitInstances) {
             if (isAlive(mi)) applyWaterFog(mi)
         }
@@ -1226,7 +1236,7 @@ internal object UnlitAndParticleFogBindingLogic {
         for (entry in activeUnlitEntries) {
             if (!isHud(entry.key)) applyAerialFog(entry.value)
         }
-        for (mi in retiredUnlitInstances) applyAerialFog(mi)
+        for (mi in retiredUnlitInstances) if (isAlive(mi)) applyAerialFog(mi)
         for (mi in staticBatchUnlitInstances) {
             if (isAlive(mi)) applyAerialFog(mi)
         }
@@ -1925,6 +1935,109 @@ internal object TextureBindingIndexLogic {
 }
 
 /**
+ * Pure-Kotlin pool scoping helpers for [Materials] environment broadcasts.
+ *
+ * Environment uniform broadcasts (`relight`, `refog`, `reaerialFog`, `reprojectInternal`,
+ * `reamblit`, `rebindIblDiffuseSh`) only iterate active caches and live static-batch instances,
+ * skipping retired eviction pools that await frame-gated reclamation. Texture-safety and teardown
+ * sweeps continue to visit both active and retired pools so no live GPU draw ever references a
+ * destroyed texture handle.
+ */
+internal object MaterialBroadcastScopeLogic {
+    inline fun <K, MI> forEachRelightTarget(
+        activeUnlitEntries: Iterable<Map.Entry<K, MI>>,
+        isHud: (K) -> Boolean,
+        staticBatchUnlit: Iterable<MI>,
+        unlitTerrain: MI?,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for ((key, mi) in activeUnlitEntries) {
+            if (!isHud(key)) {
+                action(mi)
+            }
+        }
+        for (mi in staticBatchUnlit) {
+            if (isAlive(mi)) {
+                action(mi)
+            }
+        }
+        if (unlitTerrain != null && isAlive(unlitTerrain)) {
+            action(unlitTerrain)
+        }
+    }
+
+    inline fun <K, MI> forEachRefogUnlitTarget(
+        activeUnlitEntries: Iterable<Map.Entry<K, MI>>,
+        isWorldBlend: (K) -> Boolean,
+        staticBatchUnlitBlend: Iterable<MI>,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for ((key, mi) in activeUnlitEntries) {
+            if (isWorldBlend(key)) {
+                action(mi)
+            }
+        }
+        for (mi in staticBatchUnlitBlend) {
+            if (isAlive(mi)) {
+                action(mi)
+            }
+        }
+    }
+
+    inline fun <MI> forEachActiveLitPrimTarget(
+        lit: Iterable<MI>,
+        litMasked: Iterable<MI>,
+        litBlend: Iterable<MI>,
+        litRefract: Iterable<MI>,
+        avatarSkinSss: Iterable<MI>,
+        avatarSkinSssMask: Iterable<MI>,
+        staticBatchLit: Iterable<MI>,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for (mi in lit) action(mi)
+        for (mi in litMasked) action(mi)
+        for (mi in litBlend) action(mi)
+        for (mi in litRefract) action(mi)
+        for (mi in avatarSkinSss) action(mi)
+        for (mi in avatarSkinSssMask) action(mi)
+        for (mi in staticBatchLit) {
+            if (isAlive(mi)) action(mi)
+        }
+    }
+
+    inline fun <MI> forEachActiveLitAndMaskedTarget(
+        lit: Iterable<MI>,
+        litMasked: Iterable<MI>,
+        litBlend: Iterable<MI>,
+        litRefract: Iterable<MI>,
+        avatarSkinSss: Iterable<MI>,
+        avatarSkinSssMask: Iterable<MI>,
+        staticBatchLit: Iterable<MI>,
+        terrain: MI?,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        forEachActiveLitPrimTarget(
+            lit = lit,
+            litMasked = litMasked,
+            litBlend = litBlend,
+            litRefract = litRefract,
+            avatarSkinSss = avatarSkinSss,
+            avatarSkinSssMask = avatarSkinSssMask,
+            staticBatchLit = staticBatchLit,
+            isAlive = isAlive,
+            action = action,
+        )
+        if (terrain != null && isAlive(terrain)) {
+            action(terrain)
+        }
+    }
+}
+
+/**
  * Pure-Kotlin lifecycle coordinator for duplicated static-batch [MaterialInstance] clones.
  *
  * Ensures every static batch clone is duplicated, enabled for per-instance tinting, indexed in
@@ -1992,89 +2105,6 @@ internal object StaticBatchMaterialLifecycleLogic {
         val _ = staticBatchLitInstances.remove(instance)
         val _ = staticBatchUnlitInstances.remove(instance)
         onUnregistered(instance)
-    }
-}
-
-/**
- * Pure-Kotlin pool scoping helpers for [Materials] environment broadcasts.
- *
- * Active pool scoping for environment updates and live static batches.
- * Water/aerial fog updates still visit live retired instances until frame-gated reclamation:
- * retirement alone does not prove that a renderable has detached. Texture-safety and teardown
- * sweeps continue to visit both active and retired pools.
- */
-internal object MaterialBroadcastScopeLogic {
-    inline fun <K, MI> forEachRelightTarget(
-        activeUnlitEntries: Iterable<Map.Entry<K, MI>>,
-        isHud: (K) -> Boolean,
-        staticBatchUnlit: Iterable<MI>,
-        unlitTerrain: MI?,
-        isAlive: (MI) -> Boolean,
-        action: (MI) -> Unit,
-    ) {
-        for ((key, mi) in activeUnlitEntries) {
-            if (!isHud(key)) {
-                action(mi)
-            }
-        }
-        for (mi in staticBatchUnlit) {
-            if (isAlive(mi)) {
-                action(mi)
-            }
-        }
-        if (unlitTerrain != null && isAlive(unlitTerrain)) {
-            action(unlitTerrain)
-        }
-    }
-
-    inline fun <MI> forEachActiveLitPrimTarget(
-        lit: Iterable<MI>,
-        litMasked: Iterable<MI>,
-        litBlend: Iterable<MI>,
-        litRefract: Iterable<MI>,
-        avatarSkinSss: Iterable<MI>,
-        avatarSkinSssMask: Iterable<MI>,
-        staticBatchLit: Iterable<MI>,
-        isAlive: (MI) -> Boolean,
-        action: (MI) -> Unit,
-    ) {
-        for (mi in lit) action(mi)
-        for (mi in litMasked) action(mi)
-        for (mi in litBlend) action(mi)
-        for (mi in litRefract) action(mi)
-        for (mi in avatarSkinSss) action(mi)
-        for (mi in avatarSkinSssMask) action(mi)
-        for (mi in staticBatchLit) {
-            if (isAlive(mi)) action(mi)
-        }
-    }
-
-    inline fun <MI> forEachActiveLitAndMaskedTarget(
-        lit: Iterable<MI>,
-        litMasked: Iterable<MI>,
-        litBlend: Iterable<MI>,
-        litRefract: Iterable<MI>,
-        avatarSkinSss: Iterable<MI>,
-        avatarSkinSssMask: Iterable<MI>,
-        staticBatchLit: Iterable<MI>,
-        terrain: MI?,
-        isAlive: (MI) -> Boolean,
-        action: (MI) -> Unit,
-    ) {
-        forEachActiveLitPrimTarget(
-            lit = lit,
-            litMasked = litMasked,
-            litBlend = litBlend,
-            litRefract = litRefract,
-            avatarSkinSss = avatarSkinSss,
-            avatarSkinSssMask = avatarSkinSssMask,
-            staticBatchLit = staticBatchLit,
-            isAlive = isAlive,
-            action = action,
-        )
-        if (terrain != null && isAlive(terrain)) {
-            action(terrain)
-        }
     }
 }
 
@@ -5881,11 +5911,8 @@ class Materials(
         if (!fogStateCache.updateIfChanged(l)) {
             return
         }
-        for ((key, mi) in instances.entries) {
-            if (!key.hud) applyFogParams(mi, l)
-        }
         UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
-            activeUnlitEntries = emptyList<Map.Entry<UnlitMaterialKey, MaterialInstance>>(),
+            activeUnlitEntries = instances.entries,
             isHud = { it.hud },
             retiredUnlitInstances = retiredUnlitInstances,
             staticBatchUnlitInstances = staticBatchUnlitInstances,
@@ -5894,14 +5921,17 @@ class Materials(
             isAlive = { safeMaterialNativeObject(it) != 0L },
             applyWaterFog = { applyFogParams(it, l) },
         )
-        forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
+        forEachActiveLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
         for (mi in mirrorInstances.values) {
             if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
         }
-        // Retired materials can still be attached to a renderable until reclamation.
-        for (mi in retiredMirrorInstances) {
-            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
-        }
+        // Retired instances may still be attached until native reclamation succeeds.
+        UnlitAndParticleFogBindingLogic.forEachRetiredLitAndMirrorFogTarget(
+            retiredLit = retiredLitIterable(),
+            retiredMirror = retiredMirrorInstances,
+            isAlive = { safeMaterialNativeObject(it) != 0L },
+            applyFog = { applyFogParams(it, l) },
+        )
     }
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting) {
@@ -5909,9 +5939,9 @@ class Materials(
     }
 
     /**
-     * Broadcast Z-up above-water aerial perspective uniforms to all active and retired world
-     * unlit prim, particle, water-prim wall, lit prim, terrain, and mirror material instances
-     * whenever any parameter changes beyond epsilon. HUD instances are skipped.
+     * Broadcast Z-up above-water aerial perspective uniforms to active and still-native retired
+     * world unlit prim, particle, water-prim wall, static-batch, lit prim, terrain, and mirror
+     * instances when a parameter changes beyond epsilon. HUD instances remain neutral.
      */
     fun reaerialFog(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) {
         if (!aerialFogStateCache.updateIfChanged(plan, activeLightDir)) {
@@ -5928,14 +5958,16 @@ class Materials(
             isAlive = { safeMaterialNativeObject(it) != 0L },
             applyAerialFog = ::applyAerialFogParams,
         )
-        forEachLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
+        forEachActiveLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
         for (mi in mirrorInstances.values) {
             if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
         }
-        // Retired materials can still be attached to a renderable until reclamation.
-        for (mi in retiredMirrorInstances) {
-            if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
-        }
+        UnlitAndParticleFogBindingLogic.forEachRetiredLitAndMirrorFogTarget(
+            retiredLit = retiredLitIterable(),
+            retiredMirror = retiredMirrorInstances,
+            isAlive = { safeMaterialNativeObject(it) != 0L },
+            applyFog = ::applyAerialFogParams,
+        )
     }
 
     private fun applyNeutralAerialFogParams(mi: MaterialInstance) {

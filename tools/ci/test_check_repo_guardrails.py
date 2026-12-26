@@ -56,7 +56,6 @@ FIXTURE_FILES = (
     "docs/android-kotlin-README.md",
     "gradle.properties",
     "gradle/libs.versions.toml",
-    "gradle/signing.gradle.kts",
     "gradle/verification-metadata.xml",
     "gradlew",
     "macrobenchmark/build.gradle.kts",
@@ -299,6 +298,93 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Baseline validation failed", result.stderr)
         self.assertIn("softThresholdPct", result.stderr)
+
+    def test_jvm_benchmark_strict_mode_rejects_missing_workflow_or_run_id_and_accepts_provenanced_baseline(
+        self,
+    ) -> None:
+        for missing_field in ("workflow", "runId"):
+            with self.subTest(missing_field=missing_field):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                baseline = fixture / "tools/ci/benchmark_baseline.json"
+                data = json.loads(baseline.read_text(encoding="utf-8"))
+                data["commit"]["workflow"] = "Benchmark Baseline Refresh"
+                data["commit"]["runId"] = "567890123"
+                del data["commit"][missing_field]
+                baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(
+                    fixture,
+                    env_overrides={"JVM_BENCHMARK_STRICT": "1"},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Baseline validation failed", result.stderr)
+                self.assertIn(missing_field, result.stderr)
+
+        # With both commit.workflow and commit.runId present (plus valid sha & digest),
+        # strict mode passes.
+        fixture_valid = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline_valid = fixture_valid / "tools/ci/benchmark_baseline.json"
+        data_valid = json.loads(baseline_valid.read_text(encoding="utf-8"))
+        data_valid["commit"]["workflow"] = "Benchmark Baseline Refresh"
+        data_valid["commit"]["runId"] = "567890123"
+        baseline_valid.write_text(json.dumps(data_valid, indent=2) + "\n", encoding="utf-8")
+
+        result_valid = self._run_guardrails(
+            fixture_valid,
+            env_overrides={"JVM_BENCHMARK_STRICT": "1"},
+        )
+        self.assertEqual(
+            result_valid.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result_valid.stdout}\nstderr:\n{result_valid.stderr}",
+        )
+
+    def test_jvm_benchmark_auto_ratchet_enforces_provenance_when_partial_metadata_present(
+        self,
+    ) -> None:
+        for present_field, missing_field, present_value in (
+            ("workflow", "runId", "Benchmark Baseline Refresh"),
+            ("runId", "workflow", "567890123"),
+        ):
+            with self.subTest(present_field=present_field, missing_field=missing_field):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                baseline = fixture / "tools/ci/benchmark_baseline.json"
+                data = json.loads(baseline.read_text(encoding="utf-8"))
+                data["commit"].pop("workflow", None)
+                data["commit"].pop("runId", None)
+                data["commit"][present_field] = present_value
+                baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Baseline validation failed", result.stderr)
+                self.assertIn(missing_field, result.stderr)
+
+    def test_fails_when_benchmark_record_workflow_requests_write_or_writes_baseline(self) -> None:
+        fixture_write = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_write = fixture_write / ".github/workflows/benchmark-record.yml"
+        content_write = workflow_write.read_text(encoding="utf-8")
+        self.assertIn("contents: read", content_write)
+        workflow_write.write_text(
+            content_write.replace("contents: read", "contents: write", 1),
+            encoding="utf-8",
+        )
+        result_write = self._run_guardrails(fixture_write)
+        self.assertNotEqual(result_write.returncode, 0)
+        self.assertIn("benchmark-record.yml", result_write.stderr)
+        self.assertIn("contents: write", result_write.stderr)
+
+        fixture_baseline = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_baseline = fixture_baseline / ".github/workflows/benchmark-record.yml"
+        content_baseline = workflow_baseline.read_text(encoding="utf-8")
+        workflow_baseline.write_text(
+            content_baseline + "\n          # --write-baseline tools/ci/benchmark_baseline.json\n",
+            encoding="utf-8",
+        )
+        result_baseline = self._run_guardrails(fixture_baseline)
+        self.assertNotEqual(result_baseline.returncode, 0)
+        self.assertIn("benchmark-record.yml", result_baseline.stderr)
+        self.assertIn("--write-baseline", result_baseline.stderr)
 
     def test_fails_when_opensim_live_latency_baseline_is_malformed(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
@@ -1715,6 +1801,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_pub.returncode, 0)
         self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
 
+    def test_fails_when_core_workflows_drop_scoped_label_concurrency_or_job_guards(self) -> None:
+        cases = (
+            (
+                "ci_noop_concurrency",
+                ".github/workflows/ci.yml",
+                "format('ci-noop-{0}', github.run_id)",
+                "format('ci-shared-{0}', github.event.pull_request.number)",
+                "ci.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+            (
+                "ci_verify_label_guard",
+                ".github/workflows/ci.yml",
+                " && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
+                "",
+                "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+            (
+                "opensim_noop_concurrency",
+                ".github/workflows/opensim-live.yml",
+                "format('opensim-live-noop-{0}', github.run_id)",
+                "format('opensim-live-shared-{0}', github.event.pull_request.number)",
+                "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events",
+            ),
+            (
+                "sensitive_noop_concurrency",
+                ".github/workflows/sensitive-path-gate.yml",
+                "format('sensitive-path-gate-noop-{0}', github.run_id)",
+                "format('sensitive-path-gate-shared-{0}', github.event.pull_request.number)",
+                "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+        )
+        for case_name, rel_path, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_path
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_msg, result.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
@@ -1864,7 +1993,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "gradlew",
             "gradlew.bat",
             "gradle/wrapper/",
-            "gradle/signing.gradle.kts",
+            "build-logic/",
             "app/build.gradle.kts",
             "world/build.gradle.kts",
             "core/build.gradle.kts",

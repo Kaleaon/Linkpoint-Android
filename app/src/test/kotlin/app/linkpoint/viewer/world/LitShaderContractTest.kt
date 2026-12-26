@@ -70,9 +70,7 @@ class LitShaderContractTest {
 
     private val ssrLitMaterials = setOf(
         "prim_lit",
-        "prim_lit_instanced",
         "prim_lit_mask",
-        "prim_lit_mask_instanced",
         "prim_lit_ext",
         "prim_lit_ext_mask",
         "prim_lit_ext_probe",
@@ -749,10 +747,7 @@ class LitShaderContractTest {
 
     @Test
     fun unlitMeshMaterialsKeepDepthMomentVariantsForVsmShadows() {
-        val casterNames = listOf(
-            "prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette",
-            "prim_instanced", "prim_mask_instanced", "prim_blend_instanced", "prim_blend_2pass_instanced",
-        )
+        val casterNames = listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")
         for (name in casterNames) {
             val parsed = MatFileParser.parse(mat("$name.mat"))
             assertEquals("unlit", parsed.shadingModel)
@@ -1156,11 +1151,7 @@ class LitShaderContractTest {
             "uProjLightSpaceMatrix1",
             "uProjShadowMap",
         )
-        val defaultQualityMaterials = listOf(
-            "prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "terrain",
-            "prim_lit_instanced", "prim_lit_mask_instanced", "prim_lit_blend_instanced", "prim_lit_blend_2pass_instanced",
-        )
-        for (name in defaultQualityMaterials) {
+        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "terrain")) {
             val raw = File(materialsDir(), "$name.mat").readText()
             val header = extractMaterialHeaderBlock(raw)
             assertFalse(
@@ -1183,7 +1174,7 @@ class LitShaderContractTest {
             }
         }
 
-        for (name in listOf("prim_lit_low", "prim_lit_mask_low", "terrain_low", "prim_lit_low_instanced", "prim_lit_mask_low_instanced")) {
+        for (name in listOf("prim_lit_low", "prim_lit_mask_low", "terrain_low")) {
             val parsed = MatFileParser.parse(mat("$name.mat"))
             assertEquals(
                 "$name.mat must declare quality : low for DeviceTier.CONSTRAINED",

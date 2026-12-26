@@ -62,7 +62,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             c.rgb = mix(c.rgb, fogColor, fogFactor);
         } else {
-//!include pbr_water_fog_unlit.glsl
+//!include pbr_water_fog.glsl
             c.rgb = c.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;
         }
         material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);
