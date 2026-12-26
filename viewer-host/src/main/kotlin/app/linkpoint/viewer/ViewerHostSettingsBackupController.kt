@@ -57,6 +57,7 @@ class ViewerHostSettingsBackupController(
         host.customTheme.value = CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson)
         host.layout.value = resolvedLayoutKey
         val reloadedLayout = host.layoutPackController.reloadFromStore(resolvedLayoutKey, resolvedPalette)
+        host.inventoryPaneCoordinator.disposeAllSecondaryPanes()
         host.zenModeActive.value = reloadedLayout.zen
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
@@ -238,6 +239,7 @@ class ViewerHostSettingsBackupController(
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
         host.audioSettings.value = AudioSettings.load(prefs)
+        host.uiSounds.onSettingsChanged(host.audioSettings.value)
         host.voiceHardwarePttBinding.value = prefs.voiceHardwarePttBinding
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 

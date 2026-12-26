@@ -75,6 +75,12 @@ sealed class PendingInboundUpload {
         val localMaterialId: UUID,
         val displayName: String,
     ) : PendingInboundUpload()
+
+    /** One-tap promotion of a session-scoped Local Mesh into Upload Studio's L$ quote flow. */
+    data class LocalMeshPromotion(
+        val localMeshId: UUID,
+        val displayName: String,
+    ) : PendingInboundUpload()
 }
 
 /** Queued launcher shortcut or AppSearch deep-link action deferred until the resident signs in. */

@@ -841,8 +841,13 @@ internal fun GroupsChat(
                     val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
                     val windowLayoutClass = LocalWindowLayoutClass.current
                     val splitSelection = LocalNonWorldSplitSelection.current
+                    val inSplitCockpitPane = LocalInSplitCockpitPane.current
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val isWide = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+                        val isWide = windowLayoutClass.canUseInternalTwoPaneSplit(
+                            containerWidthDp = maxWidth,
+                            splitSelection = splitSelection,
+                            inSplitCockpitPane = inSplitCockpitPane,
+                        )
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,

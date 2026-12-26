@@ -789,7 +789,7 @@ object WorldLabelProjector {
                     localId = obj.localId,
                     kind = ProjectedWorldLabelKind.OBJECT_BUDGET,
                     text = badge.objectName,
-                    secondaryText = badge.badgeText,
+                    secondaryText = badge.metricValueText,
                     textColorArgb = badge.severity.badgeArgb,
                     screenX = projected.x,
                     screenY = projected.y,
@@ -797,7 +797,7 @@ object WorldLabelProjector {
                     objectFullId = badge.fullId ?: obj.fullId,
                     budgetSeverity = badge.severity,
                     budgetMetric = badge.metric,
-                    budgetMetricLabel = badge.badgeText,
+                    budgetMetricLabel = badge.metricValueText,
                 )
             }
         }

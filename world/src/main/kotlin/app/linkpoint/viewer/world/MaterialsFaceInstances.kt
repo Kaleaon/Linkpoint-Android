@@ -629,8 +629,13 @@ internal fun Materials.resolveLitFaceInstance(
             validSheen != null ||
             validAnisotropy != null
         )
-    val useExtendedPbrProbe = wantsExtendedPbr && validAnisotropy == null && extendedProbeMaterial != null
-    val useExtendedPbr = useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
+    val useExtendedPbrProj = wantsExtendedPbr &&
+        validAnisotropy == null &&
+        hasActiveProjector &&
+        resolveExtendedProjectorMaterial(cacheKind) != null
+    val extendedProjMaterial = if (useExtendedPbrProj) resolveExtendedProjectorMaterial(cacheKind) else null
+    val useExtendedPbrProbe = wantsExtendedPbr && !useExtendedPbrProj && validAnisotropy == null && extendedProbeMaterial != null
+    val useExtendedPbr = useExtendedPbrProj || useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
     val instancedTintMaterial = if (stripTint && !useExtendedPbr && instancedTintBaseName != null) {
         Materials.resolveInstancedTintMaterialName(instancedTintBaseName, activeDeviceTier)?.let { ensureInstancedTintMaterial(it) }
     } else {
@@ -639,6 +644,7 @@ internal fun Materials.resolveLitFaceInstance(
     val useInstancedTint = instancedTintMaterial != null
     val effectiveStripTint = stripTint && useInstancedTint
     val activeMaterial = when {
+        useExtendedPbrProj -> checkNotNull(extendedProjMaterial)
         useExtendedPbrProbe -> checkNotNull(extendedProbeMaterial)
         useExtendedPbr -> checkNotNull(extendedMaterial)
         useInstancedTint -> checkNotNull(instancedTintMaterial)
@@ -707,6 +713,7 @@ internal fun Materials.resolveLitFaceInstance(
             specularChannelMask = effectiveSpecularChannelMask,
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
+            useExtendedPbrProjector = useExtendedPbrProj,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -750,6 +757,7 @@ internal fun Materials.resolveLitFaceInstance(
             specularChannelMask = effectiveSpecularChannelMask,
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
+            useExtendedPbrProjector = useExtendedPbrProj,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -793,6 +801,7 @@ internal fun Materials.resolveLitFaceInstance(
             specularChannelMask = effectiveSpecularChannelMask,
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
+            useExtendedPbrProjector = useExtendedPbrProj,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -925,6 +934,7 @@ internal fun Materials.resolveLitFaceInstance(
                 skipDoubleSidedOverride = cacheKind == CacheKind.LIT_BLEND && effectiveTwoPass,
                 useExtendedPbr = useExtendedPbr,
                 useExtendedPbrProbe = useExtendedPbrProbe,
+                useExtendedPbrProj = useExtendedPbrProj,
                 clearcoatTexture = if (useExtendedPbr) validClearcoat else null,
                 kcc = kcc,
                 clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -1011,6 +1021,7 @@ internal fun Materials.applyLitParams(
     skipDoubleSidedOverride: Boolean = false,
     useExtendedPbr: Boolean = false,
     useExtendedPbrProbe: Boolean = false,
+    useExtendedPbrProj: Boolean = false,
     clearcoatTexture: Texture? = null,
     kcc: TextureTransform = TextureTransform(),
     clearcoatChannelMask: Float = 0f,
@@ -1180,7 +1191,14 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uSheenMap", boundSheen ?: white, sampler)
         trackTextureBinding(boundSheen, mi, cacheKind, cacheKey, "uSheenMap", "uUseSheenMap")
 
-        if (useExtendedPbrProbe) {
+        mi.setParameter("uUseProjector", 0f)
+        mi.setParameter("uUseProjector1", 0f)
+        mi.setParameter("uProjShadow", 1f)
+        if (useExtendedPbrProj) {
+            mi.setParameter("uProjMap", white, sampler)
+            mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+            mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+        } else if (useExtendedPbrProbe) {
             applyLocalBoxProbeToInstance(mi, null, null)
             applyIblDiffuseShToInstance(mi)
         } else {
@@ -1196,6 +1214,8 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uUseProjector1", 0f)
         applyProjectorShadowToInstance(mi, null, null)
         mi.setParameter("uProjMap", white, sampler)
+        mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+        mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
         applyLocalBoxProbeToInstance(mi, null, null)
         applyIblDiffuseShToInstance(mi)
         if (cacheKind == CacheKind.LIT_REFRACT) {
