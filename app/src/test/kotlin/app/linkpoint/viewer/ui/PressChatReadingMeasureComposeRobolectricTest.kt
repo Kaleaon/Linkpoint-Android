@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -576,6 +577,11 @@ class PressChatReadingMeasureComposeRobolectricTest {
 
         composeRule.runOnIdle {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "object")
+        }
+        // Object rows are produced asynchronously (produceState + Default dispatcher).
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("radar_object_row_$objectLocalId", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.waitForIdle()
 
