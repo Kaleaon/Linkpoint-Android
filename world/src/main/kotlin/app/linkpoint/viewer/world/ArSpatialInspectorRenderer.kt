@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
@@ -116,6 +117,7 @@ internal data class ArSpatialInspectorRenderProfile(
     val ssaoEnabled: Boolean = false,
     val ssaoResolution: Float = 0.5f,
     val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
 )
 
 internal fun resolveArSpatialInspectorRenderProfile(
@@ -183,11 +185,11 @@ internal fun resolveArSpatialInspectorRenderProfile(
         deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
         else -> FilamentQualityLevel.MEDIUM
     }
-    val dithering = if (postProcessingSupported && !reducedQuality) {
-        tierPolicy.dithering
-    } else {
-        FilamentDithering.NONE
-    }
+    val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        reducedQuality = reducedQuality,
+    )
     val screenSpaceRefractionEnabled = postProcessingSupported &&
         tierPolicy.allowScreenSpaceRefraction &&
         !reducedQuality
@@ -195,7 +197,7 @@ internal fun resolveArSpatialInspectorRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,
         antiAliasingEnabled = postProcessingSupported && !reducedQuality,
-        dithering = dithering,
+        dithering = bufferAndDithering.dithering,
         screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
         allowLitBlend = tierPolicy.allowLitBlend,
         resolutionProfile = resolutionProfile,
@@ -205,6 +207,7 @@ internal fun resolveArSpatialInspectorRenderProfile(
         ssaoEnabled = ssaoEnabled,
         ssaoResolution = ssaoResolution,
         ssaoQuality = ssaoQuality,
+        hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
     )
 }
 
@@ -1816,11 +1819,11 @@ class ArSpatialInspectorRenderer(
         } else {
             View.AntiAliasing.NONE
         }
-        activeView.dithering = if (postProcessingSupported && nextProfile.dithering == FilamentDithering.TEMPORAL) {
-            View.Dithering.TEMPORAL
-        } else {
-            View.Dithering.NONE
-        }
+        applyFilamentViewBufferAndDithering(
+            view = activeView,
+            hdrColorBufferQuality = nextProfile.hdrColorBufferQuality,
+            dithering = nextProfile.dithering,
+        )
         val resProfile = nextProfile.resolutionProfile
         activeView.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
             enabled = resProfile.enabled

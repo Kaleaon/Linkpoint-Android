@@ -1344,10 +1344,15 @@ internal class WorldRendererEnvironmentDelegate(
                 postProcessingSupported = postProcessingSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
             )
+            val viewBufferDitheringBaseline = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = deviceTier,
+                postProcessingSupported = postProcessingSupported,
+                reducedQuality = !powerPolicy.allowHighViewQuality,
+            )
             val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
                 viewQualityDithering = viewQuality.dithering,
                 colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled
-                    ?: (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL),
+                    ?: (viewBufferDitheringBaseline.dithering == FilamentDithering.TEMPORAL),
             )
             if (
                 !qualityPostDirty &&
@@ -1371,29 +1376,26 @@ internal class WorldRendererEnvironmentDelegate(
             appliedViewDithering = resolvedDithering
             appliedUsesLowTierLitMaterials = materials.usesLowTierLitMaterials
 
-            val renderQuality = View.RenderQuality()
-            renderQuality.hdrColorBuffer = resolveWorldViewHdrColorBufferQuality(
+            // Publish #651: with post-processing off there is no HDR chain to
+            // feed, and a float color buffer is per-pixel software conversion
+            // work on SwiftShader/llvmpipe. LOW there; real GPUs unchanged.
+            val resolvedHdrColorBufferQuality = resolveWorldViewHdrColorBufferQuality(
                 viewQuality = viewQuality,
                 profile = profile,
                 powerPolicy = powerPolicy,
                 deviceTier = deviceTier,
-            ).toFilamentViewQualityLevel()
-            // Publish #651: with post-processing off there is no HDR chain to
-            // feed, and a float color buffer is per-pixel software conversion
-            // work on SwiftShader/llvmpipe. LOW there; real GPUs unchanged.
-            if (!postProcessingSupported) {
-                renderQuality.hdrColorBuffer = View.QualityLevel.LOW
-            }
-            view.renderQuality = renderQuality
-
-            view.dithering = if (!postProcessingSupported) {
-                View.Dithering.NONE
+                postProcessingSupported = postProcessingSupported,
+            )
+            val effectiveDithering = if (postProcessingSupported) {
+                resolvedDithering
             } else {
-                when (resolvedDithering) {
-                    FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
-                    FilamentDithering.NONE -> View.Dithering.NONE
-                }
+                FilamentDithering.NONE
             }
+            applyFilamentViewBufferAndDithering(
+                view = view,
+                hdrColorBufferQuality = resolvedHdrColorBufferQuality,
+                dithering = effectiveDithering,
+            )
             view.shadowType = when {
                 !shadowsSupported -> View.ShadowType.PCF
                 viewQuality.shadowType == FilamentShadowType.PCSS -> View.ShadowType.PCSS

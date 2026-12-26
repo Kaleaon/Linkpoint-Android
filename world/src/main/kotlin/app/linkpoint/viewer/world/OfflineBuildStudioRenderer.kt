@@ -26,9 +26,11 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LIGHT_FAR_CLIP
 import app.linkpoint.core.scene.LightCandidate
@@ -561,6 +563,8 @@ internal data class BuildStudioRenderProfile(
     val ssaoEnabled: Boolean = false,
     val ssaoResolution: Float = 0.5f,
     val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
+    val dithering: FilamentDithering = FilamentDithering.NONE,
 )
 
 internal fun resolveBuildStudioRenderProfile(
@@ -619,6 +623,11 @@ internal fun resolveBuildStudioRenderProfile(
         deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
         else -> FilamentQualityLevel.MEDIUM
     }
+    val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        reducedQuality = reducedQuality,
+    )
     return BuildStudioRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,
@@ -630,6 +639,8 @@ internal fun resolveBuildStudioRenderProfile(
         ssaoEnabled = ssaoEnabled,
         ssaoResolution = ssaoResolution,
         ssaoQuality = ssaoQuality,
+        hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
+        dithering = bufferAndDithering.dithering,
     )
 }
 
@@ -2226,6 +2237,11 @@ class OfflineBuildStudioRenderer(
         } else {
             View.AntiAliasing.NONE
         }
+        applyFilamentViewBufferAndDithering(
+            view = activeView,
+            hdrColorBufferQuality = profile.hdrColorBufferQuality,
+            dithering = profile.dithering,
+        )
         val resProfile = profile.resolutionProfile
         activeView.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
             enabled = resProfile.enabled
