@@ -251,6 +251,7 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue(fs.contains("if (triFadeEnd <= 0.0 || camDist >= triFadeEnd)"))
         assertTrue(fs.contains("triW = mix(vec3(0.0, 0.0, 1.0), triW, distFade);"))
         assertTrue(fs.contains("float computeHeightBlendWeight("))
+        assertTrue(fs.contains("smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF))"))
         assertTrue(fs.contains("if (sampleLower && sampleUpper && bothDetailsLoaded)"))
         assertTrue(fs.contains("f = computeHeightBlendWeight(f, lower, lowerMrAo.z, upper, upperMrAo.z, heightBlendStrength);"))
 

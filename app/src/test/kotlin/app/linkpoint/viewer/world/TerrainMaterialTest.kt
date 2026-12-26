@@ -476,6 +476,10 @@ class TerrainMaterialTest {
 
     @Test
     fun terrainAndTerrainLowDeclareIdenticalParametersIncludingTriplanarFadeParams() {
+        for (fileName in listOf("terrain.mat", "terrain_low.mat")) {
+            assertTrue("$fileName must use ordered smoothstep edges", mat(fileName).contains("smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF))"))
+            assertFalse("$fileName must not use reversed smoothstep edges", mat(fileName).contains("smoothstep(1.0, 0.85, linearF)"))
+        }
         val terrainParsed = MatFileParser.parse(mat("terrain.mat"))
         val terrainLowParsed = MatFileParser.parse(mat("terrain_low.mat"))
         assertEquals(
