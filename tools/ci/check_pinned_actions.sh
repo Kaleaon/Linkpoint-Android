@@ -34,43 +34,42 @@ for workflow_file in "${WORKFLOW_FILES[@]}"; do
         echo "check_pinned_actions error: workflow file not found: $workflow_file" >&2
         exit 1
     fi
-
-    display_path="${workflow_file#"$REPO_ROOT/"}"
-    line_num=0
-
-    while IFS= read -r line || [ -n "$line" ]; do
-        line_num=$((line_num + 1))
-
-        # Match YAML `uses:` lines (either `- uses: ...` or `  uses: ...`), ignoring comments.
-        if [[ "$line" =~ ^[[:space:]]*(-[[:space:]]*)?uses:[[:space:]]*(.+)$ ]]; then
-            raw_ref="${BASH_REMATCH[2]}"
-            # Strip trailing inline YAML comment and surrounding whitespace.
-            ref="${raw_ref%%[[:space:]]#*}"
-            ref="${ref#"${ref%%[![:space:]]*}"}"
-            ref="${ref%"${ref##*[![:space:]]}"}"
-            # Strip matching single or double quotes if present.
-            if [[ "$ref" == \"*\" && "$ref" == *\" ]]; then
-                ref="${ref#\"}"
-                ref="${ref%\"}"
-            elif [[ "$ref" == \'*\' && "$ref" == *\' ]]; then
-                ref="${ref#\'}"
-                ref="${ref%\'}"
-            fi
-
-            # Local composite actions and local reusable workflows are exempt.
-            if [[ "$ref" == ./* ]]; then
-                continue
-            fi
-
-            checked_uses=$((checked_uses + 1))
-
-            if [[ ! "$ref" =~ ^[^[:space:]@]+@[0-9a-f]{40}$ ]]; then
-                echo "check_pinned_actions error: ${display_path}:${line_num}: unpinned action reference '${ref}'" >&2
-                violations=$((violations + 1))
-            fi
-        fi
-    done < "$workflow_file"
 done
+
+while IFS= read -r -d '' workflow_file && IFS= read -r match; do
+    display_path="${workflow_file#"$REPO_ROOT/"}"
+    line_num="${match%%:*}"
+    line="${match#*:}"
+
+    # Match YAML `uses:` lines (either `- uses: ...` or `  uses: ...`), ignoring comments.
+    if [[ "$line" =~ ^[[:space:]]*(-[[:space:]]*)?uses:[[:space:]]*(.+)$ ]]; then
+        raw_ref="${BASH_REMATCH[2]}"
+        # Strip trailing inline YAML comment and surrounding whitespace.
+        ref="${raw_ref%%[[:space:]]#*}"
+        ref="${ref#"${ref%%[![:space:]]*}"}"
+        ref="${ref%"${ref##*[![:space:]]}"}"
+        # Strip matching single or double quotes if present.
+        if [[ "$ref" == \"*\" && "$ref" == *\" ]]; then
+            ref="${ref#\"}"
+            ref="${ref%\"}"
+        elif [[ "$ref" == \'*\' && "$ref" == *\' ]]; then
+            ref="${ref#\'}"
+            ref="${ref%\'}"
+        fi
+
+        # Local composite actions and local reusable workflows are exempt.
+        if [[ "$ref" == ./* ]]; then
+            continue
+        fi
+
+        checked_uses=$((checked_uses + 1))
+
+        if [[ ! "$ref" =~ ^[^[:space:]@]+@[0-9a-f]{40}$ ]]; then
+            echo "check_pinned_actions error: ${display_path}:${line_num}: unpinned action reference '${ref}'" >&2
+            violations=$((violations + 1))
+        fi
+    fi
+done < <(grep -nHZE '^[[:space:]]*(-[[:space:]]*)?uses:[[:space:]]*.+' "${WORKFLOW_FILES[@]}" || true)
 
 if [ "$violations" -gt 0 ]; then
     cat >&2 <<'EOF'
