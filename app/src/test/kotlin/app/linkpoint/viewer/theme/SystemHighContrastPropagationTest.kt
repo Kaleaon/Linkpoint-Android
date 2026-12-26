@@ -10,6 +10,7 @@ import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -869,6 +870,49 @@ class SystemHighContrastPropagationTest {
             assertContrast("paper/PRIMARY onSurface", paperHc.onSurface, composited, HIGH_CONTRAST_TEXT_FLOOR)
             assertContrast("paper/PRIMARY onSurfaceVariant", paperHc.onSurfaceVariant, composited, HIGH_CONTRAST_TEXT_FLOOR)
             assertContrast("paper/PRIMARY primary", paperHc.primary, composited, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+    }
+
+    @Test
+    fun lcarsChromeResolverMeetsHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val id = "${palette.key}×lcars"
+            val baseScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = false)
+            assertEquals(
+                "$id highContrast=false must match default",
+                resolveLcarsChromeColors(baseScheme),
+                resolveLcarsChromeColors(baseScheme, highContrast = false),
+            )
+
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val lcars = resolveLcarsChromeColors(hcScheme, highContrast = true)
+
+            assertContrast("$id activePrimary fg", lcars.activePrimaryBlock.foreground, lcars.activePrimaryBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id activePrimary code", lcars.activePrimaryBlock.codeColor, lcars.activePrimaryBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+
+            lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
+                assertContrast("$id inactivePrimary[$idx] bg/background", block.background, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] bg/surface", block.background, hcScheme.surface, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] fg", block.foreground, block.background, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] code", block.codeColor, block.background, HIGH_CONTRAST_TEXT_FLOOR)
+            }
+
+            assertContrast("$id activeSub bg/background", lcars.activeSubViewBlock.background, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id activeSub bg/inactiveSub", lcars.activeSubViewBlock.background, lcars.inactiveSubViewBlock.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id activeSub fg", lcars.activeSubViewBlock.foreground, lcars.activeSubViewBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id activeSub code", lcars.activeSubViewBlock.codeColor, lcars.activeSubViewBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id activeSub badgeFg", lcars.activeSubViewBlock.badgeForeground, lcars.activeSubViewBlock.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
+
+            assertContrast("$id inactiveSub border/background", lcars.inactiveSubViewBlock.borderColor, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id inactiveSub fg", lcars.inactiveSubViewBlock.foreground, lcars.inactiveSubViewBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id inactiveSub code", lcars.inactiveSubViewBlock.codeColor, lcars.inactiveSubViewBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id inactiveSub badgeBg/bg", lcars.inactiveSubViewBlock.badgeBackground, lcars.inactiveSubViewBlock.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id inactiveSub badgeFg", lcars.inactiveSubViewBlock.badgeForeground, lcars.inactiveSubViewBlock.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
+
+            assertContrast("$id lowerSpine bg/background", lcars.lowerSpineBackground, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id lowerSpine fg", lcars.lowerSpineForeground, lcars.lowerSpineBackground, HIGH_CONTRAST_TEXT_FLOOR)
         }
     }
 }

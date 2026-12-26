@@ -8231,6 +8231,44 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun lcarsWireframeElbowColorsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val baseScheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT, highContrast = true)
+            for (selected in listOf(true, false)) {
+                assertEquals(
+                    "${palette.key} (selected=$selected) highContrast=false must match default",
+                    lcarsWireframeElbowColors(baseScheme, selected = selected, frameBg = baseScheme.scrim),
+                    lcarsWireframeElbowColors(baseScheme, selected = selected, frameBg = baseScheme.scrim, highContrast = false),
+                )
+
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = hcScheme,
+                    selected = selected,
+                    frameBg = hcScheme.scrim,
+                    highContrast = true,
+                )
+                val topRatio = ColorContrast.contrastRatio(elbowColors.topElbow, hcScheme.scrim)
+                if (topRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                    failures += "${palette.key} (selected=$selected) hc topElbow contrast=$topRatio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}"
+                }
+                val lowerRatio = ColorContrast.contrastRatio(elbowColors.lowerElbow, hcScheme.scrim)
+                if (lowerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                    failures += "${palette.key} (selected=$selected) hc lowerElbow contrast=$lowerRatio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}"
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS wireframe elbow high-contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun borderStrokeEnforcesControlBorderWidthFloorInZeroBorderPacksWhilePreservingTransparentAndOptOut() {
         val zeroBorderPacks = listOf(
             LayoutPacks.LCARS,

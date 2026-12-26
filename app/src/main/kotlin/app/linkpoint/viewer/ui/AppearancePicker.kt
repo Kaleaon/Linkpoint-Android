@@ -2487,18 +2487,20 @@ internal fun lcarsWireframeElbowColors(
     colorScheme: ColorScheme,
     selected: Boolean,
     frameBg: Color = colorScheme.scrim,
+    highContrast: Boolean = false,
 ): LcarsWireframeElbowColors {
     val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     return LcarsWireframeElbowColors(
         topElbow = ColorContrast.ensureMinContrast(
             rawTopElbow,
             frameBg,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
         lowerElbow = ColorContrast.ensureMinContrast(
             colorScheme.tertiary,
             frameBg,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
     )
 }
@@ -2690,6 +2692,7 @@ internal fun LayoutWireframePreview(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
     val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
@@ -2823,6 +2826,7 @@ internal fun LayoutWireframePreview(
                     colorScheme = cs,
                     selected = selected,
                     frameBg = frameBg,
+                    highContrast = highContrast,
                 )
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
