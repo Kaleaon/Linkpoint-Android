@@ -3008,6 +3008,7 @@ internal fun AdaptiveM3NavigationRail(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight()
+                            .focusGroup()
                             .verticalScroll(scrollState)
                             .padding(top = appliedTopSpacerHeight, bottom = overflowClearance)
                             .selectableGroup(),
@@ -3856,8 +3857,13 @@ internal fun MetroCompactPivotTab(
 internal fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean,
+    pivotItems: List<NavDestination> = state.navLayout.pivotItems,
 ): List<OverflowMenuAction> {
-    val secondaryDestinations = state.navLayout.overflowItems
+    val secondaryDestinations = if (pivotItems == state.navLayout.pivotItems) {
+        state.navLayout.overflowItems
+    } else {
+        state.navLayout.wideItems.filterNot { it in pivotItems }
+    }
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
     val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)
@@ -3932,6 +3938,7 @@ internal fun formatMetroCompactAppBarStatusText(
 internal fun MetroCompactAppBarRow(
     statusText: String,
     actions: List<OverflowMenuAction>,
+    overflowStateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -3955,6 +3962,7 @@ internal fun MetroCompactAppBarRow(
             actions = actions,
             contentDescription = stringResource(R.string.tab_more),
             triggerTestTag = "metro_appbar_more_button",
+            stateDescription = overflowStateDescription,
         )
     }
 }

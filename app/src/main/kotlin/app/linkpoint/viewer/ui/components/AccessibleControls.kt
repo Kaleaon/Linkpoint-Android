@@ -2598,6 +2598,7 @@ fun ThemedOverflowActionMenu(
     menuTestTag: String? = null,
     playInteractionSound: Boolean = true,
     triggerMinSize: Dp = 48.dp,
+    stateDescription: String? = null,
 ) {
     if (actions.isEmpty()) return
     val cs = MaterialTheme.colorScheme
@@ -2607,6 +2608,7 @@ fun ThemedOverflowActionMenu(
         ThemedIconButton(
             onClick = { expanded = true },
             minSize = triggerMinSize,
+            stateDescription = stateDescription,
             modifier = Modifier
                 .defaultMinSize(minWidth = triggerMinSize, minHeight = triggerMinSize)
                 .minimumInteractiveComponentSize()
