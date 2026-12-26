@@ -13360,6 +13360,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_command_palette_category_routines">Routinen</string>
     <string name="world_command_palette_category_settings">Einstellungen</string>
     <string name="world_command_palette_category_social">Sozial</string>
+    <string name="world_command_palette_chip_cd">Befehlspalette öffnen</string>
     <string name="world_command_palette_chip_label">Befehle</string>
     <string name="world_command_palette_clear_cd">Suche löschen</string>
     <string name="world_command_palette_confirm_title">Bestätigung erforderlich: %1$s</string>
