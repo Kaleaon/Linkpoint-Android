@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.WorldRenderEngine
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -93,6 +95,8 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     topBannerBoundsDp: HudRect? = null,
 ) {
     val performHaptic = rememberHapticPerformer()
+    val scope = rememberCoroutineScope()
+    val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val bannerStartPadding = if (density.fontScale >= 1.5f || containerWidthDp < 340.dp) {
@@ -258,6 +262,23 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         SafeArrivalHudBanner(
                             safeArrivalState = safeArrivalOverride,
                             onRestoreNormalVisuals = host::restoreNormalVisualsFromSafeArrival,
+                            crowdDietState = crowdDietState,
+                            onRestoreCrowdDietOutfit = {
+                                scope.launch {
+                                    val _ = host.restoreCrowdDietOutfit()
+                                }
+                            },
+                        )
+                    }
+
+                    TopCenterBannerKind.CROWD_DIET -> {
+                        CrowdDietHudBanner(
+                            crowdDietState = crowdDietState,
+                            onRestoreOutfit = {
+                                scope.launch {
+                                    val _ = host.restoreCrowdDietOutfit()
+                                }
+                            },
                         )
                     }
 

@@ -194,7 +194,7 @@ class ViewerSession(
 ) {
     private val autopilotMovementHandler = ViewerSessionAutopilotMovementHandler(this)
     private val buildStudioHandler = ViewerSessionBuildStudioHandler(this)
-    private val groupNotecardHandler = ViewerSessionGroupNotecardHandler(this)
+    internal val groupNotecardHandler = ViewerSessionGroupNotecardHandler(this)
     private val inventoryMutationHandler = ViewerSessionInventoryMutationHandler(this)
     private val inventoryRlvaHandler = ViewerSessionInventoryRlvaHandler(this)
     private val mapLandmarkHandler = ViewerSessionMapLandmarkHandler(this)
@@ -3771,7 +3771,18 @@ class ViewerSession(
         snapshot: TryOnOutfitSnapshot,
         slot: WearableType,
     ): OutfitActionResult = shapeAppearanceHandler.restoreTryOnWearableSlotOrderResult(snapshot, slot)
-    suspend fun revertToTryOnSnapshotResult(snapshot: TryOnOutfitSnapshot): TryOnRevertResult = shapeAppearanceHandler.revertToTryOnSnapshotResult(snapshot)
+    fun checkCrowdDietDetachRlva(
+        itemId: UUID?,
+        localId: Long? = null,
+        pointId: Int = 0,
+    ): String? = shapeAppearanceHandler.checkCrowdDietDetachRlva(itemId, localId, pointId)
+    suspend fun shedAttachmentsForCrowdDietResult(
+        targets: List<CrowdDietDetachTarget>,
+    ): CrowdDietDetachBatchResult = shapeAppearanceHandler.shedAttachmentsForCrowdDietResult(targets)
+    suspend fun revertToTryOnSnapshotResult(
+        snapshot: TryOnOutfitSnapshot,
+        onlyRestoreAttachmentIds: Set<UUID>? = null,
+    ): TryOnRevertResult = shapeAppearanceHandler.revertToTryOnSnapshotResult(snapshot, onlyRestoreAttachmentIds)
     suspend fun removeOutfitFolderResult(folderId: UUID): OutfitActionResult = shapeAppearanceHandler.removeOutfitFolderResult(folderId)
 
     /**
