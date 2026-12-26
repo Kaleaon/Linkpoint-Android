@@ -408,7 +408,7 @@ def query_latest_checkpoint(event_name: str) -> tuple[str | None, str, int, str,
     """Query latest evaluated run for an event. Returns (sha, created_at, run_id_int, conclusion, error)."""
     if event_name == "push":
         query_status = "completed"
-        accepted_conclusions = {"success", "failure"}
+        accepted_conclusions = {"success"}
     else:
         query_status = "success"
         accepted_conclusions = {"success"}
