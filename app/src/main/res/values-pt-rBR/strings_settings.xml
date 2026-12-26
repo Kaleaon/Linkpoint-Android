@@ -943,6 +943,11 @@
     <string name="settings_compact_density_summary_off">Espaçamento padrão do layout — ative para margens e espaçamento de listas mais compactos em todos os layouts</string>
     <string name="settings_compact_density_summary_on">Ativado — margens e espaçamento de listas mais compactos em todos os layouts mantendo alvos de toque de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidade compacta</string>
+    <string name="settings_compact_groups_pin_summary_off">Manter a barra inferior compacta padrão de 6 itens.</string>
+    <string name="settings_compact_groups_pin_summary_on">Grupos substitui %1$s na barra inferior compacta de 6 itens.</string>
+    <string name="settings_compact_groups_pin_title">Fixar Grupos na barra inferior compacta</string>
+    <string name="settings_compact_groups_slot_label">Espaço da barra compacta para substituir por Grupos</string>
+    <string name="settings_compact_groups_slot_replace">Substituir %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Desativado — uma conexão interrompida permanece desconectada até que você faça login novamente</string>
     <string name="settings_connection_auto_reconnect_summary_on">Ativo - se a conexão cair ou você mudar de rede, Linkpoint loga de volta em sua última localização automaticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-reconectar após mudança de rede</string>
