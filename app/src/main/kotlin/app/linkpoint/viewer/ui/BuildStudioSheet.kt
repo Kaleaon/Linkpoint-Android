@@ -543,11 +543,13 @@ fun BuildStudioSheet(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val backend = remember(session, disconnectedMsg, host.legacyMaterials) {
+    val pathfindingError = stringResource(R.string.settings_estate_pathfinding_linkset_update_failed)
+    val backend = remember(session, disconnectedMsg, host.legacyMaterials, pathfindingError) {
         LiveSessionBuildBackend(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            pathfindingUpdateError = pathfindingError,
         )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()

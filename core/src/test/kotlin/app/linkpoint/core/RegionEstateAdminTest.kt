@@ -1026,10 +1026,13 @@ class RegionEstateAdminTest {
             // A connected viewer can still send AgentUpdate/ping/ACK packets and replay
             // reliable download traffic asynchronously; none is an attempted upload.
             fun terrainUploadCommands() = sim.packets.mapNotNull { (id, body) ->
-                if (id != Msg.EstateOwnerMessage) null else
+                if (id != Msg.EstateOwnerMessage) {
+                    null
+                } else {
                     (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.takeIf {
                         it.method == "terrain" && it.params.firstOrNull() == "upload filename"
                     }
+                }
             }
             sim.packets.clear()
             var rejectedBadSize = false

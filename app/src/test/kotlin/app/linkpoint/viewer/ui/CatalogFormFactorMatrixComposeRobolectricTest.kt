@@ -137,11 +137,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             if (pumpFrame()) return
         }
         if (expectedHostTag != null && settledAfterFound < 3) {
-            val deadlineNs = System.nanoTime() + 5_000_000_000L
-            while (System.nanoTime() < deadlineNs) {
-                Thread.sleep(10L)
-                if (pumpFrame()) return
-            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { pumpFrame() }
         }
     }
 

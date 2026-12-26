@@ -69,6 +69,8 @@ class LitShaderContractTest {
     )
 
     private val ssrLitMaterials = setOf(
+        "prim_lit_instanced",
+        "prim_lit_mask_instanced",
         "prim_lit",
         "prim_lit_mask",
         "prim_lit_ext",

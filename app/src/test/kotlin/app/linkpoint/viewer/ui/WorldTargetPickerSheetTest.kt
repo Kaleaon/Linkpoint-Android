@@ -6,9 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -288,6 +288,7 @@ class WorldTargetPickerSheetTest {
         composeRule.waitForIdle()
         assertEquals(1, areaSearchClicks)
     }
+
     @Test
     fun longMetadataDoesNotCrushTargetTitleInNarrowPane() {
         val entry = TargetPickerEntry(
@@ -318,5 +319,4 @@ class WorldTargetPickerSheetTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
     }
-
 }

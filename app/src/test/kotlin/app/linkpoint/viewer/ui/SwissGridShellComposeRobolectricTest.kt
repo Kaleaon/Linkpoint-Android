@@ -610,7 +610,9 @@ private fun assertSwissRailBadgeGeometry(
 ) {
     fun DpRect.containsBounds(child: DpRect): Boolean = child.left >= left && child.right <= right && child.top >= top && child.bottom <= bottom
 
-    assertTrue("$context: badge ($badge) must stay within icon ($icon)", icon.containsBounds(badge))
+    // ShellVerticalRailItemColumn offsets badged icons horizontally within their tab.
+    assertTrue("$context: badge ($badge) must stay within tab ($tab)", tab.containsBounds(badge))
+    assertTrue("$context: badge must share the icon row", badge.top >= icon.top && badge.bottom <= icon.bottom)
     assertTrue("$context: icon ($icon) must stay within tab ($tab)", tab.containsBounds(icon))
     assertTrue("$context: label ($label) must stay within tab ($tab)", tab.containsBounds(label))
     assertTrue("$context: icon ($icon) must sit above label ($label)", icon.bottom <= label.top)

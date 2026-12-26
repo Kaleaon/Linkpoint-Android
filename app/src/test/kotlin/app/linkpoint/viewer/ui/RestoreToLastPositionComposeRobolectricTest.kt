@@ -193,6 +193,7 @@ class RestoreToLastPositionComposeRobolectricTest {
                         val packet = PacketCodec.decode(bytes, bytes.size)
                         if (packet.messageId == Msg.RezObject) results += packet.body
                     }
+
                     "FlushBarrier" -> {
                         val ack = item.javaClass.getDeclaredField("ack").apply { isAccessible = true }.get(item) as CompletableDeferred<Unit>
                         val _ = ack.complete(Unit)

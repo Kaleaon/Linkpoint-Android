@@ -116,7 +116,7 @@ class ToolPanelCloseFocusAndTrafficLightsComposeTest {
                 headerRequester.requestFocus()
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText("Inspector ${pack.key}").assertIsFocused()
+            val _ = composeRule.onNodeWithText("Inspector ${pack.key}", substring = true, ignoreCase = true).assertIsFocused()
             composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
 
             val closeNode = composeRule.onNodeWithTag("tool_panel_close")

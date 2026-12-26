@@ -1044,6 +1044,9 @@ object LayoutInvariantChecker {
                         if (overlapWidthDp > SIBLING_OVERLAP_TOLERANCE_DP &&
                             overlapHeightDp > SIBLING_OVERLAP_TOLERANCE_DP
                         ) {
+                            // The jump pill floats over the scrollable transcript by design. Keep
+                            // checking its bounds, touch target and collisions with other chrome.
+                            if (a.isJumpPillOverTranscript(b) || b.isJumpPillOverTranscript(a)) continue
                             val (first, second) = if (a.descriptor <= b.descriptor) a to b else b to a
                             val pairDescriptor = "${first.descriptor} <-> ${second.descriptor}"
                             if (reportedPairs.add(pairDescriptor)) {
@@ -1059,6 +1062,13 @@ object LayoutInvariantChecker {
                     }
                 }
             }
+        }
+    }
+
+    private fun NodeMetrics.isJumpPillOverTranscript(other: NodeMetrics): Boolean {
+        if (tag != "transcript_jump_to_bottom_pill") return false
+        return generateSequence(other.node) { it.parent }.any {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "chat_transcript_list"
         }
     }
 

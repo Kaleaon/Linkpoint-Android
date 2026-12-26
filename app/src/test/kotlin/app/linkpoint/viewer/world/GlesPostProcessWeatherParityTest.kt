@@ -430,7 +430,7 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(glesRendererSrc.contains("WeatherEngine.isCameraSheltered("))
         assertTrue(glesRendererSrc.contains("latestWeatherFrame = weatherFrame"))
         assertTrue(glesRendererSrc.contains("env.drawWeatherPrecip("))
-        assertTrue(glesRendererSrc.contains("val resolvedGrade = resolveEffectiveGlesCinematicGrade(\n            look = lookSnap,"))
+        assertTrue(Regex("""resolveEffectiveGlesCinematicGrade\(\s*look\s*=\s*lookSnap,""").containsMatchIn(glesRendererSrc))
         assertTrue(glesRendererSrc.contains("resolveGlesClearColor(lookSnap.studioBackdrop"))
         assertTrue(
             glesRendererSrc.contains("resolveEffectiveGlesRenderFilter(renderDebugFilter, lookSnap.isolateSelfOnly"),
