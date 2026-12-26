@@ -99,6 +99,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -576,6 +579,25 @@ internal fun AdaptiveCompactNavBar(
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val startPaddingPx = with(density) { contentPadding.calculateStartPadding(layoutDirection).roundToPx() }
+    val endPaddingPx = with(density) { contentPadding.calculateEndPadding(layoutDirection).roundToPx() }
+    var selectedBoundsPx by remember { mutableStateOf<IntRange?>(null) }
+    var hasCompletedInitialScrollSnap by remember { mutableStateOf(false) }
+    LaunchedEffect(isScrollable) {
+        if (!isScrollable) {
+            hasCompletedInitialScrollSnap = false
+            selectedBoundsPx = null
+        }
+    }
+    AdaptiveCompactNavBarInitialScrollSnapEffect(
+        isScrollable = isScrollable,
+        hasCompletedInitialScrollSnap = hasCompletedInitialScrollSnap,
+        selectedBoundsPx = selectedBoundsPx,
+        scrollState = scrollState,
+        onSnapComplete = { hasCompletedInitialScrollSnap = true },
+    )
     val showStartOverflow by remember(scrollState, isScrollable) {
         derivedStateOf { isScrollable && scrollState.canScrollBackward }
     }
@@ -583,13 +605,14 @@ internal fun AdaptiveCompactNavBar(
         derivedStateOf { isScrollable && scrollState.canScrollForward }
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
+    val useFlatWireframeChrome = LocalLinkpointLook.current.usesFlatWireframeOverflowChrome()
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMaskModifier(
-        useFrostedMask = useFrostedMask,
+    val edgeFadeMaskModifier = Modifier.adaptiveNavBarEdgeFadeMaskModifier(
+        useEdgeFadeMask = !useFlatWireframeChrome,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
         maskColor = overflowFadeColor,
-        fadeWidth = ADAPTIVE_NAV_OVERFLOW_FROSTED_EDGE_FADE_WIDTH,
+        fadeWidth = ADAPTIVE_NAV_OVERFLOW_EDGE_FADE_WIDTH,
     )
 
     Row(
@@ -612,7 +635,7 @@ internal fun AdaptiveCompactNavBar(
             modifier = Modifier
                 .weight(1f)
                 .focusGroup()
-                .then(frostedFadeMaskModifier)
+                .then(edgeFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
                 .padding(contentPadding)
                 .selectableGroup(),
@@ -630,12 +653,26 @@ internal fun AdaptiveCompactNavBar(
                 ): Modifier {
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
                     LaunchedEffect(selected, isScrollable) {
-                        if (isScrollable && selected) {
+                        if (isScrollable && selected && hasCompletedInitialScrollSnap) {
                             bringIntoViewRequester.bringIntoView()
                         }
                     }
                     return if (isScrollable) {
                         defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                            .then(
+                                if (selected) {
+                                    Modifier.onPlaced { coordinates ->
+                                        selectedBoundsPx = computeAdaptiveNavSelectedBoundsPx(
+                                            coordinates = coordinates,
+                                            layoutDirection = layoutDirection,
+                                            startPaddingPx = startPaddingPx,
+                                            endPaddingPx = endPaddingPx,
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -706,6 +743,25 @@ internal fun <T> AdaptiveCompactNavBar(
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val startPaddingPx = with(density) { contentPadding.calculateStartPadding(layoutDirection).roundToPx() }
+    val endPaddingPx = with(density) { contentPadding.calculateEndPadding(layoutDirection).roundToPx() }
+    var selectedBoundsPx by remember { mutableStateOf<IntRange?>(null) }
+    var hasCompletedInitialScrollSnap by remember { mutableStateOf(false) }
+    LaunchedEffect(isScrollable) {
+        if (!isScrollable) {
+            hasCompletedInitialScrollSnap = false
+            selectedBoundsPx = null
+        }
+    }
+    AdaptiveCompactNavBarInitialScrollSnapEffect(
+        isScrollable = isScrollable,
+        hasCompletedInitialScrollSnap = hasCompletedInitialScrollSnap,
+        selectedBoundsPx = selectedBoundsPx,
+        scrollState = scrollState,
+        onSnapComplete = { hasCompletedInitialScrollSnap = true },
+    )
     val showStartOverflow by remember(scrollState, isScrollable) {
         derivedStateOf { isScrollable && scrollState.canScrollBackward }
     }
@@ -713,13 +769,14 @@ internal fun <T> AdaptiveCompactNavBar(
         derivedStateOf { isScrollable && scrollState.canScrollForward }
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
+    val useFlatWireframeChrome = LocalLinkpointLook.current.usesFlatWireframeOverflowChrome()
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMaskModifier(
-        useFrostedMask = useFrostedMask,
+    val edgeFadeMaskModifier = Modifier.adaptiveNavBarEdgeFadeMaskModifier(
+        useEdgeFadeMask = !useFlatWireframeChrome,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
         maskColor = overflowFadeColor,
-        fadeWidth = ADAPTIVE_NAV_OVERFLOW_FROSTED_EDGE_FADE_WIDTH,
+        fadeWidth = ADAPTIVE_NAV_OVERFLOW_EDGE_FADE_WIDTH,
     )
 
     Row(
@@ -742,7 +799,7 @@ internal fun <T> AdaptiveCompactNavBar(
             modifier = Modifier
                 .weight(1f)
                 .focusGroup()
-                .then(frostedFadeMaskModifier)
+                .then(edgeFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
                 .padding(contentPadding)
                 .selectableGroup(),
@@ -758,13 +815,27 @@ internal fun <T> AdaptiveCompactNavBar(
                     val isSelected = item == selectedItem
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
                     LaunchedEffect(isSelected, isScrollable) {
-                        if (isScrollable && isSelected) {
+                        if (isScrollable && isSelected && hasCompletedInitialScrollSnap) {
                             bringIntoViewRequester.bringIntoView()
                         }
                     }
                     val baseSlotModifier = if (isScrollable) {
                         Modifier
                             .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                            .then(
+                                if (isSelected) {
+                                    Modifier.onPlaced { coordinates ->
+                                        selectedBoundsPx = computeAdaptiveNavSelectedBoundsPx(
+                                            coordinates = coordinates,
+                                            layoutDirection = layoutDirection,
+                                            startPaddingPx = startPaddingPx,
+                                            endPaddingPx = endPaddingPx,
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -801,14 +872,70 @@ internal fun <T> AdaptiveCompactNavBar(
     }
 }
 
-private fun Modifier.adaptiveNavBarFrostedFadeMaskModifier(
-    useFrostedMask: Boolean,
+private fun computeAdaptiveNavSelectedBoundsPx(
+    coordinates: LayoutCoordinates,
+    layoutDirection: LayoutDirection,
+    startPaddingPx: Int,
+    endPaddingPx: Int,
+): IntRange {
+    val parentWidth = coordinates.parentLayoutCoordinates?.size?.width ?: 0
+    val posX = coordinates.positionInParent().x
+    val itemWidth = coordinates.size.width
+    val itemStartFromStartEdge = if (layoutDirection == LayoutDirection.Rtl && parentWidth > 0) {
+        (parentWidth - (posX + itemWidth)).roundToInt()
+    } else {
+        posX.roundToInt()
+    }
+    val boundsStart = itemStartFromStartEdge.coerceAtLeast(0)
+    val boundsEnd = (startPaddingPx + itemStartFromStartEdge + itemWidth + endPaddingPx).coerceAtLeast(boundsStart)
+    return boundsStart..boundsEnd
+}
+
+@Composable
+private fun AdaptiveCompactNavBarInitialScrollSnapEffect(
+    isScrollable: Boolean,
+    hasCompletedInitialScrollSnap: Boolean,
+    selectedBoundsPx: IntRange?,
+    scrollState: ScrollState,
+    onSnapComplete: () -> Unit,
+) {
+    val observedScrollValue = if (hasCompletedInitialScrollSnap) 0 else scrollState.value
+    LaunchedEffect(
+        isScrollable,
+        hasCompletedInitialScrollSnap,
+        selectedBoundsPx,
+        scrollState.viewportSize,
+        scrollState.maxValue,
+        observedScrollValue,
+    ) {
+        if (!isScrollable || hasCompletedInitialScrollSnap) return@LaunchedEffect
+        val bounds = selectedBoundsPx ?: return@LaunchedEffect
+        val viewport = scrollState.viewportSize
+        if (viewport <= 0) return@LaunchedEffect
+        val maxScroll = scrollState.maxValue
+        val current = scrollState.value
+        val target = when {
+            bounds.last - bounds.first >= viewport -> bounds.first.coerceIn(0, maxScroll)
+            bounds.first < current -> bounds.first.coerceIn(0, maxScroll)
+            bounds.last > current + viewport -> (bounds.last - viewport).coerceIn(0, maxScroll)
+            else -> current
+        }
+        if (target != current) {
+            val _ = scrollState.scrollTo(target)
+        } else {
+            onSnapComplete()
+        }
+    }
+}
+
+private fun Modifier.adaptiveNavBarEdgeFadeMaskModifier(
+    useEdgeFadeMask: Boolean,
     showStart: Boolean,
     showEnd: Boolean,
     maskColor: Color,
     fadeWidth: Dp,
 ): Modifier {
-    if (!useFrostedMask || (!showStart && !showEnd)) return this
+    if (!useEdgeFadeMask || (!showStart && !showEnd)) return this
     val maskOpaqueColor = maskColor.copy(alpha = 1f)
     return this
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -902,7 +1029,7 @@ internal fun FocusableHorizontalStrip(
 }
 
 private val ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH: Dp = 22.dp
-private val ADAPTIVE_NAV_OVERFLOW_FROSTED_EDGE_FADE_WIDTH: Dp = 12.dp
+private val ADAPTIVE_NAV_OVERFLOW_EDGE_FADE_WIDTH: Dp = 12.dp
 
 /**
  * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) tint for [AdaptiveCompactNavBar] overflow

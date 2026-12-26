@@ -1475,6 +1475,7 @@ internal fun StargateCommandShell(
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        overflowFadeColor = cs.surfaceContainerLow,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
@@ -1499,7 +1500,10 @@ internal fun StargateCommandShell(
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
-                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                .padding(
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.compactSpacing else 2.dp,
+                                )
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             contentAlignment = Alignment.Center,
                         ) {
