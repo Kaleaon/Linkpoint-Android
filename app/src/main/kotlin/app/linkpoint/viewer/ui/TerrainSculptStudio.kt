@@ -259,14 +259,14 @@ internal fun TerrainSculptTopStatusPill(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Undo,
                                 contentDescription = null,
-                                tint = if (undoEnabled) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                                tint = if (undoEnabled) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = stringResource(R.string.world_terrain_sculpt_undo),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (undoEnabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                                color = if (undoEnabled) cs.onSurface else cs.onSurfaceVariant,
                             )
                         }
                     }
