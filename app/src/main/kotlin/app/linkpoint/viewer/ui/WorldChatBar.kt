@@ -3324,7 +3324,7 @@ internal fun formatNearbyChatToastPreview(
 }
 
 @Composable
-private fun NearbyChatOverlayStrip(
+internal fun NearbyChatOverlayStrip(
     toasts: List<NearbyChatToastItem>,
     translationStates: Map<Long, MessageTranslationState>,
     privacyShieldActive: Boolean,
@@ -3804,21 +3804,3 @@ private fun WorldChatMiniFeed(
     }
 }
 
-@Composable
-internal fun NearbyChatOverlayStripForTest(
-    toasts: List<NearbyChatToastItem>,
-    translationStates: Map<Long, MessageTranslationState>,
-    privacyShieldActive: Boolean,
-    shape: Shape,
-    onTapToast: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NearbyChatOverlayStrip(
-        toasts = toasts,
-        translationStates = translationStates,
-        privacyShieldActive = privacyShieldActive,
-        shape = shape,
-        onTapToast = onTapToast,
-        modifier = modifier,
-    )
-}
