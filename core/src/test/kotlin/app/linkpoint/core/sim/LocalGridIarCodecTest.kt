@@ -11,6 +11,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.IOException
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.GZIPInputStream
@@ -271,6 +272,40 @@ class LocalGridIarCodecTest {
             server.close()
             val _ = tempFile.delete()
         }
+    }
+
+    @Test
+    fun `corrupt IAR footer cannot import candidate inventory or assets`() {
+        val originalFolderId = UUID.randomUUID()
+        val originalAssetId = UUID.randomUUID()
+        val candidateFolderId = UUID.randomUUID()
+        val candidateAssetId = UUID.randomUUID()
+        fun archive(name: String, folderId: UUID, assetId: UUID): ByteArray {
+            val out = ByteArrayOutputStream()
+            val _ = LocalGridIarCodec.writeIar(
+                folders = listOf(IarArchiveFolder(id = folderId, parentId = null, name = name, path = "inventory/$name")),
+                items = listOf(IarArchiveItem(id = UUID.randomUUID(), parentFolderId = folderId, name = "$name item", assetType = 7, assetId = assetId)),
+                assets = listOf(IarArchiveAsset(assetId = assetId, assetType = 7, path = "assets/${assetId}_notecard.txt", data = name.toByteArray())),
+                output = out,
+            )
+            return out.toByteArray()
+        }
+        val original = archive("Original", originalFolderId, originalAssetId)
+        val candidate = archive("Candidate", candidateFolderId, candidateAssetId)
+        val malformed = candidate.copyOf().apply { this[size - 8] = (this[size - 8].toInt() xor 1).toByte() }
+        val tempFile = java.io.File.createTempFile("local-grid-iar-footer", ".json")
+        LocalGridServer(storageFile = tempFile, advertisedHost = "127.0.0.1").use { server ->
+            val _ = server.importIar(ByteArrayInputStream(original))
+            val beforeFolders = server.libraryFoldersSnapshot().map { it.id }.toSet()
+            val beforeItems = server.libraryItemsSnapshot().map { it.id }.toSet()
+            val failure = runCatching { server.importIar(ByteArrayInputStream(malformed)) }.exceptionOrNull()
+            assertEquals("Malformed IAR must not add inventory folders", beforeFolders, server.libraryFoldersSnapshot().map { it.id }.toSet())
+            assertEquals(beforeItems, server.libraryItemsSnapshot().map { it.id }.toSet())
+            assertArrayEquals("Original".toByteArray(), server.importedAssetBytes(originalAssetId))
+            assertNull(server.importedAssetBytes(candidateAssetId))
+            assertTrue("Expected gzip footer failure, got $failure", failure is IOException)
+        }
+        val _ = tempFile.delete()
     }
 
     private fun gzipSingleTarEntry(name: String, data: ByteArray, typeFlag: Char = '0'): ByteArray {
