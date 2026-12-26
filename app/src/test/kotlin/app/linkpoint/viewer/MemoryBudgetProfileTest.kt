@@ -27,6 +27,7 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import kotlinx.coroutines.CoroutineScope
@@ -119,6 +120,15 @@ class MemoryBudgetProfileTest {
                             profile.gpuSplitSpecularCacheBytes < RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES &&
                             profile.gpuSplitSpecularCacheEntries < RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES,
                     )
+                    assertTrue(
+                        "Split transmission/thickness CPU and GPU caches must scale down on $heapMb MiB heap",
+                        profile.splitTransmissionThicknessPackCacheBytes < SplitTransmissionThicknessPackCache.DEFAULT_MAX_BYTES &&
+                            profile.splitTransmissionThicknessPackCacheEntries < SplitTransmissionThicknessPackCache.DEFAULT_MAX_ENTRIES &&
+                            profile.gpuSplitTransmissionThicknessCacheBytes <
+                            RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES &&
+                            profile.gpuSplitTransmissionThicknessCacheEntries <
+                            RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
+                    )
                 }
             }
         }
@@ -153,8 +163,24 @@ class MemoryBudgetProfileTest {
                 assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, profile.localTextureCacheBytes)
                 assertEquals(SplitSpecularPackCache.DEFAULT_MAX_BYTES, profile.splitSpecularPackCacheBytes)
                 assertEquals(SplitSpecularPackCache.DEFAULT_MAX_ENTRIES, profile.splitSpecularPackCacheEntries)
+                assertEquals(
+                    SplitTransmissionThicknessPackCache.DEFAULT_MAX_BYTES,
+                    profile.splitTransmissionThicknessPackCacheBytes,
+                )
+                assertEquals(
+                    SplitTransmissionThicknessPackCache.DEFAULT_MAX_ENTRIES,
+                    profile.splitTransmissionThicknessPackCacheEntries,
+                )
                 assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES, profile.gpuSplitSpecularCacheBytes)
                 assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES, profile.gpuSplitSpecularCacheEntries)
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES,
+                    profile.gpuSplitTransmissionThicknessCacheBytes,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
+                    profile.gpuSplitTransmissionThicknessCacheEntries,
+                )
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES, profile.textureStagingSlabBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
@@ -351,6 +377,24 @@ class MemoryBudgetProfileTest {
                     "$label gpuSplitSpecularCacheEntries must scale down",
                     profile.gpuSplitSpecularCacheEntries < RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES,
                 )
+                assertTrue(
+                    "$label splitTransmissionThicknessPackCacheBytes must scale down",
+                    profile.splitTransmissionThicknessPackCacheBytes < SplitTransmissionThicknessPackCache.DEFAULT_MAX_BYTES,
+                )
+                assertTrue(
+                    "$label splitTransmissionThicknessPackCacheEntries must scale down",
+                    profile.splitTransmissionThicknessPackCacheEntries < SplitTransmissionThicknessPackCache.DEFAULT_MAX_ENTRIES,
+                )
+                assertTrue(
+                    "$label gpuSplitTransmissionThicknessCacheBytes must scale down",
+                    profile.gpuSplitTransmissionThicknessCacheBytes <
+                        RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES,
+                )
+                assertTrue(
+                    "$label gpuSplitTransmissionThicknessCacheEntries must scale down",
+                    profile.gpuSplitTransmissionThicknessCacheEntries <
+                        RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
+                )
                 // Filament material pools scale down.
                 assertTrue("$label maxUnlitMaterials must scale down", profile.maxUnlitMaterials < Materials.DEFAULT_MAX_UNLIT_INSTANCES)
                 assertTrue("$label maxLitMaterials must scale down", profile.maxLitMaterials < Materials.DEFAULT_MAX_LIT_INSTANCES)
@@ -531,6 +575,14 @@ class MemoryBudgetProfileTest {
             assertEquals(constrainedProfile.geometryScratchSlabBytes, pool.geometryScratchPool.maxRetainedSlabBytes)
             assertEquals(constrainedProfile.splitSpecularPackCacheBytes, pool.splitSpecularPackCache.maxBytes)
             assertEquals(constrainedProfile.splitSpecularPackCacheEntries, pool.splitSpecularPackCache.maxEntries)
+            assertEquals(
+                constrainedProfile.splitTransmissionThicknessPackCacheBytes,
+                pool.splitTransmissionThicknessPackCache.maxBytes,
+            )
+            assertEquals(
+                constrainedProfile.splitTransmissionThicknessPackCacheEntries,
+                pool.splitTransmissionThicknessPackCache.maxEntries,
+            )
 
             val constrainedTierProfile = MemoryBudgetProfile.forDevice(
                 maxHeapBytes = 512L * MIB,
@@ -540,8 +592,17 @@ class MemoryBudgetProfileTest {
             )
             pool.applyBudgetProfile(constrainedTierProfile)
             assertEquals(1, pool.splitSpecularPackCache.maxConcurrentWorkers)
+            assertEquals(1, pool.splitTransmissionThicknessPackCache.maxConcurrentWorkers)
             assertEquals(constrainedTierProfile.splitSpecularPackCacheBytes, pool.splitSpecularPackCache.maxBytes)
             assertEquals(constrainedTierProfile.splitSpecularPackCacheEntries, pool.splitSpecularPackCache.maxEntries)
+            assertEquals(
+                constrainedTierProfile.splitTransmissionThicknessPackCacheBytes,
+                pool.splitTransmissionThicknessPackCache.maxBytes,
+            )
+            assertEquals(
+                constrainedTierProfile.splitTransmissionThicknessPackCacheEntries,
+                pool.splitTransmissionThicknessPackCache.maxEntries,
+            )
 
             // Updating via DeviceMemoryProfile on a 4 GiB / 192 MiB heap device must never raise limits above MemoryBudgetProfile.
             val device4Gb192Heap = DeviceMemoryProfile(
@@ -813,10 +874,40 @@ class MemoryBudgetProfileTest {
         assertTrue(constrained.splitSpecularPackCacheEntries < SplitSpecularPackCache.DEFAULT_MAX_ENTRIES)
         assertTrue(constrained.gpuSplitSpecularCacheBytes < RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES)
         assertTrue(constrained.gpuSplitSpecularCacheEntries < RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES)
+        assertTrue(
+            constrained.splitTransmissionThicknessPackCacheBytes < SplitTransmissionThicknessPackCache.DEFAULT_MAX_BYTES,
+        )
+        assertTrue(
+            constrained.splitTransmissionThicknessPackCacheEntries < SplitTransmissionThicknessPackCache.DEFAULT_MAX_ENTRIES,
+        )
+        assertTrue(
+            constrained.gpuSplitTransmissionThicknessCacheBytes <
+                RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES,
+        )
+        assertTrue(
+            constrained.gpuSplitTransmissionThicknessCacheEntries <
+                RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
+        )
         assertEquals(SplitSpecularPackCache.DEFAULT_MAX_BYTES, standard.splitSpecularPackCacheBytes)
         assertEquals(SplitSpecularPackCache.DEFAULT_MAX_ENTRIES, standard.splitSpecularPackCacheEntries)
         assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES, standard.gpuSplitSpecularCacheBytes)
         assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES, standard.gpuSplitSpecularCacheEntries)
+        assertEquals(
+            SplitTransmissionThicknessPackCache.DEFAULT_MAX_BYTES,
+            standard.splitTransmissionThicknessPackCacheBytes,
+        )
+        assertEquals(
+            SplitTransmissionThicknessPackCache.DEFAULT_MAX_ENTRIES,
+            standard.splitTransmissionThicknessPackCacheEntries,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES,
+            standard.gpuSplitTransmissionThicknessCacheBytes,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
+            standard.gpuSplitTransmissionThicknessCacheEntries,
+        )
         assertTrue(constrained.mapTileCacheBytes < MemoryBudgetProfile.DEFAULT_MAP_TILE_CACHE_BYTES)
         assertEquals(MemoryBudgetProfile.DEFAULT_MAP_TILE_CACHE_BYTES, standard.mapTileCacheBytes)
         assertEquals(MemoryBudgetProfile.DEFAULT_MAP_TILE_CACHE_BYTES, highEnd.mapTileCacheBytes)
@@ -907,7 +998,8 @@ class MemoryBudgetProfileTest {
             constrainedLowRam.localTextureCacheBytes +
             constrainedLowRam.sharedTexturePoolBytes +
             constrainedLowRam.sharedGeometryPoolBytes +
-            constrainedLowRam.splitSpecularPackCacheBytes
+            constrainedLowRam.splitSpecularPackCacheBytes +
+            constrainedLowRam.splitTransmissionThicknessPackCacheBytes
         assertEquals(expectedSum, constrainedLowRam.totalJvmHeapCacheBytes)
         assertTrue(
             "2 GiB low-RAM mapTileCacheBytes (${constrainedLowRam.mapTileCacheBytes / MIB} MiB) must scale below 16 MiB",
@@ -937,10 +1029,12 @@ class MemoryBudgetProfileTest {
     }
 
     private fun readAppSource(relativePath: String): String {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct.readText()
-        val fromRoot = File("app/$relativePath")
-        if (fromRoot.exists()) return fromRoot.readText()
-        error("Could not locate $relativePath")
+        val file = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
+        ).firstOrNull { it.exists() } ?: error("Could not locate $relativePath")
+        return file.readText()
     }
 }

@@ -188,6 +188,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :world:testDebugUnitTest
     :viewer-data:testDebugUnitTest
     :media-audio:testDebugUnitTest
+    :viewer-host:testDebugUnitTest
     :app:testDebugUnitTest
     :app:compileDebugAndroidTestKotlin
     :app:checkDebugAarMetadata
@@ -196,11 +197,13 @@ PRECOMMIT_GRADLE_TASKS=(
     :world:lintDebug
     :viewer-data:lintDebug
     :media-audio:lintDebug
+    :viewer-host:lintDebug
     :app:lintDebug
     :viewer-contracts:lintRelease
     :world:lintRelease
     :viewer-data:lintRelease
     :media-audio:lintRelease
+    :viewer-host:lintRelease
     :app:lintRelease
 )
 if [ -z "$ALL_STAGED" ] || printf '%s\n' "$ALL_STAGED" | grep -Eq '^(app/src/main/kotlin/app/linkpoint/viewer/(ui|theme|layout)/|app/src/main/res/|app/src/test/|app/build\.gradle\.kts$|gradle/libs\.versions\.toml$|viewer-contracts/|world/|viewer-data/)'; then
