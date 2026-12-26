@@ -94,7 +94,7 @@ internal fun recordAppearanceWearableSaved(
         itemId = itemId,
         newItemId = newItemId,
     )
-    host.appearanceBomPreview.clearForWearableType(slot)
+    host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
     applyShapePreviewToScene(
         host = host,
         selfId = selfId,

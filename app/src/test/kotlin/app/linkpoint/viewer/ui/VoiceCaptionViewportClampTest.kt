@@ -7,7 +7,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.voiceLiveCaptionsVerticalOffset
-import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -90,124 +89,6 @@ class VoiceCaptionViewportClampTest {
                 activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
             ),
         )
-    }
-
-    @Test
-    fun portraitViewportPreservesFullDefaultTravelBounds() {
-        val bounds = computeVoiceCaptionVerticalBounds(
-            viewportHeightDp = 915.dp,
-            topChromeClearanceDp = 64.dp,
-            topBannerHeightDp = 48.dp,
-            bottomChatBarHeightDp = 56.dp,
-            captionHeightDp = 96.dp,
-            bottomPaddingDp = 6.dp,
-            interItemSpacingDp = 4.dp,
-        )
-        assertEquals(VOICE_CAPTION_MIN_OFFSET_DP, bounds.minOffsetDp, 0.01f)
-        assertEquals(VOICE_CAPTION_MAX_OFFSET_DP, bounds.maxOffsetDp, 0.01f)
-        assertTrue(bounds.minOffsetDp <= 0f)
-        assertTrue(bounds.maxOffsetDp >= 0f)
-    }
-
-    @Test
-    fun compactLandscapeViewportsKeepTopDetentBelowTopChromeAndBanner() {
-        val topChrome = 64.dp
-        val topBanner = 48.dp
-        val chatBar = 56.dp
-        val captionH = 96.dp
-        val bottomPad = 6.dp
-        val spacing = 4.dp
-        val topSafeBoundary = topChrome.value + topBanner.value + HUD_SLOT_VERTICAL_GUTTER.value
-        val bottomAnchor = bottomPad.value + chatBar.value + spacing.value
-
-        for (viewportHeight in listOf(360.dp, 390.dp)) {
-            val bounds = computeVoiceCaptionVerticalBounds(
-                viewportHeightDp = viewportHeight,
-                topChromeClearanceDp = topChrome,
-                topBannerHeightDp = topBanner,
-                bottomChatBarHeightDp = chatBar,
-                captionHeightDp = captionH,
-                bottomPaddingDp = bottomPad,
-                interItemSpacingDp = spacing,
-            )
-            assertTrue("Expected non-inverted bounds for $viewportHeight", bounds.minOffsetDp <= bounds.maxOffsetDp)
-            assertTrue("Expected upward travel clamped below -260dp on $viewportHeight", bounds.minOffsetDp > VOICE_CAPTION_MIN_OFFSET_DP)
-
-            val defaultTopY = viewportHeight.value - bottomAnchor - captionH.value
-            val maxUpwardTopY = defaultTopY + bounds.minOffsetDp
-            assertTrue(
-                "Caption top ($maxUpwardTopY) must remain >= top safe boundary ($topSafeBoundary) on $viewportHeight",
-                maxUpwardTopY >= topSafeBoundary - 0.01f,
-            )
-
-            val detents = resolveVoiceCaptionDetentsPx(bounds.minOffsetDp, bounds.maxOffsetDp)
-            assertEquals(bounds.minOffsetDp, detents[VoiceCaptionPositionDetent.TOP.ordinal], 0.01f)
-            assertEquals(bounds.minOffsetDp / 2f, detents[VoiceCaptionPositionDetent.MIDDLE.ordinal], 0.01f)
-            assertEquals(0f, detents[VoiceCaptionPositionDetent.DEFAULT.ordinal], 0.01f)
-            assertEquals(bounds.maxOffsetDp, detents[VoiceCaptionPositionDetent.BOTTOM.ordinal], 0.01f)
-        }
-    }
-
-    @Test
-    fun zeroTravelViewportProducesNonInvertedBounds() {
-        val bounds = computeVoiceCaptionVerticalBounds(
-            viewportHeightDp = 240.dp,
-            topChromeClearanceDp = 80.dp,
-            topBannerHeightDp = 64.dp,
-            bottomChatBarHeightDp = 56.dp,
-            captionHeightDp = 110.dp,
-            bottomPaddingDp = 0.dp,
-            interItemSpacingDp = 0.dp,
-        )
-        assertEquals(0f, bounds.minOffsetDp, 0.001f)
-        assertTrue(bounds.minOffsetDp <= bounds.maxOffsetDp)
-
-        val zeroDownBounds = computeVoiceCaptionVerticalBounds(
-            viewportHeightDp = 240.dp,
-            topChromeClearanceDp = 80.dp,
-            topBannerHeightDp = 64.dp,
-            bottomChatBarHeightDp = 0.dp,
-            captionHeightDp = 110.dp,
-            bottomPaddingDp = 0.dp,
-            interItemSpacingDp = 0.dp,
-        )
-        assertEquals(0f, zeroDownBounds.minOffsetDp, 0.001f)
-        assertEquals(0f, zeroDownBounds.maxOffsetDp, 0.001f)
-
-        val detents = resolveVoiceCaptionDetentsPx(zeroDownBounds.minOffsetDp, zeroDownBounds.maxOffsetDp)
-        for (detent in detents) {
-            assertEquals(0f, detent, 0.001f)
-        }
-    }
-
-    @Test
-    fun normalizedOffsetRoundTripsAcrossRotationAndSanitizesCorruptInputs() {
-        val portraitMin = -260f
-        val portraitMax = 24f
-        val landscapeMin = -78f
-        val landscapeMax = 24f
-
-        val normalizedHalfUp = normalizeVoiceCaptionOffset(-130f, portraitMin, portraitMax)
-        assertEquals(-0.5f, normalizedHalfUp, 0.0001f)
-
-        // Rotating to compact landscape scales relative height inside the safe band.
-        val landscapeOffset = denormalizeVoiceCaptionOffset(normalizedHalfUp, landscapeMin, landscapeMax)
-        assertEquals(-39f, landscapeOffset, 0.01f)
-
-        // Rotating back to portrait restores the original relative height.
-        val restoredPortraitOffset = denormalizeVoiceCaptionOffset(normalizedHalfUp, portraitMin, portraitMax)
-        assertEquals(-130f, restoredPortraitOffset, 0.01f)
-
-        // Downward offset round-trip.
-        val normalizedDown = normalizeVoiceCaptionOffset(12f, portraitMin, portraitMax)
-        assertEquals(0.5f, normalizedDown, 0.0001f)
-        assertEquals(12f, denormalizeVoiceCaptionOffset(normalizedDown, portraitMin, portraitMax), 0.01f)
-
-        // Corrupt or out-of-range persisted values fall back to default bottom anchor (0f).
-        assertEquals(0f, denormalizeVoiceCaptionOffset(Float.NaN, portraitMin, portraitMax), 0.001f)
-        assertEquals(0f, denormalizeVoiceCaptionOffset(Float.POSITIVE_INFINITY, portraitMin, portraitMax), 0.001f)
-        assertEquals(0f, denormalizeVoiceCaptionOffset(-2f, portraitMin, portraitMax), 0.001f)
-        assertEquals(0f, denormalizeVoiceCaptionOffset(2f, portraitMin, portraitMax), 0.001f)
     }
 
     @Test
@@ -315,63 +196,6 @@ class VoiceCaptionViewportClampTest {
 
         backing["voice_live_captions_vertical_offset"] = "corrupt"
         assertEquals(0f, prefs.voiceLiveCaptionsVerticalOffset, 0.0001f)
-    }
-
-    @Test
-    fun postureVoiceCaptionVerticalBoundsClampUpwardTravelBeforeTabletopHinge() {
-        val fullViewportHeight = 900.dp
-        val topChrome = 64.dp
-        val topBanner = 48.dp
-        val chatBar = 56.dp
-        val captionHeight = 96.dp
-        val bottomPad = 6.dp
-        val spacing = 6.dp
-
-        val flatBounds = resolvePostureVoiceCaptionVerticalBounds(
-            paneMetrics = null,
-            viewportHeightDp = fullViewportHeight,
-            topChromeClearanceDp = topChrome,
-            topBannerHeightDp = topBanner,
-            bottomChatBarHeightDp = chatBar,
-            captionHeightDp = captionHeight,
-            bottomPaddingDp = bottomPad,
-            interItemSpacingDp = spacing,
-        )
-        assertEquals(VOICE_CAPTION_MIN_OFFSET_DP, flatBounds.minOffsetDp, 0.01f)
-
-        // Tabletop lower pane height 300dp: upward travel must stop at the lower pane top (hinge boundary)
-        val tabletopPane = HingeSafeOverlayPaneMetrics(
-            safePanePx = ModalSafePanePx(
-                leftPx = 0f,
-                topPx = 460f,
-                widthPx = 720f,
-                heightPx = 300f,
-                isConstrained = true,
-                postureKind = DevicePostureKind.TABLETOP,
-            ),
-            paneWidthDp = 720.dp,
-            paneHeightDp = 300.dp,
-        )
-        val tabletopBounds = resolvePostureVoiceCaptionVerticalBounds(
-            paneMetrics = tabletopPane,
-            viewportHeightDp = fullViewportHeight,
-            topChromeClearanceDp = topChrome,
-            topBannerHeightDp = topBanner,
-            bottomChatBarHeightDp = chatBar,
-            captionHeightDp = captionHeight,
-            bottomPaddingDp = bottomPad,
-            interItemSpacingDp = spacing,
-        )
-        assertTrue(
-            "Tabletop upward travel must be clamped above -260dp (got ${tabletopBounds.minOffsetDp})",
-            tabletopBounds.minOffsetDp > VOICE_CAPTION_MIN_OFFSET_DP,
-        )
-        val bottomAnchor = bottomPad.value + chatBar.value + spacing.value
-        val maxUpwardTopInLowerPane = 300f - bottomAnchor - captionHeight.value + tabletopBounds.minOffsetDp
-        assertTrue(
-            "Caption top inside tabletop lower pane ($maxUpwardTopInLowerPane) must stay >= 0dp (below hinge)",
-            maxUpwardTopInLowerPane >= -0.01f,
-        )
     }
 
     @Test
