@@ -21,7 +21,7 @@ android {
 
 dependencies {
     api(project(":core"))
-    implementation(libs.androidx.core)
+    implementation(libs.androidx.annotation)
     implementation(libs.kotlinx.serialization.json)
     if (hasViewerContractsTestSources) {
         testImplementation(libs.junit)

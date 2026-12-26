@@ -84,7 +84,6 @@ jobs:
         with:
           scope: pss-soak
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -93,10 +92,8 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          profile: debug-x86_64
+          fallback_profiles: benchmark-x86_64
 
       - name: Run canonical multi-teleport PSS soak instrumentation suite
         id: pss-soak-tests
@@ -233,4 +230,4 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
