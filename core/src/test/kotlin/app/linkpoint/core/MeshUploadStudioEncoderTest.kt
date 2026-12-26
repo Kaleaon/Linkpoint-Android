@@ -609,7 +609,14 @@ class MeshUploadStudioEncoderTest {
         assertEquals(4, decodedHigh.faces.size)
         assertEquals(12, decodedHigh.faces.sumOf { it.indices.size / 3 })
 
-        val textures = listOf(byteArrayOf(1), byteArrayOf(2), byteArrayOf(3))
+        val textures = List(3) { index ->
+            app.linkpoint.core.image.J2kEncoder.encode(
+                width = 4,
+                height = 4,
+                components = 3,
+                pixels = ByteArray(4 * 4 * 3) { (index * 64).toByte() },
+            ).bytes
+        }
         val resources = MeshUploadEncoder.buildAssetResources(
             model = model,
             llMeshBytes = pkg.llMeshBytes,
@@ -794,7 +801,14 @@ class MeshUploadStudioEncoderTest {
             model = baseModel,
             llMeshBytes = pkg.llMeshBytes,
             boundsSize = pkg.boundsSize,
-            embeddedTextures = listOf(byteArrayOf(1), byteArrayOf(2)),
+            embeddedTextures = List(2) { index ->
+                app.linkpoint.core.image.J2kEncoder.encode(
+                    width = 4,
+                    height = 4,
+                    components = 3,
+                    pixels = ByteArray(4 * 4 * 3) { (index * 64).toByte() },
+                ).bytes
+            },
             options = options,
             resolvedFaces = pkg.resolvedFaces,
         )
