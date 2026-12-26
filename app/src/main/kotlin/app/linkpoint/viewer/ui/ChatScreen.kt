@@ -1693,11 +1693,7 @@ private fun Messages(
                     .testTag("conference_chat_live_region"),
             )
         }
-        // In-thread switcher strip (mirror c703): the same strip also
-        // renders inside an open IM/conference when more than one entry
-        // exists, so switching never requires returning to the list.
-        // The chips look may hide the list strip, never in-thread
-        // navigation; a lone open thread hides the strip.
+        // In-thread switcher strip (mirror c703): also renders inside open IM/conference; lone thread hides it.
         val switcherTotalEntries = sortedConferences.size + threads.size
         val switcherInThread = id != null || activeConfId != null
         if (imSwitcherStripVisible(switcherTotalEntries, switcherInThread, look.look.chips)) {
@@ -1735,39 +1731,40 @@ private fun Messages(
                             )
                         } else {
                             val thread = threads[entryIndex - sortedConferences.size]
-                            ThemedHudChip(
-                                label = if (thread.hasPendingLure) {
-                                    stringResource(R.string.social_chat_im_chip_pending_tp, LocaleFormatters.isolateBidi(thread.peerName))
-                                } else {
-                                    thread.peerName
-                                },
-                                selected = thread.peerId == id,
-                                role = Role.Tab,
-                                accent = if (thread.hasPendingLure) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
-                                onClick = {
-                                    openImThread(thread.peerId, thread.peerName)
-                                },
-                                trailingContent = {
-                                    ThemedIconButton(
-                                        onClick = { closeImThread(thread.peerId) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("im_thread_close_chip_${thread.peerId}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Close,
-                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(thread.peerName)),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
-                            )
+                            // Close is a chip sibling: nested clickable merges semantics and could close instead of switch.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ThemedHudChip(
+                                    label = if (thread.hasPendingLure) {
+                                        stringResource(R.string.social_chat_im_chip_pending_tp, LocaleFormatters.isolateBidi(thread.peerName))
+                                    } else {
+                                        thread.peerName
+                                    },
+                                    selected = thread.peerId == id,
+                                    role = Role.Tab,
+                                    accent = if (thread.hasPendingLure) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    onClick = {
+                                        openImThread(thread.peerId, thread.peerName)
+                                    },
+                                    modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
+                                )
+                                ThemedIconButton(
+                                    onClick = { closeImThread(thread.peerId) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("im_thread_close_chip_${thread.peerId}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(thread.peerName)),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                     if (partitioned.overflow.isNotEmpty()) {

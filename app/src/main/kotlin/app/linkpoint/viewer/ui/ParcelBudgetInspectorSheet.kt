@@ -51,9 +51,11 @@ import app.linkpoint.core.scene.ParcelBudgetSnapshot
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -287,6 +289,7 @@ internal fun WorldObjectBudgetXRayHudChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
     val metricLabel = parcelBudgetMetricLabel(metric)
     val chipCd = stringResource(R.string.world_parcel_budget_xray_chip_cd, metricLabel)
     val offCd = stringResource(R.string.world_parcel_budget_xray_off_cd)
@@ -294,7 +297,7 @@ internal fun WorldObjectBudgetXRayHudChip(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
     ) {
         ThemedHudChip(
             label = stringResource(R.string.world_parcel_budget_xray_chip_label, metricLabel),
@@ -329,10 +332,10 @@ internal fun WorldObjectBudgetXRayHudChip(
 @Composable
 internal fun ParcelBudgetInspectorSheet(
     host: ViewerHost,
+    modifier: Modifier = Modifier,
     onFocusObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
     onInspectObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
     onClose: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -563,7 +566,7 @@ internal fun ParcelBudgetInspectorContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -636,7 +639,7 @@ internal fun ParcelBudgetInspectorContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("parcel_budget_scan_progress"),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Text(
                     text = stringResource(
@@ -689,6 +692,7 @@ internal fun ParcelBudgetInspectorContent(
             ThemedButton(
                 onClick = { onToggleXRay(!xrayEnabled) },
                 variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                checked = xrayEnabled,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -737,7 +741,7 @@ internal fun ParcelBudgetInspectorContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = density.itemSpacing)
                     .testTag("parcel_budget_empty"),
             )
         } else {
@@ -786,7 +790,7 @@ private fun ParcelBudgetObjectRowCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        containerColor = if (isHighlighted) cs.primaryContainer.copy(alpha = 0.35f) else cs.surfaceContainerLow,
+        containerColor = if (isHighlighted) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         borderColor = if (isHighlighted) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
@@ -796,7 +800,7 @@ private fun ParcelBudgetObjectRowCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(density.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -824,7 +828,7 @@ private fun ParcelBudgetObjectRowCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = density.itemSpacing, vertical = density.microSpacing),
                     )
                 }
             }
@@ -875,6 +879,7 @@ private fun ParcelBudgetObjectRowCard(
                     onClick = onToggleBeacon,
                     enabled = row.worldPos != null || hasActiveBeacon,
                     variant = if (hasActiveBeacon) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    checked = hasActiveBeacon,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("parcel_budget_beacon_${row.localId}"),
