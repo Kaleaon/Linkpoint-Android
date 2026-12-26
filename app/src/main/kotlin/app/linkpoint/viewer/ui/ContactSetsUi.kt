@@ -105,6 +105,16 @@ import java.util.Locale
 import java.util.UUID
 
 /**
+ * Parses a string-stored identity id, treating the nil UUID as no identity.
+ * A bare [UUID.fromString] null check lets the nil UUID through: as a contact-set
+ * member it sits invisibly in the selected set (no friend row can deselect it)
+ * and is saved back on every edit, and as a paused-thread id it can resolve to
+ * a nil-id friend/group name. Partial-zero UUIDs are real ids and are kept.
+ */
+internal fun storedIdentityUuid(raw: String): UUID? = runCatching { UUID.fromString(raw.trim()) }.getOrNull()
+    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+
+/**
  * Pure-JVM contrast-safe color resolver for a [ContactSet] ARGB swatch on [surface].
  *
  * Sanitizes [colorArgb] via [ContactSets.sanitizeColorArgb] and adjusts lightness via
@@ -112,17 +122,6 @@ import java.util.UUID
  * (defaults to WCAG AA 4.5:1 for text labels; pass [ColorContrast.WCAG_AA_CHROME] for
  * non-text graphical markers such as radar diamonds).
  */
-/**
- * Parses a string-stored identity id, treating the nil UUID as no identity.
- * A bare [UUID.fromString] null check lets the nil UUID through: as a contact-set
- * member it sits invisibly in the selected set (no friend row can deselect it)
- * and is saved back on every edit, and as a paused-thread id it can resolve to
- * a nil-id friend/group name. Partial-zero UUIDs are real ids and are kept.
- */
-internal fun storedIdentityUuid(raw: String): UUID? =
-    runCatching { UUID.fromString(raw.trim()) }.getOrNull()
-        ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-
 internal fun contrastSafeContactColor(
     colorArgb: Long,
     surface: Color,
@@ -1759,59 +1758,64 @@ internal fun TeleportRallyDetailContent(
             }
         }
 
-        if (rally.hostRegionName.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.social_rally_sheet_region_label, rally.hostRegionName),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        if (rally.inviteMessage.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.social_rally_sheet_message_label, rally.inviteMessage),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_resend),
-                icon = LinkpointIcons.Action.Refresh,
-                enabled = isConnected && pendingIds.isNotEmpty(),
-                onClick = onResendPending,
-                modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_conference),
-                icon = LinkpointIcons.Avatar.NearbyGroup,
-                enabled = canConference,
-                onClick = onStartConference,
-                modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_dismiss),
-                icon = LinkpointIcons.Action.Close,
-                onClick = onDismissRally,
-                modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
-            )
-        }
-
-        ThemedHorizontalDivider()
-
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .heightIn(min = 72.dp, max = 360.dp)
+                .heightIn(min = 72.dp)
                 .testTag("teleport_rally_member_list"),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
+            if (rally.hostRegionName.isNotBlank()) {
+                item(key = "rally_region_label") {
+                    Text(
+                        text = stringResource(R.string.social_rally_sheet_region_label, rally.hostRegionName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            if (rally.inviteMessage.isNotBlank()) {
+                item(key = "rally_invite_message") {
+                    Text(
+                        text = stringResource(R.string.social_rally_sheet_message_label, rally.inviteMessage),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            item(key = "rally_action_bar") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_rally_action_resend),
+                        icon = LinkpointIcons.Action.Refresh,
+                        enabled = isConnected && pendingIds.isNotEmpty(),
+                        onClick = onResendPending,
+                        modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_rally_action_conference),
+                        icon = LinkpointIcons.Avatar.NearbyGroup,
+                        enabled = canConference,
+                        onClick = onStartConference,
+                        modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_rally_action_dismiss),
+                        icon = LinkpointIcons.Action.Close,
+                        onClick = onDismissRally,
+                        modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
+                    )
+                }
+            }
+            item(key = "rally_header_divider") {
+                ThemedHorizontalDivider()
+            }
             groupedSections.forEach { (status, members) ->
                 item(key = "header_${status.name}") {
                     Text(

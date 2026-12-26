@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,6 +93,8 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -219,6 +222,9 @@ private fun OutfitsAndWornTab(
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var attemptedPrefetchOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var prefetchJob by remember { mutableStateOf<Job?>(null) }
+    var prefetchInFlight by remember { mutableStateOf(false) }
+    var prefetchGeneration by remember { mutableIntStateOf(0) }
 
     val ctx = LocalContext.current
     val cofId = outfitsSnapshot.cofId
@@ -256,6 +262,11 @@ private fun OutfitsAndWornTab(
         if (isConnected) {
             failedOutfitIds = emptySet()
             attemptedPrefetchOutfitIds = emptySet()
+        } else {
+            prefetchGeneration++
+            prefetchJob?.cancel()
+            prefetchJob = null
+            prefetchInFlight = false
         }
     }
 
@@ -296,8 +307,10 @@ private fun OutfitsAndWornTab(
         outfitsSnapshot.myOutfitsLoaded,
         outfitsSnapshot.savedOutfitFolders,
         outfitsSnapshot.loadedOutfitFolderIds,
+        attemptedPrefetchOutfitIds,
+        prefetchInFlight,
     ) {
-        if (!isConnected || !outfitsSnapshot.myOutfitsLoaded) return@LaunchedEffect
+        if (!isConnected || !outfitsSnapshot.myOutfitsLoaded || prefetchInFlight) return@LaunchedEffect
         val toPrefetch =
             selectSavedOutfitFoldersToPrefetch(
                 savedOutfitIds = outfitsSnapshot.savedOutfitFolders.map { it.id },
@@ -307,24 +320,38 @@ private fun OutfitsAndWornTab(
                 attemptedPrefetchIds = attemptedPrefetchOutfitIds,
             )
         if (toPrefetch.isEmpty()) return@LaunchedEffect
-        attemptedPrefetchOutfitIds = attemptedPrefetchOutfitIds + toPrefetch
-        for (folderId in toPrefetch) {
-            if (
-                folderId in host.session.inventory.value.loaded ||
-                folderId in loadingOutfitIds ||
-                folderId in failedOutfitIds
-            ) {
-                continue
-            }
-            loadingOutfitIds = loadingOutfitIds + folderId
-            try {
-                val _ = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
-                    host.session.fetchInventoryFolders(listOf(folderId))
+        val generation = prefetchGeneration + 1
+        prefetchGeneration = generation
+        prefetchInFlight = true
+        prefetchJob =
+            scope.launch {
+                try {
+                    for (folderId in toPrefetch) {
+                        if (!isActive) break
+                        if (
+                            folderId in host.session.inventory.value.loaded ||
+                            folderId in loadingOutfitIds ||
+                            folderId in failedOutfitIds
+                        ) {
+                            continue
+                        }
+                        attemptedPrefetchOutfitIds = attemptedPrefetchOutfitIds + folderId
+                        loadingOutfitIds = loadingOutfitIds + folderId
+                        try {
+                            val _ = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                                host.session.fetchInventoryFolders(listOf(folderId))
+                            }
+                        } finally {
+                            loadingOutfitIds = loadingOutfitIds - folderId
+                        }
+                    }
+                } finally {
+                    if (prefetchGeneration == generation) {
+                        prefetchJob = null
+                        prefetchInFlight = false
+                    }
                 }
-            } finally {
-                loadingOutfitIds = loadingOutfitIds - folderId
             }
-        }
     }
 
     val onRebakeAction: () -> Unit = {
@@ -348,6 +375,7 @@ private fun OutfitsAndWornTab(
             loading = loading,
             status = status,
             onRefresh = {
+                attemptedPrefetchOutfitIds = emptySet()
                 scope.launch {
                     loading = true
                     val toRefreshExpanded = expandedOutfitIds.filter { it !in loadingOutfitIds }.toSet()
@@ -1263,6 +1291,8 @@ private fun OutfitsWornSubView(
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
@@ -1839,6 +1869,21 @@ private fun OutfitsWornSubView(
                 ownerLocalId = meObj?.localId,
             )
         }
+        val attachToBlockReason = remember(
+            activeSheetAttachment,
+            sheetPointName,
+            rlvaEnabled,
+            rlvaRestrictions,
+            wornAttachmentIds,
+            selfAttachmentRevision,
+            activeLocaleTags,
+        ) {
+            val invItem = activeSheetAttachment.inventoryItem ?: return@remember null
+            host.session.queryRlvaDetachBlockReason(
+                item = invItem,
+                rawPointName = sheetPointName,
+            )?.formatLocalized(ctx)
+        }
         WornAttachmentActionSheet(
             entry = activeSheetAttachment,
             slotLabel = sheetSlotLabel,
@@ -1846,6 +1891,7 @@ private fun OutfitsWornSubView(
             liveLocalId = liveLocalId,
             isConnected = isConnected,
             isOutfitMutationBusy = isOutfitMutationBusy,
+            attachToBlockReason = attachToBlockReason,
             onDismiss = { actionSheetAttachmentKey = null },
             onTouch = { localId ->
                 actionSheetAttachmentKey = null
@@ -1892,9 +1938,26 @@ private fun OutfitsWornSubView(
     }
 
     attachPickerItem?.let { pendingAttach ->
+        val pointBlockReason = remember(
+            pendingAttach,
+            rlvaEnabled,
+            rlvaRestrictions,
+            wornAttachmentIds,
+            selfAttachmentRevision,
+            activeLocaleTags,
+        ) {
+            { ptId: Int, add: Boolean ->
+                host.session.queryRlvaAttachInventoryItemBlockReason(
+                    item = pendingAttach,
+                    attachmentPt = ptId,
+                    add = add,
+                )?.formatLocalized(ctx)
+            }
+        }
         AttachmentPointPickerDialog(
             itemName = pendingAttach.name,
             onDismiss = { attachPickerItem = null },
+            pointBlockReason = pointBlockReason,
             onSelect = { encodedPt, ptName, add ->
                 val invNow = host.session.inventory.value
                 val isLibraryItem = invNow.isLibraryItem(invNow.resolveItem(pendingAttach))

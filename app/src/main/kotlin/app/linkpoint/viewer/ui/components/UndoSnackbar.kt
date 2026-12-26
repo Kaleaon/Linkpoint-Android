@@ -379,6 +379,7 @@ internal fun resolveLinkpointSnackbarStyle(
         chamferSize = 8.dp,
         strokeWidth = 1.25.dp,
         showChevronNotches = false,
+        showTopEdgeTicks = false,
     ).surfaceBorder
     val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
@@ -510,6 +511,8 @@ fun LinkpointSnackbarHost(
                         chamferSize = 8.dp,
                         strokeWidth = 1.25.dp,
                         showChevronNotches = false,
+                        showTopEdgeTicks = false,
+                        includeCyberpunkCornerTicks = true,
                     )
                     .testTag("linkpoint_snackbar_surface"),
             ) {

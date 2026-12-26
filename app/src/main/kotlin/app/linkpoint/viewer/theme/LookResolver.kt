@@ -3686,7 +3686,7 @@ object LookResolver {
                 }
             }
 
-            isFlatOverlay || isBrutalist -> DesktopShadowSpec.NONE
+            isFlatOverlay || isBrutalist || shadowPolicy == ShadowPolicy.NONE -> DesktopShadowSpec.NONE
 
             !wc.shadow.enabled -> DesktopShadowSpec.NONE
 
@@ -3699,7 +3699,7 @@ object LookResolver {
                 color = wc.shadow.color.copy(alpha = (wc.shadow.color.alpha * 0.65f).coerceIn(0f, 1f)),
             )
         }
-        val elevation: Dp = if (isBevelFrame || isFlatOverlay || isBrutalist) {
+        val elevation: Dp = if (isBevelFrame || isFlatOverlay || isBrutalist || shadowPolicy == ShadowPolicy.NONE) {
             0.dp
         } else {
             resolveDesktopShadowElevation(
@@ -3722,6 +3722,8 @@ object LookResolver {
                 foreground = colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
                 background = windowSurface,
             ).copy(alpha = 0.78f)
+
+            isTitlebarChrome -> if (isActive) colorScheme.primary else colorScheme.secondary
 
             else -> when (headerStyle) {
                 DesktopHeaderStyle.RULE -> if (isActive) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
