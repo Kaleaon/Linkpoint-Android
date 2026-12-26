@@ -6638,7 +6638,7 @@ private fun RuleAndRailShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = LocalLinkpointDensity.current.microSpacing,
+                            top = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp),
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
