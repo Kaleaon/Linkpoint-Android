@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -78,14 +79,68 @@ class LiveThermalSoakConfigTest {
             ),
         )
 
-        // High density scene: 48 prims + 16 meshes + 2 fixed + 12*2 avatars = 90 > 64 -> aligned to 96
+        // High density scene: 48 prims + 16 meshes + 0 animesh + 1 self attachment + 12*2 avatars = 89 > 64 -> aligned to 96
         val denseStride = LiveThermalSoakConfig.computeRegionLocalIdStride(
             primTexturesPerRegion = 48,
             meshesPerRegion = 16,
             extraAvatarsPerRegion = 12,
         )
-        assertTrue("Expected dense stride >= 90, got $denseStride", denseStride >= 90L)
+        assertTrue("Expected dense stride >= 89, got $denseStride", denseStride >= 89L)
         assertEquals(96L, denseStride)
+    }
+
+    @Test
+    fun computeRegionLocalIdStrideAccountsForZeroAndPositiveAnimeshAcrossCanonicalTiers() {
+        // Explicit animeshPerRegion = 0 at the 64-slot boundary: 48 + 15 + 0 + 1 + 0 = 64 -> 64
+        assertEquals(
+            64L,
+            LiveThermalSoakConfig.computeRegionLocalIdStride(
+                primTexturesPerRegion = 48,
+                meshesPerRegion = 15,
+                extraAvatarsPerRegion = 0,
+                animeshPerRegion = 0,
+            ),
+        )
+        // Adding 1 Animesh crosses 64 -> 65 -> aligned to 80
+        assertEquals(
+            80L,
+            LiveThermalSoakConfig.computeRegionLocalIdStride(
+                primTexturesPerRegion = 48,
+                meshesPerRegion = 15,
+                extraAvatarsPerRegion = 0,
+                animeshPerRegion = 1,
+            ),
+        )
+        // Crowded Animesh expansion above boundary: 48 + 16 + 8 + 1 + 24 = 97 -> aligned to 112
+        assertEquals(
+            112L,
+            LiveThermalSoakConfig.computeRegionLocalIdStride(
+                primTexturesPerRegion = 48,
+                meshesPerRegion = 16,
+                extraAvatarsPerRegion = 12,
+                animeshPerRegion = 8,
+            ),
+        )
+
+        // Verify all 4 canonical tiers produce collision-free strides matching their exact slot requirements.
+        for (tier in CanonicalWorkloads.tiers) {
+            val prims = tier.textureBudgetPerRegion.coerceAtLeast(1)
+            val meshes = tier.meshCount.coerceAtLeast(1)
+            val requiredSlots = prims.toLong() + meshes.toLong() + tier.animeshCount.toLong() +
+                LiveThermalSoakConfig.FIXED_REGION_OBJECTS_ABOVE_BASE +
+                (tier.remoteAvatarCount.toLong() * LiveThermalSoakConfig.OBJECTS_PER_EXTRA_AVATAR)
+            val stride = LiveThermalSoakConfig.computeRegionLocalIdStride(
+                primTexturesPerRegion = prims,
+                meshesPerRegion = meshes,
+                extraAvatarsPerRegion = tier.remoteAvatarCount,
+                animeshPerRegion = tier.animeshCount,
+            )
+            assertTrue(
+                "Expected stride ($stride) >= requiredSlots ($requiredSlots) for tier ${tier.id}",
+                stride >= requiredSlots,
+            )
+            assertEquals("Expected 16-slot alignment for tier ${tier.id}", 0L, stride % 16L)
+        }
     }
 
     @Test

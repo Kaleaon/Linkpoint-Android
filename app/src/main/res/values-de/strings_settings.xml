@@ -878,6 +878,12 @@
     <string name="settings_chat_bar_command_line_summary_off">Führenden Schrägstrich für Chatbefehle verlangen; normale Wörter gehen in den lokalen Chat</string>
     <string name="settings_chat_bar_command_line_summary_on">Firestorm-Befehle (gth, gtp, flr, tp2cam, dd, cao, calc) ohne führenden Schrägstrich ausführen</string>
     <string name="settings_chat_bar_command_line_title">Chatzeilen-Befehlszeile</string>
+    <string name="settings_chat_behavior_panel_title">Chat-Verhalten &amp; Eingabe</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">Auto-Ersetzen</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">Sprechblasen</string>
+    <string name="settings_chat_behavior_subtitle_default">Tippen &amp; Sprechblasen aus</string>
+    <string name="settings_chat_behavior_subtitle_dictation">Diktat automatisch senden</string>
+    <string name="settings_chat_behavior_subtitle_typing">Tippanzeigen</string>
     <string name="settings_chat_play_typing_animation_summary_off">Aus — Avatar behält beim Tippen im lokalen Chat seine aktuelle Pose bei</string>
     <string name="settings_chat_play_typing_animation_summary_on">Aktiviert — Tipp-Animation des Avatars beim Tippen im lokalen Chat abspielen</string>
     <string name="settings_chat_play_typing_animation_title">Tipp-Animation abspielen</string>
@@ -1128,6 +1134,8 @@
         <item quantity="one">%1$d Bericht aufgezeichnet · Auto-Erfassung ein</item>
         <item quantity="other">%1$d Berichte aufgezeichnet · Auto-Erfassung ein</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">Anzeige &amp; Barrierefreiheit</string>
+    <string name="settings_display_accessibility_subtitle_default">Standarddichte · Standardtext</string>
     <string name="settings_enable_rlva_title">RLVa aktivieren (RestrainedLove-API)</string>
     <string name="settings_estate_admin_add_btn">+ Hinzufügen</string>
     <string name="settings_estate_admin_confirm_ban_action">Estate-Sperre</string>
@@ -2521,10 +2529,12 @@
     <string name="settings_search_keywords_backup_restore_reset">sicherung wiederherstellen zurücksetzen exportieren importieren standardwerte speicher</string>
     <string name="settings_search_keywords_brand_header">übersicht version kanal farbpalette layout anwendung info</string>
     <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>
+    <string name="settings_search_keywords_chat_behavior">chat verhalten eingabe diktat tippen animation anzeige sprechblasen schwebend auto-ersetzen befehl pose ooc</string>
     <string name="settings_search_keywords_chat_translation">chat übersetzung übersetzen offline sprachpaket</string>
     <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk konnektivität</string>
-    <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration bewegung reduzieren große schrift diktat tippen animation anzeige</string>
+    <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration</string>
     <string name="settings_search_keywords_diagnostics">entwickler diagnose fehler bericht protokolle absturz leistung überwachung</string>
+    <string name="settings_search_keywords_display_accessibility">anzeige barrierefreiheit dichte kompakt große schrift schwebende fenster desktop bewegung reduzieren schriftgröße</string>
     <string name="settings_search_keywords_display_name">anzeigename benutzername alt avatar format</string>
     <string name="settings_search_keywords_firebase_account">firebase konto email google anmeldung cloud profil firestore</string>
     <string name="settings_search_keywords_graphics">grafik qualität bildrate sichtweite schatten detailstufe akkusparmodus speicher kantenglättung</string>

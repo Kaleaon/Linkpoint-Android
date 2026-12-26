@@ -1852,6 +1852,11 @@
     <string name="shell_pipboy_telemetry_unavailable">利用不可</string>
     <string name="shell_rail_scroll_down">ナビゲーションレールを下にスクロール</string>
     <string name="shell_rail_scroll_up">ナビゲーションレールを上にスクロール</string>
+    <string name="shell_reader_typography_large">Aa 大</string>
+    <string name="shell_reader_typography_normal">Aa 標準</string>
+    <string name="shell_reader_typography_state_large">大きい文字</string>
+    <string name="shell_reader_typography_state_normal">標準の文字</string>
+    <string name="shell_reader_typography_toggle_cd">リーダーの文字サイズ</string>
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>

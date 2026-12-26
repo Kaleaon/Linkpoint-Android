@@ -41,9 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FindReplace
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -121,7 +119,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1931,7 +1929,7 @@ private fun LslScriptEditorDialogContent(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (running) LinkpointIcons.Media.Play else Icons.Filled.Stop,
+                            imageVector = if (running) LinkpointIcons.Media.Play else LinkpointIcons.Media.Stop,
                             contentDescription = if (running) {
                                 stringResource(R.string.world_lsl_script_editor_running)
                             } else {
@@ -2213,7 +2211,7 @@ private fun LslScriptEditorDialogContent(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(cs.subtleContainerTint(ContainerTone.ERROR)),
+                                        .background(cs.themedSubtleContainerTint(ContainerTone.ERROR)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -2522,7 +2520,7 @@ private fun LslScriptEditorDialogContent(
                             ) {
                                 if (hasErrorStatus) {
                                     Icon(
-                                        imageVector = Icons.Filled.ErrorOutline,
+                                        imageVector = LinkpointIcons.Status.ErrorOutline,
                                         contentDescription = null,
                                         tint = cs.error,
                                         modifier = Modifier.size(16.dp),

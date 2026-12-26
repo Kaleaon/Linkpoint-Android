@@ -1988,6 +1988,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponible</string>
     <string name="shell_rail_scroll_down">Faire défiler la barre de navigation vers le bas</string>
     <string name="shell_rail_scroll_up">Faire défiler la barre de navigation vers le haut</string>
+    <string name="shell_reader_typography_large">Aa GRAND</string>
+    <string name="shell_reader_typography_normal">Aa STANDARD</string>
+    <string name="shell_reader_typography_state_large">Grand texte</string>
+    <string name="shell_reader_typography_state_normal">Texte standard</string>
+    <string name="shell_reader_typography_toggle_cd">Taille du texte du lecteur</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>

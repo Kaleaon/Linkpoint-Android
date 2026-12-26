@@ -901,6 +901,12 @@
     <string name="settings_chat_bar_command_line_summary_off">Exiger une barre oblique pour les commandes ; les mots simples sont envoyés dans le chat local</string>
     <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sans barre oblique</string>
     <string name="settings_chat_bar_command_line_title">Ligne de commande de la barre de chat</string>
+    <string name="settings_chat_behavior_panel_title">Comportement et saisie du chat</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">Remplacement automatique</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">Bulles flottantes</string>
+    <string name="settings_chat_behavior_subtitle_default">Saisie et bulles désactivées</string>
+    <string name="settings_chat_behavior_subtitle_dictation">Envoi auto de la dictée</string>
+    <string name="settings_chat_behavior_subtitle_typing">Indicateurs de frappe</string>
     <string name="settings_chat_play_typing_animation_summary_off">Désactivé — l\'avatar conserve sa pose actuelle pendant la saisie dans le chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Activé — jouer l\'animation de saisie de l\'avatar dans le chat local</string>
     <string name="settings_chat_play_typing_animation_title">Jouer l\'animation de saisie</string>
@@ -1154,6 +1160,8 @@
         <item quantity="many">%1$d rapports enregistrés · capture auto activée</item>
         <item quantity="other">%1$d rapports enregistrés · capture auto activée</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">Affichage et accessibilité</string>
+    <string name="settings_display_accessibility_subtitle_default">Densité standard · Texte par défaut</string>
     <string name="settings_enable_rlva_title">Activer RLVa (API RestrainedLove)</string>
     <string name="settings_estate_admin_add_btn">+ Ajouter</string>
     <string name="settings_estate_admin_confirm_ban_action">Bannir du domaine</string>
@@ -2583,10 +2591,12 @@
     <string name="settings_search_keywords_backup_restore_reset">sauvegarde restaurer réinitialiser exporter importer paramètres par défaut stockage</string>
     <string name="settings_search_keywords_brand_header">aperçu version canal palette disposition application informations</string>
     <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>
+    <string name="settings_search_keywords_chat_behavior">chat comportement saisie dictée frappe animation indicateur bulles flottantes remplacement automatique commande pose ooc</string>
     <string name="settings_search_keywords_chat_translation">discussion traduction traduire hors ligne pack langue</string>
     <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau connectivité</string>
-    <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée saisie frappe animation indicateur</string>
+    <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration</string>
     <string name="settings_search_keywords_diagnostics">développeur diagnostic bogue rapport journaux plantage performances moniteur</string>
+    <string name="settings_search_keywords_display_accessibility">affichage accessibilité densité compact grand texte fenêtres flottantes bureau réduire animations taille police</string>
     <string name="settings_search_keywords_display_name">nom affiché nom utilisateur ancien avatar format</string>
     <string name="settings_search_keywords_firebase_account">firebase compte email google connexion cloud profil firestore</string>
     <string name="settings_search_keywords_graphics">graphismes qualité images distance affichage ombres niveau détail économie batterie mémoire</string>

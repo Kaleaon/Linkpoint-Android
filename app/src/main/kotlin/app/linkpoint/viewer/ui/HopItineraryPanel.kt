@@ -20,9 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,7 +54,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -359,7 +357,7 @@ private fun HopItineraryCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
-        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = if (isActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = look.borderStroke(
             color = if (isActive) cs.primary else cs.outlineVariant,
             width = if (isActive) 1.5.dp else look.controlBorderWidth,
@@ -410,7 +408,7 @@ private fun HopItineraryCard(
                         .testTag("hop_itinerary_start_${itinerary.id}"),
                 ) {
                     Icon(
-                        imageVector = if (isActive) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        imageVector = if (isActive) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -432,7 +430,7 @@ private fun HopItineraryCard(
                         .testTag("hop_itinerary_share_${itinerary.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.QrCode2,
+                        imageVector = LinkpointIcons.Action.QrCode,
                         contentDescription = stringResource(R.string.hop_itinerary_share_tour_cd, itinerary.name),
                         tint = cs.primary,
                     )

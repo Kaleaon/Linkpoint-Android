@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
@@ -420,7 +418,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                                 modifier = Modifier.testTag("blocked_search_clear"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Clear,
+                                    imageVector = LinkpointIcons.Action.ClearInput,
                                     contentDescription = stringResource(R.string.radar_search_clear_cd),
                                 )
                             }
@@ -906,7 +904,7 @@ private fun BlockedSoundCard(
                     selected = isPreviewing,
                 ) {
                     Icon(
-                        imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                     )
                     Spacer(Modifier.width(4.dp))

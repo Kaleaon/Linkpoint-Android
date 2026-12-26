@@ -94,6 +94,7 @@ internal fun BuildStudioObjectTab(
     onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit = { transform ->
         host?.updateBuildGridSettings(transform)
     },
+    onBufferedMetadataDirtyChange: (Boolean) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -101,11 +102,26 @@ internal fun BuildStudioObjectTab(
     val inspectName = inspectInfo?.name
     val inspectDescription = inspectInfo?.description
     val defaultObjectName = stringResource(R.string.world_object_fallback_name, selectedObject.localId)
+    val baselineName = inspectName ?: defaultObjectName
+    val baselineDesc = inspectDescription.orEmpty()
+    var committedName by remember(selectedObject.localId, inspectName, defaultObjectName) {
+        mutableStateOf(baselineName)
+    }
+    var committedDesc by remember(selectedObject.localId, inspectDescription) {
+        mutableStateOf(baselineDesc)
+    }
     var name by remember(selectedObject.localId, inspectName, defaultObjectName) {
-        mutableStateOf(inspectName ?: defaultObjectName)
+        mutableStateOf(baselineName)
     }
     var desc by remember(selectedObject.localId, inspectDescription) {
-        mutableStateOf(inspectDescription.orEmpty())
+        mutableStateOf(baselineDesc)
+    }
+    val hasBufferedMetadataEdits = name != committedName || desc != committedDesc
+    androidx.compose.runtime.LaunchedEffect(hasBufferedMetadataEdits) {
+        onBufferedMetadataDirtyChange(hasBufferedMetadataEdits)
+    }
+    androidx.compose.runtime.DisposableEffect(selectedObject.localId) {
+        onDispose { onBufferedMetadataDirtyChange(false) }
     }
     val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
     val fixInvalidNumbersStatus = stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
@@ -140,6 +156,10 @@ internal fun BuildStudioObjectTab(
         onNameChange = { name = it },
         onDescChange = { desc = it },
         onStatus = onStatus,
+        onMetadataSaved = { savedName, savedDesc ->
+            committedName = savedName
+            committedDesc = savedDesc
+        },
         host = host,
     )
 

@@ -34,7 +34,7 @@ object LiveThermalSoakConfig {
     const val DEFAULT_EXTRA_AVATARS_PER_REGION: Int = 6
     const val DEFAULT_MAX_PACING_RATIO: Float = 2.00f
     const val DEFAULT_MIN_LOCAL_ID_STRIDE: Long = 64L
-    const val FIXED_REGION_OBJECTS_ABOVE_BASE: Long = 2L
+    const val FIXED_REGION_OBJECTS_ABOVE_BASE: Long = 1L
     const val OBJECTS_PER_EXTRA_AVATAR: Long = 2L
     const val MIN_REQUIRED_SAMPLES: Int = 10
 
@@ -100,19 +100,21 @@ object LiveThermalSoakConfig {
      * Computes a collision-free per-region local-ID stride for `AndroidLoopbackMultiRegionGrid`.
      *
      * Each region allocates `primTexturesPerRegion` prims, `meshesPerRegion` static meshes,
-     * 1 Animesh object, 1 self attachment, and 2 objects (`PCode.AVATAR` + rigged attachment)
-     * per extra remote avatar above `localIdBase`.
+     * `animeshPerRegion` rigged Animesh objects, 1 self attachment, and 2 objects
+     * (`PCode.AVATAR` + rigged attachment) per extra remote avatar above `localIdBase`.
      */
     fun computeRegionLocalIdStride(
         primTexturesPerRegion: Int,
         meshesPerRegion: Int,
         extraAvatarsPerRegion: Int,
+        animeshPerRegion: Int = 0,
         minStride: Long = DEFAULT_MIN_LOCAL_ID_STRIDE,
     ): Long {
         val safePrims = primTexturesPerRegion.coerceAtLeast(1).toLong()
         val safeMeshes = meshesPerRegion.coerceAtLeast(1).toLong()
+        val safeAnimesh = animeshPerRegion.coerceAtLeast(0).toLong()
         val safeAvatars = extraAvatarsPerRegion.coerceAtLeast(0).toLong()
-        val requiredSlots = safePrims + safeMeshes + FIXED_REGION_OBJECTS_ABOVE_BASE +
+        val requiredSlots = safePrims + safeMeshes + safeAnimesh + FIXED_REGION_OBJECTS_ABOVE_BASE +
             (safeAvatars * OBJECTS_PER_EXTRA_AVATAR)
         val safeMin = minStride.coerceAtLeast(1L)
         if (requiredSlots <= safeMin) return safeMin

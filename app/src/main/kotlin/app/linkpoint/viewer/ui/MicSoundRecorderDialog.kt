@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -942,7 +940,7 @@ private fun MicSoundRecorderDialogContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mic_record_stop_btn"),
                 ) {
-                    Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Media.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.upload_mic_stop))
                 }
@@ -984,7 +982,7 @@ private fun MicSoundRecorderDialogContent(
                         .testTag("mic_record_play_btn"),
                 ) {
                     Icon(
-                        if (isPlaying) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        if (isPlaying) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

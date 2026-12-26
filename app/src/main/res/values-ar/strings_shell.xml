@@ -2192,6 +2192,11 @@
     <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
     <string name="shell_rail_scroll_down">تمرير شريط التنقل لأسفل</string>
     <string name="shell_rail_scroll_up">تمرير شريط التنقل لأعلى</string>
+    <string name="shell_reader_typography_large">Aa كبير</string>
+    <string name="shell_reader_typography_normal">Aa عادي</string>
+    <string name="shell_reader_typography_state_large">نص كبير</string>
+    <string name="shell_reader_typography_state_normal">نص عادي</string>
+    <string name="shell_reader_typography_toggle_cd">حجم نص القارئ</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
