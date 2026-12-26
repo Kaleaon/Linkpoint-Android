@@ -32,6 +32,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -2146,7 +2147,7 @@ class RlvaAttachmentPolicyGateTest {
         val collarFullId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
