@@ -3820,12 +3820,7 @@ private fun SliderNumericValueChip(
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium
         val chipInteractionSource = remember { MutableInteractionSource() }
-        val resolvedChipColors = resolveThemedClickableSurfaceColors(
-            enabled = enabled,
-            color = cs.surfaceContainerHigh,
-            contentColor = cs.onSurface,
-            border = chipBorder,
-        )
+        val resolvedChipColors = rememberSliderNumericValueChipColors(enabled, cs, chipBorder)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
