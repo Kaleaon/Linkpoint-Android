@@ -619,8 +619,8 @@ class SharedProjectedWorldLabelCoordinator {
                             } else {
                                 label
                             }
-                            if (!allowAvatarNameplateLabels && stripped.text.isNotEmpty()) {
-                                stripped.copy(text = "")
+                            if (!allowAvatarNameplateLabels && (stripped.text.isNotEmpty() || stripped.isTyping)) {
+                                stripped.copy(text = "", isTyping = false)
                             } else {
                                 stripped
                             }

@@ -59,6 +59,9 @@ internal class GlesDrawnObject(
     var worldCenterRot: Quat = Quat.IDENTITY
     var appliedScale: Vec3 = Vec3(1f, 1f, 1f)
     var worldHalfExtents: Vec3 = localHalfExtents
+    var posedCullRadius: Float = 0f
+    val localPosedCenter = FloatArray(3)
+    var hasLocalPosedCenter: Boolean = false
     var appliedPoseRevision: Long = -1L
     var appliedVertexMorphRevision: Long = 0L
     var appliedVertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL

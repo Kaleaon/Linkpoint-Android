@@ -482,7 +482,6 @@ class GlesTextureCache(
     private val applyAnisotropyOverride: ((glId: Int, level: Float) -> Unit)? = null,
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
     private val allowGpuMipmapGeneration: Boolean = true,
-    private val strictPerTextureGlErrorCheck: Boolean = true,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -513,8 +512,6 @@ class GlesTextureCache(
     private val pboIds = IntArray(PBO_RING_SIZE)
     private val pboCapacities = IntArray(PBO_RING_SIZE)
     private var pboRingCursor: Int = 0
-    private var strictErrorCheckRemainingUploads: Int = 0
-    private var pendingBatchedGlErrorCheck: Boolean = false
     private val topDownGlIds = HashSet<Int>()
     private val srgbGlIds = HashSet<Int>()
     private val anisotropicEligibleGlIds = HashSet<Int>()
@@ -979,18 +976,7 @@ class GlesTextureCache(
     fun drainPriorityQueueAndCollectUploaded(
         maxItems: Int = MAX_UPLOADS_PER_FRAME,
         maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
-    ): Set<UUID> {
-        val uploaded = coordinator.drainPriorityQueueAndCollectUploaded(maxItems, maxPriorityTier)
-        if (!strictPerTextureGlErrorCheck && (pendingBatchedGlErrorCheck || uploaded.isNotEmpty())) {
-            pendingBatchedGlErrorCheck = false
-            val err = glOps.glGetError()
-            if (err != GLES20.GL_NO_ERROR) {
-                drainGlErrors()
-                strictErrorCheckRemainingUploads = STRICT_ERROR_CHECK_COOLDOWN_UPLOADS
-            }
-        }
-        return uploaded
-    }
+    ): Set<UUID> = coordinator.drainPriorityQueueAndCollectUploaded(maxItems, maxPriorityTier)
 
     /** Record a predictive preload hint on the GL render thread (normalized to LINEAR on ES 2.0). */
     fun recordPrefetchHint(
@@ -1126,9 +1112,6 @@ class GlesTextureCache(
     /** Force-evict all resident media textures on the GL thread (e.g. explicit cache clear or grid switch). */
     fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
 
-    private val shouldRunStrictPerTextureErrorCheck: Boolean
-        get() = strictPerTextureGlErrorCheck || strictErrorCheckRemainingUploads > 0
-
     private fun drainGlErrors() {
         var drained = 0
         while (drained < MAX_GL_ERROR_DRAIN_COUNT && glOps.glGetError() != GLES20.GL_NO_ERROR) {
@@ -1136,37 +1119,24 @@ class GlesTextureCache(
         }
     }
 
-    // In debug/test builds (or while cooling down after a batched GL error), drain stale errors
-    // and check glGetError after every upload so failing handles are never published. In release
-    // builds, defer the GL error flush to one batched check at the end of drainPriorityQueueAndCollectUploaded.
+    // Always drain stale GL errors before uploading, query glGetError after the upload, and drain
+    // any remaining queued errors on failure so broken handles are never published and errors do
+    // not leak across passes.
     private inline fun runCheckedTextureUpload(
         texId: Int,
         restoreUnpackAlignment: Boolean = false,
         block: () -> Unit,
     ): Int {
-        val strictCheck = shouldRunStrictPerTextureErrorCheck
         glOps.glActiveTexture(GLES20.GL_TEXTURE0)
         glOps.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
         return try {
-            if (strictCheck) {
+            drainGlErrors()
+            block()
+            val err = glOps.glGetError()
+            if (err != GLES20.GL_NO_ERROR) {
                 drainGlErrors()
             }
-            block()
-            if (strictCheck) {
-                val err = glOps.glGetError()
-                if (!strictPerTextureGlErrorCheck) {
-                    if (err != GLES20.GL_NO_ERROR) {
-                        drainGlErrors()
-                        strictErrorCheckRemainingUploads = STRICT_ERROR_CHECK_COOLDOWN_UPLOADS
-                    } else if (strictErrorCheckRemainingUploads > 0) {
-                        strictErrorCheckRemainingUploads--
-                    }
-                }
-                err
-            } else {
-                pendingBatchedGlErrorCheck = true
-                GLES20.GL_NO_ERROR
-            }
+            err
         } finally {
             if (restoreUnpackAlignment) {
                 glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
@@ -2142,8 +2112,6 @@ class GlesTextureCache(
         deleteGlTexture(transparentTextureId)
         transparentTextureId = 0
         destroyPbos()
-        pendingBatchedGlErrorCheck = false
-        strictErrorCheckRemainingUploads = 0
         topDownGlIds.clear()
         srgbGlIds.clear()
         anisotropicEligibleGlIds.clear()
@@ -2159,7 +2127,6 @@ class GlesTextureCache(
         private const val MAX_GL_ERROR_DRAIN_COUNT = 8
         internal const val PBO_RING_SIZE: Int = 4
         internal const val PBO_RETAIN_THRESHOLD_BYTES: Int = 256 * 1024
-        internal const val STRICT_ERROR_CHECK_COOLDOWN_UPLOADS: Int = 16
         internal const val GL_REPEAT_ENUM: Int = 0x2901
         internal const val GL_CLAMP_TO_EDGE_ENUM: Int = 0x812F
 

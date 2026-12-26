@@ -207,6 +207,9 @@ interface WorldRenderEngine :
     var onWorldDoubleTap: ((Vec3) -> Unit)?
         get() = null
         set(_) {}
+    var onWorldTerrainTap: ((Vec3) -> Unit)?
+        get() = null
+        set(_) {}
     var onWorldSecondaryPick: ((PickHit) -> Unit)?
         get() = null
         set(_) {}

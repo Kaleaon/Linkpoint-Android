@@ -2275,4 +2275,149 @@ class SwapChainLifecycleTest {
         assertEquals(0, externalViewportHeight)
         assertEquals(Triple(false, 0, 0), readyEvents.last())
     }
+
+    @Test
+    fun `stale external surfaceCreated, surfaceChanged, and surfaceDestroyed leave active external SwapChain and viewport intact`() {
+        class FakeExternalHolder(val name: String)
+        class FakeExternalSurfaceView(val holder: FakeExternalHolder)
+
+        val destroyedSwapChains = mutableListOf<FakeSwapChain>()
+        val readyEvents = mutableListOf<Triple<Boolean, Int, Int>>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { destroyedSwapChains += it },
+        )
+
+        var externalSurfaceView: FakeExternalSurfaceView? = null
+        var destroyed = false
+        var externalViewportWidth = 0
+        var externalViewportHeight = 0
+        var swapChainSeq = 0
+
+        fun onExternalSurfaceCreated(holder: FakeExternalHolder) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-${holder.name}-${++swapChainSeq}") }
+            readyEvents += Triple(
+                externalViewportWidth > 0 && externalViewportHeight > 0,
+                externalViewportWidth,
+                externalViewportHeight,
+            )
+        }
+
+        fun onExternalSurfaceChanged(holder: FakeExternalHolder, width: Int, height: Int) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            if (width <= 0 || height <= 0) {
+                externalViewportWidth = 0
+                externalViewportHeight = 0
+                readyEvents += Triple(false, 0, 0)
+                return
+            }
+            externalViewportWidth = width
+            externalViewportHeight = height
+            readyEvents += Triple(true, width, height)
+        }
+
+        fun onExternalSurfaceDestroyed(holder: FakeExternalHolder) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            externalViewportWidth = 0
+            externalViewportHeight = 0
+            val _ = coordinator.onExternalSurfaceDestroyed()
+            readyEvents += Triple(false, 0, 0)
+        }
+
+        val holderA = FakeExternalHolder("A")
+        val holderB = FakeExternalHolder("B")
+        val viewA = FakeExternalSurfaceView(holderA)
+        val viewB = FakeExternalSurfaceView(holderB)
+
+        // Attach external display A and establish active external SwapChain + viewport.
+        externalSurfaceView = viewA
+        onExternalSurfaceCreated(holderA)
+        onExternalSurfaceChanged(holderA, 1920, 1080)
+        val extA = coordinator.externalSwapChain!!
+        assertEquals("ext-A-1", extA.id)
+        assertEquals(1920, externalViewportWidth)
+        assertEquals(1080, externalViewportHeight)
+
+        // Swap to external display B: detach A and attach B.
+        externalSurfaceView = null
+        val _ = coordinator.onExternalSurfaceDestroyed()
+        externalViewportWidth = 0
+        externalViewportHeight = 0
+        externalSurfaceView = viewB
+        onExternalSurfaceCreated(holderB)
+        onExternalSurfaceChanged(holderB, 2560, 1440)
+        val extB = coordinator.externalSwapChain!!
+        assertEquals("ext-B-2", extB.id)
+        assertEquals(2560, externalViewportWidth)
+        assertEquals(1440, externalViewportHeight)
+        assertEquals(listOf(extA), destroyedSwapChains)
+        readyEvents.clear()
+
+        // Delayed callbacks from detached holderA must be completely ignored.
+        onExternalSurfaceCreated(holderA)
+        onExternalSurfaceChanged(holderA, 1280, 720)
+        onExternalSurfaceChanged(holderA, 0, 0)
+        onExternalSurfaceDestroyed(holderA)
+        assertSame("Active external SwapChain must remain untouched by stale holderA callbacks", extB, coordinator.externalSwapChain)
+        assertEquals(2560, externalViewportWidth)
+        assertEquals(1440, externalViewportHeight)
+        assertEquals(listOf(extA), destroyedSwapChains)
+        assertTrue("Stale holderA callbacks must not emit readiness updates", readyEvents.isEmpty())
+
+        // After detachExternalDisplay clears externalSurfaceView, late holderB callbacks must be ignored.
+        externalSurfaceView = null
+        val _ = coordinator.onExternalSurfaceDestroyed()
+        externalViewportWidth = 0
+        externalViewportHeight = 0
+        assertEquals(listOf(extA, extB), destroyedSwapChains)
+        onExternalSurfaceCreated(holderB)
+        onExternalSurfaceChanged(holderB, 1920, 1080)
+        onExternalSurfaceDestroyed(holderB)
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(0, externalViewportWidth)
+        assertEquals(0, externalViewportHeight)
+        assertEquals(listOf(extA, extB), destroyedSwapChains)
+        assertTrue("Post-detach callbacks must not emit readiness updates", readyEvents.isEmpty())
+
+        // Once renderer is destroyed, even matching holder callbacks are ignored.
+        externalSurfaceView = viewB
+        destroyed = true
+        onExternalSurfaceCreated(holderB)
+        onExternalSurfaceChanged(holderB, 1920, 1080)
+        onExternalSurfaceDestroyed(holderB)
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(0, externalViewportWidth)
+        assertEquals(0, externalViewportHeight)
+        assertTrue(readyEvents.isEmpty())
+    }
+
+    @Test
+    fun `renderSecondaryExternalFramePasses renders ARCore camera background before main view only when ARCore is active`() {
+        val arCoreEvents = mutableListOf<String>()
+        renderSecondaryExternalFramePasses(
+            arCoreSessionActive = true,
+            renderArCoreBackground = { arCoreEvents += "arCoreBg" },
+            renderMainView = { arCoreEvents += "mainView" },
+            shouldRenderHuds = true,
+            renderHuds = { arCoreEvents += "huds" },
+        )
+        assertEquals(
+            listOf("arCoreBg", "mainView", "huds"),
+            arCoreEvents,
+        )
+
+        val nonArEvents = mutableListOf<String>()
+        renderSecondaryExternalFramePasses(
+            arCoreSessionActive = false,
+            renderArCoreBackground = { nonArEvents += "arCoreBg" },
+            renderMainView = { nonArEvents += "mainView" },
+            shouldRenderHuds = false,
+            renderHuds = { nonArEvents += "huds" },
+        )
+        assertEquals(
+            listOf("mainView"),
+            nonArEvents,
+        )
+    }
 }

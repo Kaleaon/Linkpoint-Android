@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,11 +90,13 @@ import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.OfflineBuildStudioController
@@ -141,9 +144,11 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.MeasurePinId
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
+import app.linkpoint.viewer.world.shared.ViewportGizmoProjector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -538,6 +543,7 @@ internal fun OfflineBuildStudioScreen(
     var stagedExportWarningsText by rememberSaveable { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    var copiedShape by remember { mutableStateOf(BuildShapeClipboard()) }
     var pfsWorking by remember { mutableStateOf(false) }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     var showOutboxQueueDialog by rememberSaveable { mutableStateOf(false) }
@@ -739,6 +745,24 @@ internal fun OfflineBuildStudioScreen(
     }
 
     var gizmoMode by rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
+    var measurePointA by remember(state) { mutableStateOf<Vec3?>(null) }
+    var measurePointB by remember(state) { mutableStateOf<Vec3?>(null) }
+    var measureShowAvatarSilhouette by rememberSaveable { mutableStateOf(false) }
+    var measureAvatarHeightMeters by rememberSaveable {
+        mutableFloatStateOf(ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS)
+    }
+    fun pinMeasurePoint(point: Vec3) {
+        when {
+            measurePointA == null -> measurePointA = point
+
+            measurePointB == null -> measurePointB = point
+
+            else -> {
+                measurePointA = point
+                measurePointB = null
+            }
+        }
+    }
     var lightingPreset by rememberSaveable { mutableStateOf(DressingRoomLightingPreset.SOFT_STUDIO) }
     var force2DFallback by rememberSaveable { mutableStateOf(false) }
     var cameraState by remember(state) {
@@ -789,6 +813,10 @@ internal fun OfflineBuildStudioScreen(
         isGizmoLocked,
         gizmoMode,
         uiDensity,
+        measurePointA,
+        measurePointB,
+        measureShowAvatarSilhouette,
+        measureAvatarHeightMeters,
     ) {
         ViewportGizmoConfig(
             kind = ViewportGizmoKind.BUILD_STUDIO,
@@ -807,6 +835,10 @@ internal fun OfflineBuildStudioScreen(
             buildMultiSelectMode = state.multiSelectEnabled,
             selectedLocalIds = state.selectedLocalIds,
             density = uiDensity,
+            measurePointA = measurePointA,
+            measurePointB = measurePointB,
+            measureShowAvatarSilhouette = measureShowAvatarSilhouette,
+            measureAvatarHeightMeters = measureAvatarHeightMeters,
         )
     }
 
@@ -818,6 +850,12 @@ internal fun OfflineBuildStudioScreen(
                     isFinal = isFinal,
                     beforePositions = beforePositions,
                 )
+            },
+            onMeasurePinDrag = { pin, worldPoint, _ ->
+                when (pin) {
+                    MeasurePinId.POINT_A -> measurePointA = worldPoint
+                    MeasurePinId.POINT_B -> measurePointB = worldPoint
+                }
             },
         )
     }
@@ -1307,7 +1345,11 @@ internal fun OfflineBuildStudioScreen(
                 },
                 onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
                 onPickHit = { hit ->
-                    if (hit == null) {
+                    if (gizmoMode == GizmoMode.MEASURE) {
+                        if (hit != null) {
+                            pinMeasurePoint(hit.worldPoint)
+                        }
+                    } else if (hit == null) {
                         state.clearSelection()
                     } else {
                         state.handleViewportPick(hit.obj.localId)
@@ -1315,6 +1357,23 @@ internal fun OfflineBuildStudioScreen(
                 },
                 viewportContentDescription = viewportContentDescription,
                 modifier = viewportModifier.clip(look.cardShape),
+                onMeasureReset = {
+                    measurePointA = null
+                    measurePointB = null
+                },
+                onMeasureSwapPins = {
+                    if (measurePointA != null || measurePointB != null) {
+                        val prevA = measurePointA
+                        measurePointA = measurePointB
+                        measurePointB = prevA
+                    }
+                },
+                onMeasureAvatarSilhouetteToggle = {
+                    measureShowAvatarSilhouette = !measureShowAvatarSilhouette
+                },
+                onMeasureAvatarHeightCycle = {
+                    measureAvatarHeightMeters = ViewportGizmoProjector.nextAvatarHeightPreset(measureAvatarHeightMeters)
+                },
                 assetCacheManager = host?.caches,
                 localAssetStore = effectiveLocalAssetStore,
                 gridKey = gridKey,
@@ -2188,6 +2247,8 @@ internal fun OfflineBuildStudioScreen(
                         onShapeParamsChange = { offlineShapeParams = it },
                         sculptInfo = offlineSculptInfo,
                         onSculptInfoChange = { offlineSculptInfo = it },
+                        shapeClipboard = copiedShape,
+                        onShapeClipboardChange = { copiedShape = it },
                         canModifyObject = true,
                         assetDisplayNames = assetDisplayNames,
                         historyRevision = state.revision.toInt(),

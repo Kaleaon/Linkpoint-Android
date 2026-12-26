@@ -3,7 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.image.evictTextures
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.collectEntityTextureIds
+import app.linkpoint.core.scene.collectEntityRefreshResources
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -151,28 +151,44 @@ class CacheOperationCoordinator(
 }
 
 /**
- * Evict cached CPU, disk, shared-pool, and active GPU textures for [target] (full linkset
- * for a world object, attachment linkset for an attachment prim, or avatar plus all worn
- * attachments for an avatar) so the renderer re-fetches fresh textures on the next frame.
+ * Evict cached CPU, disk, shared-pool, and active GPU textures plus referenced glTF PBR and
+ * legacy Blinn-Phong material cache entries for [target] (full linkset for a world object,
+ * attachment linkset for an attachment prim, or avatar plus all worn attachments for an avatar)
+ * so the renderer re-fetches fresh textures and materials on the next frame.
  *
- * Safely returns `0` when disconnected, when [target] has no refreshable server textures,
- * or when no textures were evicted and no active render engine is attached.
+ * Safely returns `0` when disconnected, when [target] has no refreshable server textures or
+ * materials, or when no textures/materials were evicted and no active render engine is attached.
  */
 fun ViewerHost.refreshEntityTextures(target: SimObject): Int {
     if (session.state.value != ConnectionState.CONNECTED) return 0
-    val textureIds = session.scene.collectEntityTextureIds(target)
-    if (textureIds.isEmpty()) return 0
-    val evictedFromFetcher = textures.evictTextures(textureIds)
+    val resources = session.scene.collectEntityRefreshResources(
+        target = target,
+        peekGltfMaterial = materials::peek,
+        peekLegacyMaterial = legacyMaterials::peek,
+    )
+    if (resources.isEmpty) return 0
+    val textureIds = resources.textureIds
+    val evictedFromFetcher = if (textureIds.isNotEmpty()) textures.evictTextures(textureIds) else 0
     var evictedFromPool = 0
     for (id in textureIds) {
         if (sharedRenderPool.removeTexture(id)) {
             evictedFromPool++
         }
     }
+    val evictedMaterials = materials.evict(resources.gltfMaterialIds) +
+        legacyMaterials.evict(resources.legacyMaterialIds)
     val dispatchedToRenderer = activeRenderEngineRegistry.dispatchEvictTextures(textureIds)
-    return when {
+    val hasActiveRenderer = dispatchedToRenderer || activeRenderEngineRegistry.current() != null
+    val refreshedTextures = when {
         dispatchedToRenderer -> textureIds.size
         evictedFromPool > 0 -> maxOf(evictedFromPool, evictedFromFetcher)
+        else -> 0
+    }
+    val totalMaterialIds = resources.gltfMaterialIds.size + resources.legacyMaterialIds.size
+    return when {
+        refreshedTextures > 0 -> refreshedTextures
+        evictedMaterials > 0 -> evictedMaterials
+        hasActiveRenderer && totalMaterialIds > 0 -> totalMaterialIds
         else -> 0
     }
 }

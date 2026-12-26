@@ -1552,9 +1552,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">Falha ao importar OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Não foi possível abrir o arquivo OAR selecionado</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d prim importado (%2$d entradas de arquivo) de %3$s.</item>
-        <item quantity="many">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
-        <item quantity="other">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
+        <item quantity="one">%1$d prim importado (%2$d recursos carregados) de %3$s.</item>
+        <item quantity="many">%1$d prims importados (%2$d recursos carregados) de %3$s.</item>
+        <item quantity="other">%1$d prims importados (%2$d recursos carregados) de %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d prim importado (%2$d recursos carregados, %3$d ignorados) de %4$s.</item>
+        <item quantity="many">%1$d prims importados (%2$d recursos carregados, %3$d ignorados) de %4$s.</item>
+        <item quantity="other">%1$d prims importados (%2$d recursos carregados, %3$d ignorados) de %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">O arquivo excede o limite de %1$s entradas deste dispositivo.</string>
     <string name="shell_dest_oar_limit_entry_size">Uma entrada do arquivo excede o limite de tamanho de arquivo de %1$s deste dispositivo.</string>
@@ -1910,7 +1915,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_badge_new">NOVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
     <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
-    <string name="shell_notification_center_accept">Aceitar</string>
+    <string name="shell_notification_center_accept_friend">Aceitar amizade</string>
+    <string name="shell_notification_center_accept_item">Aceitar item</string>
+    <string name="shell_notification_center_accept_teleport">Aceitar teleporte</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
     <string name="shell_notification_center_clear_read">Leitura Livre</string>
@@ -1926,17 +1933,22 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_do_not_disturb">Não perturbe.</string>
     <string name="shell_notification_center_from">De: %1$s</string>
     <string name="shell_notification_center_grant">Conceder</string>
+    <string name="shell_notification_center_join_chat">Entrar no chat</string>
+    <string name="shell_notification_center_join_group">Entrar no grupo</string>
     <string name="shell_notification_center_mark_all_read">Marcar todos lidos</string>
     <string name="shell_notification_center_no_notifications_in">Sem notificações no %1$s.</string>
     <string name="shell_notification_center_notifications">Notificações</string>
     <string name="shell_notification_center_ok">Está bem.</string>
     <string name="shell_notification_center_open_external_web_link">Abrir o link externo da Web?</string>
+    <string name="shell_notification_center_open_group_chat">Abrir chat do grupo</string>
     <string name="shell_notification_center_open_link">Abra o Link.</string>
     <string name="shell_notification_center_owner">%1$s · Proprietário: %2$s</string>
     <string name="shell_notification_center_requested">Pedido: %1$s</string>
     <string name="shell_notification_center_response">Resposta</string>
+    <string name="shell_notification_center_send_teleport">Enviar teleporte</string>
     <string name="shell_notification_center_show_all">Mostrar tudo</string>
     <string name="shell_notification_center_submit">Submeta-se.</string>
+    <string name="shell_notification_center_teleport_now">Teleportar agora</string>
     <string name="shell_notification_center_this_link_will_open_in">Este link será aberto no seu navegador de dispositivos fora do Linkpoint.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Abrir tela completa de avisos</string>
     <string name="shell_notification_hub_empty_im">Nenhum aviso social ou acionável</string>

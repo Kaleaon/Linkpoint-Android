@@ -91,6 +91,7 @@ data class ProjectedWorldLabel(
     val complexitySeverity: AvatarComplexitySeverity? = null,
     val isJellyDoll: Boolean = false,
     val isLiveVoice: Boolean = false,
+    val isTyping: Boolean = false,
     val pinId: UUID? = null,
     val pinCategory: SpatialPinCategory? = null,
     val pinColorArgb: Int? = null,
@@ -475,16 +476,11 @@ object WorldLabelProjector {
                             val isTyping = allowAvatarNames &&
                                 avatar.fullId != null &&
                                 avatar.fullId in localTypingPeerIds
-                            val secondaryText = if (isTyping) {
-                                "$distanceText · typing…"
-                            } else {
-                                distanceText
-                            }
                             candidates += ProjectedWorldLabel(
                                 localId = avatar.localId,
                                 kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
                                 text = resolvedName,
-                                secondaryText = secondaryText,
+                                secondaryText = distanceText,
                                 textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
                                 screenX = projected.x,
                                 screenY = projected.y,
@@ -493,6 +489,7 @@ object WorldLabelProjector {
                                 arcScore = complexityReport?.score,
                                 complexitySeverity = severity,
                                 isJellyDoll = complexityReport?.isJellyDoll == true,
+                                isTyping = isTyping,
                             )
                         }
                     }
@@ -945,6 +942,7 @@ object WorldLabelProjector {
                 a.complexitySeverity != b.complexitySeverity ||
                 a.isJellyDoll != b.isJellyDoll ||
                 a.isLiveVoice != b.isLiveVoice ||
+                a.isTyping != b.isTyping ||
                 a.pinId != b.pinId ||
                 a.pinCategory != b.pinCategory ||
                 a.pinColorArgb != b.pinColorArgb ||

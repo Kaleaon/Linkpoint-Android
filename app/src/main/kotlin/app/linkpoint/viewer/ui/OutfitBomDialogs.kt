@@ -509,6 +509,8 @@ internal fun resolveBomHiddenClassicSlots(
     scene: SceneStore,
     peekBaseColorMaterial: (UUID) -> UUID?,
     faceCountLookup: ((SimObject) -> Int?)? = null,
+    pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+    isRiggedLookup: ((SimObject) -> Boolean)? = null,
 ): Set<Int> = AvatarAppearanceResolver.hiddenClassicSlots(
     attachments = attachments,
     baseColorResolver = { obj, faceIndex ->
@@ -520,6 +522,8 @@ internal fun resolveBomHiddenClassicSlots(
     },
     hasPbrOverrides = { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() },
     faceCountLookup = faceCountLookup,
+    pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+    isRiggedLookup = isRiggedLookup,
 )
 
 internal fun resolveBomHiddenClassicSlots(
@@ -532,6 +536,15 @@ internal fun resolveBomHiddenClassicSlots(
     scene = scene,
     peekBaseColorMaterial = { id -> materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) },
     faceCountLookup = meshes?.let { m -> { obj -> resolveBomAttachmentFaceCount(obj, m::peekFaceCount) } },
+    pbrFaceVisibleResolver = { obj, faceIndex ->
+        val matOverride = scene.overridesFor(obj.localId)?.get(faceIndex)
+        val matId = obj.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val base = matId?.let { materials.peek(it) }
+        AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
+    },
+    isRiggedLookup = meshes?.let { m ->
+        { obj -> obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { m.peekIsRigged(it.assetId) } == true }
+    },
 )
 
 @Composable

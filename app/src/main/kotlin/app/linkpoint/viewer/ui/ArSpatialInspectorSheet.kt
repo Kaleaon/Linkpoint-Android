@@ -784,6 +784,7 @@ private fun ArInspectorMetricCallouts(
         modifier = modifier.padding(horizontal = density.cardPadding),
         contentAlignment = Alignment.Center,
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         val useCompactRow = isCompactHeight || maxHeight < 120.dp
         if (useCompactRow) {
             LinkpointHorizontalScrollStrip(

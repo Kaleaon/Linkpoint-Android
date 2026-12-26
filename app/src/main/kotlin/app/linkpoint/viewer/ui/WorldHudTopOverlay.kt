@@ -1104,6 +1104,21 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 12.dp
             }
             if (activeTopBanner != null) {
+                val topBannerBoundsDp = if (
+                    activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT &&
+                    !isOneHandedActive
+                ) {
+                    WorldHudSlotLayout.computeTopBannerBounds(
+                        viewportWidthDp = maxWidth.value,
+                        viewportHeightDp = maxHeight.value,
+                        hudTopClearanceDp = hudTopClearance.value,
+                        topBannerLayout = topBannerLayout,
+                        measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+                        edgeMarginDp = topBannerStartPadding.value,
+                    )
+                } else {
+                    null
+                }
                 WorldTopCenterBannerSlot(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
@@ -1114,6 +1129,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     topBannerMaxHeight = topBannerMaxHeight,
                     anchorAboveThumbDock = isOneHandedActive,
                     thumbDockBottomPadding = thumbDockBottomPadding,
+                    active2dDragGuide = active2dDragGuide,
+                    topBannerBoundsDp = topBannerBoundsDp,
                     onHeightChanged = { topBannerHeightPx = it },
                     host = host,
                     renderer = renderer,
@@ -1194,6 +1211,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     widthOverride = minimapBudget.widthDp,
                                     canvasSizeOverride = minimapBudget.canvasSizeDp,
                                     collapsedToPill = minimapBudget.collapsedToPill,
+                                    maxHeightDp = minimapBudget.totalHeightDp,
+                                    showHintLine = minimapBudget.showHintLine,
                                     minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
                                     onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
                                     onOpenWorldMap = onOpenWorldMap,

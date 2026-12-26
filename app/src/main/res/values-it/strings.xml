@@ -1139,6 +1139,12 @@
         <item quantity="many">Sposta %1$d elementi</item>
         <item quantity="other">Sposta %1$d elementi</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">In %1$s · %2$d elemento selezionato</item>
+        <item quantity="many">In %1$s · %2$d elementi selezionati</item>
+        <item quantity="other">In %1$s · %2$d elementi selezionati</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nuova cartella dalla selezione</string>
     <string name="inventory_bulk_past_copied">Copiati</string>
     <string name="inventory_bulk_past_deleted">Eliminati definitivamente</string>
     <string name="inventory_bulk_past_detached">Staccati</string>
@@ -1562,6 +1568,12 @@
     <string name="inventory_undo_renamed">Rinominato in %1$s</string>
     <string name="inventory_undo_target_missing">Impossibile annullare: l\'elemento o la cartella non esiste più.</string>
     <string name="inventory_undo_trashed">%1$s spostato nel Cestino</string>
+    <string name="inventory_ungroup_folder">Separa cartella</string>
+    <string name="inventory_ungroup_folder_body">Spostare i contenuti diretti di %1$s in %2$s e spostare %1$s nel Cestino?</string>
+    <string name="inventory_ungroup_folder_confirm">Separa</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s è vuota e non ha nulla da separare.</string>
+    <string name="inventory_ungroup_folder_past">Separato</string>
+    <string name="inventory_ungroup_folder_verb">separazione</string>
     <string name="inventory_unprotect_folder">Rimuovi protezione cartella</string>
     <string name="inventory_window_numbered_title">Inventario #%1$d</string>
     <string name="link_manager_action_clean_up">Pulisci</string>
@@ -2300,8 +2312,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s IM non letto</string>
     <string name="presence_widget_unread_im_cd_other">%1$s IM non letti</string>
     <string name="profile_classifieds_load_failed">Impossibile caricare gli annunci dalla grid.</string>
+    <string name="profile_im_disconnected_feedback">Connettiti a una griglia prima di inviare un messaggio istantaneo.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s è offline. Il tuo messaggio verrà messo in coda per la consegna.</string>
     <string name="profile_load_failed">La grid non ha risposto.</string>
     <string name="profile_notes_load_failed">Impossibile caricare le note dalla grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Connettiti a una griglia prima di inviare un\'offerta di teletrasporto.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s è offline. Impossibile inviare l\'offerta di teletrasporto.</string>
+    <string name="profile_offer_tp_unavailable_state">Non disponibile offline</string>
     <string name="profile_open_editor">Apri editor profilo completo</string>
     <string name="profile_picks_empty">Nessuna scelta caricata per questo residente.</string>
     <string name="profile_picks_load_failed">Impossibile caricare le scelte dalla grid.</string>
