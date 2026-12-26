@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -15,6 +16,7 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
+import app.linkpoint.viewer.ui.components.calibrateFrostedControlLook
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
@@ -23,6 +25,10 @@ import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveFrostedSegmentedBarBorders
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveOrbitalCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveOrbitalRadioColors
+import app.linkpoint.viewer.ui.components.resolveOrbitalSliderThumbColors
+import app.linkpoint.viewer.ui.components.resolveOrbitalSwitchColors
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -178,9 +184,15 @@ class OrbitalHudFrostedContrastTest {
             }
 
             // Inactive dock & rail tabs (liquidGlassSecondaryForeground) >= 4.5:1
+            assertMinContrast(
+                "${palette.key} frosted inactive rail/dock tab vs opaque surfaceContainerHigh",
+                look.liquidGlassSecondaryForeground,
+                scheme.surfaceContainerHigh.copy(alpha = 1f),
+                ColorContrast.WCAG_AA_TEXT,
+            )
             capsuleEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast(
-                    "${palette.key} frosted inactive dock tab vs dock envelope[$idx]",
+                    "${palette.key} frosted inactive dock/rail tab vs capsule envelope[$idx]",
                     look.liquidGlassSecondaryForeground,
                     bg,
                     ColorContrast.WCAG_AA_TEXT,
@@ -204,7 +216,7 @@ class OrbitalHudFrostedContrastTest {
             // Inactive nav pill borders (liquidGlassRimBorder) >= 3.0:1
             capsuleEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast(
-                    "${palette.key} frosted inactive dock pill border vs dock envelope[$idx]",
+                    "${palette.key} frosted inactive dock/rail pill border vs capsule envelope[$idx]",
                     look.liquidGlassRimBorder,
                     bg,
                     ColorContrast.WCAG_AA_CHROME,
@@ -221,7 +233,7 @@ class OrbitalHudFrostedContrastTest {
 
             // Active nav pill, capsule border & canopy/rail beacon dots (resolveOrbitalCapsuleBorderColor) >= 3.0:1
             assertMinContrast(
-                "${palette.key} active pill border / canopy beacon vs surfaceContainerHigh",
+                "${palette.key} active pill border / canopy & rail beacon vs surfaceContainerHigh",
                 accentBorder,
                 scheme.surfaceContainerHigh,
                 ColorContrast.WCAG_AA_CHROME,
@@ -240,7 +252,7 @@ class OrbitalHudFrostedContrastTest {
             )
             capsuleEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast(
-                    "${palette.key} active dock pill border / canopy beacon vs dock envelope[$idx]",
+                    "${palette.key} active dock/rail pill border / canopy & rail beacon vs capsule envelope[$idx]",
                     accentBorder,
                     bg,
                     ColorContrast.WCAG_AA_CHROME,
@@ -273,8 +285,14 @@ class OrbitalHudFrostedContrastTest {
             val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
             val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val opaqueRailSurfaceHigh = scheme.surfaceContainerHigh.copy(alpha = 1f)
             val opaqueRailSurface = scheme.surfaceContainer.copy(alpha = 1f)
             val opaqueBackground = scheme.background.copy(alpha = 1f)
+            val railEnvelopeHigh = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainerHigh,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
             val railEnvelope = orbitalFrostedEnvelope(
                 baseSurface = scheme.surfaceContainer,
                 highlight = extra.specularHighlight,
@@ -292,11 +310,25 @@ class OrbitalHudFrostedContrastTest {
                 frostedHeaderDivider,
             )
             assertMinContrast(
+                "${palette.key} frosted rail header divider vs opaque surfaceContainerHigh",
+                frostedHeaderDivider,
+                opaqueRailSurfaceHigh,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertMinContrast(
                 "${palette.key} frosted rail header divider vs opaque surfaceContainer",
                 frostedHeaderDivider,
                 opaqueRailSurface,
                 ColorContrast.WCAG_AA_CHROME,
             )
+            railEnvelopeHigh.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} frosted rail header divider vs surfaceContainerHigh envelope[$idx]",
+                    frostedHeaderDivider,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
             railEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast(
                     "${palette.key} frosted rail header divider vs rail envelope[$idx]",
@@ -310,6 +342,12 @@ class OrbitalHudFrostedContrastTest {
                 colorScheme = scheme,
                 look = look,
                 glassEnabled = false,
+            )
+            assertMinContrast(
+                "${palette.key} opaque rail header divider vs opaque surfaceContainerHigh",
+                opaqueHeaderDivider,
+                opaqueRailSurfaceHigh,
+                ColorContrast.WCAG_AA_CHROME,
             )
             assertMinContrast(
                 "${palette.key} opaque rail header divider vs opaque surfaceContainer",
@@ -1396,5 +1434,232 @@ class OrbitalHudFrostedContrastTest {
         }
 
         assertEquals(auditRegressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun orbitalBeaconControls_meetWcagContrastAndAlignmentInFrostedPanelCardAndOpaqueModesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val regressionPalettes = setOf("stargate_atlantis", "liquid_glass_dark", "liquid_glass")
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra, palette.effects)
+            val highContrastLook = LookResolver.resolve(
+                LayoutPacks.ORBITAL,
+                scheme,
+                extra,
+                palette.effects,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key} highContrast controlBorderWidth must be >= 2.dp",
+                highContrastLook.controlBorderWidth >= 2.dp,
+            )
+
+            // 1. Baseline LookResolver frosted card envelope calibration
+            val baselineFrostedCardEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = look.cardContrastSurface,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+            baselineFrostedCardEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} baseline look.controlTrackOn vs cardEnvelope[$idx]",
+                    look.controlTrackOn,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                assertMinContrast(
+                    "${palette.key} baseline look.controlBorder vs cardEnvelope[$idx]",
+                    look.controlBorder,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+            assertMinContrast(
+                "${palette.key} baseline look.controlThumbOn vs controlTrackOn",
+                look.controlThumbOn,
+                look.controlTrackOn,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // 2. Frosted panel & frosted card modes via FrostedSurfaceTreatmentSpec + calibrateFrostedControlLook
+            val frostedModes = listOf(
+                "frosted_panel" to scheme.hudOverlaySurface(look),
+                "frosted_card" to look.cardContrastSurface,
+            )
+            for ((modeLabel, containerTint) in frostedModes) {
+                val spec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = containerTint,
+                    isLight = extra.isLight,
+                    colorScheme = scheme,
+                    rawContentColor = scheme.onSurface,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+                val calibratedLook = calibrateFrostedControlLook(
+                    look = look,
+                    frostedSpec = spec,
+                    colorScheme = scheme,
+                )
+                assertEquals(
+                    "${palette.key} $modeLabel controlTrackOn must align with frostedSpec.primary",
+                    spec.primary,
+                    calibratedLook.controlTrackOn,
+                )
+                assertMinContrast(
+                    "${palette.key} $modeLabel controlThumbOn vs controlTrackOn",
+                    calibratedLook.controlThumbOn,
+                    calibratedLook.controlTrackOn,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val switchOn = resolveOrbitalSwitchColors(calibratedLook, extra.specularHighlight, checked = true)
+                val switchOff = resolveOrbitalSwitchColors(calibratedLook, extra.specularHighlight, checked = false)
+                assertEquals("${palette.key} $modeLabel switch active fill == border", switchOn.trackFill, switchOn.border)
+                assertMinContrast(
+                    "${palette.key} $modeLabel switch thumbOn vs trackOn",
+                    switchOn.thumbFill,
+                    switchOn.trackFill,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val checkboxOn = resolveOrbitalCheckboxColors(calibratedLook, scheme, checked = true)
+                val checkboxOff = resolveOrbitalCheckboxColors(calibratedLook, scheme, checked = false)
+                assertEquals("${palette.key} $modeLabel checkbox active fill == border", checkboxOn.boxFill, checkboxOn.border)
+                assertMinContrast(
+                    "${palette.key} $modeLabel checkbox checkTint vs boxFill",
+                    checkboxOn.checkTint,
+                    checkboxOn.boxFill,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val radioOn = resolveOrbitalRadioColors(
+                    resolved = calibratedLook,
+                    activeSurface = containerTint,
+                    selected = true,
+                    surfaceEnvelope = spec.compositeEnvelope,
+                )
+                val radioOnDefaultSurface = resolveOrbitalRadioColors(
+                    resolved = calibratedLook,
+                    activeSurface = calibratedLook.cardContrastSurface,
+                    selected = true,
+                )
+                val radioOff = resolveOrbitalRadioColors(
+                    resolved = calibratedLook,
+                    activeSurface = containerTint,
+                    selected = false,
+                    surfaceEnvelope = spec.compositeEnvelope,
+                )
+                assertEquals("${palette.key} $modeLabel radio selected ringBorder == controlTrackOn", calibratedLook.controlTrackOn, radioOn.ringBorder)
+
+                val sliderThumb = resolveOrbitalSliderThumbColors(calibratedLook, extra.specularHighlight)
+                assertEquals("${palette.key} $modeLabel slider thumb fill == controlTrackOn", calibratedLook.controlTrackOn, sliderThumb.fill)
+
+                spec.compositeEnvelope.forEachIndexed { idx, bg ->
+                    val surfaceLabel = if (idx == 0) "opaque" else "frosted[$idx]"
+                    assertMinContrast(
+                        "${palette.key} $modeLabel switch active track vs $surfaceLabel",
+                        switchOn.trackFill,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "${palette.key} $modeLabel switch inactive border vs $surfaceLabel",
+                        switchOff.border,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "${palette.key} $modeLabel checkbox active box vs $surfaceLabel",
+                        checkboxOn.boxFill,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "${palette.key} $modeLabel checkbox inactive border vs $surfaceLabel",
+                        checkboxOff.border,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "${palette.key} $modeLabel radio selected ringBorder vs $surfaceLabel",
+                        radioOn.ringBorder,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "${palette.key} $modeLabel radio unselected ringBorder vs $surfaceLabel",
+                        radioOff.ringBorder,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    val compositedRingBg = ColorContrast.compositeOver(radioOn.ringFill, bg)
+                    assertMinContrast(
+                        "${palette.key} $modeLabel radio inner dot vs composited ring fill on $surfaceLabel",
+                        radioOn.dotFill,
+                        compositedRingBg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "${palette.key} $modeLabel radio inner dot (default surface) vs composited ring fill on $surfaceLabel",
+                        radioOnDefaultSurface.dotFill,
+                        compositedRingBg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "${palette.key} $modeLabel slider thumb fill vs $surfaceLabel",
+                        sliderThumb.fill,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+
+            // 3. Opaque mode (glassEnabled = false) against cardContrastSurface
+            val opaqueSurface = look.cardContrastSurface.copy(alpha = 1f)
+            val opaqueSwitchOn = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = true)
+            val opaqueSwitchOff = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = false)
+            assertEquals("${palette.key} opaque switch active fill == border", opaqueSwitchOn.trackFill, opaqueSwitchOn.border)
+            assertMinContrast("${palette.key} opaque switch active track", opaqueSwitchOn.trackFill, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("${palette.key} opaque switch inactive border", opaqueSwitchOff.border, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("${palette.key} opaque switch thumbOn", opaqueSwitchOn.thumbFill, opaqueSwitchOn.trackFill, ColorContrast.WCAG_AA_TEXT)
+
+            val opaqueCheckboxOn = resolveOrbitalCheckboxColors(look, scheme, checked = true)
+            val opaqueCheckboxOff = resolveOrbitalCheckboxColors(look, scheme, checked = false)
+            assertEquals("${palette.key} opaque checkbox active fill == border", opaqueCheckboxOn.boxFill, opaqueCheckboxOn.border)
+            assertMinContrast("${palette.key} opaque checkbox active box", opaqueCheckboxOn.boxFill, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("${palette.key} opaque checkbox inactive border", opaqueCheckboxOff.border, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("${palette.key} opaque checkbox checkTint", opaqueCheckboxOn.checkTint, opaqueCheckboxOn.boxFill, ColorContrast.WCAG_AA_TEXT)
+
+            val opaqueRadioOn = resolveOrbitalRadioColors(look, activeSurface = opaqueSurface, selected = true)
+            val opaqueRadioOff = resolveOrbitalRadioColors(look, activeSurface = opaqueSurface, selected = false)
+            assertMinContrast("${palette.key} opaque radio selected ringBorder", opaqueRadioOn.ringBorder, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("${palette.key} opaque radio unselected ringBorder", opaqueRadioOff.ringBorder, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
+            val opaqueCompositedRingBg = ColorContrast.compositeOver(opaqueRadioOn.ringFill, opaqueSurface)
+            assertMinContrast(
+                "${palette.key} opaque radio inner dot vs composited ring fill",
+                opaqueRadioOn.dotFill,
+                opaqueCompositedRingBg,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val opaqueSliderThumb = resolveOrbitalSliderThumbColors(look, extra.specularHighlight)
+            assertMinContrast("${palette.key} opaque slider thumb", opaqueSliderThumb.fill, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
+
+            if (palette.key in regressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(regressionPalettes.size, checkedRegressions)
     }
 }

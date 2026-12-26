@@ -171,26 +171,40 @@ internal class WorldRendererFrameLoopDelegate(
             }
             val holder = surfaceView.holder
             if (holder.surface?.isValid == true) {
+                var creationFailed = false
                 val hasActiveOrPendingExternal =
                     swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
                 if (!sameSurfaceView || !hasActiveOrPendingExternal) {
                     val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                        if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
-                            null
-                        } else {
-                            engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
-                        }
+                        createSwapChainGuarded(
+                            isDestroyed = destroyed || externalSurfaceView?.holder !== holder,
+                            isSurfaceValid = holder.surface?.isValid == true,
+                            create = {
+                                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                            },
+                            onFailure = { t ->
+                                creationFailed = true
+                                android.util.Log.w("WorldRenderer", "Failed to create external Filament SwapChain", t)
+                                externalViewportWidth = 0
+                                externalViewportHeight = 0
+                                onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
+                            },
+                        )
                     }
                 }
-                if (surfaceView.width > 0 && surfaceView.height > 0) {
-                    externalViewportWidth = surfaceView.width
-                    externalViewportHeight = surfaceView.height
+                val hasExternalSwapChainOrPending =
+                    swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+                if (!creationFailed && hasExternalSwapChainOrPending) {
+                    if (surfaceView.width > 0 && surfaceView.height > 0) {
+                        externalViewportWidth = surfaceView.width
+                        externalViewportHeight = surfaceView.height
+                    }
+                    onExternalSurfaceReadyChanged?.invoke(
+                        externalViewportWidth > 0 && externalViewportHeight > 0,
+                        externalViewportWidth,
+                        externalViewportHeight,
+                    )
                 }
-                onExternalSurfaceReadyChanged?.invoke(
-                    externalViewportWidth > 0 && externalViewportHeight > 0,
-                    externalViewportWidth,
-                    externalViewportHeight,
-                )
             }
             if (externalDisplayOnlyMode) {
                 displayPowerMonitor.updateDisplay(externalDisplay ?: surfaceView.display)
@@ -432,36 +446,49 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
-                        WorldFrameTrace.swapAndSubmit {
-                            try {
-                                renderer.endFrame()
-                            } catch (t: Throwable) {
-                                if (recordedSubmission) {
-                                    val _ = gpuCompletionTracker.discardLatestSubmission()
-                                }
-                                throw t
-                            }
+                        val externalSubmissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
+                        } else {
+                            0L
                         }
-                        val submitEndNs = System.nanoTime()
-                        frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
+                                renderer.endFrame()
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (!endFrameSucceeded && externalSubmissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(externalSubmissionToken)
+                            }
+                            val submitEndNs = System.nanoTime()
+                            frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
+                        }
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val externalSubmitEndNs = System.nanoTime()
                 val externalDrainedGpuCount = if (useNativeCompletionCallback) {
                     gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = System.nanoTime(),
+                        nowNanos = externalSubmitEndNs,
                         outDurationsNanos = drainedGpuDurationsScratch,
                     )
                 } else {
                     0
                 }
-                val externalMeasuredGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
+                val externalFreshGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
                     useNativeCompletionCallback = useNativeCompletionCallback,
                     drainedGpuCount = externalDrainedGpuCount,
                     drainedGpuDurationsScratch = drainedGpuDurationsScratch,
                     swapPhaseNanos = frameSwapPhaseNs,
                 )
+                val externalPacingGpuNanos = if (externalDrainedGpuCount > 0) {
+                    externalFreshGpuNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
+                } else {
+                    externalFreshGpuNanos
+                }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
@@ -483,8 +510,10 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
-                    gpuExecutionNanos = externalMeasuredGpuNanos,
+                    gpuExecutionNanos = externalPacingGpuNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    telemetryGpuExecutionNanos = externalFreshGpuNanos,
+                    freshGpuExecutionNanos = externalFreshGpuNanos,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -1416,11 +1445,20 @@ internal class WorldRendererFrameLoopDelegate(
                 )
                 if (renderer.beginFrame(extSc, frameTimeNanos)) {
                     try {
-                        renderer.render(view)
-                        if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
-                            hudRenderer.setViewport(extW, extH)
-                            hudRenderer.render(renderer)
-                        }
+                        renderSecondaryExternalFramePasses(
+                            arCoreSessionActive = arCoreSessionActive,
+                            renderArCoreBackground = {
+                                arCoreSceneLayer?.renderCameraBackground(renderer, extW, extH)
+                            },
+                            renderMainView = {
+                                renderer.render(view)
+                            },
+                            shouldRenderHuds = showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds(),
+                            renderHuds = {
+                                hudRenderer.setViewport(extW, extH)
+                                hudRenderer.render(renderer)
+                            },
+                        )
                     } finally {
                         renderer.endFrame()
                     }
@@ -2252,35 +2290,48 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
-                        WorldFrameTrace.swapAndSubmit {
-                            try {
-                                renderer.endFrame()
-                            } catch (t: Throwable) {
-                                if (recordedSubmission) {
-                                    val _ = gpuCompletionTracker.discardLatestSubmission()
-                                }
-                                throw t
-                            }
+                        val submissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
+                        } else {
+                            0L
                         }
-                        frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
+                                renderer.endFrame()
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (!endFrameSucceeded && submissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(submissionToken)
+                            }
+                            frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                        }
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val submitEndNs = System.nanoTime()
                 val drainedGpuCount = if (useNativeCompletionCallback) {
                     gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = System.nanoTime(),
+                        nowNanos = submitEndNs,
                         outDurationsNanos = drainedGpuDurationsScratch,
                     )
                 } else {
                     0
                 }
-                val measuredGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
+                val freshTelemetryGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
                     useNativeCompletionCallback = useNativeCompletionCallback,
                     drainedGpuCount = drainedGpuCount,
                     drainedGpuDurationsScratch = drainedGpuDurationsScratch,
                     swapPhaseNanos = frameSwapPhaseNs,
                 )
+                val pacingGpuDurationNanos = if (drainedGpuCount > 0) {
+                    freshTelemetryGpuDurationNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs)
+                } else {
+                    freshTelemetryGpuDurationNanos
+                }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
@@ -2288,6 +2339,12 @@ internal class WorldRendererFrameLoopDelegate(
                     cubemapCapture.markFrameRendered(frameCubemapToken)
                 }
                 val gpuFallenBehindNow = renderer.hasGpuFallenBehind()
+                if (cubemapPoseOverride == null &&
+                    activeTouchController?.isPointerGestureActive != true &&
+                    !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindNow)
+                ) {
+                    val _ = drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind = gpuFallenBehindNow)
+                }
                 if (!externalDisplayOnlyMode &&
                     extSc != null &&
                     isExternalSurfaceReady() &&
@@ -2315,8 +2372,10 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = gpuFallenBehindNow,
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
-                    gpuExecutionNanos = measuredGpuDurationNanos,
+                    gpuExecutionNanos = pacingGpuDurationNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                    freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
