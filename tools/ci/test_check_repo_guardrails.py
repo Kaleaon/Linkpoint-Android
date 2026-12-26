@@ -422,8 +422,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
         baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
         data = json.loads(baseline.read_text(encoding="utf-8"))
+
+        # Injecting 0.0 elapsedMs must fail guardrails even without provenance metadata.
+        zero_without_provenance = json.loads(json.dumps(data))
+        zero_without_provenance["metrics"][
+            "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"
+        ]["elapsedMs"] = 0.0
+        baseline.write_text(json.dumps(zero_without_provenance, indent=2) + "\n", encoding="utf-8")
+        result_zero_default = self._run_guardrails(fixture)
+        self.assertNotEqual(result_zero_default.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_zero_default.stderr)
+        self.assertIn("elapsedMs", result_zero_default.stderr)
+
         # Adding commit.workflow alone activates --require-run-provenance via auto-ratchet,
-        # which rejects both missing runId and 0.0 elapsedMs entries.
+        # which rejects missing runId.
         data["commit"]["workflow"] = "OpenSim Live Latency Baseline Refresh"
         baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
@@ -432,8 +444,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("Latency baseline validation failed", result.stderr)
         self.assertIn("runId", result.stderr)
 
-        # Adding runId still fails because the committed baseline has 0.0 elapsedMs entries.
+        # Adding runId with 0.0 elapsedMs still fails even if allowZeroElapsedMs: true is set.
         data["commit"]["runId"] = "51525520576"
+        data["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"] = {
+            "elapsedMs": 0.0,
+            "allowZeroElapsedMs": True,
+        }
         baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         result_zero = self._run_guardrails(fixture)
         self.assertNotEqual(result_zero.returncode, 0)
