@@ -99,6 +99,7 @@ import kotlin.math.roundToInt
 
 internal const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 internal const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"
+internal const val SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY = "settings_navigation_layout_panel"
 internal const val SETTINGS_LANGUAGE_PANEL_KEY = "settings_language_panel"
 internal const val SETTINGS_DISPLAY_NAME_PANEL_KEY = "settings_display_name_panel"
 internal const val SETTINGS_MATURITY_PANEL_KEY = "settings_account_maturity_panel"
@@ -111,6 +112,7 @@ internal const val SETTINGS_LOVENSE_PANEL_KEY = "settings_lovense_panel"
 internal const val SETTINGS_ADVANCED_PANEL_KEY = "settings_advanced_panel"
 internal const val SETTINGS_LOCAL_REGION_PANEL_KEY = "settings_local_region_panel"
 internal const val SETTINGS_SECURITY_PANEL_KEY = "settings_security_panel"
+internal const val SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY = "settings_firebase_account_panel"
 internal const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_restore_reset_panel"
 internal const val SETTINGS_DIAGNOSTICS_PANEL_KEY = "settings_diagnostics_panel"
 
@@ -155,6 +157,14 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywords = listOf("appearance", "theme", "palette", "crt"),
         category = SettingsPanelCategory.APPEARANCE,
         defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
+        titleRes = R.string.settings_nav_layout_panel_title,
+        keywordsRes = R.string.settings_search_keywords_navigation_layout,
+        keywords = listOf("navigation", "nav", "tabs", "bar", "reorder", "hide", "layout", "preset"),
+        category = SettingsPanelCategory.APPEARANCE,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_LANGUAGE_PANEL_KEY,
@@ -306,6 +316,14 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
+        titleRes = R.string.firebase_account_title,
+        keywordsRes = R.string.settings_search_keywords_firebase_account,
+        keywords = listOf("firebase", "account", "google", "email", "cloud"),
+        category = SettingsPanelCategory.ACCOUNT_SAFETY,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
         titleRes = R.string.settings_backup_panel_title,
         keywordsRes = R.string.settings_search_keywords_backup_restore_reset,
@@ -438,6 +456,13 @@ internal fun settingsPanelSearchText(
         ).joinToString(" "),
         SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY to
             stringResource(R.string.hud_layout_panel_subtitle, 0, 0, 0, 0),
+        SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY to
+            stringResource(
+                R.string.settings_nav_layout_panel_subtitle,
+                12,
+                12,
+                stringResource(R.string.settings_nav_layout_preset_default),
+            ),
         SETTINGS_CHAT_TRANSLATION_PANEL_KEY to
             pluralStringResource(R.plurals.settings_chat_translation_subtitle, 2, "", 2),
         SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY to listOf(
@@ -466,6 +491,8 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_security_subtitle_saved_accounts),
             stringResource(R.string.settings_security_subtitle_off),
         ).joinToString(" "),
+        SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY to
+            stringResource(R.string.firebase_account_subtitle),
         SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to
             stringResource(R.string.settings_backup_panel_subtitle),
         SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
@@ -1244,6 +1271,22 @@ internal fun SettingsScreen(
                                 )
                             }
 
+                            SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY -> item(key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY) {
+                                SettingsNavigationLayoutPanel(
+                                    host = host,
+                                    accentColor = SettingsThemeStyle.sectionAccent(
+                                        SettingsSectionRole.APPEARANCE,
+                                        activeGroup,
+                                        cs,
+                                        lp,
+                                    ),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
                             SETTINGS_CHAT_TRANSLATION_PANEL_KEY -> item(key = "settings_chat_translation_panel") {
                                 ChatTranslationSettingsPanel(
                                     host = host,
@@ -1830,6 +1873,16 @@ internal fun SettingsScreen(
                                 )
                             }
 
+                            SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY -> item(key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY) {
+                                FirebaseAccountSettingsPanel(
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
                             SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY -> item(key = "settings_backup_restore_reset_panel") {
                                 BackupRestoreResetSection(
                                     host = host,
@@ -1917,60 +1970,6 @@ private fun SettingsChatTypingSection(host: ViewerHost) {
         checked = sendImTypingIndicators,
         onCheckedChange = { enabled -> host.setSendImTypingIndicators(enabled) },
         modifier = Modifier.testTag("settings_send_im_typing_indicators_toggle"),
-    )
-}
-
-@Composable
-internal fun SettingsLookAtPrivacySection(host: ViewerHost) {
-    val hideLookAtFromOthers by host.hideLookAtFromOthers.collectAsStateWithLifecycle()
-    val dontSendAnyLookAt by host.dontSendAnyLookAt.collectAsStateWithLifecycle()
-    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
-    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
-    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
-    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
-
-    ThemedSectionTitle(stringResource(R.string.settings_privacy_lookat_section_title))
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),
-        checked = hideLookAtFromOthers,
-        onCheckedChange = host::setHideLookAtFromOthers,
-        modifier = Modifier.testTag("settings_lookat_hide_others_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_summary),
-        checked = dontSendAnyLookAt,
-        onCheckedChange = host::setDontSendAnyLookAt,
-        modifier = Modifier.testTag("settings_lookat_dont_send_any_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_summary),
-        checked = showLookAtCrosshairs,
-        onCheckedChange = host::setShowLookAtCrosshairs,
-        modifier = Modifier.testTag("settings_lookat_show_crosshairs_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_show_names_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_show_names_summary),
-        checked = showLookAtNames,
-        onCheckedChange = host::setShowLookAtNames,
-        modifier = Modifier.testTag("settings_lookat_show_names_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_hide_own_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_hide_own_summary),
-        checked = hideOwnLookAtCrosshair,
-        onCheckedChange = host::setHideOwnLookAtCrosshair,
-        modifier = Modifier.testTag("settings_lookat_hide_own_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_show_lines_title),
-        summary = stringResource(R.string.world_quick_prefs_lookat_show_lines_summary),
-        checked = showLookAtLines,
-        onCheckedChange = host::setShowLookAtLines,
-        modifier = Modifier.testTag("settings_lookat_show_lines_toggle"),
     )
 }
 

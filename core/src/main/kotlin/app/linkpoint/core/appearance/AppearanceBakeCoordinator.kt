@@ -114,7 +114,38 @@ class AppearanceBakeCoordinator(
     private var pendingDeferredLegacySync = false
     private var pendingDeferredLegacyRebake = false
     private val pendingDeferredLegacyIndices = LinkedHashSet<Int>()
+    private var pendingDeferredGeneralSync = false
+    private var pendingDeferredGeneralRebake = false
+    private var pendingDeferredGeneralImmediate = false
+    private val pendingDeferredGeneralIndices = LinkedHashSet<Int>()
     private var ssaFallbackLegacySync: DeferredLegacySync? = null
+
+    private fun recordDeferredGeneralSyncLocked(
+        isRebake: Boolean,
+        immediate: Boolean,
+        forcedRebakeIndices: Set<Int>,
+    ) {
+        pendingDeferredGeneralSync = true
+        if (pendingRebake || isRebake) {
+            pendingDeferredGeneralRebake = true
+            pendingRebake = false
+        }
+        if (immediate) {
+            pendingDeferredGeneralImmediate = true
+        }
+        if (pendingForcedRebakeIndices.isNotEmpty()) {
+            pendingDeferredGeneralIndices.addAll(pendingForcedRebakeIndices)
+            pendingForcedRebakeIndices.clear()
+        }
+        pendingDeferredGeneralIndices.addAll(forcedRebakeIndices)
+    }
+
+    private fun clearDeferredGeneralSyncLocked() {
+        pendingDeferredGeneralSync = false
+        pendingDeferredGeneralRebake = false
+        pendingDeferredGeneralImmediate = false
+        pendingDeferredGeneralIndices.clear()
+    }
 
     internal fun currentRegionGeneration(): Long = regionGeneration.get()
 
@@ -141,6 +172,7 @@ class AppearanceBakeCoordinator(
             pendingDeferredLegacySync = false
             pendingDeferredLegacyRebake = false
             pendingDeferredLegacyIndices.clear()
+            clearDeferredGeneralSyncLocked()
             ssaFallbackLegacySync = null
             nextGen
         }
@@ -181,24 +213,60 @@ class AppearanceBakeCoordinator(
                 shouldCancelLegacyBake = true
             }
             if (next.isSsaEnabled) {
-                if (pendingDeferredLegacySync && next.centralBakeVersion == null) {
+                if ((pendingDeferredLegacySync || pendingDeferredGeneralSync) && next.centralBakeVersion == null) {
+                    val fallbackRebake =
+                        (pendingDeferredLegacySync && pendingDeferredLegacyRebake) ||
+                            (pendingDeferredGeneralSync && pendingDeferredGeneralRebake)
+                    val fallbackIndices = LinkedHashSet<Int>()
+                    if (pendingDeferredLegacySync) {
+                        fallbackIndices.addAll(pendingDeferredLegacyIndices)
+                    }
+                    if (pendingDeferredGeneralSync) {
+                        fallbackIndices.addAll(pendingDeferredGeneralIndices)
+                    }
                     ssaFallbackLegacySync =
                         DeferredLegacySync(
                             generation = generation,
-                            isRebake = pendingDeferredLegacyRebake,
-                            forcedRebakeIndices = pendingDeferredLegacyIndices.toSet(),
+                            isRebake = fallbackRebake,
+                            forcedRebakeIndices = fallbackIndices.toSet(),
                         )
                 }
                 pendingDeferredLegacySync = false
                 pendingDeferredLegacyRebake = false
                 pendingDeferredLegacyIndices.clear()
-            } else if (pendingDeferredLegacySync) {
-                val deferredRebake = pendingDeferredLegacyRebake
-                val deferredIndices = LinkedHashSet(pendingDeferredLegacyIndices)
+                if (pendingDeferredGeneralSync) {
+                    val deferredGeneralRebake = pendingDeferredGeneralRebake
+                    val deferredGeneralImmediate = pendingDeferredGeneralImmediate
+                    val deferredGeneralIndices = LinkedHashSet(pendingDeferredGeneralIndices)
+                    clearDeferredGeneralSyncLocked()
+                    if (pendingMutations > 0) {
+                        pendingSyncNeeded = true
+                        if (deferredGeneralRebake) pendingRebake = true
+                        pendingForcedRebakeIndices.addAll(deferredGeneralIndices)
+                    } else {
+                        scheduleBakeLockedOrUnlocked(
+                            isRebake = deferredGeneralRebake,
+                            immediate = deferredGeneralImmediate,
+                            forcedRebakeIndices = deferredGeneralIndices,
+                        )
+                    }
+                }
+            } else if (pendingDeferredLegacySync || pendingDeferredGeneralSync) {
+                val deferredRebake =
+                    (pendingDeferredLegacySync && pendingDeferredLegacyRebake) ||
+                        (pendingDeferredGeneralSync && pendingDeferredGeneralRebake)
+                val deferredIndices = LinkedHashSet<Int>()
+                if (pendingDeferredLegacySync) {
+                    deferredIndices.addAll(pendingDeferredLegacyIndices)
+                }
+                if (pendingDeferredGeneralSync) {
+                    deferredIndices.addAll(pendingDeferredGeneralIndices)
+                }
                 pendingDeferredLegacySync = false
                 pendingDeferredLegacyRebake = false
                 pendingDeferredLegacyIndices.clear()
-                if (awaitCofBeforeLegacySync() && pendingMutations > 0) {
+                clearDeferredGeneralSyncLocked()
+                if (pendingMutations > 0) {
                     pendingSyncNeeded = true
                     if (deferredRebake) pendingRebake = true
                     pendingForcedRebakeIndices.addAll(deferredIndices)
@@ -287,6 +355,7 @@ class AppearanceBakeCoordinator(
             pendingDeferredLegacySync = false
             pendingDeferredLegacyRebake = false
             pendingDeferredLegacyIndices.clear()
+            clearDeferredGeneralSyncLocked()
             ssaFallbackLegacySync = null
         }
         onCancelLegacyBake()
@@ -311,7 +380,7 @@ class AppearanceBakeCoordinator(
         triggerSync: Boolean = true,
         mutation: suspend () -> Unit,
     ) {
-        if (!isSsaEnabled && !awaitCofBeforeLegacySync()) {
+        if (!isSsaEnabled && !isRegionResolutionPending() && !awaitCofBeforeLegacySync()) {
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 mutationMutex.withLock {
                     yield()
@@ -368,7 +437,7 @@ class AppearanceBakeCoordinator(
     fun enqueueConditionalCofMutationAndSync(
         mutation: suspend () -> Boolean,
     ) {
-        if (!isSsaEnabled && !awaitCofBeforeLegacySync()) {
+        if (!isSsaEnabled && !isRegionResolutionPending() && !awaitCofBeforeLegacySync()) {
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 val mutated =
                     mutationMutex.withLock {
@@ -518,32 +587,30 @@ class AppearanceBakeCoordinator(
         forcedRebakeIndices: Set<Int> = emptySet(),
     ) {
         if (!isConnected()) return
-        val ssaEnabled = isSsaEnabled
-        val shouldSerializeWithCof = ssaEnabled || awaitCofBeforeLegacySync()
-        if (shouldSerializeWithCof) {
-            val deferred =
-                synchronized(scheduleLock) {
-                    if (pendingMutations > 0) {
-                        pendingSyncNeeded = true
-                        if (isRebake) pendingRebake = true
-                        pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
-                        if (bakeJob != null) {
-                            val _ = bakeGeneration.incrementAndGet()
-                            bakeJob?.cancel()
-                            bakeJob = null
-                        }
-                        true
-                    } else {
-                        false
-                    }
+        var cancelLegacyBake = false
+        var legacyToDispatch: Pair<Boolean, Set<Int>>? = null
+        var shouldScheduleBake = false
+        synchronized(scheduleLock) {
+            val ssaEnabled = isSsaEnabled
+            val resolutionPending = isRegionResolutionPending()
+            val shouldSerializeWithCof = ssaEnabled || resolutionPending || awaitCofBeforeLegacySync()
+            if (shouldSerializeWithCof && pendingMutations > 0) {
+                pendingSyncNeeded = true
+                if (isRebake) pendingRebake = true
+                pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
+                if (bakeJob != null) {
+                    val _ = bakeGeneration.incrementAndGet()
+                    bakeJob?.cancel()
+                    bakeJob = null
                 }
-            if (deferred) {
-                onCancelLegacyBake()
-                return
-            }
-        }
-        if (!ssaEnabled && immediate) {
-            val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
+                cancelLegacyBake = true
+            } else if (resolutionPending) {
+                recordDeferredGeneralSyncLocked(
+                    isRebake = isRebake,
+                    immediate = immediate,
+                    forcedRebakeIndices = forcedRebakeIndices,
+                )
+            } else if (!ssaEnabled && immediate) {
                 if (bakeJob != null) {
                     val _ = bakeGeneration.incrementAndGet()
                     bakeJob?.cancel()
@@ -556,16 +623,26 @@ class AppearanceBakeCoordinator(
                 val all = LinkedHashSet(pendingForcedRebakeIndices)
                 all.addAll(forcedRebakeIndices)
                 pendingForcedRebakeIndices.clear()
-                r to all
+                legacyToDispatch = r to all
+            } else {
+                shouldScheduleBake = true
             }
-            dispatchLegacyAppearance(effectiveRebake, combinedIndices)
+        }
+        if (cancelLegacyBake) {
+            onCancelLegacyBake()
             return
         }
-        scheduleBakeLockedOrUnlocked(
-            isRebake = isRebake,
-            immediate = immediate,
-            forcedRebakeIndices = forcedRebakeIndices,
-        )
+        if (legacyToDispatch != null) {
+            dispatchLegacyAppearance(legacyToDispatch.first, legacyToDispatch.second)
+            return
+        }
+        if (shouldScheduleBake) {
+            scheduleBakeLockedOrUnlocked(
+                isRebake = isRebake,
+                immediate = immediate,
+                forcedRebakeIndices = forcedRebakeIndices,
+            )
+        }
     }
 
     /**
@@ -633,12 +710,20 @@ class AppearanceBakeCoordinator(
         expectedEpoch: Long? = null,
     ) {
         if (!isConnected()) return
-        val generation = regionGeneration.get()
         synchronized(scheduleLock) {
             // An immediate sync dispatched after this mutation was enqueued
             // already covered it; scheduling the debounced bake anyway would
             // fire a second, empty legacy sync (Publish #684 core flake).
             if (expectedEpoch != null && expectedEpoch != syncEpoch) return
+            if (isRegionResolutionPending()) {
+                recordDeferredGeneralSyncLocked(
+                    isRebake = isRebake,
+                    immediate = immediate,
+                    forcedRebakeIndices = forcedRebakeIndices,
+                )
+                return
+            }
+            val generation = regionGeneration.get()
             val effectiveRebake = pendingRebake || isRebake
             pendingRebake = effectiveRebake
             pendingForcedRebakeIndices.addAll(forcedRebakeIndices)

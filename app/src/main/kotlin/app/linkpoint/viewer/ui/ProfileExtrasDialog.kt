@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -80,14 +79,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
-
-internal enum class ProfileTab(@param:StringRes val labelRes: Int) {
-    ABOUT(R.string.social_profile_tab_about),
-    GROUPS(R.string.social_profile_tab_groups),
-    PICKS(R.string.social_profile_tab_picks),
-    CLASSIFIEDS(R.string.social_profile_tab_classifieds),
-    NOTES(R.string.social_profile_tab_notes),
-}
 
 /**
  * Full resident profile dialog with desktop viewer (Firestorm / Official Viewer) parity:

@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -239,6 +241,82 @@ class LayoutInvariantCheckerRobolectricTest {
         assertTrue(
             "Expected HORIZONTAL_OVERFLOW when Popup root is wider than viewportWidthDp, got: $violations",
             overflowViolations.any { it.detail.contains("popup surface root wider than viewport") },
+        )
+    }
+
+    @Test
+    fun overlayMatrixHostReportsSiblingOverlapAndPrimaryScrollCollapseOnInlineOverlays() {
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "inline_overlap_and_scroll_regression",
+                config = OverlayMatrixConfig(
+                    name = "inline_overlap_and_scroll_regression",
+                    viewportWidthDp = 411f,
+                    viewportHeightDp = 891f,
+                ),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 140.dp, height = 48.dp)
+                                .clickable(role = Role.Button, onClick = {})
+                                .testTag("inline_overlap_button_a"),
+                        ) {
+                            Text("Action A")
+                        }
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 40.dp)
+                                .size(width = 140.dp, height = 48.dp)
+                                .clickable(role = Role.Button, onClick = {})
+                                .testTag("inline_overlap_button_b"),
+                        ) {
+                            Text("Action B")
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(24.dp)
+                            .testTag("inline_collapsed_scroll_list"),
+                    ) {
+                        items(10) { index ->
+                            Text(
+                                text = "Scrollable row $index",
+                                modifier = Modifier.height(32.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "inline_overlap_and_scroll_regression",
+            surfaceDisplayName = "Inline Overlap Regression",
+            configName = "inline_overlap_and_scroll_regression",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+        )
+
+        val overlapViolations = violations.filter { it.rule == LayoutInvariantRule.SIBLING_OVERLAP }
+        assertTrue(
+            "Expected SIBLING_OVERLAP on inline overlay inside OverlayMatrixHost, got: $violations",
+            overlapViolations.any {
+                it.nodeDescriptor.contains("inline_overlap_button_a") &&
+                    it.nodeDescriptor.contains("inline_overlap_button_b")
+            },
+        )
+        val scrollCollapseViolations = violations.filter {
+            it.rule == LayoutInvariantRule.COLLAPSED_NODE &&
+                it.nodeDescriptor == "tag='inline_collapsed_scroll_list'"
+        }
+        assertTrue(
+            "Expected primary vertical scroll collapse violation inside OverlayMatrixHost, got: $violations",
+            scrollCollapseViolations.isNotEmpty(),
         )
     }
 }

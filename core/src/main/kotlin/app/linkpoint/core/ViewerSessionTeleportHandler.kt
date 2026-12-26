@@ -1063,8 +1063,7 @@ internal class ViewerSessionTeleportHandler(
             // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
             drainCircuitJobs().forEach { it.cancel() }
             appearanceBakeCoordinator.onRegionChanging()
-            clearLocalHoverHeightOverride()
-            _authoritativeSelfHoverHeight.value = null
+            hoverHeightSync.onRegionTransitionStarting()
             lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
             wornWearablesStore.resetServerSerialForRegionChange()
             regionTransitionReconcileJob.getAndSet(null)?.cancel()
