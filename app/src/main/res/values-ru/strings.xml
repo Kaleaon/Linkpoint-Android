@@ -17244,6 +17244,8 @@
     <string name="world_terrain_sculpt_close_cd">Закрыть скульптурирование рельефа</string>
     <string name="world_terrain_sculpt_elevation_unknown">Высота —</string>
     <string name="world_terrain_sculpt_elevation_z">Высота %1$s м</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">Применить мазок</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">Замерить Z центра</string>
     <string name="world_terrain_sculpt_mode_camera">Камера</string>
     <string name="world_terrain_sculpt_mode_sculpt">Скульпт</string>
     <string name="world_terrain_sculpt_open_3d_button">Скульптурировать в 3D-окне</string>

@@ -15675,6 +15675,8 @@
     <string name="world_terrain_sculpt_close_cd">지형 조각 닫기</string>
     <string name="world_terrain_sculpt_elevation_unknown">고도 —</string>
     <string name="world_terrain_sculpt_elevation_z">고도 %1$s m</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">브러시 적용</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">중앙 Z 샘플</string>
     <string name="world_terrain_sculpt_mode_camera">카메라</string>
     <string name="world_terrain_sculpt_mode_sculpt">조각</string>
     <string name="world_terrain_sculpt_open_3d_button">3D 뷰포트에서 조각</string>

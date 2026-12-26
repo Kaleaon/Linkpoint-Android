@@ -16721,6 +16721,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_terrain_sculpt_close_cd">Chiudi scultura terreno</string>
     <string name="world_terrain_sculpt_elevation_unknown">Quota Z —</string>
     <string name="world_terrain_sculpt_elevation_z">Quota %1$s m</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">Applica tocco</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">Campiona Z centrale</string>
     <string name="world_terrain_sculpt_mode_camera">Fotocamera</string>
     <string name="world_terrain_sculpt_mode_sculpt">Scolpisci</string>
     <string name="world_terrain_sculpt_open_3d_button">Scolpisci nella vista 3D</string>

@@ -136,6 +136,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 WorldAction.INTERACT_RETICLE -> {
                     val executed = if (diagnosticPickMode) {
                         renderer.pickDiagnosticCenter()
+                    } else if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !terrainSculptCameraMode) {
+                        renderer.triggerTerrainReticleAction()
                     } else if (renderer.activateFocusedHudPrim()) {
                         true
                     } else {

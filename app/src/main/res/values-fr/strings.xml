@@ -16721,6 +16721,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_terrain_sculpt_close_cd">Fermer la sculpture du terrain</string>
     <string name="world_terrain_sculpt_elevation_unknown">Alt. Z —</string>
     <string name="world_terrain_sculpt_elevation_z">Alt. %1$s m</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">Appliquer touche</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">Mesurer Z central</string>
     <string name="world_terrain_sculpt_mode_camera">Caméra</string>
     <string name="world_terrain_sculpt_mode_sculpt">Sculpter</string>
     <string name="world_terrain_sculpt_open_3d_button">Sculpter dans la vue 3D</string>
