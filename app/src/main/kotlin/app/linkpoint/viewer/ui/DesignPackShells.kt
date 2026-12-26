@@ -1141,10 +1141,10 @@ internal enum class StargateChevronSector(
 
 private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
 private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
-private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 76.dp
-private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 64.dp
+private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 112.dp
+private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 92.dp
 private val STARGATE_COMPACT_INLINE_STRIP_HEIGHT: Dp = 10.dp
-private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 4.dp
+private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 6.dp
 private val STARGATE_FULL_STRIP_HEIGHT: Dp = 10.dp
 
 internal enum class StargateHeaderChevronMode {
@@ -1165,11 +1165,11 @@ internal data class StargateHeaderChevronLayout(
  * and compact-height viewports, matching the tiered degradation model in
  * [resolveDesktopMenuStargateTelemetryLayout]:
  * - Normal height (`!collapseHeaderToSingleLine`): full-width 10dp strip + locked-sector readout.
- * - Compact height with effective width >= 480dp: compact 64-76dp x 10dp inline strip inside the
+ * - Compact height with effective width >= 480dp: compact 92-112dp x 10dp inline strip inside the
  *   single-line header row (keeping total header height <= 48dp and omitting the text readout).
  * - Compact height with effective width < 480dp (narrow phones or elevated font scale >= 1.5x):
- *   slim 4dp full-width hairline strip above the single-line header row so title and actions keep
- *   full horizontal width.
+ *   6dp full-width compact strip with 3dp vertical clearance above the single-line header row so
+ *   title and actions keep full horizontal width without border collisions.
  */
 internal fun resolveStargateHeaderChevronLayout(
     collapseHeaderToSingleLine: Boolean,
@@ -1398,12 +1398,17 @@ internal fun StargateCommandShell(
                                 destinationLabel = destinationLabel,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                                    .padding(
+                                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                                        vertical = 3.dp,
+                                    )
                                     .height(chevronLayout.stripHeight),
                             )
                         }
 
-                        StargateHeaderChevronMode.COMPACT_INLINE -> Unit
+                        StargateHeaderChevronMode.COMPACT_INLINE -> {
+                            Spacer(Modifier.height(2.dp))
+                        }
                     }
                     val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
                         "$sectorLabelUpper · ${state.subtitle.uppercase(Locale.getDefault())}"
