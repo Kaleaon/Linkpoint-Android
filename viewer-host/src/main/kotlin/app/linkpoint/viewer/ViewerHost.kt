@@ -4427,6 +4427,7 @@ class ViewerHost(
         baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
         maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
         delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
+        monotonicClock = SystemClock::elapsedRealtime,
     )
 
     /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
@@ -12234,12 +12235,11 @@ class ViewerHost(
         )
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
-        liveBuildStudioSwatchRegistry.bind(
-            activeDirectReplySessionScope().takeIf {
-                session.state.value == ConnectionState.CONNECTED && session.selfId != null
-            },
-        )
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(

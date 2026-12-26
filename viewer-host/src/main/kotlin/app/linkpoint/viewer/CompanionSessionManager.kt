@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.os.SystemClock
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
@@ -140,7 +141,8 @@ enum class CompanionDisconnectReason {
 
 /**
  * Resolves the aggregate [AutoReconnectState] across multiple controllers (e.g. primary and
- * companions), prioritizing [AutoReconnectState.Scheduled] with the earliest `delayMs` so
+ * companions), prioritizing [AutoReconnectState.Scheduled] with the earliest monotonic
+ * `scheduledDeadlineElapsedMs` (falling back to `delayMs` when deadlines are absent) so
  * alarm scheduling always fires for the next due backoff attempt.
  */
 fun resolveEffectiveAutoReconnectState(
@@ -152,7 +154,7 @@ fun resolveEffectiveAutoReconnectState(
     for (state in states) {
         when (state) {
             is AutoReconnectState.Scheduled -> {
-                if (earliestScheduled == null || state.delayMs < earliestScheduled.delayMs) {
+                if (earliestScheduled == null || isEarlierScheduled(state, earliestScheduled)) {
                     earliestScheduled = state
                 }
             }
@@ -171,6 +173,19 @@ fun resolveEffectiveAutoReconnectState(
         }
     }
     return earliestScheduled ?: attempting ?: waitingForNetwork ?: AutoReconnectState.Idle
+}
+
+private fun isEarlierScheduled(
+    candidate: AutoReconnectState.Scheduled,
+    current: AutoReconnectState.Scheduled,
+): Boolean {
+    val candidateDeadline = candidate.scheduledDeadlineElapsedMs
+    val currentDeadline = current.scheduledDeadlineElapsedMs
+    if (candidateDeadline != null && currentDeadline != null) {
+        return candidateDeadline < currentDeadline ||
+            (candidateDeadline == currentDeadline && candidate.delayMs < current.delayMs)
+    }
+    return candidate.delayMs < current.delayMs
 }
 
 fun resolveEffectiveAutoReconnectState(
@@ -285,6 +300,7 @@ class CompanionSessionManager(
     private val reconnectBaseDelayMs: Long = DEFAULT_RECONNECT_BASE_DELAY_MS,
     private val reconnectMaxDelayMs: Long = DEFAULT_RECONNECT_MAX_DELAY_MS,
     private val reconnectDelayCalculator: ((attempt: Int) -> Long)? = null,
+    private val monotonicClock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     class BoundedDeduplicationSet<T>(
         private val maxSize: Int,
@@ -632,6 +648,7 @@ class CompanionSessionManager(
                 baseDelayMs = reconnectBaseDelayMs,
                 maxDelayMs = reconnectMaxDelayMs,
                 delayCalculator = reconnectDelayCalculator,
+                monotonicClock = monotonicClock,
             )
             entry = ManagedCompanion(
                 accountScope = accountScope,
