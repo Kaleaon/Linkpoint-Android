@@ -77,11 +77,11 @@ import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -2148,7 +2148,7 @@ private fun AppearanceColourPackSection(
             modifier = Modifier.selectableGroup(),
         ) {
             for (fam in STATIC_PALETTE_FILTER_FAMILIES) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(fam.labelRes),
                     selected = selectedFamily == fam,
                     accent = SettingsThemeStyle.presetGroupAccent(fam, cs, lp),
