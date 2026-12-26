@@ -4690,6 +4690,8 @@ class ViewerSession(
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) = buildStudioHandler.updateObjectReflectionProbe(localId, params)
     fun updateObjectAnimesh(localId: Long, enabled: Boolean) = buildStudioHandler.updateObjectAnimesh(localId, enabled)
     suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? = buildStudioHandler.requestObjectPhysicsData(objectId)
+
+    suspend fun requestObjectPhysicsDataBatch(objectIds: List<UUID>): Map<UUID, ObjectPhysicsData> = buildStudioHandler.requestObjectPhysicsDataBatch(objectIds)
     suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> = buildStudioHandler.requestObjectCostResult(objectId)
 
     suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> = buildStudioHandler.requestAttachmentResources()
