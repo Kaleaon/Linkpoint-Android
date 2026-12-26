@@ -87,6 +87,8 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     onOpenGriefGuardTray: () -> Unit,
     anchorAboveThumbDock: Boolean = false,
     thumbDockBottomPadding: Dp = 0.dp,
+    active2dDragGuide: Hud2dActiveDragGuide? = null,
+    topBannerBoundsDp: HudRect? = null,
 ) {
     val performHaptic = rememberHapticPerformer()
     val slotAlignment = if (anchorAboveThumbDock) Alignment.BottomCenter else Alignment.TopCenter
@@ -198,6 +200,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             onResetLayout = onReset2dHudLayout,
                             onDone = onExitHud2dEditLayoutMode,
                             orientation = active2dOrientation,
+                            dimmedForDragOverlap = isHud2dDragOverlappingBanner(
+                                activeDragGuide = active2dDragGuide,
+                                bannerBoundsDp = topBannerBoundsDp,
+                            ),
                         )
                     }
 
