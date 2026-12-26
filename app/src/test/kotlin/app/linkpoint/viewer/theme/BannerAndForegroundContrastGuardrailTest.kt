@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ActiveForegroundAlphaScanner
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -62,29 +61,26 @@ class BannerAndForegroundContrastGuardrailTest {
                     failures += "$tag: gradientStops must have at least 2 stops"
                     continue
                 }
-
-                // Sample every stop and dense interpolated points across the entire linear gradient.
-                for (i in 0 until banner.gradientStops.lastIndex) {
-                    val start = banner.gradientStops[i]
-                    val end = banner.gradientStops[i + 1]
-                    for (step in 0..4) {
-                        val t = step / 4f
-                        val bg = lerp(start, end, t)
-                        val nameRatio = ColorContrast.contrastRatio(banner.displayNameColor, bg)
-                        if (nameRatio < ColorContrast.WCAG_AA_TEXT) {
-                            failures += "$tag: displayName contrast ${"%.2f".format(nameRatio)}:1 < 4.5:1 at segment $i t=$t"
-                        }
-                        val statusRatio = ColorContrast.contrastRatio(banner.statusLineColor, bg)
-                        if (statusRatio < ColorContrast.WCAG_AA_TEXT) {
-                            failures += "$tag: statusLine contrast ${"%.2f".format(statusRatio)}:1 < 4.5:1 at segment $i t=$t"
-                        }
+                for ((idx, stop) in banner.gradientStops.withIndex()) {
+                    if (stop.alpha < 1f) {
+                        failures += "$tag: gradientStops[$idx] must be opaque (alpha=${stop.alpha})"
                     }
+                }
+
+                // Resident name and status render below the 158dp banner on the main surface.
+                val nameRatio = ColorContrast.contrastRatio(banner.displayNameColor, scheme.surface)
+                if (nameRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$tag: displayName contrast ${"%.2f".format(nameRatio)}:1 < 4.5:1 on surface"
+                }
+                val statusRatio = ColorContrast.contrastRatio(banner.statusLineColor, scheme.surface)
+                if (statusRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$tag: statusLine contrast ${"%.2f".format(statusRatio)}:1 < 4.5:1 on surface"
                 }
             }
         }
 
         assertTrue(
-            "ProfileScreen hero banner failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+            "ProfileScreen hero header failed WCAG AA (4.5:1) across 128 palette modes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
@@ -108,13 +104,16 @@ class BannerAndForegroundContrastGuardrailTest {
             )
 
             val fixedBanner = resolveProfileHeroBannerColors(scheme)
-            for (stop in fixedBanner.gradientStops) {
-                val ratio = ColorContrast.contrastRatio(fixedBanner.displayNameColor, stop)
-                assertTrue(
-                    "Expected fixed hero banner stop on $paletteKey to meet 4.5:1, got ${"%.2f".format(ratio)}:1",
-                    ratio >= ColorContrast.WCAG_AA_TEXT,
-                )
-            }
+            val nameRatio = ColorContrast.contrastRatio(fixedBanner.displayNameColor, scheme.surface)
+            assertTrue(
+                "Expected below-banner displayName on $paletteKey to meet 4.5:1 on surface, got ${"%.2f".format(nameRatio)}:1",
+                nameRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val statusRatio = ColorContrast.contrastRatio(fixedBanner.statusLineColor, scheme.surface)
+            assertTrue(
+                "Expected below-banner statusLine on $paletteKey to meet 4.5:1 on surface, got ${"%.2f".format(statusRatio)}:1",
+                statusRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
         }
     }
 
@@ -127,12 +126,10 @@ class BannerAndForegroundContrastGuardrailTest {
                 val cs = buildLinkpointColorScheme(palette, layout)
                 val tag = "${palette.key}+$modeName"
 
-                // 1. ProfileScreen hero banner (displayName + statusLine)
+                // 1. ProfileScreen hero header (displayName + statusLine below banner on surface)
                 val banner = resolveProfileHeroBannerColors(cs)
-                for ((idx, stop) in banner.gradientStops.withIndex()) {
-                    checkContrast(failures, "$tag ProfileScreen displayName stop[$idx]", banner.displayNameColor, stop, ColorContrast.WCAG_AA_TEXT)
-                    checkContrast(failures, "$tag ProfileScreen statusLine stop[$idx]", banner.statusLineColor, stop, ColorContrast.WCAG_AA_TEXT)
-                }
+                checkContrast(failures, "$tag ProfileScreen displayName on surface", banner.displayNameColor, cs.surface, ColorContrast.WCAG_AA_TEXT)
+                checkContrast(failures, "$tag ProfileScreen statusLine on surface", banner.statusLineColor, cs.surface, ColorContrast.WCAG_AA_TEXT)
 
                 // 2. LoginScreen selected favorite & recent location subtitles over selected row bg
                 val loginSelectedBg = ColorContrast.blend(cs.surfaceContainerHigh, cs.primaryContainer, 0.15f)

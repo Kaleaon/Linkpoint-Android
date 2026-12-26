@@ -922,9 +922,8 @@ fun <T> ThemedSegmentedSelector(
                                 selectedOrChecked = selected,
                                 pressed = isSegmentPressed,
                             )
-                            val useAeroSegmentGloss = !isPipBoy &&
+                            val isAeroFill = !isPipBoy &&
                                 segStyle == SegStyle.FILL &&
-                                selected &&
                                 look.navChrome == NavChrome.FRUTIGER_AERO
                             val segmentFillModifier = when {
                                 isPipBoy -> Modifier.background(segBg)
@@ -955,10 +954,12 @@ fun <T> ThemedSegmentedSelector(
                                     cornerRadius = macAquaTabGel.cornerRadius,
                                 )
 
-                                useAeroSegmentGloss -> Modifier.frutigerAeroGloss(
+                                isAeroFill && selected -> Modifier.frutigerAeroGloss(
                                     cornerRadius = layout.cornerSmall,
                                     tint = segBg,
                                 )
+
+                                isAeroFill -> Modifier
 
                                 else -> Modifier.background(segBg)
                             }
