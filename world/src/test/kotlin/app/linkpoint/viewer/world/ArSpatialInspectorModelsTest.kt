@@ -629,4 +629,45 @@ class ArSpatialInspectorModelsTest {
         assertTrue("Live grid material must survive GPU cache flush", gridMaterial in retired)
         assertTrue("Live bounds box material must survive GPU cache flush", boundsMaterial in retired)
     }
+
+    @Test
+    fun stoppedGpuFlushTimeoutRearmsCoalescedWorkWithBoundedDelayedRetries() {
+        val signal = PendingGpuCacheFlushSignal()
+        val retries = ArInspectorStoppedGpuCacheFlushRetries()
+        val delays = mutableListOf<Long>()
+        signal.request(flushTextures = true, flushGeometry = false)
+        val initial = requireNotNull(signal.consume())
+        assertFalse(signal.isPending)
+
+        // A timed-out stopped flush keeps all request bits pending and schedules a retry.
+        repeat(6) {
+            signal.request(
+                flushTextures = initial.flushTextures,
+                flushGeometry = initial.flushGeometry,
+                flushMedia = initial.flushMedia,
+            )
+            retries.scheduleAfterTimeout(
+                fromStoppedHandler = true,
+                hasActiveFrame = false,
+                destroyed = false,
+                schedule = { delays += it },
+            )
+        }
+        assertEquals(listOf(250L, 500L, 1_000L, 2_000L), delays)
+        assertTrue(signal.isPending)
+
+        // A request from a new cache invalidation resets the retry budget; do not
+        // duplicate an active frame's drain or schedule after renderer destruction.
+        retries.reset()
+        signal.request(flushTextures = false, flushGeometry = true)
+        retries.scheduleAfterTimeout(false, false, false) { delays += it }
+        retries.scheduleAfterTimeout(true, true, false) { delays += it }
+        retries.scheduleAfterTimeout(true, false, true) { delays += it }
+        assertEquals(4, delays.size)
+        retries.scheduleAfterTimeout(true, false, false) { delays += it }
+        assertEquals(250L, delays.last())
+        val merged = requireNotNull(signal.consume())
+        assertTrue(merged.flushTextures)
+        assertTrue(merged.flushGeometry)
+    }
 }

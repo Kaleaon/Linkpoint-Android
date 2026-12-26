@@ -327,9 +327,10 @@ class ArSpatialInspectorRenderer(
     private val pendingTrim = PendingTrimSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val pendingGpuCacheFlushDrainScheduled = AtomicBoolean(false)
+    private val stoppedGpuCacheFlushRetries = ArInspectorStoppedGpuCacheFlushRetries()
     private val pendingGpuCacheFlushDrainRunnable: Runnable = Runnable {
         pendingGpuCacheFlushDrainScheduled.set(false)
-        if (!destroyed) {
+        if (!destroyed && !(started && !paused && frameScheduled)) {
             drainPendingGpuCacheFlush(fromStoppedHandler = true)
         }
     }
@@ -592,6 +593,9 @@ class ArSpatialInspectorRenderer(
         flushMedia: Boolean,
     ) {
         if (destroyed) return
+        if (flushTextures || flushGeometry || flushMedia) {
+            stoppedGpuCacheFlushRetries.reset()
+        }
         pendingGpuCacheFlush.request(
             flushTextures = flushTextures,
             flushGeometry = flushGeometry,
@@ -602,9 +606,10 @@ class ArSpatialInspectorRenderer(
         }
     }
 
-    private fun scheduleStoppedGpuCacheFlushDrain() {
+    private fun scheduleStoppedGpuCacheFlushDrain(delayMs: Long = 0L) {
         if (!destroyed && pendingGpuCacheFlushDrainScheduled.compareAndSet(false, true)) {
-            val _ = mainHandler.post(pendingGpuCacheFlushDrainRunnable)
+            val posted = mainHandler.postDelayed(pendingGpuCacheFlushDrainRunnable, delayMs)
+            if (!posted) pendingGpuCacheFlushDrainScheduled.set(false)
         }
     }
 
@@ -2035,6 +2040,14 @@ class ArSpatialInspectorRenderer(
                 flushGeometry = request.flushGeometry,
                 flushMedia = request.flushMedia,
             )
+            stoppedGpuCacheFlushRetries.scheduleAfterTimeout(
+                fromStoppedHandler = fromStoppedHandler,
+                hasActiveFrame = started && !paused && frameScheduled,
+                destroyed = destroyed,
+                schedule = ::scheduleStoppedGpuCacheFlushDrain,
+            )
+        } else {
+            stoppedGpuCacheFlushRetries.reset()
         }
     }
 
@@ -2084,6 +2097,36 @@ class ArSpatialInspectorRenderer(
             val radius = max(0.35f, subject.boundingRadiusMeters)
             return BuildStudioCameraState.reset().focusOn(center, radius)
         }
+    }
+}
+
+/**
+ * Bounded delayed retry budget for a stopped AR inspector's GPU flush. A timeout
+ * leaves the coalesced flush pending; do not spin or schedule after destruction.
+ */
+internal class ArInspectorStoppedGpuCacheFlushRetries {
+    private val lock = Any()
+    private var attempts = 0
+
+    fun reset() {
+        synchronized(lock) { attempts = 0 }
+    }
+
+    fun scheduleAfterTimeout(
+        fromStoppedHandler: Boolean,
+        hasActiveFrame: Boolean,
+        destroyed: Boolean,
+        schedule: (Long) -> Unit,
+    ) {
+        if (!fromStoppedHandler || hasActiveFrame || destroyed) return
+        val delayMs = synchronized(lock) {
+            if (attempts >= RenderThreadTrimDispatcher.DEFAULT_MAX_RETRY_ATTEMPTS) return
+            val delay = (RenderThreadTrimDispatcher.DEFAULT_INITIAL_RETRY_DELAY_MS shl attempts)
+                .coerceAtMost(RenderThreadTrimDispatcher.MAX_RETRY_DELAY_MS)
+            attempts++
+            delay
+        }
+        schedule(delayMs)
     }
 }
 
