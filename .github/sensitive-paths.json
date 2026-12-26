@@ -61,7 +61,6 @@
         "gradle/verification-metadata.xml",
         "gradle/verification-keyring.keys",
         "gradle/libs.versions.toml",
-        "gradle/signing.gradle.kts",
         "gradle.properties",
         "app/build.gradle.kts",
         "viewer-contracts/build.gradle.kts",

@@ -32,6 +32,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -387,6 +388,178 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
             assertEquals(crate.id, restoredItem?.id)
             assertTrue(restoredItem != null && restoredItem.parentId != trashId)
             assertEquals(crate.id, selectionState.selectedInventoryItemId)
+        } finally {
+            app.host.inventoryUndoCoordinator.clear()
+            app.host.inventoryClipboard.value = emptyList()
+            setWornAttachmentIds(app.host.session, emptySet())
+            setSessionFlow(app.host.session, "_inventory", InventoryState())
+            detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    fun staleRenameAndTrashUndoBannersAreNoOpsAfterNewerMutation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (circuitScope, circuit) = attachTestCircuit(app.host.session)
+        val selectionState = NonWorldSplitSelectionState()
+        val snackbarHostState = SnackbarHostState()
+
+        val rootId = UUID.randomUUID()
+        val customFolderId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+
+        val crate = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = customFolderId,
+            name = "Oak Table",
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+        )
+        val lamp = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = customFolderId,
+            name = "Brass Lamp",
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+        )
+
+        val initialInventory = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                customFolderId to InventoryFolder(customFolderId, rootId, "Furniture", -1, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            ),
+            items = mapOf(
+                customFolderId to listOf(crate, lamp),
+                trashId to emptyList(),
+            ),
+            loaded = setOf(rootId, customFolderId, trashId),
+        )
+        setSessionFlow(app.host.session, "_inventory", initialInventory)
+        setWornAttachmentIds(app.host.session, emptySet())
+        app.host.inventoryUndoCoordinator.clear()
+        app.host.inventoryClipboard.value = emptyList()
+        app.host.setRlvaEnabled(false)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                        Box(Modifier.fillMaxSize()) {
+                            NonWorldSplitHost(
+                                host = app.host,
+                                destination = NavDestination.INVENTORY,
+                                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                posture = WindowPostureState.FLAT,
+                                containerOriginInWindow = Offset.Zero,
+                                containerWidthPx = 1024f,
+                                containerHeightPx = 768f,
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                selectionState = selectionState,
+                            ) {
+                                Text("Inventory Primary")
+                            }
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
+                    }
+                }
+            }
+
+            val undoLabel = app.getString(R.string.shell_undo_action)
+
+            // 1. Rename crate -> Undo banner opens, then a newer mutation is recorded on lamp
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(crate) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rename").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_inventory_rename_input").performTextReplacement("Dining Table")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_rename_save").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Dining Table", app.host.session.inventory.value.findItem(crate.id)?.name)
+
+            val newerRenameCmd = InventoryUndoCommand.Rename(
+                targetId = lamp.id,
+                isFolder = false,
+                previousName = "Brass Lamp",
+                newName = "Copper Lamp",
+            )
+            val invAfterCrateRename = app.host.session.inventory.value
+            val updatedFolderItems = invAfterCrateRename.items[customFolderId].orEmpty().map { item ->
+                if (item.id == lamp.id) item.copy(name = "Copper Lamp") else item
+            }
+            setSessionFlow(
+                app.host.session,
+                "_inventory",
+                invAfterCrateRename.copy(items = invAfterCrateRename.items + (customFolderId to updatedFolderItems)),
+            )
+            app.host.inventoryUndoCoordinator.record(newerRenameCmd)
+            composeRule.waitForIdle()
+
+            // Tapping the stale rename Undo banner must be a no-op
+            val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals("Copper Lamp", app.host.session.inventory.value.findItem(lamp.id)?.name)
+            assertEquals("Dining Table", app.host.session.inventory.value.findItem(crate.id)?.name)
+            assertEquals(newerRenameCmd, app.host.inventoryUndoCoordinator.state.value.peekUndo)
+            assertEquals(crate.id, selectionState.selectedInventoryItemId)
+            val renameUndoneText = app.getString(
+                R.string.inventory_undo_applied,
+                app.getString(R.string.inventory_undo_action_rename),
+            )
+            composeRule.onNodeWithText(renameUndoneText).assertDoesNotExist()
+
+            // 2. Trash crate -> Undo banner opens, then another newer mutation is recorded on lamp
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").performClick()
+            composeRule.waitForIdle()
+            assertNull(selectionState.selectedInventoryItemId)
+            assertEquals(trashId, app.host.session.inventory.value.findItem(crate.id)?.parentId)
+
+            val newerRenameCmdAfterTrash = InventoryUndoCommand.Rename(
+                targetId = lamp.id,
+                isFolder = false,
+                previousName = "Copper Lamp",
+                newName = "Floor Lamp",
+            )
+            val invAfterCrateTrash = app.host.session.inventory.value
+            val updatedFolderItemsAfterTrash = invAfterCrateTrash.items[customFolderId].orEmpty().map { item ->
+                if (item.id == lamp.id) item.copy(name = "Floor Lamp") else item
+            }
+            setSessionFlow(
+                app.host.session,
+                "_inventory",
+                invAfterCrateTrash.copy(
+                    items = invAfterCrateTrash.items + (customFolderId to updatedFolderItemsAfterTrash),
+                ),
+            )
+            app.host.inventoryUndoCoordinator.record(newerRenameCmdAfterTrash)
+            composeRule.waitForIdle()
+
+            // Tapping the stale trash Undo banner must not revert lamp, restore crate, reselect crate, or show restored notice
+            val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals("Floor Lamp", app.host.session.inventory.value.findItem(lamp.id)?.name)
+            assertEquals(trashId, app.host.session.inventory.value.findItem(crate.id)?.parentId)
+            assertEquals(newerRenameCmdAfterTrash, app.host.inventoryUndoCoordinator.state.value.peekUndo)
+            assertNull(selectionState.selectedInventoryItemId)
+            val restoredNotice = app.getString(
+                R.string.split_detail_inventory_restored_notice,
+                LocaleFormatters.isolateBidi("Dining Table"),
+            )
+            composeRule.onNodeWithText(restoredNotice).assertDoesNotExist()
+            composeRule.onNodeWithText(renameUndoneText).assertDoesNotExist()
         } finally {
             app.host.inventoryUndoCoordinator.clear()
             app.host.inventoryClipboard.value = emptyList()

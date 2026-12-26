@@ -152,6 +152,36 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun roleTagsKeepNilUuidForEveryoneRole() {
+        val nil = UUID(0L, 0L)
+        assertEquals(
+            "group_assign_role_switch_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("group_assign_role_switch", nil),
+        )
+        assertEquals(
+            "group_role_row_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("group_role_row", nil),
+        )
+        assertEquals(
+            "profile_group_invite_role_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("profile_group_invite_role", nil),
+        )
+    }
+
+    @Test
+    fun roleTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "group_role_card_123e4567-e89b-12d3-a456-426614174000",
+            roleIdTestTag("group_role_card", id),
+        )
+        assertEquals(
+            "group_roles_title_123e4567-e89b-12d3-a456-426614174000",
+            roleIdTestTag("group_roles_title", id),
+        )
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",

@@ -655,7 +655,8 @@ class ViewerSession(
     internal var autoPilotLastProgressAtMs: Long = 0L
     internal var autoPilotBestVerticalDist: Float = Float.POSITIVE_INFINITY
     internal var autoPilotLastVerticalProgressAtMs: Long = 0L
-    internal var autoPilotFlightSuppressed: Boolean = false
+    internal var autoPilotFlightSuppression: AutoPilotFlightSuppression? = null
+    internal var autoPilotLastParcelAllowsFly: Boolean? = null
     internal var autoPilotTrackedTargetX: Float = Float.NaN
     internal var autoPilotTrackedTargetY: Float = Float.NaN
     internal var autoPilotTrackedTargetZ: Float = Float.NaN
@@ -1262,9 +1263,11 @@ class ViewerSession(
      */
     val localTypingPeers: StateFlow<Map<UUID, String>> = _localTypingPeers
     internal val localTypingPeerTracker = TypingPeerTracker()
+    internal val localTypingLock = Any()
 
     internal fun noteTypingPeer(from: UUID, typing: Boolean) = mediaVoiceHandler.noteTypingPeer(from, typing)
     internal fun noteLocalTypingPeer(from: UUID, fromName: String, typing: Boolean) = mediaVoiceHandler.noteLocalTypingPeer(from, fromName, typing)
+    internal fun clearLocalTypingPeers() = mediaVoiceHandler.clearLocalTypingPeers()
     internal fun clearTypingPeers() = mediaVoiceHandler.clearTypingPeers()
     internal val outgoingTypingLock = Any()
     internal var localTypingIndicatorSent = false
@@ -2882,6 +2885,7 @@ class ViewerSession(
         mediaLoop: Boolean = _parcel.value?.media?.loop ?: false,
         category: Int = _parcel.value?.category ?: 0,
         snapshotId: UUID = _parcel.value?.snapshotId ?: Messages.NULL_UUID,
+        seeAvatars: Boolean = _parcel.value?.seeAvatars ?: true,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
@@ -2957,6 +2961,7 @@ class ViewerSession(
                 "media_loop" to mediaLoop,
                 "obscure_media" to obscureMedia,
                 "obscure_music" to obscureMusic,
+                "see_avs" to seeAvatars,
             )
             val bodyBytes = Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
             val _ = scope.launch(Dispatchers.IO) {
@@ -5071,6 +5076,7 @@ class ViewerSession(
     suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean = profileLandMapHandler.commitFacesMaterialEdit(objectId, sides, material)
 
     suspend fun commitLegacyFaceMaterials(localId: Long, faceIndices: Collection<Int>, material: app.linkpoint.core.scene.LegacyMaterial?, legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null): Boolean = profileLandMapHandler.commitLegacyFaceMaterials(localId, faceIndices, material, legacyMaterialFetcher)
+    suspend fun commitLegacyFaceMaterialsBatch(entries: List<app.linkpoint.core.scene.LegacyMaterialPutEntry>, legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null): Boolean = profileLandMapHandler.commitLegacyFaceMaterialsBatch(entries, legacyMaterialFetcher)
     fun sendInstantMessage(toId: UUID, text: String, peerName: String? = null) = profileLandMapHandler.sendInstantMessage(toId, text, peerName)
     fun setImTyping(toId: UUID, typing: Boolean) = profileLandMapHandler.setImTyping(toId, typing)
     fun markLocalChatRead() = profileLandMapHandler.markLocalChatRead()
@@ -5941,6 +5947,7 @@ class ViewerSession(
         internal const val AUTOPILOT_YAW_EMIT_THRESHOLD_RAD = 0.01f
         internal const val AUTOPILOT_STALL_TIMEOUT_MS = 5_000L
         internal const val AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS = 2_500L
+        internal const val AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS = 500L
         internal const val AUTOPILOT_STALL_MIN_PROGRESS_METERS = 0.25f
 
         /** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
@@ -6103,3 +6110,16 @@ class ViewerSession(
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
 }
+
+internal enum class AutoPilotFlightSuppressionReason {
+    SIM_FORCED_LANDING,
+    VERTICAL_STALL,
+}
+
+internal data class AutoPilotFlightSuppression(
+    val reason: AutoPilotFlightSuppressionReason,
+    val suppressedAtMs: Long,
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+)

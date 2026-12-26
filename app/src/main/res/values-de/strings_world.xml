@@ -1600,6 +1600,18 @@
         <item quantity="one">%1$d Prim hat Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims haben Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="one">%1$d Prim verwendet ältere Materialien, aber diese Region unterstützt RenderMaterials nicht; ältere Materialien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden ältere Materialien, aber diese Region unterstützt RenderMaterials nicht; ältere Materialien werden ausgelassen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="one">%1$d Prim verwendet Prim-Medien, aber diese Region unterstützt ObjectMedia nicht; Prim-Medien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden Prim-Medien, aber diese Region unterstützt ObjectMedia nicht; Prim-Medien werden ausgelassen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="one">%1$d Prim verwendet PBR-Materialien oder -Überschreibungen, aber diese Region unterstützt ModifyMaterialParams nicht; PBR-Materialien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden PBR-Materialien oder -Überschreibungen, aber diese Region unterstützt ModifyMaterialParams nicht; PBR-Materialien werden ausgelassen.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d Prim hat ein Partikelsystem, das nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims haben Partikelsysteme, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
@@ -1607,6 +1619,10 @@
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d Prim verwendet Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims verwenden Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="one">%1$d Prim enthält vorgemerkte Inhalte (Skripte oder Notizkarten), die beim Grid-Sync nicht direkt hochgeladen werden können und ausgelassen werden.</item>
+        <item quantity="other">%1$d Prims enthalten vorgemerkte Inhalte (Skripte oder Notizkarten), die beim Grid-Sync nicht direkt hochgeladen werden können und ausgelassen werden.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d Prim hat Texturanimation, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
@@ -1822,6 +1838,7 @@
     <string name="world_build_studio_copy_face">Fläche kopieren</string>
     <string name="world_build_studio_copy_position_cd">Position kopieren</string>
     <string name="world_build_studio_copy_rotation_cd">Rotation kopieren</string>
+    <string name="world_build_studio_copy_shape">Form kopieren</string>
     <string name="world_build_studio_copy_size_cd">Größe kopieren</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s konnte nicht ins Inventar kopiert werden.</string>
     <string name="world_build_studio_copying_and_moving_items">%1$s werden kopiert und %2$s ins Inventar verschoben…</string>
@@ -2116,6 +2133,7 @@
     <string name="world_build_studio_paste_face">Fläche einfügen</string>
     <string name="world_build_studio_paste_position_cd">Position einfügen</string>
     <string name="world_build_studio_paste_rotation_cd">Rotation einfügen</string>
+    <string name="world_build_studio_paste_shape">Form einfügen</string>
     <string name="world_build_studio_paste_size_cd">Größe einfügen</string>
     <string name="world_build_studio_path_cut_begin">Pfadschnitt Beginn</string>
     <string name="world_build_studio_path_cut_end">Pfadschnitt Ende</string>
@@ -2356,7 +2374,11 @@
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Verkauf festlegen</string>
+    <string name="world_build_studio_shape_copied_status">Formparameter kopiert</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Gültige Sculpt-Map-UUID eingeben, bevor die Skulpturform kopiert wird</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Formparameter können nicht von hochgeladenen Mesh-Objekten kopiert werden</string>
     <string name="world_build_studio_shape_mesh_read_only">Hochgeladene Mesh-Objekte haben eine schreibgeschützte Formgeometrie und können hier nicht geändert werden.</string>
+    <string name="world_build_studio_shape_pasted_status">Formparameter eingefügt</string>
     <string name="world_build_studio_shininess">Glanz</string>
     <string name="world_build_studio_shininess_high">Hoch</string>
     <string name="world_build_studio_shininess_low">Niedrig</string>
@@ -3603,6 +3625,7 @@
     <string name="world_mouselook_click_to_recapture">In die Ansicht klicken, um die Maus wieder einzufangen</string>
     <string name="world_movement_hide_cd">Versteckte Bewegungspille</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>
+    <string name="world_nameplate_distance_typing">%1$s · tippt…</string>
     <string name="world_nearby_resident">Bewohner in der Nähe</string>
     <string name="world_notecard_tp_chip">Teleport: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -4732,7 +4755,7 @@
     <string name="world_tp_history_teleport_to_cd">Teleportieren nach %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Unbenanntes Objekt</string>
-    <string name="world_upload_convert_z_up_summary">Dreht Collada-Z-Up-Koordinaten in den rechtshändigen glTF-2.0-Y-Up-Raum</string>
+    <string name="world_upload_convert_z_up_summary">Dreht Collada-Z-Up / X-Up für die exportierte .glb-Datei in glTF-2.0-Y-Up; hochgeladenes LLMesh bleibt Z-Up</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up konvertieren</string>
     <string name="world_upload_loop_animation_summary">Wiederholt die Wiedergabe fortlaufend von Anfang bis Ende</string>
     <string name="world_upload_loop_animation_title">Animation wiederholen</string>

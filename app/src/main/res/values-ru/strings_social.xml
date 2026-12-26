@@ -520,6 +520,10 @@
     <string name="notif_channel_vip_friend_im_name">ЛС от VIP-друзей</string>
     <string name="notif_channel_world_alerts_desc">Приглашения телепорта, запросы в друзья, приглашения в группы, диалоги скриптов и оповещения симулятора в фоне</string>
     <string name="notif_channel_world_alerts_name">Оповещения мира</string>
+    <string name="notif_companion_disconnected_kicked">Сеанс отключён симулятором.</string>
+    <string name="notif_companion_reconnect_auth_refused">Вход приостановлен: проверьте учётные данные аккаунта или условия грида.</string>
+    <string name="notif_companion_reconnect_exhausted">Сеанс отключён после попыток переподключения. Нажмите для повторного подключения.</string>
+    <string name="notif_companion_reconnect_mfa_required">Вход приостановлен: требуется многофакторная аутентификация.</string>
     <plurals name="notif_conversations_count">
         <item quantity="one">%1$d беседа</item>
         <item quantity="few">%1$d беседы</item>
