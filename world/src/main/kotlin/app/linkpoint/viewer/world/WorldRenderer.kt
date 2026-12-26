@@ -936,6 +936,7 @@ class WorldRenderer(
     internal val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
+    internal val projectorGoboAtlasPass = ProjectorGoboAtlasPass(engine, { materials.ensureProjectorGoboBlitMaterial() }, textureDestroyer)
     internal val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
         engine = engine,
         materialProvider = { materials.probeGgxPrefilter },
@@ -1458,15 +1459,10 @@ class WorldRenderer(
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
-    override fun configureGizmo(config: ViewportGizmoConfig) {
-        gizmoController.configure(config)
-    }
-
-    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
-        gizmoController.setCallbacks(callbacks)
-    }
-
+    override fun configureGizmo(config: ViewportGizmoConfig) = gizmoController.configure(config)
+    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = gizmoController.setCallbacks(callbacks)
     override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
+    override fun triggerTerrainReticleAction(sampleOverride: Boolean?): Boolean = gizmoController.triggerTerrainReticleAction(sampleOverride)
 
     override var showHoverTextLabels: Boolean
         get() = projectedLabels.showHoverTextLabels
@@ -4080,6 +4076,7 @@ class WorldRenderer(
                 planarMirrorPass.destroy()
                 waterPlanarReflectionPass.destroy()
                 projectorShadowPass.destroy()
+                projectorGoboAtlasPass.destroy()
                 gpuTextures.destroy()
                 pendingHdrCapture.getAndSet(null)?.let { req ->
                     req.cancelled.set(true)

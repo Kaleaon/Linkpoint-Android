@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -40,7 +41,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -294,7 +294,7 @@ class WorldChatBarTest {
     fun dispatchChatOrSlashCommandResultReturnsStructuredStatusAndErrorWithoutClearingUnmatchedQuery() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-slash-result-test").toFile()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -347,7 +347,7 @@ class WorldChatBarTest {
     @Test
     fun followSlashCommandWhileSeatedReturnsErrorWithoutClearingInputAndSucceedsAfterStanding() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,
@@ -715,7 +715,7 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must expose world_chat_history_unread_badge tag", chatBar.contains("testTag(\"world_chat_history_unread_badge\")"))
 
         // Verify TalkBack deduplication: NearbyChatOverlayStrip must never attach a live region.
-        val stripStart = chatBar.indexOf("private fun NearbyChatOverlayStrip(")
+        val stripStart = chatBar.indexOf("fun NearbyChatOverlayStrip(")
         val miniFeedStart = chatBar.indexOf("private fun WorldChatMiniFeed(")
         assertTrue("NearbyChatOverlayStrip must exist", stripStart >= 0 && miniFeedStart > stripStart)
         val stripBody = chatBar.substring(stripStart, miniFeedStart)
@@ -2881,7 +2881,7 @@ class WorldChatBarTest {
     @Test
     fun lookAtSlashCommandPassesResolvedWorldTransformAndEntityIdsForSeatedAndAbsentResidents() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,

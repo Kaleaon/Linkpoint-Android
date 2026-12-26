@@ -834,7 +834,7 @@ fun BlockKeypadDialog(
                     Triple(BlockKeypadAxis.Y, stringResource(R.string.teleport_keypad_axis_y), yDraft),
                     Triple(BlockKeypadAxis.Z, stringResource(R.string.teleport_keypad_axis_z), zDraft),
                 )
-                if (shouldStackAxisButtons(LocalDensity.current.fontScale)) {
+                if (shouldStackAxisButtons(currentEffectiveFontScale())) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1150,7 +1150,6 @@ private fun BlockKeypadPresetRow(
 ) {
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val fontScale = LocalDensity.current.fontScale
     val screenWidth = rememberWindowWidthDp()
     val effectiveFontScale = currentEffectiveFontScale()
     val gridSpacing = if (screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT) {
@@ -1163,7 +1162,7 @@ private fun BlockKeypadPresetRow(
         val useTwoByTwoGrid = shouldUseTwoByTwoPresetGrid(
             screenWidth = screenWidth,
             containerWidth = maxWidth,
-            fontScale = maxOf(fontScale, effectiveFontScale),
+            fontScale = effectiveFontScale,
             presetCount = presets.size,
         )
         if (useTwoByTwoGrid) {
