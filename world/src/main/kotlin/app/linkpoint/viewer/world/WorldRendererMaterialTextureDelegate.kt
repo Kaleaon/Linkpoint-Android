@@ -23,6 +23,7 @@ import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shared.canPackTransmissionThicknessTransforms
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
 import java.util.UUID
@@ -275,9 +276,15 @@ internal class WorldRendererMaterialTextureDelegate(
                         localBomOverride = ownerBomOverride,
                     )
                 }
-                val refractNeedsPacked = transmissionId != null && thicknessId != null && transmissionId != thicknessId
+                val refractTransformsPackable = pbr?.let {
+                    canPackTransmissionThicknessTransforms(it.transmissionTextureTransform, it.thicknessTextureTransform)
+                } == true
+                val refractNeedsPacked = transmissionId != null && thicknessId != null &&
+                    transmissionId != thicknessId && refractTransformsPackable
                 val expectedRefractMask = when {
-                    transmissionId != null && thicknessId != null -> TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
+                    transmissionId != null && thicknessId != null && (transmissionId == thicknessId || refractNeedsPacked) ->
+                        TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
+
                     transmissionId != null -> TransmissionThicknessChannelMask.TRANSMISSION
                     thicknessId != null -> TransmissionThicknessChannelMask.THICKNESS
                     else -> TransmissionThicknessChannelMask.NONE

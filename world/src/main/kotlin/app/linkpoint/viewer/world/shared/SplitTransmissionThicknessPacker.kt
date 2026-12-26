@@ -49,6 +49,19 @@ data class SplitTransmissionThicknessKey(
 fun SplitTransmissionThicknessKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(transmissionTextureId) ||
     isDisallowedSplitSpecularTextureId(thicknessTextureId)
 
+/** A repeating packed tile is valid for arbitrary UVs only when its baked transforms repeat at unit intervals. */
+internal fun canPackTransmissionThicknessTransforms(
+    transmission: TextureTransform,
+    thickness: TextureTransform,
+): Boolean = transmission == thickness || (isUnitPeriodicTransform(transmission) && isUnitPeriodicTransform(thickness))
+
+private fun isUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f && transform.offsetU.isFinite() && transform.offsetV.isFinite() &&
+        transform.scaleU.isFinite() && transform.scaleV.isFinite() &&
+        transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
+        transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
+
+internal fun SplitTransmissionThicknessKey.hasUnsupportedTransforms(): Boolean = !canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)
+
 /**
  * Output of [packSplitTransmissionThicknessRg]: a bottom-up linear `RG8` [TextureData] whose R
  * channel comes from `transmissionTexture` and whose G channel comes from `thicknessTexture`.
@@ -69,7 +82,9 @@ data class PackedTransmissionThicknessResult(
  *   per-slot `KHR_texture_transform` uniforms.
  * - When two distinct UUIDs are populated, binds the cached packed linear RG texture when ready
  *   (`mask = 3f`), or falls back progressively to whichever source texture is already resident
- *   while signaling [needsPacking] so callers can enqueue background compositing.
+ *   while signaling [needsPacking] so callers can enqueue background compositing, provided
+ *   the packed tile can reproduce both UV transforms across repeated mesh UVs. Otherwise keep
+ *   one correctly transformed source map and use the scalar factor for the other slot.
  */
 data class ProgressiveTransmissionThicknessSelection<T>(
     val texture: T?,
@@ -148,8 +163,9 @@ fun <T> resolveProgressiveTransmissionThickness(
             needsPacking = false,
         )
     }
+    val canPack = canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)
     return when {
-        packedTexture != null -> {
+        canPack && packedTexture != null -> {
             val outXform = packedTransform ?: TextureTransform()
             ProgressiveTransmissionThicknessSelection(
                 texture = packedTexture,
@@ -167,7 +183,7 @@ fun <T> resolveProgressiveTransmissionThickness(
             thicknessTransform = TextureTransform(),
             channelMask = TransmissionThicknessChannelMask.TRANSMISSION,
             usingPackedRg = false,
-            needsPacking = true,
+            needsPacking = canPack,
         )
 
         thicknessTexture != null -> ProgressiveTransmissionThicknessSelection(
@@ -176,7 +192,7 @@ fun <T> resolveProgressiveTransmissionThickness(
             thicknessTransform = thicknessTransform,
             channelMask = TransmissionThicknessChannelMask.THICKNESS,
             usingPackedRg = false,
-            needsPacking = true,
+            needsPacking = canPack,
         )
 
         else -> ProgressiveTransmissionThicknessSelection(
@@ -185,7 +201,7 @@ fun <T> resolveProgressiveTransmissionThickness(
             thicknessTransform = TextureTransform(),
             channelMask = TransmissionThicknessChannelMask.NONE,
             usingPackedRg = false,
-            needsPacking = true,
+            needsPacking = canPack,
         )
     }
 }
@@ -231,9 +247,9 @@ fun <T> resolveProgressiveTransmissionThickness(
  * - When [transmissionTransform] == [thicknessTransform], transforms are not baked into pixels and
  *   [PackedTransmissionThicknessResult.outputTransform] preserves the shared transform (taking a
  *   zero-resample byte-copy fast path when dimensions and row orientation also match).
- * - When [transmissionTransform] != [thicknessTransform], each texture's `KHR_texture_transform`
- *   (matching `khrUv()` in Filament shaders) is baked into the output texels and
- *   [PackedTransmissionThicknessResult.outputTransform] is identity [TextureTransform].
+ * - Distinct, axis-aligned integer-scale transforms can be baked with an identity output
+ *   transform. Other distinct transforms are not unit-periodic and cannot safely be represented
+ *   by a single repeating UV tile; reject them and let callers keep a correctly transformed map.
  */
 fun packSplitTransmissionThicknessRg(
     transmissionData: TextureData,
@@ -243,6 +259,7 @@ fun packSplitTransmissionThicknessRg(
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
 ): PackedTransmissionThicknessResult? {
+    if (!canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)) return null
     val transStride = pixelByteStride(transmissionData.pixelFormat) ?: return null
     val thickStride = pixelByteStride(thicknessData.pixelFormat) ?: return null
     val tw = transmissionData.width
@@ -510,14 +527,17 @@ class SplitTransmissionThicknessPackCache(
         get() = synchronized(lock) { currentBytes }
 
     /** Peek a packed result without triggering background work. */
-    fun get(key: SplitTransmissionThicknessKey): PackedTransmissionThicknessResult? = if (key.hasDisallowedTextureId()) null else synchronized(lock) { lru[key] }
+    fun get(key: SplitTransmissionThicknessKey): PackedTransmissionThicknessResult? {
+        if (key.hasDisallowedTextureId() || key.hasUnsupportedTransforms()) return null
+        return synchronized(lock) { lru[key] }
+    }
 
     /** Directly insert a pre-packed result (used by tests and synchronous helpers). */
     fun put(
         key: SplitTransmissionThicknessKey,
         result: PackedTransmissionThicknessResult,
     ): List<SplitTransmissionThicknessKey> {
-        if (key.hasDisallowedTextureId()) return emptyList()
+        if (key.hasDisallowedTextureId() || key.hasUnsupportedTransforms()) return emptyList()
         return synchronized(lock) { putLocked(key, result) }
     }
 
@@ -532,7 +552,7 @@ class SplitTransmissionThicknessPackCache(
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((SplitTransmissionThicknessKey) -> Unit)? = null,
     ): PackedTransmissionThicknessResult? {
-        if (key.hasDisallowedTextureId()) return null
+        if (key.hasDisallowedTextureId() || key.hasUnsupportedTransforms()) return null
         var jobGeneration = 0L
         val shouldDispatch = synchronized(lock) {
             lru[key]?.let { return it }

@@ -57,6 +57,7 @@ import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shared.canPackTransmissionThicknessTransforms
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
@@ -3717,7 +3718,9 @@ internal class WorldRendererSceneSyncDelegate(
                         thicknessId == transmissionId -> liveTransmissionTex
                         else -> gpuTextures.peekResident(thicknessId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
                     }
-                    val staticPackedRefractEntry = if (transmissionId != null && thicknessId != null && transmissionId != thicknessId && pbr != null) {
+                    val staticPackedRefractEntry = if (transmissionId != null && thicknessId != null && transmissionId != thicknessId && pbr != null &&
+                        canPackTransmissionThicknessTransforms(pbr.transmissionTextureTransform, pbr.thicknessTextureTransform)
+                    ) {
                         val splitKey = SplitTransmissionThicknessKey(
                             transmissionTextureId = transmissionId,
                             transmissionTransform = pbr.transmissionTextureTransform,
