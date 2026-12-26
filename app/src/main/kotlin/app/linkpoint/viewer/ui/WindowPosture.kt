@@ -1220,24 +1220,6 @@ internal fun shouldUseCompactHeaderLayout(
 }
 
 /**
- * Composable wrapper around [shouldUseSingleColumnLayout] that reads [currentEffectiveFontScale].
- */
-@Composable
-internal fun rememberShouldUseSingleColumnLayout(
-    containerWidth: Dp,
-    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
-    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
-): Boolean {
-    val effectiveScale = currentEffectiveFontScale()
-    return shouldUseSingleColumnLayout(
-        containerWidth = containerWidth,
-        effectiveFontScale = effectiveScale,
-        minTwoColumnWidth = minTwoColumnWidth,
-        collapseFontScale = collapseFontScale,
-    )
-}
-
-/**
  * Composable wrapper around [shouldUseExpandedInlineRow] that reads [currentEffectiveFontScale].
  */
 @Composable
