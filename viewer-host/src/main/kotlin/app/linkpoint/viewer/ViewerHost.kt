@@ -5681,7 +5681,8 @@ class ViewerHost(
         lslPreprocessorConfig.value = next
     }
 
-    internal var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
+    @androidx.annotation.VisibleForTesting
+    var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
         app.contentResolver.takePersistableUriPermission(uri, flags)
     }
 
@@ -5734,7 +5735,8 @@ class ViewerHost(
         }
     }
 
-    internal fun readSafLslInclude(includeName: String): String? {
+    @androidx.annotation.VisibleForTesting
+    fun readSafLslInclude(includeName: String): String? {
         val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
         val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
         val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
