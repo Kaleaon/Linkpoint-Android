@@ -2127,7 +2127,7 @@
     <string name="presence_widget_unread_im_cd_other">未読IM %1$s件</string>
     <string name="profile_classifieds_load_failed">グリッドからクラシファイドを読み込めませんでした。</string>
     <string name="profile_im_disconnected_feedback">インスタントメッセージを送信する前にグリッドへ接続してください。</string>
-    <string name="profile_im_offline_queued_feedback">%1$sはオフラインです。メッセージは配信待ちキューに保存されます。</string>
+    <string name="profile_im_offline_feedback">%1$s はオフラインのようです。メッセージの配信は保証されません。</string>
     <string name="profile_load_failed">格子は答えませんでした。</string>
     <string name="profile_notes_load_failed">グリッドからメモを読み込めませんでした。</string>
     <string name="profile_offer_tp_disconnected_feedback">テレポートの申し出を送信する前にグリッドへ接続してください。</string>

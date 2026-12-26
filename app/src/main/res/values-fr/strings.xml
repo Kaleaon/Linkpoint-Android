@@ -2299,7 +2299,7 @@
     <string name="presence_widget_unread_im_cd_other">%1$s MI non lus</string>
     <string name="profile_classifieds_load_failed">Impossible de charger les petites annonces depuis la grille.</string>
     <string name="profile_im_disconnected_feedback">Connectez-vous à une grille avant d\'envoyer un message instantané.</string>
-    <string name="profile_im_offline_queued_feedback">%1$s est hors ligne. Votre message sera mis en file d\'attente.</string>
+    <string name="profile_im_offline_feedback">%1$s semble hors ligne. La livraison du message n\'est pas garantie.</string>
     <string name="profile_load_failed">La grille n\'a pas répondu.</string>
     <string name="profile_notes_load_failed">Impossible de charger les notes depuis la grille.</string>
     <string name="profile_offer_tp_disconnected_feedback">Connectez-vous à une grille avant d\'envoyer une offre de téléportation.</string>
