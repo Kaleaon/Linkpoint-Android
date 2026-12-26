@@ -135,6 +135,33 @@ class OutfitsAppearanceErrorHandlingTest {
     }
 
     @Test
+    fun folderFetchActionNormalizesBlankFallbackError() = runBlocking {
+        assertEquals(
+            "Could not load inventory folder.",
+            executeInventoryFolderFetch(fallbackError = "", context = null) {
+                throw IOException("Network down")
+            },
+        )
+        assertEquals(
+            "Could not load inventory folder.",
+            executeInventoryFolderFetch(fallbackError = "   ", context = null) {
+                throw IllegalStateException("Not connected")
+            },
+        )
+        assertEquals(
+            "Could not load inventory folder.",
+            fetchOutfitScreenFolders(
+                cofId = UUID(0, 11),
+                myOutfitsId = UUID(0, 12),
+                loadedFolders = emptySet(),
+                fallbackError = "",
+                context = null,
+                fetchFolders = { throw IOException("Service unavailable") },
+            ),
+        )
+    }
+
+    @Test
     fun outfitsScreenRoutesWearOutfitThroughSafeErrorBoundary() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         assertTrue(
