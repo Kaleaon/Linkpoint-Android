@@ -110,6 +110,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -3278,12 +3279,21 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
+            val basePillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
                 pack = pack,
                 look = look,
                 ageFromNewest = ageFromNewest,
             )
-            val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
+            val pillContainerColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                resolveNearbyChatToastGlossContainerColor(
+                    containerColor = look.panelSurface.copy(alpha = basePillContainerAlpha),
+                    colorScheme = cs,
+                    extra = lp,
+                )
+            } else {
+                look.panelSurface.copy(alpha = basePillContainerAlpha)
+            }
+            val pillContainerAlpha = pillContainerColor.alpha
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
                 pack = pack,
                 look = look,
