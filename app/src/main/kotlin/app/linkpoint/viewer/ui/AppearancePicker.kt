@@ -180,18 +180,8 @@ fun AppearanceBottomSheet(
     val systemDarkTheme = isSystemInDarkTheme()
     val highContrast = LocalHighContrastEnabled.current
     val activePalette = Palettes.byKey(paletteKey)
-    val rawDynamicScheme = if (activePalette.isDynamicPalette()) {
-        rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme)
-    } else {
-        null
-    }
-    val resolvedActivePalette = remember(
-        activePalette.key,
-        activeLayout.key,
-        systemDarkTheme,
-        rawDynamicScheme,
-        highContrast,
-    ) {
+    val rawDynamicScheme = if (activePalette.isDynamicPalette()) rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme) else null
+    val resolvedActivePalette = remember(activePalette.key, activeLayout.key, systemDarkTheme, rawDynamicScheme, highContrast) {
         if (!activePalette.isDynamicPalette()) {
             activePalette
         } else if (rawDynamicScheme != null) {
