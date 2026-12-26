@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.rememberImeVisible
  * D-pad or keyboard stop.
  */
 fun Modifier.consumeModalSurfaceTaps(): Modifier = pointerInput(Unit) {
+    // ui-audio-quiet: consumes interior modal surface taps without dismissing or triggering action
     detectTapGestures { /* consume taps inside modal surface */ }
 }
 
@@ -107,6 +108,7 @@ fun AccessibleModalOverlayHost(
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val hostDensity = LocalDensity.current
 
+    // ui-audio-primitive: AccessibleModalOverlayHost hosts themed modal Dialog with overlay audio
     Dialog(
         onDismissRequest = {
             if (currentCanDismiss) {
@@ -165,6 +167,7 @@ fun AccessibleModalOverlayHost(
                             .fillMaxSize()
                             .background(scrimColor)
                             .pointerInput(Unit) {
+                                // ui-audio-quiet: modal backdrop scrim dismisses via host onDismissRequest audio path
                                 detectTapGestures {
                                     if (currentCanDismiss) {
                                         handleDismiss()

@@ -124,6 +124,7 @@ import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
@@ -136,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -829,6 +831,7 @@ fun WorldMinimapOverlay(
     val currentZoom by rememberUpdatedState(state.zoom)
     val currentRotateWithCamera by rememberUpdatedState(state.rotateWithCamera)
     val currentOnTapWalk by rememberUpdatedState(onTapWalk)
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
     val currentOnLongPressTeleport by rememberUpdatedState(onLongPressTeleport)
     val currentOnSelectPin by rememberUpdatedState(onSelectPin)
     val currentOnLongPressDropPin by rememberUpdatedState(onLongPressDropPin)
@@ -1244,6 +1247,7 @@ fun WorldMinimapOverlay(
                                         null
                                     }
                                     if (hitPin != null && pinHandler != null) {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = null
                                         pinHandler(hitPin)
                                         return@detectTapGestures
@@ -1262,8 +1266,10 @@ fun WorldMinimapOverlay(
                                         hitRadiusPx = currentHitRadiusPx,
                                     )
                                     if (hit != null) {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = hit.id
                                     } else {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = null
                                         val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                                         val v = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
@@ -1280,6 +1286,7 @@ fun WorldMinimapOverlay(
                                     }
                                 },
                                 onLongPress = { offset ->
+                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                     selectedPipId = null
                                     val liveSelfPos = currentSelfPosState.value
                                     val liveCameraYawRad = currentCameraYawRadState.value
