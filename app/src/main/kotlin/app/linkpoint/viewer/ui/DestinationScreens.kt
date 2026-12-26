@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -55,7 +56,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,6 +118,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -127,6 +129,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -2282,6 +2285,21 @@ internal object GridConsoleLogic {
         GridConsoleSeverity.ERROR -> R.string.dest_grid_console_severity_error
     }
 
+    private val displayTimeFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
+
+    fun formatDisplayTimestamp(
+        timestamp: String,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val trimmed = timestamp.trim()
+        if (trimmed.isEmpty()) return ""
+        val instant = runCatching { Instant.parse(trimmed) }
+            .recoverCatching { OffsetDateTime.parse(trimmed).toInstant() }
+            .getOrNull()
+        return instant?.atZone(zoneId)?.format(displayTimeFormatter) ?: trimmed
+    }
+
     fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
         val level = classifySeverity(log).name
         "[${log.timestamp}] [$level] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}"
@@ -2459,7 +2477,6 @@ fun GridConsoleScreen(
                 else -> stringResource(R.string.dest_grid_console_resume)
             }
             val monoFontFamily = LocalLinkpointLook.current.monoFontFamily
-            val emptyCardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
 
             LazyColumn(
                 state = listState,
@@ -2641,8 +2658,9 @@ fun GridConsoleScreen(
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.dest_grid_console_download))
                         }
+                        val clearEnabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty()
                         ThemedButton(
-                            enabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty(),
+                            enabled = clearEnabled,
                             onClick = {
                                 host.errorRecoveryManager.clearTelemetry()
                                 isPaused = false
@@ -2653,6 +2671,11 @@ fun GridConsoleScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_console_clear_button"),
                             variant = ThemedButtonVariant.OUTLINED,
+                            colors = themedContainerOutlinedButtonColors(contentColor = cs.error),
+                            border = themedContainerOutlinedButtonBorder(
+                                borderColor = cs.error,
+                                enabled = clearEnabled,
+                            ),
                         ) {
                             Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
@@ -2706,49 +2729,41 @@ fun GridConsoleScreen(
                                 R.string.dest_grid_console_empty_filter_no_match,
                             )
                         }
-                        ThemedCard(
-                            containerColor = cs.background,
-                            contentColor = lp.ok,
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = LocalLinkpointDensity.current.screenContentPadding,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = LocalLinkpointDensity.current.cardPadding),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(emptyCardPadding),
-                                ) {
-                                    Text(
-                                        text = emptyMessage,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.testTag("grid_console_empty"),
-                                    )
-                                    if (emptyState != GridConsoleEmptyState.NO_LOGS) {
-                                        ThemedButton(
-                                            onClick = {
-                                                activeLevels = GridConsoleLogic.ALL_SEVERITIES
-                                                filterQuery = ""
-                                                host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("grid_console_clear_filter_button"),
-                                            variant = ThemedButtonVariant.PRIMARY,
-                                        ) {
-                                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(stringResource(R.string.dest_grid_console_clear_filter))
-                                        }
-                                    }
+                        val isNoLogs = emptyState == GridConsoleEmptyState.NO_LOGS
+                        LinkpointStateBlock(
+                            kind = StateBlockKind.EMPTY,
+                            title = stringResource(
+                                if (isNoLogs) {
+                                    R.string.dest_grid_console_empty_title
+                                } else {
+                                    R.string.dest_grid_console_no_match_title
+                                },
+                            ),
+                            message = emptyMessage,
+                            icon = if (isNoLogs) {
+                                LinkpointIcons.System.DebugConsole
+                            } else {
+                                LinkpointIcons.Status.NoResults
+                            },
+                            actionLabel = if (!isNoLogs) {
+                                stringResource(R.string.dest_grid_console_clear_filter)
+                            } else {
+                                null
+                            },
+                            onAction = if (!isNoLogs) {
+                                {
+                                    activeLevels = GridConsoleLogic.ALL_SEVERITIES
+                                    filterQuery = ""
+                                    host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
                                 }
-                            }
-                        }
+                            } else {
+                                null
+                            },
+                            scrollable = false,
+                            primaryActionTestTag = "grid_console_clear_filter_button",
+                            messageTestTag = "grid_console_empty",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 } else {
                     items(filtered, key = { it.id }) { log ->
@@ -2759,17 +2774,107 @@ fun GridConsoleScreen(
                             GridConsoleSeverity.INFO -> lp.ok
                         }
                         val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
-                        Text(
-                            text = "[$severityLabel] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = rowColor,
-                                fontFamily = monoFontFamily,
-                            ),
+                        val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp)
+                        val messageBody = "${log.message}${log.details?.let { " $it" } ?: ""}"
+                        val monoLabelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFontFamily)
+                        val rowHorizontalPadding = LocalLinkpointDensity.current.listSpacing
+                        val stackMessageBelow = currentEffectiveFontScale() >= 1.5f
+
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(cs.background)
-                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                        )
+                                .background(cs.background),
+                        ) {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = rowHorizontalPadding, vertical = 6.dp),
+                            ) {
+                                val useStackedLayout = stackMessageBelow || maxWidth < 300.dp
+                                if (useStackedLayout) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            if (formattedTime.isNotEmpty()) {
+                                                Text(
+                                                    text = "[$formattedTime]",
+                                                    style = monoLabelStyle,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                            Text(
+                                                text = severityLabel,
+                                                style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
+                                                color = rowColor,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.widthIn(min = 52.dp),
+                                            )
+                                            Text(
+                                                text = log.code,
+                                                style = monoLabelStyle,
+                                                color = cs.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                        Text(
+                                            text = messageBody,
+                                            style = monoLabelStyle,
+                                            color = cs.onSurface,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        if (formattedTime.isNotEmpty()) {
+                                            Text(
+                                                text = "[$formattedTime]",
+                                                style = monoLabelStyle,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        }
+                                        Text(
+                                            text = severityLabel,
+                                            style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
+                                            color = rowColor,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.widthIn(min = 52.dp),
+                                        )
+                                        Text(
+                                            text = log.code,
+                                            style = monoLabelStyle,
+                                            color = cs.primary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        Text(
+                                            text = messageBody,
+                                            style = monoLabelStyle,
+                                            color = cs.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
                     }
                 }
             }

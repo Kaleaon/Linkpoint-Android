@@ -43,6 +43,7 @@ import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TelehubState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -3598,6 +3599,76 @@ object Messages {
             .u8(item.assetType and 0xFF)
             .u8(item.invType and 0xFF)
             .u32(item.flags.toLong() and 0xFFFFFFFFL)
+            .u8(item.saleType and 0xFF)
+            .s32(item.salePrice)
+            .str1(truncateUtf8Bytes(item.name, 254))
+            .str1(truncateUtf8Bytes(item.description, 254))
+            .s32(item.creationDate)
+            .u32(crc)
+        return Outgoing(Msg.UpdateTaskInventory, w.toByteArray(), true)
+    }
+
+    /**
+     * Update an existing in-world prim task inventory item's metadata or next-owner permissions
+     * (`UpdateTaskInventory`, Low 286), preserving provenance and sale fields for valid CRC32.
+     */
+    fun updateTaskInventory(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        item: TaskInventoryItem,
+        nextOwnerMask: Long = item.nextOwnerMask,
+        key: Int = 0,
+    ): Outgoing {
+        val effectiveCreator = item.creatorId?.takeIf { it != NULL_UUID } ?: agentId
+        val effectiveGroup = item.groupId?.takeIf { it != NULL_UUID } ?: NULL_UUID
+        val effectiveOwner = if (item.groupOwned) {
+            item.ownerId?.takeIf { it != NULL_UUID } ?: NULL_UUID
+        } else {
+            item.ownerId?.takeIf { it != NULL_UUID } ?: agentId
+        }
+        val effectiveLastOwner = item.lastOwnerId?.takeIf { it != NULL_UUID } ?: NULL_UUID
+        val effectiveAssetId = item.assetId?.takeIf { it != NULL_UUID } ?: NULL_UUID
+        val crc = InventoryItem.computeCrc32(
+            itemId = item.itemId,
+            parentId = item.parentId,
+            creatorId = effectiveCreator,
+            ownerId = effectiveOwner,
+            lastOwnerId = effectiveLastOwner,
+            groupId = effectiveGroup,
+            baseMask = item.baseMask,
+            ownerMask = item.ownerMask,
+            everyoneMask = item.everyoneMask,
+            groupMask = item.groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = effectiveAssetId,
+            assetType = item.assetType,
+            invType = item.invType,
+            flags = item.flags.toInt(),
+            salePrice = item.salePrice,
+            saleType = item.saleType,
+            creationDate = item.creationDate,
+        )
+        val w = agentData(agentId, sessionId)
+            // UpdateData
+            .u32(localId)
+            .u8(key and 0xFF)
+            // InventoryData
+            .uuid(item.itemId)
+            .uuid(item.parentId)
+            .uuid(effectiveCreator)
+            .uuid(effectiveOwner)
+            .uuid(effectiveGroup)
+            .u32(item.baseMask and 0xFFFFFFFFL)
+            .u32(item.ownerMask and 0xFFFFFFFFL)
+            .u32(item.groupMask and 0xFFFFFFFFL)
+            .u32(item.everyoneMask and 0xFFFFFFFFL)
+            .u32(nextOwnerMask and 0xFFFFFFFFL)
+            .bool(item.groupOwned)
+            .uuid(NULL_UUID) // TransactionID (NULL_UUID for existing inventory items)
+            .u8(item.assetType and 0xFF)
+            .u8(item.invType and 0xFF)
+            .u32(item.flags and 0xFFFFFFFFL)
             .u8(item.saleType and 0xFF)
             .s32(item.salePrice)
             .str1(truncateUtf8Bytes(item.name, 254))

@@ -1317,4 +1317,98 @@ class AeroGlossContrastContractTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun translucentGlossNearbyChatToastsPassWcagAaAcrossAll64PalettesAndBothGlossPaths() {
+        val failures = mutableListOf<String>()
+        val aeroPaletteKeys = setOf("aero", "aero_aurora", "aurora")
+        val expectedAlphas = listOf(0.88f, 0.80f, 0.72f)
+        val backdrops = listOf("black" to ColorContrast.BLACK, "white" to ColorContrast.WHITE)
+
+        for (pack in glossPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val opaqueBase = look.panelSurface.copy(alpha = 1f)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra).copy(alpha = 1f)
+                val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(opaqueBase))
+                val agslGlossedOpaque = ColorContrast.aeroGlossCompositedSurface(opaqueBase, highlight)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = cs,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    expectedAlphas.forEachIndexed { age, requestedAlpha ->
+                        val baseAlpha = resolveNearbyChatToastSurfaceAlpha(
+                            pack = pack,
+                            look = look,
+                            ageFromNewest = age,
+                        )
+                        assertEquals(
+                            "${palette.key}×${pack.key} age=$age standard toast alpha",
+                            requestedAlpha,
+                            baseAlpha,
+                            0.0001f,
+                        )
+                        val requestedContainer = look.panelSurface.copy(alpha = baseAlpha)
+                        val resolvedContainer = resolveNearbyChatToastGlossContainerColor(
+                            containerColor = requestedContainer,
+                            colorScheme = cs,
+                            extra = extra,
+                        )
+                        if (palette.key in aeroPaletteKeys) {
+                            assertEquals(
+                                "${palette.key}×${pack.key} age=$age must preserve Aero fade alpha without lift",
+                                requestedContainer.alpha,
+                                resolvedContainer.alpha,
+                                0.0001f,
+                            )
+                        }
+                        val effectiveAlpha = if (glassEnabled) resolvedContainer.alpha else 1f
+                        for ((backdropName, backdrop) in backdrops) {
+                            val unglossedSurface = if (effectiveAlpha < 1f) {
+                                ColorContrast.compositeOver(opaqueBase.copy(alpha = effectiveAlpha), backdrop)
+                            } else {
+                                opaqueBase
+                            }
+                            val agslSurface = if (effectiveAlpha < 1f) {
+                                ColorContrast.compositeOver(agslGlossedOpaque.copy(alpha = effectiveAlpha), backdrop)
+                            } else {
+                                agslGlossedOpaque
+                            }
+                            val canvasSurface = ColorContrast.compositeOver(
+                                highlight.copy(alpha = upperPeak),
+                                unglossedSurface,
+                            )
+                            val tag = "${palette.key}×${pack.key}(glass=$glassEnabled,age=$age,alpha=${"%.2f".format(effectiveAlpha)},bg=$backdropName)"
+                            for ((pathName, surface) in listOf(
+                                "unglossed" to unglossedSurface,
+                                "agsl" to agslSurface,
+                                "canvas" to canvasSurface,
+                            )) {
+                                val bodyRatio = ColorContrast.contrastRatio(toastColors.body, surface)
+                                if (bodyRatio < ColorContrast.WCAG_AA_TEXT) {
+                                    failures += "$tag $pathName body ${"%.2f".format(bodyRatio)}:1 < 4.5:1"
+                                }
+                                val senderRatio = ColorContrast.contrastRatio(toastColors.sender, surface)
+                                if (senderRatio < ColorContrast.WCAG_AA_TEXT) {
+                                    failures += "$tag $pathName sender ${"%.2f".format(senderRatio)}:1 < 4.5:1"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Translucent glossy nearby chat toast contrast contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

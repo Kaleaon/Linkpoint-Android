@@ -3,6 +3,7 @@ package app.linkpoint.viewer.wear
 import android.content.Context
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
@@ -31,6 +32,73 @@ data class WearCommandResult(
     val executed: Boolean,
     val publishedSnapshot: SessionPresenceSnapshot,
 )
+
+/**
+ * Returns `true` when a Wear OS watch IM reply is permitted under the current Privacy Shield and
+ * RLVa `@sendim` enforcement policy.
+ */
+fun canSendWearImReply(
+    privacyShieldActive: Boolean,
+    rlvaEnabled: Boolean,
+    canSendIm: Boolean,
+): Boolean = !privacyShieldActive && (!rlvaEnabled || canSendIm)
+
+fun handleWearImReply(
+    host: ViewerHost,
+    peerId: String,
+    message: String,
+    peerName: String?,
+    sendIm: (UUID, String, String?) -> Unit = { toId, text, name ->
+        host.session.sendInstantMessage(toId = toId, text = text, peerName = name)
+    },
+): Boolean {
+    val targetUuid = runCatching { UUID.fromString(peerId) }.getOrNull() ?: return false
+    if (!canSendWearImReply(
+            privacyShieldActive = host.privacyShieldState.value.isActive,
+            rlvaEnabled = host.rlvaEnabled.value,
+            canSendIm = host.session.rlva.canSendIm(targetUuid),
+        )
+    ) {
+        return false
+    }
+    return runCatching {
+        sendIm(targetUuid, message, peerName)
+    }.isSuccess
+}
+
+fun handleWearRespondToOffer(
+    context: Context,
+    host: ViewerHost,
+    offerId: String,
+    accept: Boolean,
+    respondAction: (PendingOffer, Boolean) -> Unit = { offer, shouldAccept ->
+        if (shouldAccept) {
+            host.session.acceptOffer(offer)
+        } else {
+            host.session.declineOffer(offer)
+        }
+    },
+): Boolean {
+    val session = host.session
+    val targetUuid = runCatching { UUID.fromString(offerId) }.getOrNull() ?: return false
+    val offer = session.offers.value.firstOrNull { it.id == targetUuid } ?: return false
+    val succeeded = runCatching {
+        respondAction(offer, accept)
+    }.isSuccess
+    if (succeeded) {
+        val updatedOffers = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = session.state.value,
+            offers = session.offers.value,
+            privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
+        )
+        val _ = WearCompanionPublisher.publishPendingOffers(
+            context = context,
+            snapshot = updatedOffers,
+            forceImmediate = true,
+        )
+    }
+    return succeeded
+}
 
 /**
  * Pure, JVM-testable coordinator that routes watch [WearCommand]s to [ViewerService] /
@@ -240,11 +308,13 @@ class LinkpointWearableListenerService : WearableListenerService() {
                 session != null && runCatching { session.teleportHome() }.isSuccess
             },
             onSendImReply = { peerId, message, peerName ->
-                val session = host?.session ?: return@execute false
-                val targetUuid = runCatching { UUID.fromString(peerId) }.getOrNull() ?: return@execute false
-                runCatching {
-                    session.sendInstantMessage(toId = targetUuid, text = message, peerName = peerName)
-                }.isSuccess
+                val activeHost = host ?: return@execute false
+                handleWearImReply(
+                    host = activeHost,
+                    peerId = peerId,
+                    message = message,
+                    peerName = peerName,
+                )
             },
             onRunQuickRoutine = { routineId ->
                 val activeHost = host ?: return@execute false
@@ -270,29 +340,13 @@ class LinkpointWearableListenerService : WearableListenerService() {
                 activeHost.triggerHudTapMacroById(macroId).succeeded
             },
             onRespondToOffer = { offerId, accept ->
-                val session = host?.session ?: return@execute false
-                val targetUuid = runCatching { UUID.fromString(offerId) }.getOrNull() ?: return@execute false
-                val offer = session.offers.value.firstOrNull { it.id == targetUuid } ?: return@execute false
-                val succeeded = runCatching {
-                    if (accept) {
-                        session.acceptOffer(offer)
-                    } else {
-                        session.declineOffer(offer)
-                    }
-                }.isSuccess
-                if (succeeded) {
-                    val appContext = applicationContext ?: this
-                    val updatedOffers = WearCompanionSnapshotMapper.mapPendingOffers(
-                        connectionState = session.state.value,
-                        offers = session.offers.value,
-                    )
-                    val _ = WearCompanionPublisher.publishPendingOffers(
-                        context = appContext,
-                        snapshot = updatedOffers,
-                        forceImmediate = true,
-                    )
-                }
-                succeeded
+                val activeHost = host ?: return@execute false
+                handleWearRespondToOffer(
+                    context = applicationContext ?: this,
+                    host = activeHost,
+                    offerId = offerId,
+                    accept = accept,
+                )
             },
             onWearSavedOutfit = { folderId, replace ->
                 val activeHost = host ?: return@execute false
