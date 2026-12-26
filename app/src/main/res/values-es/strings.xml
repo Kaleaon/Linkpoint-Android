@@ -12373,6 +12373,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_attach_blocked_rlva">Acoplamiento bloqueado por RLVa</string>
     <string name="world_action_attached_object">Acoplado %1$s</string>
     <string name="world_action_backup_object_chip">Respaldar objeto</string>
+    <string name="world_action_block_particle_owner">Bloquear propietario de partículas</string>
     <string name="world_action_build_chip">Construir</string>
     <string name="world_action_buy_linden">Comprar L$%1$d</string>
     <string name="world_action_buy_linden_price">Comprar L$%1$d</string>
@@ -12386,6 +12387,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
     <string name="world_action_owner_fallback">Propietario</string>
+    <string name="world_action_particle_owner_blocked">Se ocultarán las partículas de %1$s</string>
+    <string name="world_action_particle_owner_unblocked">Partículas de %1$s permitidas</string>
     <string name="world_action_render_override_always_render">Renderizar siempre</string>
     <string name="world_action_render_override_auto">Automático</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -12439,6 +12442,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_texture_refresh">Actualizar texturas</string>
     <string name="world_action_touch_fallback">Tocar</string>
     <string name="world_action_touched_object">Objeto tocado</string>
+    <string name="world_action_unblock_particle_owner">Desbloquear propietario de partículas</string>
     <string name="world_action_unpack_chip">Desempaquetar</string>
     <string name="world_always_run_locked_cd">Correr siempre bloqueado por RLVa</string>
     <string name="world_always_run_off_cd">Siempre corre desactivado. Pulsa para correr</string>

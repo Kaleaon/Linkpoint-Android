@@ -11657,6 +11657,7 @@
     <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
     <string name="world_action_backup_object_chip">오브젝트 백업</string>
+    <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
     <string name="world_action_build_chip">빌드</string>
     <string name="world_action_buy_linden">L$%1$d 구매</string>
     <string name="world_action_buy_linden_price">L$%1$d 구매</string>
@@ -11670,6 +11671,8 @@
     <string name="world_action_object_blocked">오브젝트를 차단했습니다</string>
     <string name="world_action_object_unblocked">오브젝트 차단을 해제했습니다</string>
     <string name="world_action_owner_fallback">소유자</string>
+    <string name="world_action_particle_owner_blocked">%1$s의 파티클이 숨겨집니다</string>
+    <string name="world_action_particle_owner_unblocked">%1$s의 파티클이 허용되었습니다</string>
     <string name="world_action_render_override_always_render">항상 렌더링</string>
     <string name="world_action_render_override_auto">자동</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -11721,6 +11724,7 @@
     <string name="world_action_texture_refresh">텍스처 새로 고침</string>
     <string name="world_action_touch_fallback">터치</string>
     <string name="world_action_touched_object">오브젝트를 터치했습니다</string>
+    <string name="world_action_unblock_particle_owner">파티클 소유자 차단 해제</string>
     <string name="world_action_unpack_chip">압축 풀기</string>
     <string name="world_always_run_locked_cd">항상 달리기가 RLVa에 의해 잠겨 있습니다</string>
     <string name="world_always_run_off_cd">항상 비활성화를 실행합니다. 실행 탭</string>

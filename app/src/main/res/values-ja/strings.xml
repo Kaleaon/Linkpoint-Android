@@ -11657,6 +11657,7 @@
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
     <string name="world_action_backup_object_chip">オブジェクトをバックアップ</string>
+    <string name="world_action_block_particle_owner">パーティクル所有者をブロック</string>
     <string name="world_action_build_chip">ビルド</string>
     <string name="world_action_buy_linden">L$%1$dを購入する</string>
     <string name="world_action_buy_linden_price">L$%1$d で購入</string>
@@ -11670,6 +11671,8 @@
     <string name="world_action_object_blocked">オブジェクトをブロックしました</string>
     <string name="world_action_object_unblocked">オブジェクトのブロックを解除しました</string>
     <string name="world_action_owner_fallback">所有者</string>
+    <string name="world_action_particle_owner_blocked">%1$s のパーティクルは非表示になります</string>
+    <string name="world_action_particle_owner_unblocked">%1$s のパーティクルを許可しました</string>
     <string name="world_action_render_override_always_render">常に表示</string>
     <string name="world_action_render_override_auto">自動</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -11721,6 +11724,7 @@
     <string name="world_action_texture_refresh">テクスチャを更新</string>
     <string name="world_action_touch_fallback">タッチ</string>
     <string name="world_action_touched_object">オブジェクトにタッチしました</string>
+    <string name="world_action_unblock_particle_owner">パーティクル所有者のブロック解除</string>
     <string name="world_action_unpack_chip">展開</string>
     <string name="world_always_run_locked_cd">常に走るはRLVaによりロックされています</string>
     <string name="world_always_run_off_cd">常に無効に実行します。 タップして実行します</string>

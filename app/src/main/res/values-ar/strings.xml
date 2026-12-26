@@ -13447,6 +13447,7 @@
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_backup_object_chip">نسخ احتياطي للكائن</string>
+    <string name="world_action_block_particle_owner">حظر مالك الجسيمات</string>
     <string name="world_action_build_chip">بناء</string>
     <string name="world_action_buy_linden">شراء ⁦L$%1$d⁩</string>
     <string name="world_action_buy_linden_price">شراء بـ ⁦L$%1$d⁩</string>
@@ -13460,6 +13461,8 @@
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_owner_fallback">المالك</string>
+    <string name="world_action_particle_owner_blocked">سيتم إخفاء الجسيمات من %1$s</string>
+    <string name="world_action_particle_owner_unblocked">تم السماح بالجسيمات من %1$s</string>
     <string name="world_action_render_override_always_render">عرض دائمًا</string>
     <string name="world_action_render_override_auto">تلقائي</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -13516,6 +13519,7 @@
     <string name="world_action_texture_refresh">تحديث الخامات</string>
     <string name="world_action_touch_fallback">لمس</string>
     <string name="world_action_touched_object">تم لمس الكائن</string>
+    <string name="world_action_unblock_particle_owner">إلغاء حظر مالك الجسيمات</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
     <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
