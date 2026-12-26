@@ -1162,6 +1162,10 @@ internal data class ShellCompactHeightPolicy(
  * - Separating tabletop foldables (`posture.isTabletop = true`) always suppress start rails and
  *   header-into-rail merging so vertical chrome never crosses the horizontal hinge, keeping bottom
  *   navigation visible while still collapsing the top header in compact height.
+ * - Separating narrow book foldables (`posture.isBook = true && windowWidthDp < 840.dp`) suppress
+ *   start rails and header-into-rail merging (matching [shouldUseWideNavChrome]) so the leading
+ *   split pane keeps the full left half beside the physical vertical hinge, keeping bottom
+ *   navigation visible while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
@@ -1170,7 +1174,9 @@ internal fun resolveShellCompactHeightPolicy(
     keypadActive: Boolean = false,
     posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
-    val suppressStartRail = keypadActive || posture.isTabletop
+    val suppressStartRail = keypadActive ||
+        posture.isTabletop ||
+        (posture.isBook && windowWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP.dp)
     val compactLandscapeRail = !suppressStartRail && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
     val useStartRail = !suppressStartRail && (isWide || compactLandscapeRail)
     val mergeHeaderIntoRail = !suppressStartRail && isWide && isCompactHeight
