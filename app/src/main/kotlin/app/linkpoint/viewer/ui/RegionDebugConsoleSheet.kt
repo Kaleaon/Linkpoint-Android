@@ -238,6 +238,11 @@ fun RegionDebugConsoleSheet(
         fontFamily = look.monoFontFamily,
     )
     val isCompactViewport = rememberIsCompactViewport()
+    val bodyHeaderReserve = (density.cardPadding * 2) +
+        64.dp +
+        density.listSpacing +
+        (if (unavailableReason != null) 72.dp + density.listSpacing else 0.dp) +
+        (if (copiedFeedback) 28.dp + density.listSpacing else 0.dp)
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -247,7 +252,7 @@ fun RegionDebugConsoleSheet(
         onClose = onDismiss,
         closeTestTag = "region_debug_console_close_button",
         scrollableBody = false,
-        compactBodyHeaderReserve = 56.dp,
+        compactBodyHeaderReserve = bodyHeaderReserve,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("region_debug_console_sheet"),
         headerActions = {
