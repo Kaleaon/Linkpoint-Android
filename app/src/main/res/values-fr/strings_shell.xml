@@ -2288,6 +2288,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_chat">Discussion</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amis</string>
+    <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Carte</string>
