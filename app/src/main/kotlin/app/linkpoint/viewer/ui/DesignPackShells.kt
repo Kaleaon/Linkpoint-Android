@@ -737,13 +737,16 @@ internal fun shouldUsePipBoyTwoRowTelemetryGrid(
 
 @Composable
 private fun collectPipBoyCoordinates(session: ViewerSession): String {
+    val initialCoordinates = remember(session) {
+        formatPipBoyCoordinates(session.agentPosition.value)
+    }
     val coordinatesFlow = remember(session) {
         session.agentPosition
             .map(::formatPipBoyCoordinates)
             .distinctUntilChanged()
     }
     val coordinates by coordinatesFlow.collectAsStateWithLifecycle(
-        initialValue = formatPipBoyCoordinates(session.agentPosition.value),
+        initialValue = initialCoordinates,
     )
     return coordinates
 }

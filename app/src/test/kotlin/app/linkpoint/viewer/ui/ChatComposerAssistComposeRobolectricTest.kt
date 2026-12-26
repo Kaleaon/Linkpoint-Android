@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @OptIn(ExperimentalTestApi::class)
@@ -301,6 +302,7 @@ class ChatComposerAssistComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
     fun chatScreenCollapsesIdleStripAndProvidesInlineRecallTriggerWhenEmpty() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.chatSentHistory.clearAll()

@@ -387,6 +387,7 @@ class GlesPreparedTextureUploadTest {
                 sharedPool = pool,
                 blockCompressor = null,
                 glOps = glOps,
+                clockNs = { 1_000_000L },
             )
             cache.beginFrame(compactBudgetSnapshot(preferRgb565 = false))
 
@@ -1584,6 +1585,7 @@ class GlesPreparedTextureUploadTest {
                 sharedPool = pool,
                 blockCompressor = null,
                 glOps = glOps,
+                clockNs = { 1_000_000L },
             )
 
             cache.beginFrame()
