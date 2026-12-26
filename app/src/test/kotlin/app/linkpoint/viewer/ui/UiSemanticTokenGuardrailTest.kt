@@ -4318,7 +4318,7 @@ class UiSemanticTokenGuardrailTest {
         "ClassicAppShells.kt" to 1,
         "ControllerMappingDiagram.kt" to 1,
         "DestinationScreens.kt" to 1,
-        "LoginScreen.kt" to 2,
+        "LoginAuthAndLayoutHelpers.kt" to 2,
         "MapScreen.kt" to 2,
         "MeshUploadDialog.kt" to 1,
         "MeshUploadStudioCard.kt" to 3,
