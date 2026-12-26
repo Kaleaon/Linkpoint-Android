@@ -407,7 +407,11 @@ fun VisualLensHost(
                     is TranslationResult.Skipped -> VisualLensTranslationState.Skipped(res.reason)
 
                     is TranslationResult.Error -> VisualLensTranslationState.Error(
-                        reason = classifyVisualLensTranslationError(rawMessage = res.message),
+                        reason = if (res.kind == TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE) {
+                            VisualLensTranslationErrorReason.LANGUAGE_DETECTION_UNAVAILABLE
+                        } else {
+                            classifyVisualLensTranslationError(rawMessage = res.message)
+                        },
                     )
                 }
             } catch (e: CancellationException) {

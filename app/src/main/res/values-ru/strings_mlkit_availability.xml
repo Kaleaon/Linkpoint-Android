@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="social_chat_translation_error_language_detection_unavailable">Определение языка недоступно. Проверьте сервисы Google Play и повторите попытку, когда модель будет готова.</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">QR-код не найден.</string>
+    <string name="visual_lens_ocr_unavailable">Распознавание текста недоступно. Проверьте сервисы Google Play и повторите попытку, когда модель OCR будет готова. Сканирование QR-кодов по-прежнему работает.</string>
+</resources>

@@ -749,6 +749,43 @@ class VisualLensUiComposeTest {
     }
 
     @Test
+    fun visualLensSheet_unavailableOcrDoesNotClaimNoReadableTextWasFound() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VisualLensSheet(
+                    title = "Visual Lens",
+                    scanState = VisualLensScanState.Empty(
+                        sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+                        failedEngines = setOf(VisualLensEngineFailure.OCR_UNAVAILABLE),
+                    ),
+                    translationState = VisualLensTranslationState.Idle,
+                    canSwitchToPrimTexture = false,
+                    statusNotice = null,
+                    onSwitchToViewportCrop = {},
+                    onSwitchToPrimTexture = {},
+                    onRetryScan = {},
+                    onRecaptureViewport = {},
+                    onActionItemClick = {},
+                    onCopyText = {},
+                    onShareText = {},
+                    onTranslate = {},
+                    onToggleShowOriginal = {},
+                    onConfirmModelDownload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("visual_lens_partial_failure_notice")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.visual_lens_ocr_unavailable))
+        composeRule.onNodeWithTag("visual_lens_empty_notice")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.visual_lens_no_qr_ocr_unavailable))
+    }
+
+    @Test
     fun visualLensHost_connectedUriTapDismisses_disconnectedShowsNoticeAndCopyFallback() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -890,6 +927,16 @@ class VisualLensUiComposeTest {
 
                             2 -> throw IllegalStateException("RAW_UNCAUGHT_TRANSLATION_BOOM")
 
+                            3 -> AdHocTranslationOutcome(
+                                result = TranslationResult.Error(
+                                    message = "RAW_LANGUAGE_ID_UNAVAILABLE",
+                                    kind = TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE,
+                                ),
+                                isMeteredConnection = false,
+                                wifiOnlyEnabled = true,
+                                isLowStorage = false,
+                            )
+
                             else -> AdHocTranslationOutcome(
                                 result = TranslationResult.Translated(
                                     translatedText = "Hello residents",
@@ -938,7 +985,17 @@ class VisualLensUiComposeTest {
             .assertTextContains(app.getString(R.string.visual_lens_translation_error_failed))
         assertTrue(composeRule.onAllNodesWithText("RAW_UNCAUGHT_TRANSLATION_BOOM", substring = true).fetchSemanticsNodes().isEmpty())
 
-        // Attempt 3 via Retry chip: succeeds and displays translated text.
+        // Attempt 3: typed language-detection unavailability is neither a missing translation
+        // pack nor a successful empty result; the localized explanation and retry remain visible.
+        composeRule.onNodeWithTag("visual_lens_translation_retry").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { translateAttempts == 3 }
+        composeRule.onNodeWithTag("visual_lens_translation_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.social_chat_translation_error_language_detection_unavailable))
+        assertTrue(composeRule.onAllNodesWithText("RAW_LANGUAGE_ID_UNAVAILABLE", substring = true).fetchSemanticsNodes().isEmpty())
+
+        // Attempt 4 via Retry chip: succeeds and displays translated text.
         composeRule.onNodeWithTag("visual_lens_translation_retry").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("visual_lens_translated_badge").fetchSemanticsNodes().isNotEmpty()

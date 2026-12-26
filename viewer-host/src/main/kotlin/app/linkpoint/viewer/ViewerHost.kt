@@ -2806,6 +2806,9 @@ class ViewerHost(
                 ChatTranslationError.TRANSLATION_FAILED ->
                     ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED)
 
+                ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE ->
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_LANGUAGE_DETECTION_UNAVAILABLE)
+
                 ChatTranslationError.DOWNLOAD_FAILED ->
                     ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_DOWNLOAD_FAILED)
 
