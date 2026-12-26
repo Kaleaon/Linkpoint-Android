@@ -1770,9 +1770,8 @@ class ViewerHost(
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
     ).also { studioLocalAssetStoreRef = it }
 
-    /** Host-scoped Offline Build Studio state and debounced atomic `.pfs` persistence controller. */
-
     private val localTextureController = ViewerHostLocalTextureController(this)
+    val localMeshController = ViewerHostLocalMeshController(this)
 
     val session = ViewerSession(
         capabilityHttp, scope,
@@ -2079,6 +2078,7 @@ class ViewerHost(
         maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
         maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
         maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+        localMeshResolver = session.localMeshes::resolveDecodedMesh,
     )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
@@ -7346,7 +7346,7 @@ class ViewerHost(
                             }
                         }
                         if (regionChanged) {
-                            clearSessionLocalTextureBindings()
+                            clearSessionLocalPreviewBindings()
                             handlePoseStandRegionChanged()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
@@ -11118,7 +11118,7 @@ class ViewerHost(
         layoutPackController.closeAllInventoryFloaters()
         appearanceDraft.reset(selfId = null, appearance = null)
         appearanceBomPreview.clearAll()
-        clearSessionLocalTextureBindings()
+        clearAllSessionLocalPreviews()
         TerrainComposition.clearNoiseCache()
         WorldPicker.trimMemory(aggressive = true)
     }
