@@ -2436,6 +2436,8 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
 ): Modifier {
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
@@ -2459,6 +2461,8 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         artDecoMetallicStyle = artDecoMetallicStyle,
         highContrast = highContrast,
         showChevronNotches = showChevronNotches,
+        topSurfaceColor = topSurfaceColor,
+        frameContainerColor = frameContainerColor,
     )
 }
 
@@ -2478,6 +2482,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
     highContrast: Boolean = false,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -2546,10 +2552,11 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> treatmentModifier.stargateTacticalFrameForSurface(
             accentColor = accentColor,
-            containerColor = containerColorOverride ?: colorScheme.surfaceContainerLow,
+            containerColor = frameContainerColor ?: containerColorOverride ?: colorScheme.surfaceContainerLow,
             colorScheme = colorScheme,
             chamferSize = 8.dp,
             showChevronNotches = showChevronNotches,
+            topSurfaceColor = topSurfaceColor,
             cornerRadii = resolveStargateChromeCornerRadii(
                 cornerRadii = cornerRadii,
                 cornerRadius = cornerRadius,
@@ -3152,6 +3159,8 @@ fun ThemedToolPanel(
         glassAlpha = 0.82f,
         drawRim = effectiveBorder == null,
         glassEnabled = glassEnabled,
+        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+        frameContainerColor = resolvedLook.panelSurface,
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
