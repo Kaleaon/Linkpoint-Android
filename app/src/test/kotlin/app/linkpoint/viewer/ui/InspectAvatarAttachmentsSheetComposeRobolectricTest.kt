@@ -740,6 +740,7 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
                     sheetState = sheetState,
                     accentColor = MaterialTheme.colorScheme.primary,
                     scrollableBody = false,
+                    compactHeightScrollAdaptive = false,
                     playTransitionSound = false,
                     archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                     modifier = Modifier.testTag("inspect_avatar_attachments_sheet"),

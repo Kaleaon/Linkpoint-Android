@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -162,6 +164,11 @@ class ScriptEditorAssistantComposeRobolectricTest {
         val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
         sourceInput.performTextReplacement("default\n{\n    state_entry()\n    {\n        llSay(0);\n    }\n")
         composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                hasTestTag("lsl_lint_badge") and !hasText("No issues", substring = true, ignoreCase = true),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.waitForIdle()
 
         val lintBadge = composeRule.onNodeWithTag("lsl_lint_badge")
