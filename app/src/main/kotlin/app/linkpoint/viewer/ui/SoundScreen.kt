@@ -1098,13 +1098,13 @@ private fun ParcelMusicStreamPanel(
                     castState.activeSource == CastMediaSource.PARCEL_MEDIA_AUDIO
                 )
         ) {
-            ActiveCastRouteStrip(
+            ParcelAudioCastRouteStrip(
                 castState = castState,
-                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
-                onStop = { host.castCoordinator.stopRemote() },
+                onPlay = host.parcelAudio::playFromMediaControls,
+                onPause = host.parcelAudio::pauseFromMediaControls,
+                onStop = host.parcelAudio::stopFromMediaControls,
                 onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
                 onDisconnect = { host.castCoordinator.disconnect() },
-                testTagPrefix = "sound_music_cast_strip",
             )
         }
         Row(

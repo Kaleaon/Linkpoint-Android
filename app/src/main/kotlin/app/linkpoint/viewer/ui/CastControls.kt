@@ -232,6 +232,31 @@ internal fun ActiveCastRouteStrip(
 }
 
 /**
+ * Parcel audio owns autonomous playback selection. Route user transport requests through
+ * that policy, not directly to the Cast player, or its collector may immediately restart.
+ */
+@Composable
+internal fun ParcelAudioCastRouteStrip(
+    castState: CastRouteState,
+    onPlay: () -> Unit,
+    onPause: () -> Unit,
+    onStop: () -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    ActiveCastRouteStrip(
+        castState = castState,
+        onTogglePlayPause = {
+            if (castState.isRemotePlaying) onPause() else onPlay()
+        },
+        onStop = onStop,
+        onVolumeChange = onVolumeChange,
+        onDisconnect = onDisconnect,
+        testTagPrefix = "sound_music_cast_strip",
+    )
+}
+
+/**
  * Opens the Android MediaRouter route chooser (when disconnected) or route controller dialog
  * (when already connected) safely without crashing on non-Activity contexts or non-GMS devices.
  */
