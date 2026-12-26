@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -41,6 +43,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -50,12 +53,18 @@ import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.MeasurePinId
+import app.linkpoint.viewer.world.shared.ProjectedAvatarSilhouette
 import app.linkpoint.viewer.world.shared.ProjectedAxisHandle
+import app.linkpoint.viewer.world.shared.ProjectedClearanceSpan
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedJointPin
+import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
+import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -79,6 +88,10 @@ internal fun ViewportGizmoOverlay(
     modifier: Modifier = Modifier,
     safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
     topHudClearance: Dp = 64.dp,
+    onMeasureReset: () -> Unit = {},
+    onMeasureSwapPins: () -> Unit = {},
+    onMeasureAvatarSilhouetteToggle: () -> Unit = {},
+    onMeasureAvatarHeightCycle: () -> Unit = {},
 ) {
     if (!visible) return
     val state by stateFlow.collectAsStateWithLifecycle()
@@ -109,6 +122,13 @@ internal fun ViewportGizmoOverlay(
     val pivotRadiusPx = with(density) { 5.dp.toPx() }
     val pinRadiusPx = with(density) { 7.dp.toPx() }
     val selectedPinRadiusPx = with(density) { 9.5.dp.toPx() }
+    val dashLenPx = with(density) { 8.dp.toPx() }
+    val dashGapPx = with(density) { 5.dp.toPx() }
+    val clearanceTickHalfPx = with(density) { 6.dp.toPx() }
+    val rulerColor = cs.primary
+    val avatarOkColor = lp.ok
+    val avatarWarnColor = cs.error
+    val densitySpacing = LocalLinkpointDensity.current
 
     BoxWithConstraints(
         modifier = modifier
@@ -117,6 +137,8 @@ internal fun ViewportGizmoOverlay(
     ) {
         val maxWidthPx = with(density) { maxWidth.toPx() }
         val maxHeightPx = with(density) { maxHeight.toPx() }
+        val marginPx = with(density) { 12.dp.toPx() }
+        val badgeOffsetYPx = with(density) { 44.dp.toPx() }
 
         Canvas(
             modifier = Modifier
@@ -127,85 +149,133 @@ internal fun ViewportGizmoOverlay(
             val hoveredAxis = (state.hoveredHandle as? GizmoHandleId.Axis)?.axis
             val alphaMultiplier = if (state.locked) 0.4f else 1f
 
-            for (handle in state.handles) {
-                val baseColor = when (handle.axis) {
-                    GizmoAxis.X -> axisColorX
-                    GizmoAxis.Y -> axisColorY
-                    GizmoAxis.Z -> axisColorZ
-                }
-                val isActive = activeAxis == handle.axis
-                val isHovered = hoveredAxis == handle.axis
-                val color = (if (isActive) highlightColor else baseColor).copy(
-                    alpha = (if (activeAxis != null && !isActive) 0.45f else 1f) * alphaMultiplier,
-                )
-                val strokePx = if (isActive || isHovered) activeStrokePx else baseStrokePx
-                drawProjectedAxisHandle(
-                    handle = handle,
-                    mode = state.mode,
-                    color = color,
-                    haloColor = haloColor.copy(alpha = 0.85f * alphaMultiplier),
-                    strokePx = strokePx,
-                    haloPadPx = haloPadPx,
-                    arrowHeadLenPx = arrowHeadLenPx,
-                    scaleBoxHalfPx = scaleBoxHalfPx,
-                )
-            }
+            if (state.mode == GizmoMode.MEASURE && !state.isPoserMode) {
+                val measure = state.measureState
+                if (measure != null) {
+                    val dashedEffect = PathEffect.dashPathEffect(floatArrayOf(dashLenPx, dashGapPx), 0f)
+                    for (span in measure.clearanceSpans) {
+                        val spanColor = if (span.overlaps) {
+                            highlightColor
+                        } else {
+                            when (span.axis) {
+                                GizmoAxis.X -> axisColorX
+                                GizmoAxis.Y -> axisColorY
+                                GizmoAxis.Z -> axisColorZ
+                            }
+                        }
+                        drawProjectedClearanceSpan(
+                            span = span,
+                            color = spanColor,
+                            haloColor = haloColor.copy(alpha = 0.85f),
+                            strokePx = baseStrokePx,
+                            haloPadPx = haloPadPx,
+                            tickHalfPx = clearanceTickHalfPx,
+                            dashEffect = dashedEffect,
+                        )
+                    }
 
-            if (state.isPoserMode) {
-                val hoveredBone = (state.hoveredHandle as? GizmoHandleId.JointPin)?.boneName
-                for (pin in state.jointPins) {
-                    drawProjectedJointPin(
-                        pin = pin,
-                        isHovered = hoveredBone == pin.boneName,
-                        selectedColor = selectedPinColor,
-                        overrideColor = highlightColor,
-                        idleColor = idlePinColor,
-                        haloColor = haloColor,
-                        pinRadiusPx = pinRadiusPx,
-                        selectedPinRadiusPx = selectedPinRadiusPx,
-                    )
+                    measure.avatarSilhouette?.let { silhouette ->
+                        drawProjectedAvatarSilhouette(
+                            silhouette = silhouette,
+                            color = if (silhouette.clearanceInsufficient) avatarWarnColor else avatarOkColor,
+                            haloColor = haloColor.copy(alpha = 0.88f),
+                            strokePx = baseStrokePx,
+                            haloPadPx = haloPadPx,
+                        )
+                    }
+
+                    measure.ruler?.let { ruler ->
+                        drawProjectedMeasureRuler(
+                            ruler = ruler,
+                            activePin = (state.activeHandle as? GizmoHandleId.MeasurePin)?.pin,
+                            hoveredPin = (state.hoveredHandle as? GizmoHandleId.MeasurePin)?.pin,
+                            rulerColor = rulerColor,
+                            highlightColor = highlightColor,
+                            pinAColor = axisColorX,
+                            pinBColor = axisColorZ,
+                            haloColor = haloColor.copy(alpha = 0.9f),
+                            strokePx = baseStrokePx,
+                            activeStrokePx = activeStrokePx,
+                            haloPadPx = haloPadPx,
+                            pinRadiusPx = pinRadiusPx,
+                            selectedPinRadiusPx = selectedPinRadiusPx,
+                        )
+                    }
                 }
             } else {
-                val pivot = Offset(state.pivotScreenX, state.pivotScreenY)
-                drawCircle(
-                    color = haloColor.copy(alpha = 0.9f * alphaMultiplier),
-                    radius = pivotRadiusPx + haloPadPx * 0.6f,
-                    center = pivot,
-                )
-                drawCircle(
-                    color = (if (state.activeHandle != null) highlightColor else cs.onSurface)
-                        .copy(alpha = alphaMultiplier),
-                    radius = pivotRadiusPx,
-                    center = pivot,
-                )
+                for (handle in state.handles) {
+                    val baseColor = when (handle.axis) {
+                        GizmoAxis.X -> axisColorX
+                        GizmoAxis.Y -> axisColorY
+                        GizmoAxis.Z -> axisColorZ
+                    }
+                    val isActive = activeAxis == handle.axis
+                    val isHovered = hoveredAxis == handle.axis
+                    val color = (if (isActive) highlightColor else baseColor).copy(
+                        alpha = (if (activeAxis != null && !isActive) 0.45f else 1f) * alphaMultiplier,
+                    )
+                    val strokePx = if (isActive || isHovered) activeStrokePx else baseStrokePx
+                    drawProjectedAxisHandle(
+                        handle = handle,
+                        mode = state.mode,
+                        color = color,
+                        haloColor = haloColor.copy(alpha = 0.85f * alphaMultiplier),
+                        strokePx = strokePx,
+                        haloPadPx = haloPadPx,
+                        arrowHeadLenPx = arrowHeadLenPx,
+                        scaleBoxHalfPx = scaleBoxHalfPx,
+                    )
+                }
+
+                if (state.isPoserMode) {
+                    val hoveredBone = (state.hoveredHandle as? GizmoHandleId.JointPin)?.boneName
+                    for (pin in state.jointPins) {
+                        drawProjectedJointPin(
+                            pin = pin,
+                            isHovered = hoveredBone == pin.boneName,
+                            selectedColor = selectedPinColor,
+                            overrideColor = highlightColor,
+                            idleColor = idlePinColor,
+                            haloColor = haloColor,
+                            pinRadiusPx = pinRadiusPx,
+                            selectedPinRadiusPx = selectedPinRadiusPx,
+                        )
+                    }
+                } else {
+                    val pivot = Offset(state.pivotScreenX, state.pivotScreenY)
+                    drawCircle(
+                        color = haloColor.copy(alpha = 0.9f * alphaMultiplier),
+                        radius = pivotRadiusPx + haloPadPx * 0.6f,
+                        center = pivot,
+                    )
+                    drawCircle(
+                        color = (if (state.activeHandle != null) highlightColor else cs.onSurface)
+                            .copy(alpha = alphaMultiplier),
+                        radius = pivotRadiusPx,
+                        center = pivot,
+                    )
+                }
             }
         }
 
         val deltaText = state.deltaLabel?.takeIf { it.isNotBlank() }
         if (deltaText != null) {
-            val badgeOffsetYPx = with(density) { 44.dp.toPx() }
-            val marginPx = with(density) { 12.dp.toPx() }
             val targetX = state.pivotScreenX
             val targetY = (state.pivotScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx)
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 modifier = Modifier
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val minX = (safeLeftPx + marginPx).roundToInt()
-                        val maxX = (maxWidthPx - safeRightPx - marginPx - placeable.width)
-                            .roundToInt()
-                            .coerceAtLeast(minX)
-                        val minY = (safeTopPx + marginPx).roundToInt()
-                        val maxY = (maxHeightPx - safeBottomPx - marginPx - placeable.height)
-                            .roundToInt()
-                            .coerceAtLeast(minY)
-                        val px = (targetX - placeable.width / 2f).roundToInt().coerceIn(minX, maxX)
-                        val py = (targetY - placeable.height / 2f).roundToInt().coerceIn(minY, maxY)
-                        layout(placeable.width, placeable.height) {
-                            placeable.place(px, py)
-                        }
-                    }
+                    .clampedFloatingBadgeLayout(
+                        targetX = targetX,
+                        targetY = targetY,
+                        safeLeftPx = safeLeftPx,
+                        safeTopPx = safeTopPx,
+                        safeRightPx = safeRightPx,
+                        safeBottomPx = safeBottomPx,
+                        marginPx = marginPx,
+                        maxWidthPx = maxWidthPx,
+                        maxHeightPx = maxHeightPx,
+                    )
                     .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("viewport_gizmo_delta_badge"),
             ) {
@@ -214,8 +284,177 @@ internal fun ViewportGizmoOverlay(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = densitySpacing.listSpacing, vertical = 6.dp),
                 )
+            }
+        }
+
+        if (state.mode == GizmoMode.MEASURE && !state.isPoserMode) {
+            val measure = state.measureState
+            val ruler = measure?.ruler
+            if (ruler != null && ruler.hasSegment && deltaText == null) {
+                val totalLabel = "${LocaleFormatters.formatDecimal(ruler.totalMeters, decimals = 2)} m"
+                val deltaXLabel = LocaleFormatters.formatSignedMeters(ruler.deltaX)
+                val deltaYLabel = LocaleFormatters.formatSignedMeters(ruler.deltaY)
+                val deltaZLabel = LocaleFormatters.formatSignedMeters(ruler.deltaZ)
+                val deltasLine = stringResource(
+                    R.string.world_build_studio_measure_deltas,
+                    deltaXLabel,
+                    deltaYLabel,
+                    deltaZLabel,
+                )
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    modifier = Modifier
+                        .clampedFloatingBadgeLayout(
+                            targetX = ruler.midpointScreenX,
+                            targetY = (ruler.midpointScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx),
+                            safeLeftPx = safeLeftPx,
+                            safeTopPx = safeTopPx,
+                            safeRightPx = safeRightPx,
+                            safeBottomPx = safeBottomPx,
+                            marginPx = marginPx,
+                            maxWidthPx = maxWidthPx,
+                            maxHeightPx = maxHeightPx,
+                        )
+                        .linkpointPoliteStatus(mergeDescendants = true)
+                        .testTag("viewport_gizmo_measure_badge"),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(
+                            horizontal = densitySpacing.listSpacing,
+                            vertical = densitySpacing.compactSpacing,
+                        ),
+                    ) {
+                        Text(
+                            text = totalLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = deltasLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else if (ruler != null && !ruler.hasSegment && ruler.pointA != null && deltaText == null) {
+                val pinA = ruler.pointA!!
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    modifier = Modifier
+                        .clampedFloatingBadgeLayout(
+                            targetX = pinA.screenX,
+                            targetY = (pinA.screenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx),
+                            safeLeftPx = safeLeftPx,
+                            safeTopPx = safeTopPx,
+                            safeRightPx = safeRightPx,
+                            safeBottomPx = safeBottomPx,
+                            marginPx = marginPx,
+                            maxWidthPx = maxWidthPx,
+                            maxHeightPx = maxHeightPx,
+                        )
+                        .linkpointPoliteStatus(mergeDescendants = true)
+                        .testTag("viewport_gizmo_measure_hint"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_measure_pin_a_hint),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.padding(
+                            horizontal = densitySpacing.listSpacing,
+                            vertical = densitySpacing.compactSpacing,
+                        ),
+                    )
+                }
+            }
+
+            if (measure != null) {
+                measure.clearanceSpans.take(MAX_VISIBLE_CLEARANCE_BADGES).forEachIndexed { index, span ->
+                    val axisLetter = when (span.axis) {
+                        GizmoAxis.X -> "X"
+                        GizmoAxis.Y -> "Y"
+                        GizmoAxis.Z -> "Z"
+                    }
+                    val gapFormatted = "${LocaleFormatters.formatDecimal(span.gapMeters, decimals = 2)} m"
+                    val badgeText = stringResource(
+                        R.string.world_build_studio_measure_clearance_badge,
+                        axisLetter,
+                        gapFormatted,
+                    )
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        modifier = Modifier
+                            .clampedFloatingBadgeLayout(
+                                targetX = span.midpointScreenX,
+                                targetY = span.midpointScreenY,
+                                safeLeftPx = safeLeftPx,
+                                safeTopPx = safeTopPx,
+                                safeRightPx = safeRightPx,
+                                safeBottomPx = safeBottomPx,
+                                marginPx = marginPx,
+                                maxWidthPx = maxWidthPx,
+                                maxHeightPx = maxHeightPx,
+                            )
+                            .linkpointPoliteStatus(mergeDescendants = true)
+                            .testTag("viewport_gizmo_clearance_badge_$index"),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            modifier = Modifier.padding(
+                                horizontal = densitySpacing.listSpacing,
+                                vertical = densitySpacing.compactSpacing,
+                            ),
+                        )
+                    }
+                }
+
+                measure.avatarSilhouette?.let { silhouette ->
+                    val targetHeightFormatted = LocaleFormatters.formatMeters(silhouette.heightMeters)
+                    val avatarBadgeText = if (silhouette.clearanceInsufficient && silhouette.measuredVerticalClearanceMeters != null) {
+                        val measuredFormatted = "${LocaleFormatters.formatDecimal(silhouette.measuredVerticalClearanceMeters!!, decimals = 2)} m"
+                        stringResource(
+                            R.string.world_build_studio_measure_avatar_low_clearance,
+                            measuredFormatted,
+                            targetHeightFormatted,
+                        )
+                    } else {
+                        targetHeightFormatted
+                    }
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        modifier = Modifier
+                            .clampedFloatingBadgeLayout(
+                                targetX = silhouette.headScreenX,
+                                targetY = (silhouette.headScreenY - badgeOffsetYPx * 0.6f).coerceAtLeast(safeTopPx + marginPx),
+                                safeLeftPx = safeLeftPx,
+                                safeTopPx = safeTopPx,
+                                safeRightPx = safeRightPx,
+                                safeBottomPx = safeBottomPx,
+                                marginPx = marginPx,
+                                maxWidthPx = maxWidthPx,
+                                maxHeightPx = maxHeightPx,
+                            )
+                            .linkpointPoliteStatus(mergeDescendants = true)
+                            .testTag("viewport_gizmo_avatar_badge"),
+                    ) {
+                        Text(
+                            text = avatarBadgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (silhouette.clearanceInsufficient) avatarWarnColor else cs.onSurface,
+                            modifier = Modifier.padding(
+                                horizontal = densitySpacing.listSpacing,
+                                vertical = densitySpacing.compactSpacing,
+                            ),
+                        )
+                    }
+                }
             }
         }
 
@@ -261,6 +500,14 @@ internal fun ViewportGizmoOverlay(
                         onClick = { onModeChange(GizmoMode.SCALE) },
                         modifier = Modifier.testTag("gizmo_mode_scale"),
                     )
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_build_studio_measure_mode),
+                        icon = LinkpointIcons.Action.Pin,
+                        selected = state.mode == GizmoMode.MEASURE,
+                        role = Role.RadioButton,
+                        onClick = { onModeChange(GizmoMode.MEASURE) },
+                        modifier = Modifier.testTag("gizmo_mode_measure"),
+                    )
                 }
                 val frameLabel = stringResource(
                     if (state.coordFrame == GizmoCoordFrame.WORLD) {
@@ -287,9 +534,317 @@ internal fun ViewportGizmoOverlay(
                     onClick = onSnapToggle,
                     modifier = Modifier.testTag("gizmo_snap_toggle"),
                 )
+                if (state.mode == GizmoMode.MEASURE) {
+                    val measure = state.measureState
+                    val showAvatar = measure?.showAvatarSilhouette == true
+                    val avatarHeight = measure?.avatarHeightMeters
+                        ?: app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_build_studio_measure_avatar_toggle),
+                        icon = LinkpointIcons.Avatar.Stand,
+                        checked = showAvatar,
+                        role = Role.Switch,
+                        onClick = onMeasureAvatarSilhouetteToggle,
+                        modifier = Modifier.testTag("gizmo_measure_avatar_toggle"),
+                    )
+                    if (showAvatar) {
+                        val heightLabel = LocaleFormatters.formatMeters(avatarHeight)
+                        ThemedHudChip(
+                            label = heightLabel,
+                            icon = LinkpointIcons.Action.UploadToTop,
+                            role = Role.Button,
+                            contentDescription = stringResource(R.string.world_build_studio_measure_avatar_height_cd),
+                            stateDescription = heightLabel,
+                            onClick = onMeasureAvatarHeightCycle,
+                            modifier = Modifier.testTag("gizmo_measure_avatar_height"),
+                        )
+                    }
+                    val hasBothPins = measure?.ruler?.hasSegment == true
+                    val hasAnyPin = measure?.ruler != null
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_build_studio_measure_swap),
+                        icon = LinkpointIcons.Action.Refresh,
+                        enabled = hasBothPins,
+                        role = Role.Button,
+                        onClick = onMeasureSwapPins,
+                        modifier = Modifier.testTag("gizmo_measure_swap"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_build_studio_measure_reset),
+                        icon = LinkpointIcons.Action.ResetUndo,
+                        enabled = hasAnyPin,
+                        role = Role.Button,
+                        onClick = onMeasureReset,
+                        modifier = Modifier.testTag("gizmo_measure_reset"),
+                    )
+                }
             }
         }
     }
+}
+
+private const val MAX_VISIBLE_CLEARANCE_BADGES: Int = 6
+
+private fun Modifier.clampedFloatingBadgeLayout(
+    targetX: Float,
+    targetY: Float,
+    safeLeftPx: Float,
+    safeTopPx: Float,
+    safeRightPx: Float,
+    safeBottomPx: Float,
+    marginPx: Float,
+    maxWidthPx: Float,
+    maxHeightPx: Float,
+): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val minX = (safeLeftPx + marginPx).roundToInt()
+    val maxX = (maxWidthPx - safeRightPx - marginPx - placeable.width)
+        .roundToInt()
+        .coerceAtLeast(minX)
+    val minY = (safeTopPx + marginPx).roundToInt()
+    val maxY = (maxHeightPx - safeBottomPx - marginPx - placeable.height)
+        .roundToInt()
+        .coerceAtLeast(minY)
+    val px = (targetX - placeable.width / 2f).roundToInt().coerceIn(minX, maxX)
+    val py = (targetY - placeable.height / 2f).roundToInt().coerceIn(minY, maxY)
+    layout(placeable.width, placeable.height) {
+        placeable.place(px, py)
+    }
+}
+
+private fun DrawScope.drawProjectedMeasureRuler(
+    ruler: ProjectedMeasureRuler,
+    activePin: MeasurePinId?,
+    hoveredPin: MeasurePinId?,
+    rulerColor: Color,
+    highlightColor: Color,
+    pinAColor: Color,
+    pinBColor: Color,
+    haloColor: Color,
+    strokePx: Float,
+    activeStrokePx: Float,
+    haloPadPx: Float,
+    pinRadiusPx: Float,
+    selectedPinRadiusPx: Float,
+) {
+    val pinA = ruler.pointA
+    val pinB = ruler.pointB
+    if (ruler.hasSegment && pinA != null && pinB != null) {
+        val start = Offset(pinA.screenX, pinA.screenY)
+        val end = Offset(pinB.screenX, pinB.screenY)
+        val segStroke = if (activePin != null) activeStrokePx else strokePx
+        drawLine(
+            color = haloColor,
+            start = start,
+            end = end,
+            strokeWidth = segStroke + haloPadPx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = if (activePin != null) highlightColor else rulerColor,
+            start = start,
+            end = end,
+            strokeWidth = segStroke,
+            cap = StrokeCap.Round,
+        )
+        if (ruler.endTickAStart != null && ruler.endTickAEnd != null) {
+            val tStart = Offset(ruler.endTickAStart!!.first, ruler.endTickAStart!!.second)
+            val tEnd = Offset(ruler.endTickAEnd!!.first, ruler.endTickAEnd!!.second)
+            drawLine(color = haloColor, start = tStart, end = tEnd, strokeWidth = strokePx + haloPadPx, cap = StrokeCap.Round)
+            drawLine(color = rulerColor, start = tStart, end = tEnd, strokeWidth = strokePx, cap = StrokeCap.Round)
+        }
+        if (ruler.endTickBStart != null && ruler.endTickBEnd != null) {
+            val tStart = Offset(ruler.endTickBStart!!.first, ruler.endTickBStart!!.second)
+            val tEnd = Offset(ruler.endTickBEnd!!.first, ruler.endTickBEnd!!.second)
+            drawLine(color = haloColor, start = tStart, end = tEnd, strokeWidth = strokePx + haloPadPx, cap = StrokeCap.Round)
+            drawLine(color = rulerColor, start = tStart, end = tEnd, strokeWidth = strokePx, cap = StrokeCap.Round)
+        }
+    }
+
+    pinA?.let { pin ->
+        drawProjectedMeasurePin(
+            pin = pin,
+            isActive = activePin == MeasurePinId.POINT_A,
+            isHovered = hoveredPin == MeasurePinId.POINT_A,
+            baseColor = pinAColor,
+            highlightColor = highlightColor,
+            haloColor = haloColor,
+            pinRadiusPx = pinRadiusPx,
+            selectedPinRadiusPx = selectedPinRadiusPx,
+            haloPadPx = haloPadPx,
+        )
+    }
+    pinB?.let { pin ->
+        drawProjectedMeasurePin(
+            pin = pin,
+            isActive = activePin == MeasurePinId.POINT_B,
+            isHovered = hoveredPin == MeasurePinId.POINT_B,
+            baseColor = pinBColor,
+            highlightColor = highlightColor,
+            haloColor = haloColor,
+            pinRadiusPx = pinRadiusPx,
+            selectedPinRadiusPx = selectedPinRadiusPx,
+            haloPadPx = haloPadPx,
+        )
+    }
+}
+
+private fun DrawScope.drawProjectedMeasurePin(
+    pin: ProjectedMeasurePin,
+    isActive: Boolean,
+    isHovered: Boolean,
+    baseColor: Color,
+    highlightColor: Color,
+    haloColor: Color,
+    pinRadiusPx: Float,
+    selectedPinRadiusPx: Float,
+    haloPadPx: Float,
+) {
+    val center = Offset(pin.screenX, pin.screenY)
+    val radius = when {
+        isActive -> selectedPinRadiusPx
+        isHovered -> pinRadiusPx * 1.25f
+        else -> pinRadiusPx
+    }
+    val fill = if (isActive || isHovered) highlightColor else baseColor
+    drawCircle(
+        color = haloColor,
+        radius = radius + haloPadPx * 0.7f,
+        center = center,
+    )
+    drawCircle(
+        color = fill,
+        radius = radius,
+        center = center,
+    )
+}
+
+private fun DrawScope.drawProjectedClearanceSpan(
+    span: ProjectedClearanceSpan,
+    color: Color,
+    haloColor: Color,
+    strokePx: Float,
+    haloPadPx: Float,
+    tickHalfPx: Float,
+    dashEffect: PathEffect,
+) {
+    val start = Offset(span.startScreenX, span.startScreenY)
+    val end = Offset(span.endScreenX, span.endScreenY)
+    drawLine(
+        color = haloColor,
+        start = start,
+        end = end,
+        strokeWidth = strokePx + haloPadPx,
+        cap = StrokeCap.Round,
+        pathEffect = dashEffect,
+    )
+    drawLine(
+        color = color,
+        start = start,
+        end = end,
+        strokeWidth = strokePx,
+        cap = StrokeCap.Round,
+        pathEffect = dashEffect,
+    )
+
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val len = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+    if (len > 1e-3f) {
+        val nx = -dy / len * tickHalfPx
+        val ny = dx / len * tickHalfPx
+        val s1 = Offset(start.x - nx, start.y - ny)
+        val s2 = Offset(start.x + nx, start.y + ny)
+        val e1 = Offset(end.x - nx, end.y - ny)
+        val e2 = Offset(end.x + nx, end.y + ny)
+        drawLine(color = haloColor, start = s1, end = s2, strokeWidth = strokePx + haloPadPx, cap = StrokeCap.Round)
+        drawLine(color = color, start = s1, end = s2, strokeWidth = strokePx, cap = StrokeCap.Round)
+        drawLine(color = haloColor, start = e1, end = e2, strokeWidth = strokePx + haloPadPx, cap = StrokeCap.Round)
+        drawLine(color = color, start = e1, end = e2, strokeWidth = strokePx, cap = StrokeCap.Round)
+    }
+}
+
+private fun DrawScope.drawProjectedAvatarSilhouette(
+    silhouette: ProjectedAvatarSilhouette,
+    color: Color,
+    haloColor: Color,
+    strokePx: Float,
+    haloPadPx: Float,
+) {
+    val foot = Offset(silhouette.footScreenX, silhouette.footScreenY)
+    val headTop = Offset(silhouette.headScreenX, silhouette.headScreenY)
+    val shL = Offset(silhouette.shoulderLeftScreenX, silhouette.shoulderLeftScreenY)
+    val shR = Offset(silhouette.shoulderRightScreenX, silhouette.shoulderRightScreenY)
+    val hipL = Offset(silhouette.hipLeftScreenX, silhouette.hipLeftScreenY)
+    val hipR = Offset(silhouette.hipRightScreenX, silhouette.hipRightScreenY)
+    val shoulderMid = Offset((shL.x + shR.x) * 0.5f, (shL.y + shR.y) * 0.5f)
+    val headCenter = Offset((headTop.x + shoulderMid.x) * 0.5f, (headTop.y + shoulderMid.y) * 0.5f)
+    val headRadius = (hypot((headTop.x - shoulderMid.x).toDouble(), (headTop.y - shoulderMid.y).toDouble()).toFloat() * 0.45f)
+        .coerceAtLeast(3f)
+    val footHalfX = (hipR.x - hipL.x) * 0.45f
+    val footHalfY = (hipR.y - hipL.y) * 0.45f
+    val footL = Offset(foot.x - footHalfX, foot.y - footHalfY)
+    val footR = Offset(foot.x + footHalfX, foot.y + footHalfY)
+
+    fun drawStrokedLine(a: Offset, b: Offset) {
+        drawLine(color = haloColor, start = a, end = b, strokeWidth = strokePx + haloPadPx, cap = StrokeCap.Round)
+        drawLine(color = color, start = a, end = b, strokeWidth = strokePx, cap = StrokeCap.Round)
+    }
+
+    // Torso outline (shoulders -> hips)
+    val torso = Path().apply {
+        moveTo(shL.x, shL.y)
+        lineTo(shR.x, shR.y)
+        lineTo(hipR.x, hipR.y)
+        lineTo(hipL.x, hipL.y)
+        close()
+    }
+    drawPath(
+        path = torso,
+        color = haloColor,
+        style = Stroke(width = strokePx + haloPadPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+    drawPath(
+        path = torso,
+        color = color.copy(alpha = 0.22f),
+    )
+    drawPath(
+        path = torso,
+        color = color,
+        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+
+    // Legs & floor baseline
+    drawStrokedLine(hipL, footL)
+    drawStrokedLine(hipR, footR)
+    drawStrokedLine(footL, footR)
+
+    // Head circle
+    drawCircle(
+        color = haloColor,
+        radius = headRadius + haloPadPx * 0.5f,
+        center = headCenter,
+        style = Stroke(width = strokePx + haloPadPx),
+    )
+    drawCircle(
+        color = color.copy(alpha = 0.22f),
+        radius = headRadius,
+        center = headCenter,
+    )
+    drawCircle(
+        color = color,
+        radius = headRadius,
+        center = headCenter,
+        style = Stroke(width = strokePx),
+    )
+
+    // Top clearance cap line at headTop
+    val capHalfX = (shR.x - shL.x) * 0.55f
+    val capHalfY = (shR.y - shL.y) * 0.55f
+    drawStrokedLine(
+        Offset(headTop.x - capHalfX, headTop.y - capHalfY),
+        Offset(headTop.x + capHalfX, headTop.y + capHalfY),
+    )
 }
 
 private fun DrawScope.drawProjectedAxisHandle(

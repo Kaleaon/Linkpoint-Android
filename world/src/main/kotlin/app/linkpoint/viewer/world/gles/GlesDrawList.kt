@@ -1021,6 +1021,34 @@ object GlesDrawListPlanner {
     }
 
     /**
+     * Resolves opaque static-instancing batches for a render pass without per-frame heap
+     * allocations:
+     * - Returns [emptyList] when [instancingEnabled] is `false` or [filteredOpaque] is empty.
+     * - Reuses [sourceBatches] directly when [filteredOpaque] is identical (`===`) to
+     *   [sourceOpaque].
+     * - Otherwise replans batches from [filteredOpaque] into the reusable [scratch] workspace.
+     *
+     * Callers sharing [scratch] across sequential passes must not nest opaque draw calls because
+     * [planOpaqueInstanceBatchesInto] resets [scratch] on each invocation.
+     */
+    internal fun <T> resolveOpaqueInstanceBatchesForPass(
+        sourceOpaque: List<GlesDrawItem<T>>,
+        sourceBatches: List<GlesInstanceBatch<T>>,
+        filteredOpaque: List<GlesDrawItem<T>>,
+        scratch: GlesOpaqueBatchScratch<T>,
+        instancingEnabled: Boolean,
+        maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+    ): List<GlesInstanceBatch<T>> {
+        if (!instancingEnabled || filteredOpaque.isEmpty()) return emptyList()
+        if (filteredOpaque === sourceOpaque) return sourceBatches
+        return planOpaqueInstanceBatchesInto(
+            opaqueItems = filteredOpaque,
+            scratch = scratch,
+            maxInstancesPerBatch = maxInstancesPerBatch,
+        )
+    }
+
+    /**
      * Groups directional sun shadow casters into ES 3.0 static instancing batches of
      * 2..[maxInstancesPerBatch] items for `SHADOW_DEPTH` and `SHADOW_DEPTH_MASKED`.
      * Rigged, silhouette, transparent, animated-UV, and singleton casters stay unbatched.

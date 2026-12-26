@@ -2,8 +2,9 @@ name: Promote Device Baselines
 
 on:
   schedule:
-    # Weekly on Sundays at 08:00 UTC (after macrobenchmark, PSS soak, thermal stability,
-    # baseline profile, and physical device lab refresh runs complete on main).
+    # Weekly on Sundays at 08:00 UTC (after JVM benchmark, macrobenchmark, PSS soak,
+    # thermal stability, baseline profile, physical device lab, and OpenSim
+    # live-latency/workload refresh runs complete on main).
     - cron: '0 8 * * 0'
   workflow_dispatch:
     inputs:
@@ -15,10 +16,16 @@ on:
         options:
           - jvm
           - emulator-macrobenchmark
+          - pss-soak
+          - thermal-stability
           - emulator
           - profile
           - emulator-and-profile
+          - physical-macrobenchmark
+          - physical-instrumentation
           - physical
+          - opensim-live-latency
+          - opensim-workload
           - opensim
           - all
       jvm_benchmark_run_id:
@@ -57,7 +64,7 @@ on:
         default: ''
         type: string
       opensim_workload_run_id:
-        description: 'Optional GitHub Actions run ID for Benchmark Baseline Refresh (OpenSim workload; defaults to latest successful main run)'
+        description: 'Optional GitHub Actions run ID for OpenSim Workload Baseline Refresh (defaults to latest successful main run)'
         required: false
         default: ''
         type: string
@@ -154,22 +161,64 @@ jobs:
 
           if [ "${EVENT_NAME}" = "schedule" ]; then
             SCOPES=()
+            if has_verified_candidate "benchmark-baseline-refresh.yml" "benchmark-baseline-candidate-"; then
+              SCOPES+=("jvm")
+            else
+              echo "::notice::Skipping scheduled 'jvm' promotion: no verified main candidate artifact found."
+            fi
+
             if has_verified_candidate "macrobenchmark-baseline-refresh.yml" "macrobenchmark-baseline-candidate-"; then
               SCOPES+=("emulator-macrobenchmark")
             else
               echo "::notice::Skipping scheduled 'emulator-macrobenchmark' promotion: no verified main candidate artifact found."
             fi
 
-            if has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-"; then
-              SCOPES+=("physical")
+            if has_verified_candidate "pss-soak-baseline-refresh.yml" "pss-soak-baseline-candidate-"; then
+              SCOPES+=("pss-soak")
             else
-              echo "::notice::Skipping scheduled 'physical' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping scheduled 'pss-soak' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "thermal-stability-baseline-refresh.yml" "thermal-stability-baseline-candidate-"; then
+              SCOPES+=("thermal-stability")
+            else
+              echo "::notice::Skipping scheduled 'thermal-stability' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "baseline-profile-refresh.yml" "baseline-profile-candidate-"; then
+              SCOPES+=("profile")
+            else
+              echo "::notice::Skipping scheduled 'profile' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-"; then
+              SCOPES+=("physical-macrobenchmark")
+            else
+              echo "::notice::Skipping scheduled 'physical-macrobenchmark' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "physical-device-lab.yml" "physical-lab-instrumentation-reports-"; then
+              SCOPES+=("physical-instrumentation")
+            else
+              echo "::notice::Skipping scheduled 'physical-instrumentation' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "opensim-live-latency-baseline-refresh.yml" "opensim-live-latency-baseline-candidate-"; then
+              SCOPES+=("opensim-live-latency")
+            else
+              echo "::notice::Skipping scheduled 'opensim-live-latency' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"; then
+              SCOPES+=("opensim-workload")
+            else
+              echo "::notice::Skipping scheduled 'opensim-workload' promotion: no verified main candidate artifact found."
             fi
 
             if [ "${#SCOPES[@]}" -eq 0 ]; then
               echo "scopes=[]" >> "${GITHUB_OUTPUT}"
               echo "has_scopes=false" >> "${GITHUB_OUTPUT}"
-              echo "No verified macrobenchmark candidate artifacts found on main for scheduled promotion." >> "${GITHUB_STEP_SUMMARY}"
+              echo "No verified candidate artifacts found on main for scheduled promotion." >> "${GITHUB_STEP_SUMMARY}"
             else
               SCOPES_JSON="$(printf '%s\n' "${SCOPES[@]}" | jq -R . | jq -cs .)"
               echo "scopes=${SCOPES_JSON}" >> "${GITHUB_OUTPUT}"
@@ -178,7 +227,7 @@ jobs:
           else
             SCOPE="${INPUT_SCOPE}"
             case "${SCOPE}" in
-              jvm|emulator-macrobenchmark|emulator|profile|emulator-and-profile|physical|opensim|all) ;;
+              jvm|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical|opensim-live-latency|opensim-workload|opensim|all) ;;
               *)
                 echo "::error::Invalid promotion scope '${SCOPE}'."
                 exit 1
@@ -361,8 +410,11 @@ jobs:
             download_latest_artifact "macrobenchmark-baseline-refresh.yml" "${MACROBENCHMARK_RUN_ID}" "macrobenchmark-baseline-candidate-" "macrobenchmark"
           fi
 
-          if [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
+          if [ "${SCOPE}" = "pss-soak" ] || [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "pss-soak-baseline-refresh.yml" "${PSS_SOAK_RUN_ID}" "pss-soak-baseline-candidate-" "pss-soak"
+          fi
+
+          if [ "${SCOPE}" = "thermal-stability" ] || [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "thermal-stability-baseline-refresh.yml" "${THERMAL_STABILITY_RUN_ID}" "thermal-stability-baseline-candidate-" "thermal-stability"
           fi
 
@@ -370,7 +422,7 @@ jobs:
             download_latest_artifact "baseline-profile-refresh.yml" "${BASELINE_PROFILE_RUN_ID}" "baseline-profile-candidate-" "baseline-profile"
           fi
 
-          if [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
+          if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
             RESOLVED_PHYSICAL_LAB_RUN_ID="${PHYSICAL_LAB_RUN_ID}"
             if [ -z "${RESOLVED_PHYSICAL_LAB_RUN_ID}" ]; then
               RESOLVED_PHYSICAL_LAB_RUN_ID="$(gh run list \
@@ -382,13 +434,20 @@ jobs:
                 --json databaseId \
                 --jq '.[0].databaseId // ""')"
             fi
-            download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-macrobenchmark-reports-" "physical-macrobenchmark"
-            download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-instrumentation-reports-" "physical-instrumentation"
+            if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
+              download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-macrobenchmark-reports-" "physical-macrobenchmark"
+            fi
+            if [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
+              download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-instrumentation-reports-" "physical-instrumentation"
+            fi
           fi
 
-          if [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
+          if [ "${SCOPE}" = "opensim-live-latency" ] || [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "opensim-live-latency-baseline-refresh.yml" "${OPENSIM_LATENCY_RUN_ID}" "opensim-live-latency-baseline-candidate-" "opensim-live-latency"
-            download_latest_artifact "benchmark-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
+          fi
+
+          if [ "${SCOPE}" = "opensim-workload" ] || [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
+            download_latest_artifact "opensim-workload-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
           fi
 
       - name: Strictly validate candidate artifacts (dry-run)

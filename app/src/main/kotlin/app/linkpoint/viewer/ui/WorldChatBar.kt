@@ -110,6 +110,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -171,26 +172,6 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
-
-/** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
-enum class LocalChatRange(
-    val chatType: Int,
-    val shortLabel: String,
-    val placeholder: String,
-    @param:StringRes val shortLabelRes: Int,
-    @param:StringRes val placeholderRes: Int,
-) {
-    SAY(chatType = 1, shortLabel = "Say", placeholder = "Say in local chat…", shortLabelRes = R.string.enum_local_chat_range_say_short_label, placeholderRes = R.string.enum_local_chat_range_say_placeholder),
-    SHOUT(chatType = 2, shortLabel = "Shout", placeholder = "Shout in local chat…", shortLabelRes = R.string.enum_local_chat_range_shout_short_label, placeholderRes = R.string.enum_local_chat_range_shout_placeholder),
-    WHISPER(chatType = 0, shortLabel = "Whisper", placeholder = "Whisper in local chat…", shortLabelRes = R.string.enum_local_chat_range_whisper_short_label, placeholderRes = R.string.enum_local_chat_range_whisper_placeholder),
-    ;
-
-    fun next(): LocalChatRange = when (this) {
-        SAY -> SHOUT
-        SHOUT -> WHISPER
-        WHISPER -> SAY
-    }
-}
 
 /**
  * Parses a raw 3D local chat bar string into a simulator-ready message, chat type, and channel.
@@ -2189,6 +2170,7 @@ fun WorldChatBar(
                         .artDecoSteppedFrame(
                             fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
                             isFocused = inputFocused,
+                            surfaceBackground = chatBarSurfaceConfig.containerColor,
                         )
 
                 WorldChatBarChromeStyle.STANDARD -> Modifier.fillMaxWidth()
@@ -2481,61 +2463,85 @@ fun WorldChatBar(
                 }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val effectiveCompactLayout = compactLayout || maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
+                    val density = LocalDensity.current
+                    val textMeasurer = rememberTextMeasurer()
+                    val baseTextStyle = LocalTextStyle.current
+                    val rangeTextStyle = baseTextStyle.merge(
+                        MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    val channelTextStyle = baseTextStyle.merge(
+                        MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    )
+                    val rangeTextWidthDp = remember(rangeLabel, rangeTextStyle, density) {
+                        with(density) {
+                            textMeasurer.measure(
+                                text = rangeLabel,
+                                style = rangeTextStyle,
+                                maxLines = 1,
+                                softWrap = false,
+                            ).size.width.toDp()
+                        }
+                    }
+                    val channelTextWidthDp = remember(activeChannelLabel, channelTextStyle, density) {
+                        with(density) {
+                            textMeasurer.measure(
+                                text = activeChannelLabel,
+                                style = channelTextStyle,
+                                maxLines = 1,
+                                softWrap = false,
+                            ).size.width.toDp()
+                        }
+                    }
+                    val promptPrefixStyle = baseTextStyle.merge(
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = look.monoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                    val promptChromeWidth = if (look.isCommandPromptChrome) {
+                        val promptGlyphWidthDp = remember(promptPrefixStyle, density) {
+                            with(density) {
+                                textMeasurer.measure(
+                                    text = ">",
+                                    style = promptPrefixStyle,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                ).size.width.toDp()
+                            }
+                        }
+                        promptGlyphWidthDp + look.densityTokens.compactSpacing
+                    } else {
+                        0.dp
+                    }
+                    val retroInputWellChromeWidth = if (look.retroControlBevel.enabled) {
+                        WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH
+                    } else {
+                        0.dp
+                    }
+                    val extraInputChromeWidth = promptChromeWidth + retroInputWellChromeWidth
+                    val nonCompactButtonCount = computeNonCompactChatBarButtonCount(
+                        speechRecognitionAvailable = speechRecognitionAvailable,
+                        showHistoryRecallTrigger = showHistoryRecallTrigger,
+                    )
+                    val nonCompactRangeButtonWidth = maxOf(
+                        resolvedTargetSize,
+                        rangeTextWidthDp + (LocalLinkpointDensity.current.textButtonHorizontalPadding * 2) + 4.dp,
+                    )
+                    val nonCompactInlineChromeWidth = (channelTextWidthDp + 10.dp) +
+                        look.densityTokens.compactSpacing +
+                        extraInputChromeWidth
+                    val effectiveCompactLayout = compactLayout || shouldUseCompactChatBarForWidthBudget(
+                        availableWidth = maxWidth,
+                        targetSize = resolvedTargetSize,
+                        buttonCount = nonCompactButtonCount,
+                        rangeButtonWidth = nonCompactRangeButtonWidth,
+                        outerHorizontalPadding = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
+                        itemSpacing = look.densityTokens.microSpacing,
+                        inputRowHorizontalPadding = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
+                        inlineChromeWidth = nonCompactInlineChromeWidth,
+                    )
                     if (effectiveCompactLayout) {
                         val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
-                        val density = LocalDensity.current
-                        val textMeasurer = rememberTextMeasurer()
-                        val baseTextStyle = LocalTextStyle.current
-                        val rangeTextStyle = baseTextStyle.merge(
-                            MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                        val channelTextStyle = baseTextStyle.merge(
-                            MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        )
-                        val rangeTextWidthDp = remember(rangeLabel, rangeTextStyle, density) {
-                            with(density) {
-                                textMeasurer.measure(
-                                    text = rangeLabel,
-                                    style = rangeTextStyle,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                ).size.width.toDp()
-                            }
-                        }
-                        val channelTextWidthDp = remember(activeChannelLabel, channelTextStyle, density) {
-                            with(density) {
-                                textMeasurer.measure(
-                                    text = activeChannelLabel,
-                                    style = channelTextStyle,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                ).size.width.toDp()
-                            }
-                        }
-                        val promptPrefixStyle = baseTextStyle.merge(
-                            MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = look.monoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        )
-                        val promptChromeWidth = if (look.isCommandPromptChrome) {
-                            val promptGlyphWidthDp = remember(promptPrefixStyle, density) {
-                                with(density) {
-                                    textMeasurer.measure(
-                                        text = ">",
-                                        style = promptPrefixStyle,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    ).size.width.toDp()
-                                }
-                            }
-                            promptGlyphWidthDp + look.densityTokens.compactSpacing
-                        } else {
-                            0.dp
-                        }
-                        val retroInputWellChromeWidth = if (look.retroControlBevel.enabled) 12.dp else 0.dp
-                        val extraInputChromeWidth = promptChromeWidth + retroInputWellChromeWidth
                         val compactChipHorizontalPadding = 4.dp
                         val stackedChipWidth = maxOf(
                             resolvedTargetSize,
@@ -3297,12 +3303,21 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
+            val basePillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
                 pack = pack,
                 look = look,
                 ageFromNewest = ageFromNewest,
             )
-            val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
+            val pillContainerColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                resolveNearbyChatToastGlossContainerColor(
+                    containerColor = look.panelSurface.copy(alpha = basePillContainerAlpha),
+                    colorScheme = cs,
+                    extra = lp,
+                )
+            } else {
+                look.panelSurface.copy(alpha = basePillContainerAlpha)
+            }
+            val pillContainerAlpha = pillContainerColor.alpha
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
                 pack = pack,
                 look = look,
@@ -3399,6 +3414,7 @@ private fun NearbyChatOverlayStrip(
                             stepInnerLength = 3.5.dp,
                             stepInset = 2.dp,
                             isFocused = false,
+                            surfaceBackground = look.panelSurface,
                         )
 
                     NearbyChatToastChromeStyle.STANDARD -> Modifier
@@ -3531,6 +3547,7 @@ private fun WorldChatMiniFeed(
             Modifier.artDecoSteppedFrame(
                 fallbackAccent = look.inputUnfocusedBorder,
                 isFocused = false,
+                surfaceBackground = containerColor,
             )
         }
 

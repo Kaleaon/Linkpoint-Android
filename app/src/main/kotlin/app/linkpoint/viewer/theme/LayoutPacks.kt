@@ -91,15 +91,6 @@ enum class DensityProfile(val label: String, @param:StringRes val labelRes: Int)
 }
 
 /**
- * Motion curve profile from linkpoint-design `android-canonical-tokens.schema.v4.json`.
- */
-enum class MotionProfile(val label: String, @param:StringRes val labelRes: Int) {
-    REDUCED("Reduced", labelRes = R.string.enum_motion_profile_reduced),
-    STANDARD("Standard", labelRes = R.string.enum_motion_profile_standard),
-    EXPRESSIVE("Expressive", labelRes = R.string.enum_motion_profile_expressive),
-}
-
-/**
  * Explicit four-corner navigation indicator radius contract from linkpoint-design schema v4
  * (`navIndicatorRadiusDp`), preserving asymmetric indicators such as LCARS (`0, 999, 999, 0`).
  */
@@ -1195,6 +1186,27 @@ object LayoutPacks {
             layoutKey = PIP_BOY.key,
             paletteKey = "pipboy_amber",
             labelRes = R.string.settings_theme_combo_mojave_amber_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_vault_blue",
+            label = "Vault Blue",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_blue",
+            labelRes = R.string.settings_theme_combo_pipboy_vault_blue_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_monochrome",
+            label = "Monochrome",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_white",
+            labelRes = R.string.settings_theme_combo_pipboy_monochrome_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_field_manual",
+            label = "Field Manual",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_manual",
+            labelRes = R.string.settings_theme_combo_pipboy_field_manual_label,
         ),
         FeaturedDesignCombo(
             id = "metro_zune_hd",
