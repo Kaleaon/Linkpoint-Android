@@ -2875,6 +2875,7 @@
     <string name="world_command_palette_category_routines">الإجراءات</string>
     <string name="world_command_palette_category_settings">الإعدادات</string>
     <string name="world_command_palette_category_social">اجتماعي</string>
+    <string name="world_command_palette_chip_cd">فتح لوحة الأوامر</string>
     <string name="world_command_palette_chip_label">الأوامر</string>
     <string name="world_command_palette_clear_cd">مسح البحث</string>
     <string name="world_command_palette_confirm_title">التأكيد مطلوب: %1$s</string>

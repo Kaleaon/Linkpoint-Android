@@ -2581,6 +2581,7 @@
     <string name="world_command_palette_category_routines">Rotinas</string>
     <string name="world_command_palette_category_settings">Configurações</string>
     <string name="world_command_palette_category_social">Social</string>
+    <string name="world_command_palette_chip_cd">Abrir paleta de comandos</string>
     <string name="world_command_palette_chip_label">Comandos</string>
     <string name="world_command_palette_clear_cd">Limpar busca</string>
     <string name="world_command_palette_confirm_title">Confirmação necessária: %1$s</string>

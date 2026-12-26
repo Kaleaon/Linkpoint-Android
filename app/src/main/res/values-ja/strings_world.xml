@@ -2385,6 +2385,7 @@
     <string name="world_command_palette_category_routines">ルーティン</string>
     <string name="world_command_palette_category_settings">設定</string>
     <string name="world_command_palette_category_social">ソーシャル</string>
+    <string name="world_command_palette_chip_cd">コマンドパレットを開く</string>
     <string name="world_command_palette_chip_label">コマンド</string>
     <string name="world_command_palette_clear_cd">検索をクリア</string>
     <string name="world_command_palette_confirm_title">確認が必要: %1$s</string>
