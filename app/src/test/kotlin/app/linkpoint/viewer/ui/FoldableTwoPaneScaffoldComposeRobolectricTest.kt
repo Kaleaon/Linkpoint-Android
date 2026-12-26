@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
@@ -1904,5 +1905,54 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertEquals(390f, restoredSpacer.top.value, 1f)
         assertEquals(410f, restoredSpacer.bottom.value, 1f)
         assertEquals(0, primaryDisposals)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopPersistentRadarMapPaneHorizontalBothEnablesVerticalScrollOnShortMapSection() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tabletop_scroll_primary"))
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val radarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
+        val mapNode = composeRule.onNodeWithTag("persistent_pane_map_section")
+        val mapBounds = mapNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected horizontal BOTH layout in tabletop lower pane (radarRight=${radarBounds.right}, mapLeft=${mapBounds.left})",
+            mapBounds.left >= radarBounds.right - 2.dp,
+        )
+        assertTrue(
+            "Expected short tabletop horizontal BOTH map section (< 360dp) to enable verticalScroll",
+            SemanticsProperties.VerticalScrollAxisRange in mapNode.fetchSemanticsNode().config,
+        )
     }
 }
