@@ -47,6 +47,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CustomTheme
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
@@ -135,6 +136,10 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     private fun runMatrixAcrossAll23CanonicalScreens(config: FormFactorMatrixConfig) {
+        assertTrue(
+            "Matrix config '${config.name}' must be registered in FULL_CATALOG_MATRIX_CONFIG_NAMES",
+            config.name in FULL_CATALOG_MATRIX_CONFIG_NAMES,
+        )
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
         assertTrue(
@@ -578,6 +583,72 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 useSplitHost = true,
                 useShellChrome = true,
                 palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpDensityCompactAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_density_compact",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                densityProfile = DensityProfile.COMPACT,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpDensityCompactAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_density_compact",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                densityProfile = DensityProfile.COMPACT,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpFontScale150PercentAll23CanonicalScreensRespectHingeAndSplitHost() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_font_scale_1.5x",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTabletop600dpFontScale150PercentAll23CanonicalScreensRespectHorizontalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_600dp_font_scale_1.5x",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -2931,8 +3002,12 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         )
     }
 
-    private companion object {
-        val KNOWN_MATRIX_CONFIG_NAMES = setOf(
+    companion object {
+        /**
+         * Config names executed across all 45 screens in [CatalogScreenRegistry.ALL_ENTRIES]
+         * by [CatalogFormFactorMatrixComposeRobolectricTest].
+         */
+        val FULL_CATALOG_MATRIX_CONFIG_NAMES: Set<String> = setOf(
             "flip_phone_sc3218_320dp",
             "flip_phone_sc3218_320dp_shell_chrome",
             "flip_phone_sc3218_320dp_shell_chrome_keypad",
@@ -2942,13 +3017,17 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_shell_chrome",
             "compact_phone_360dp_shell_chrome_font_scale_1.5x",
             "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+            "compact_phone_360dp_density_compact",
             "tablet_1024dp_shell_chrome_wide_split",
+            "tablet_1024dp_density_compact",
             "compact_phone_360dp_shell_chrome_lcars_compact",
             "tablet_1024dp_shell_chrome_terminal_standard",
             "foldable_book_600dp",
+            "foldable_book_600dp_font_scale_1.5x",
             "foldable_book_600dp_orbital_hud",
             "foldable_book_600dp_polished_glass",
             "foldable_tabletop_600dp",
+            "foldable_tabletop_600dp_font_scale_1.5x",
             "foldable_tabletop_600dp_collapsed",
             "foldable_tabletop_840dp",
             "foldable_tabletop_840dp_orbital_hud",
@@ -2975,7 +3054,12 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
             "compact_phone_360dp_shell_chrome_ime_open",
-        ) + VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES +
-            OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
+        )
+
+        private val KNOWN_MATRIX_CONFIG_NAMES: Set<String> by lazy {
+            FULL_CATALOG_MATRIX_CONFIG_NAMES +
+                VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES +
+                OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
+        }
     }
 }
