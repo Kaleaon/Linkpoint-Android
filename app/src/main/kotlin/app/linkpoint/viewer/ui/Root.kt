@@ -5016,12 +5016,26 @@ private fun LcarsSplitFrameShell(
         val containerWidth = if (maxWidth != Dp.Infinity && maxWidth > 0.dp) maxWidth else fallbackWindowWidth
         val containerHeight = if (maxHeight != Dp.Infinity && maxHeight > 0.dp) maxHeight else fallbackWindowHeight
         val lcarsViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: containerWidth
+        val frameHorizontalPadding = if (isWorldMode) {
+            lcars.worldHeaderHorizontalPadding
+        } else {
+            lcars.headerHorizontalPadding
+        }
         val spineWidth = rememberAdaptiveRailWidth(
             resolvePackRailBaseWidthForViewport(
                 packGeometry = packGeometry,
                 viewportWidthDp = lcarsViewportWidth,
                 preferSlimWorldRail = isWorldMode,
             ),
+            maxWidth = if (isWorldMode) {
+                resolveLcarsWorldMaxRailWidth(
+                    lcarsViewportWidth = lcarsViewportWidth,
+                    railGap = panelGap,
+                    frameHorizontalPadding = frameHorizontalPadding,
+                )
+            } else {
+                SHELL_ADAPTIVE_RAIL_MAX_WIDTH
+            },
         )
         val navShape = look.navIndicatorShape
         val spacingUnit = layout.spacingUnit
@@ -5030,19 +5044,27 @@ private fun LcarsSplitFrameShell(
         val compactPolicy = rememberShellCompactHeightPolicy(state)
         val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
-        val frameHorizontalPadding = if (isWorldMode) {
-            lcars.worldHeaderHorizontalPadding
-        } else {
-            lcars.headerHorizontalPadding
-        }
-        val worldTopBarHeight = packGeometry.toolbarHeightDp.dp + if (compactPolicy.isCompactHeight) {
-            0.dp
-        } else {
-            panelGap / 2
-        }
-        val worldBottomBarHeight = maxOf(
-            dockBarHeight,
-            SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + (LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING * 2),
+        val effectiveFontScale = currentEffectiveFontScale()
+        val titleSmallLineHeightSp = MaterialTheme.typography.titleSmall.lineHeight
+            .takeIf { it.isSp }
+            ?.value
+            ?: LCARS_WORLD_TOP_BAR_DEFAULT_LINE_HEIGHT_SP
+        val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
+            .takeIf { it.isSp }
+            ?.value
+            ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
+        val worldTopBarHeight = resolveLcarsWorldTopBarHeight(
+            toolbarHeight = packGeometry.toolbarHeightDp.dp,
+            panelGap = panelGap,
+            isCompactHeight = compactPolicy.isCompactHeight,
+            effectiveFontScale = effectiveFontScale,
+            titleSmallLineHeightSp = titleSmallLineHeightSp,
+        )
+        val worldBottomBarHeight = resolveLcarsWorldBottomBarHeight(
+            dockBarHeight = dockBarHeight,
+            tabVerticalPadding = LocalLinkpointDensity.current.microSpacing,
+            effectiveFontScale = effectiveFontScale,
+            labelSmallLineHeightSp = labelSmallLineHeightSp,
         )
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
