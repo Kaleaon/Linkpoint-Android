@@ -2227,6 +2227,52 @@ class AttachmentStateReconcilerTest {
     }
 
     @Test
+    fun `planBatchAttach honors forceRezTargetIds for live-scene items while deduplicating`() {
+        val reconciler = AttachmentStateReconciler()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 100L
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+
+        val movedItemId = UUID.randomUUID()
+        val untouchedWornId = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = movedItemId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 2,
+                attachItemId = untouchedWornId,
+            ),
+        )
+
+        data class Candidate(val linkId: UUID, val targetId: UUID)
+        val firstMoved = Candidate(UUID.randomUUID(), movedItemId)
+        val duplicateMoved = Candidate(UUID.randomUUID(), movedItemId)
+        val untouched = Candidate(UUID.randomUUID(), untouchedWornId)
+
+        val plan = reconciler.planBatchAttach(
+            candidates = listOf(firstMoved, duplicateMoved, untouched),
+            scene = scene,
+            selfId = selfId,
+            targetIdOf = { it.targetId },
+            forceRezTargetIds = setOf(movedItemId),
+        )
+
+        assertEquals(listOf(firstMoved), plan.itemsToRez)
+        assertEquals(listOf(untouched), plan.alreadyWornItems)
+    }
+
+    @Test
     fun `recordBatchPendingAttach skips pendingUnknownPointItemIds for items with known tracker or live scene points`() {
         val reconciler = AttachmentStateReconciler()
         val scene = SceneStore()

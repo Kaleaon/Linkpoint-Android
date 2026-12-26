@@ -135,6 +135,7 @@ internal data class StudioBaseRenderProfile(
     val ssaoEnabled: Boolean,
     val ssaoResolution: Float,
     val ssaoQuality: FilamentQualityLevel,
+    val screenSpaceRefractionEnabled: Boolean,
     val capTo30Fps: Boolean,
     val antiAliasingEnabled: Boolean,
     val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
@@ -163,7 +164,8 @@ internal fun resolveStudioBaseRenderProfile(
         gameMode = gameMode,
         dynamicResolutionSupported = postProcessingSupported,
     )
-    val reducedQuality = isConstrained || effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED
+    val thermalThrottled = thermalTier == ThermalHeadroomTier.THROTTLED
+    val reducedQuality = isConstrained || effectiveBatteryEco || thermalThrottled
     val highEndNormalThermal = deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE
     val anisotropyLevel = if (!postProcessingSupported || reducedQuality) {
         WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
@@ -192,6 +194,14 @@ internal fun resolveStudioBaseRenderProfile(
         highEndNormalThermal -> FilamentQualityLevel.HIGH
         else -> FilamentQualityLevel.MEDIUM
     }
+    val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = deviceTier,
+        batterySaverEnabled = effectiveBatteryEco,
+        thermalThrottling = thermalThrottled,
+        conserveMode = false,
+        hasRefractiveMaterials = true,
+    )
     val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
         deviceTier = deviceTier,
         postProcessingSupported = postProcessingSupported,
@@ -205,6 +215,7 @@ internal fun resolveStudioBaseRenderProfile(
         ssaoEnabled = ssaoEnabled,
         ssaoResolution = ssaoResolution,
         ssaoQuality = ssaoQuality,
+        screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
         capTo30Fps = reducedQuality,
         antiAliasingEnabled = postProcessingSupported && !reducedQuality,
         resolutionProfile = resolutionProfile,

@@ -75,6 +75,23 @@ object XmlSupport {
         return out
     }
 
+    internal fun decodeXmlBytes(data: ByteArray): String {
+        if (data.size >= 2) {
+            val b0 = data[0].toInt() and 0xFF
+            val b1 = data[1].toInt() and 0xFF
+            if (b0 == 0xFF && b1 == 0xFE) return String(data, 2, data.size - 2, Charsets.UTF_16LE)
+            if (b0 == 0xFE && b1 == 0xFF) return String(data, 2, data.size - 2, Charsets.UTF_16BE)
+        }
+        if (data.size >= 3 &&
+            (data[0].toInt() and 0xFF) == 0xEF &&
+            (data[1].toInt() and 0xFF) == 0xBB &&
+            (data[2].toInt() and 0xFF) == 0xBF
+        ) {
+            return String(data, 3, data.size - 3, Charsets.UTF_8)
+        }
+        return String(data, Charsets.UTF_8)
+    }
+
     fun escapeXml(text: String, escapeQuotes: Boolean = false): String = buildString(text.length) {
         for (c in text) {
             when (c) {

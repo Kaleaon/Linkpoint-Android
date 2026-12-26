@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -813,7 +814,6 @@ internal fun OfflineBuildStudioScreen(
         state.gridSettings,
         state.editLinkedEnabled,
         state.multiSelectEnabled,
-        state.revision,
         isGizmoLocked,
         gizmoMode,
         uiDensity,
@@ -854,6 +854,9 @@ internal fun OfflineBuildStudioScreen(
                     isFinal = isFinal,
                     beforePositions = beforePositions,
                 )
+            },
+            onBuildTransformCancel = {
+                state.onGizmoTransformCancelled()
             },
             onMeasurePinDrag = { pin, worldPoint, _ ->
                 when (pin) {
@@ -2343,6 +2346,38 @@ internal fun OfflineBuildStudioScreen(
                             posSizeDecimals = posSizeDecimals,
                             rotDecimals = rotDecimals,
                         )
+                    }
+                    LaunchedEffect(
+                        state,
+                        selectedPrim.localId,
+                        offlineTransformFields,
+                        posSizeDecimals,
+                        rotDecimals,
+                    ) {
+                        snapshotFlow { state.liveTransformVersion }
+                            .drop(1)
+                            .collect {
+                                val livePrim = state.scene.get(selectedPrim.localId) ?: return@collect
+                                offlineTransformFields.applySnapshot(
+                                    snapshot = BuildObjectSnapshot(
+                                        position = livePrim.position,
+                                        rotationEulerDeg = livePrim.rotation.toEulerDegrees(),
+                                        scale = livePrim.scale,
+                                        params = livePrim.params,
+                                        texture = BuildTextureSnapshot.from(livePrim.textures),
+                                        features = BuildFeaturesSnapshot.from(livePrim),
+                                        flags = BuildObjectFlagsSnapshot.fromUpdateFlags(livePrim.updateFlags),
+                                        sale = BuildSaleSnapshot(
+                                            saleType = 0,
+                                            salePrice = 0,
+                                        ),
+                                        kind = BuildEditKind.TRANSFORM,
+                                        sculpt = livePrim.sculpt,
+                                    ),
+                                    posSizeDecimals = posSizeDecimals,
+                                    rotDecimals = rotDecimals,
+                                )
+                            }
                     }
                     val offlineExtendedFields = remember(selectedPrim.localId, state.revision) {
                         createBuildStudioExtendedFields(

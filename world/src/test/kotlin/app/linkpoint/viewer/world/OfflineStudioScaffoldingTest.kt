@@ -312,6 +312,7 @@ class OfflineStudioScaffoldingTest {
         assertTrue(highEndBase.ssaoEnabled)
         assertEquals(1.0f, highEndBase.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.HIGH, highEndBase.ssaoQuality)
+        assertTrue(highEndBase.screenSpaceRefractionEnabled)
 
         // dynamicResolutionEnabled directly gates resolution scaling on STANDARD/NORMAL.
         val dynOff = resolveStudioBaseRenderProfile(
@@ -342,6 +343,10 @@ class OfflineStudioScaffoldingTest {
         assertTrue(dressingRoomPreThrottle.resolutionProfile.enabled)
         assertEquals(buildStudioPreThrottle.anisotropyLevel, dressingRoomPreThrottle.anisotropyLevel, 0.001f)
         assertEquals(buildStudioPreThrottle.shadowMapSize, dressingRoomPreThrottle.shadowMapSize)
+        assertEquals(
+            buildStudioPreThrottle.screenSpaceRefractionEnabled,
+            dressingRoomPreThrottle.screenSpaceRefractionEnabled,
+        )
 
         // AR Spatial Inspector caps shadowMapSize to RenderTierPolicy.maxShadowMapSize and carries AR-only fields.
         val arHighEnd = resolveArSpatialInspectorRenderProfile(
@@ -356,7 +361,7 @@ class OfflineStudioScaffoldingTest {
         assertEquals(highEndPolicy.allowScreenSpaceRefraction, arHighEnd.screenSpaceRefractionEnabled)
         assertEquals(highEndPolicy.allowLitBlend, arHighEnd.allowLitBlend)
 
-        // Throttled disables shadows, SSAO, AA, and caps to 30fps.
+        // Throttled disables shadows, SSAO, AA, screen-space refraction, and caps to 30fps.
         val throttledBase = resolveStudioBaseRenderProfile(
             deviceTier = DeviceTier.HIGH_END,
             postProcessingSupported = true,
@@ -370,6 +375,7 @@ class OfflineStudioScaffoldingTest {
         assertEquals(0, throttledBase.shadowMapSize)
         assertFalse(throttledBase.ssaoEnabled)
         assertEquals(FilamentQualityLevel.LOW, throttledBase.ssaoQuality)
+        assertFalse(throttledBase.screenSpaceRefractionEnabled)
         assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, throttledBase.anisotropyLevel, 0.001f)
     }
 }

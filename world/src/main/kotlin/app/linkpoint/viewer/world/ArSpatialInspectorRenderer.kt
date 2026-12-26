@@ -144,15 +144,12 @@ internal fun resolveArSpatialInspectorRenderProfile(
     } else {
         0
     }
-    val screenSpaceRefractionEnabled = postProcessingSupported &&
-        tierPolicy.allowScreenSpaceRefraction &&
-        !base.reducedQuality
     return ArSpatialInspectorRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = base.capTo30Fps,
         antiAliasingEnabled = base.antiAliasingEnabled,
         dithering = base.dithering,
-        screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
+        screenSpaceRefractionEnabled = base.screenSpaceRefractionEnabled,
         allowLitBlend = tierPolicy.allowLitBlend,
         resolutionProfile = base.resolutionProfile,
         anisotropyLevel = base.anisotropyLevel,

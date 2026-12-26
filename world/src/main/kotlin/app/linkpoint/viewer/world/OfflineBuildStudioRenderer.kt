@@ -41,7 +41,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -534,6 +533,7 @@ internal data class BuildStudioRenderProfile(
     val ssaoEnabled: Boolean = false,
     val ssaoResolution: Float = 0.5f,
     val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val screenSpaceRefractionEnabled: Boolean = false,
     val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
     val dithering: FilamentDithering = FilamentDithering.NONE,
 )
@@ -567,6 +567,7 @@ internal fun resolveBuildStudioRenderProfile(
         ssaoEnabled = base.ssaoEnabled,
         ssaoResolution = base.ssaoResolution,
         ssaoQuality = base.ssaoQuality,
+        screenSpaceRefractionEnabled = base.screenSpaceRefractionEnabled,
         hdrColorBufferQuality = base.hdrColorBufferQuality,
         dithering = base.dithering,
     )
@@ -1432,7 +1433,7 @@ class OfflineBuildStudioSession(
         scene = scene,
         ownLocalIdProvider = { null },
         clockMs = clockMs,
-        networkThrottleMs = 0L,
+        networkThrottleMs = ViewportGizmoController.DEFAULT_NETWORK_THROTTLE_MS,
     )
 
     val gizmoState: StateFlow<ProjectedGizmoState>
@@ -1467,6 +1468,9 @@ class OfflineBuildStudioSession(
                 },
                 onHapticEvent = { haptic ->
                     externalGizmoCallbacks.onHapticEvent(haptic)
+                },
+                onBuildTransformCancel = {
+                    externalGizmoCallbacks.onBuildTransformCancel()
                 },
             ),
         )
@@ -1897,7 +1901,7 @@ class OfflineBuildStudioRenderer(
             this.scene = this@OfflineBuildStudioRenderer.scene
             this.camera = this@OfflineBuildStudioRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
-            isScreenSpaceRefractionEnabled = postProcessingSupported
+            isScreenSpaceRefractionEnabled = initialRenderProfile.screenSpaceRefractionEnabled
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -2009,6 +2013,9 @@ class OfflineBuildStudioRenderer(
                 },
                 onHapticEvent = { haptic ->
                     callbacks?.onHapticEvent?.invoke(haptic)
+                },
+                onBuildTransformCancel = {
+                    callbacks?.onBuildTransformCancel?.invoke()
                 },
             ),
         )
@@ -2281,6 +2288,7 @@ class OfflineBuildStudioRenderer(
 
     private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
         val activeView = view ?: return
+        activeView.isScreenSpaceRefractionEnabled = profile.screenSpaceRefractionEnabled
         activeView.antiAliasing = if (profile.antiAliasingEnabled) {
             View.AntiAliasing.FXAA
         } else {
@@ -2329,10 +2337,17 @@ class OfflineBuildStudioRenderer(
             thermalTier = powerState.thermalTier,
             gameMode = powerState.gameMode,
         )
-        if (!profileDirty && nextProfile == appliedRenderProfile) return
+        val previousProfile = appliedRenderProfile
+        if (!profileDirty && nextProfile == previousProfile) return
         profileDirty = false
         appliedRenderProfile = nextProfile
         applyRenderProfileToView(nextProfile)
+        if (
+            previousProfile != null &&
+            previousProfile.screenSpaceRefractionEnabled != nextProfile.screenSpaceRefractionEnabled
+        ) {
+            markSceneGeometryDirty()
+        }
     }
 
     private fun syncVSyncAndDisplayInfo() {
@@ -2738,8 +2753,7 @@ class OfflineBuildStudioRenderer(
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
                     pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
                     transmissionFactor = pbr?.transmissionFactor ?: 0f,
-                    allowLitRefraction = postProcessingSupported &&
-                        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+                    allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
                         mats.primLitRefract != null,
                     isUnlit = pbr?.unlit == true,
                     legacyAlphaMode = resolvedMaterial.legacyAlphaMode,

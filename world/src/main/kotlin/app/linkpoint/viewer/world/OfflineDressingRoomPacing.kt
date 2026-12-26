@@ -29,6 +29,7 @@ data class DressingRoomRenderProfile(
     val ssaoEnabled: Boolean = false,
     val ssaoResolution: Float = 0.5f,
     val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val screenSpaceRefractionEnabled: Boolean = false,
     val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
     val dithering: FilamentDithering = FilamentDithering.NONE,
 )
@@ -59,6 +60,7 @@ fun resolveDressingRoomRenderProfile(
         ssaoEnabled = base.ssaoEnabled,
         ssaoResolution = base.ssaoResolution,
         ssaoQuality = base.ssaoQuality,
+        screenSpaceRefractionEnabled = base.screenSpaceRefractionEnabled,
         hdrColorBufferQuality = base.hdrColorBufferQuality,
         dithering = base.dithering,
     )
