@@ -83,7 +83,10 @@ class TerrainBufferReuseTest {
         assertTrue(filamentSrc.contains("rm.setAxisAlignedBoundingBox(ri, updatedBounds)"))
         assertTrue(filamentSrc.contains("compositionUploadBuffers.clear()"))
 
-        val glesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val glesSrc =
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt") +
+                "\n" +
+                readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTerrainAndWeatherPasses.kt")
         assertTrue(glesSrc.contains("TerrainRebuildThrottle()"))
         assertTrue(glesSrc.contains("dynamicUsage = true"))
         assertTrue(glesSrc.contains("GlesGeometryBuilder.updateStaticVertices("))
