@@ -3236,7 +3236,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 )
                 .heightIn(min = itemHeight)
                 .widthIn(min = 56.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp)),
         ) {
             ShellVerticalRailItemColumn(
                 isCompressed = true,
