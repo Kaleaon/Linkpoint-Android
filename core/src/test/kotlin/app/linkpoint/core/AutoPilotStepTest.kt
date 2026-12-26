@@ -80,7 +80,10 @@ class AutoPilotStepTest {
         return s to sc
     }
 
-    private suspend fun connectSessionWithEventQueue(sim: FakeSim): Triple<ViewerSession, CoroutineScope, ScriptedEventQueue> {
+    private suspend fun connectSessionWithEventQueue(
+        sim: FakeSim,
+        monotonicClock: () -> Long = System::currentTimeMillis,
+    ): Triple<ViewerSession, CoroutineScope, ScriptedEventQueue> {
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val eq = ScriptedEventQueue()
         val http = FakeHttp { url, _ ->
@@ -95,7 +98,7 @@ class AutoPilotStepTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val s = createTestViewerSession(http, sc)
+        val s = createTestViewerSession(http, sc, monotonicClock = monotonicClock)
         s.connect(
             LoginResult(
                 agentId = sim.agent.toString(),
@@ -1456,6 +1459,249 @@ class AutoPilotStepTest {
                 assertTrue(s.autoPilot.value is AutoPilotState.Following)
                 assertTrue(s.startAutoPilotTo(145f, 128f, z = 25f, label = "Plaza"))
                 assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun followingRecoversFlightAfterLandingAndLaterTakeoff() = runBlocking {
+        FakeSim().use { sim ->
+            val nowMs = java.util.concurrent.atomic.AtomicLong(20_000L)
+            val (s, sc) = connectSession(sim, monotonicClock = nowMs::get)
+            try {
+                val friendId = UUID.randomUUID()
+                fun putFriend(pos: Vec3) {
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 950L,
+                            fullId = friendId,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            position = pos,
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                }
+
+                // Case 1: Normal arrival landing within AUTOPILOT_ARRIVAL_Z_TOLERANCE does not suppress flight.
+                s.setAgentPositionForTest(Vec3(128f, 128f, 45f))
+                putFriend(Vec3(130f, 128f, 45f))
+                assertTrue(s.startFollowAvatar(friendId, "Flying Friend"))
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+
+                // Friend lands on the ground and follower descends within vertical tolerance.
+                putFriend(Vec3(130f, 128f, 25f))
+                s.setAgentPositionForTest(Vec3(128f, 128f, 26f))
+                nowMs.addAndGet(4_000L)
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                assertFalse("Simulator landing must ground follower", s.isFlying.value)
+                assertNull(
+                    "Normal arrival landing within Z tolerance must not latch flight suppression",
+                    s.autoPilotFlightSuppression,
+                )
+
+                // Friend climbs beyond AUTOPILOT_ARRIVAL_Z_TOLERANCE -> follower takes off automatically.
+                putFriend(Vec3(130f, 128f, 40f))
+                nowMs.addAndGet(100L)
+                s.stepAutoPilot()
+                assertTrue("Following must remain active", s.autoPilot.value is AutoPilotState.Following)
+                assertTrue("Follower must recover flight when friend climbs", s.isFlying.value)
+                assertTrue("AgentControl.FLY must be set on takeoff recovery", s.flightStateSnapshotForTest().third)
+                assertEquals(1, s.locomotion.value.up)
+
+                // Case 2: Unexpected forced landing while friend is airborne suppresses until friend shifts after cooldown.
+                s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
+                nowMs.addAndGet(4_000L)
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                assertFalse(s.isFlying.value)
+                assertEquals(
+                    AutoPilotFlightSuppressionReason.SIM_FORCED_LANDING,
+                    s.autoPilotFlightSuppression?.reason,
+                )
+
+                // While friend remains stationary at the same airborne coordinates, do not re-engage FLY.
+                nowMs.addAndGet(ViewerSession.AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
+                s.stepAutoPilot()
+                assertFalse("Static airborne friend must stay suppressed after forced landing", s.isFlying.value)
+                assertFalse(s.flightStateSnapshotForTest().third)
+
+                // Once friend climbs further after cooldown, suppression clears and flight resumes.
+                putFriend(Vec3(130f, 128f, 46f))
+                nowMs.addAndGet(100L)
+                s.stepAutoPilot()
+                assertNull("Target shift after cooldown must clear flight suppression", s.autoPilotFlightSuppression)
+                assertTrue("Follower must re-engage flight after target climbs", s.isFlying.value)
+                assertTrue(s.flightStateSnapshotForTest().third)
+                assertEquals(1, s.locomotion.value.up)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun followingRecoversFlightAfterVerticalStallWhenTargetShiftsAfterCooldown() = runBlocking {
+        FakeSim().use { sim ->
+            val nowMs = java.util.concurrent.atomic.AtomicLong(30_000L)
+            val (s, sc) = connectSession(sim, monotonicClock = nowMs::get)
+            try {
+                val friendId = UUID.randomUUID()
+                fun putFriend(pos: Vec3) {
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 951L,
+                            fullId = friendId,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            position = pos,
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                }
+
+                s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+                putFriend(Vec3(128f, 128f, 50f))
+                assertTrue(s.startFollowAvatar(friendId, "Overhang Friend"))
+                assertTrue("Initial follow toward airborne friend should engage flight", s.isFlying.value)
+
+                // Stall vertically for 2500 ms -> flight suppression latches.
+                nowMs.addAndGet(ViewerSession.AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
+                s.stepAutoPilot()
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+                assertEquals(
+                    AutoPilotFlightSuppressionReason.VERTICAL_STALL,
+                    s.autoPilotFlightSuppression?.reason,
+                )
+                assertFalse("Vertical stall must disengage flight", s.isFlying.value)
+                assertFalse(s.flightStateSnapshotForTest().third)
+
+                // Friend shifts to a new 3D position before cooldown elapses -> anti-bounce keeps suppression active.
+                putFriend(Vec3(135f, 128f, 52f))
+                nowMs.addAndGet(100L)
+                s.stepAutoPilot()
+                assertFalse("Flight must stay suppressed during anti-bounce cooldown", s.isFlying.value)
+                assertEquals(
+                    AutoPilotFlightSuppressionReason.VERTICAL_STALL,
+                    s.autoPilotFlightSuppression?.reason,
+                )
+
+                // Once cooldown elapses, the prior shift from suppressed target clears suppression and resumes flight.
+                nowMs.addAndGet(ViewerSession.AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
+                s.stepAutoPilot()
+                assertNull("Suppression must clear after cooldown when target shifted", s.autoPilotFlightSuppression)
+                assertTrue("Follower must resume flight once target shifted into open air", s.isFlying.value)
+                assertTrue(s.flightStateSnapshotForTest().third)
+                assertEquals(1, s.locomotion.value.up)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun crossingFromNoFlyToFlyAllowedParcelClearsSuppressionAndEngagesFlight() = runBlocking {
+        FakeSim().use { sim ->
+            val nowMs = java.util.concurrent.atomic.AtomicLong(40_000L)
+            val (s, sc, eq) = connectSessionWithEventQueue(sim, monotonicClock = nowMs::get)
+            try {
+                val friendId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 952L,
+                        fullId = friendId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(145f, 128f, 45f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+
+                // Start airborne follow on a fly-allowed parcel.
+                s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+                assertTrue(s.startFollowAvatar(friendId, "Parcel Border Friend"))
+                assertTrue("Initial follow on fly-allowed parcel must fly", s.isFlying.value)
+
+                // Cross into a no-fly parcel and receive simulator forced landing.
+                eq.enqueue(parcelPropertiesEvent(localId = 21, name = "No-Fly Zone", parcelFlags = 0L))
+                val _ = s.parcelAllowsFly.awaitState(what = "parcelAllowsFly false") { !it }
+                nowMs.addAndGet(4_000L)
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                assertFalse(s.isFlying.value)
+                assertEquals(
+                    AutoPilotFlightSuppressionReason.SIM_FORCED_LANDING,
+                    s.autoPilotFlightSuppression?.reason,
+                )
+
+                // Stepping inside the no-fly parcel walks horizontally without re-engaging flight.
+                s.setAgentPositionForTest(Vec3(132f, 128f, 30f))
+                nowMs.addAndGet(100L)
+                s.stepAutoPilot()
+                assertFalse("Must stay grounded inside no-fly parcel", s.isFlying.value)
+                assertFalse(s.flightStateSnapshotForTest().third)
+                assertEquals(1, s.locomotion.value.forward)
+
+                // Cross into a fly-allowed parcel -> clears suppression and engages flight for airborne target.
+                eq.enqueue(
+                    parcelPropertiesEvent(
+                        localId = 22,
+                        name = "Fly-Allowed Plaza",
+                        parcelFlags = ParcelFlags.ALLOW_FLY,
+                    ),
+                )
+                val _ = s.parcelAllowsFly.awaitState(what = "parcelAllowsFly true") { it }
+                nowMs.addAndGet(100L)
+                s.stepAutoPilot()
+                assertNull("Entering fly-allowed parcel must clear flight suppression", s.autoPilotFlightSuppression)
+                assertTrue("Crossing into fly-allowed parcel must re-engage flight", s.isFlying.value)
+                assertTrue(s.flightStateSnapshotForTest().third)
+                assertEquals(1, s.locomotion.value.up)
+
+                // RLVa @fly=n must still prevent flight recovery across parcel transitions.
+                s.setRlvaEnabled(true)
+                sim.inject(
+                    Outgoing(
+                        Msg.ChatFromSimulator,
+                        WireWriter()
+                            .str1("RLVa Collar")
+                            .uuid(UUID.randomUUID())
+                            .uuid(sim.agent)
+                            .u8(2).u8(8).u8(1)
+                            .vec3(132f, 128f, 30f)
+                            .str2("@fly=n")
+                            .toByteArray(),
+                        reliable = true,
+                    ),
+                )
+                val _ = s.rlvaRestrictions.awaitState(what = "RLVa @fly=n restriction") { !s.rlva.canFly() }
+                eq.enqueue(parcelPropertiesEvent(localId = 23, name = "No-Fly Again", parcelFlags = 0L))
+                val _ = s.parcelAllowsFly.awaitState(what = "parcelAllowsFly false under RLVa") { !it }
+                nowMs.addAndGet(4_000L)
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                s.stepAutoPilot()
+                eq.enqueue(
+                    parcelPropertiesEvent(
+                        localId = 24,
+                        name = "Fly-Allowed Again",
+                        parcelFlags = ParcelFlags.ALLOW_FLY,
+                    ),
+                )
+                val _ = s.parcelAllowsFly.awaitState(what = "parcelAllowsFly true under RLVa") { it }
+                nowMs.addAndGet(100L)
+                s.stepAutoPilot()
+                assertFalse("RLVa @fly=n must block flight even after parcel flight is restored", s.isFlying.value)
+                assertFalse(s.flightStateSnapshotForTest().third)
             } finally {
                 if (s.state.value != ConnectionState.DISCONNECTED) {
                     s.logout()

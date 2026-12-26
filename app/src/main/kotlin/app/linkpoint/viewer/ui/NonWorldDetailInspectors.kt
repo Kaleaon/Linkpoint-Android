@@ -387,6 +387,7 @@ internal fun InventoryDetailInspector(
     }
 
     fun dispatchUndo(
+        expectedCommand: InventoryUndoCommand,
         reselectItemId: UUID? = null,
         restoredSuccessMessage: String? = null,
     ) {
@@ -394,7 +395,7 @@ internal fun InventoryDetailInspector(
         isUndoBusy = true
         actionCoordinator.scope.launch {
             try {
-                when (val outcome = itemActionController.undoLastMutation()) {
+                when (val outcome = itemActionController.undoLastMutation(expectedCommand = expectedCommand)) {
                     is InventoryUndoOutcome.Applied -> {
                         val didRestoreItem = reselectItemId != null &&
                             outcome.command is InventoryUndoCommand.Trash &&
@@ -624,13 +625,14 @@ internal fun InventoryDetailInspector(
                                                             R.string.split_detail_inventory_renamed_notice,
                                                             LocaleFormatters.isolateBidi(renameResult.newName),
                                                         )
-                                                        if (renameResult.undoCommand != null) {
+                                                        val undoCommand = renameResult.undoCommand
+                                                        if (undoCommand != null) {
                                                             actionCoordinator.showUndo(
                                                                 message = noticeMessage,
                                                                 undoLabel = ctx.getString(R.string.shell_undo_action),
                                                                 clearOnNullSelection = false,
                                                             ) {
-                                                                dispatchUndo()
+                                                                dispatchUndo(expectedCommand = undoCommand)
                                                             }
                                                         } else {
                                                             actionCoordinator.showStatus(
@@ -811,6 +813,7 @@ internal fun InventoryDetailInspector(
                                                             clearOnNullSelection = false,
                                                         ) {
                                                             dispatchUndo(
+                                                                expectedCommand = trashResult.undoCommand,
                                                                 reselectItemId = trashResult.itemId,
                                                                 restoredSuccessMessage = ctx.getString(
                                                                     R.string.split_detail_inventory_restored_notice,

@@ -3,6 +3,7 @@ import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
@@ -13,6 +14,8 @@ import java.time.Duration
 
 plugins {
     id("linkpoint.build-logic")
+    id("linkpoint.verification-dependencies")
+    id("linkpoint.git-hooks")
     id("linkpoint.lint-limiter")
     id("linkpoint.kotlin-compile-limiter")
     id("linkpoint.robolectric-test-limiter")
@@ -24,29 +27,19 @@ plugins {
 }
 
 val isImportBuild = isImportBuild(project)
+val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("world/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasViewerHostTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
-val viewerHostRobolectricSdk =
+val sharedRobolectricDependencies =
     if (hasViewerHostTestSources) {
-        configurations.create("viewerHostRobolectricSdk") {
-            isCanBeConsumed = false
-            isCanBeResolved = true
-        }
+        createSharedRobolectricDependenciesConfiguration(project)
     } else {
         null
-    }
-
-val prepareViewerHostRobolectricDependencies =
-    viewerHostRobolectricSdk?.let { sdkConfig ->
-        tasks.register<Sync>("prepareViewerHostRobolectricDependencies") {
-            from(sdkConfig)
-            into(layout.buildDirectory.dir("robolectric-deps"))
-        }
     }
 
 android {
@@ -112,12 +105,9 @@ android {
                 forkEvery = configuredViewerHostTestForkEvery,
                 maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
-            prepareViewerHostRobolectricDependencies?.let { robolectricTask ->
-                test.dependsOn(robolectricTask)
+            sharedRobolectricDependencies?.let { robolectricDeps ->
                 test.jvmArgumentProviders.add(
-                    RobolectricOfflineArgProvider(
-                        robolectricTask.map { it.destinationDir },
-                    ),
+                    RobolectricOfflineArgProvider(robolectricDeps),
                 )
             }
             test.testLogging {
@@ -177,7 +167,6 @@ dependencies {
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.appsearch)
     implementation(libs.androidx.appsearch.platform.storage)
-    implementation(libs.androidx.appsearch.local.storage)
     annotationProcessor(libs.androidx.appsearch.compiler)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.credentials)
@@ -196,11 +185,16 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
-    implementation(libs.mlkit.language.id)
+    implementation(libs.play.services.mlkit.language.id)
     implementation(libs.mlkit.translate)
-    implementation(libs.mlkit.smart.reply)
+    implementation(libs.mlkit.smart.reply) {
+        // Smart Reply pulls bundled com.google.mlkit:language-id transitively; keep
+        // language-id-common resolved via play-services-mlkit-language-id so
+        // liblanguage_id_l2c_jni.so is not packaged into release APKs.
+        exclude(group = "com.google.mlkit", module = "language-id")
+    }
     implementation(libs.mlkit.genai.summarization)
-    implementation(libs.mlkit.text.recognition)
+    implementation(libs.play.services.mlkit.text.recognition)
     implementation(libs.zxing.core)
     implementation(libs.play.services.code.scanner)
     implementation(libs.play.services.wearable)
@@ -216,7 +210,6 @@ dependencies {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
-        "viewerHostRobolectricSdk"(libs.robolectric.android.all)
     }
 }
 

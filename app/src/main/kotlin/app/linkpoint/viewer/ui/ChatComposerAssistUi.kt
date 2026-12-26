@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,7 +40,11 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.chat.ChatEmojiShortcodeMatcher
 import app.linkpoint.core.chat.ChatMentionMatcher
+import app.linkpoint.core.chat.EmojiDictionary
+import app.linkpoint.core.chat.EmojiEntry
+import app.linkpoint.core.chat.EmojiShortcodeQuery
 import app.linkpoint.core.chat.MentionCandidate
 import app.linkpoint.core.chat.MentionQuery
 import app.linkpoint.core.model.ChatEntry
@@ -69,11 +75,13 @@ import kotlin.math.roundToInt
 
 /**
  * Coordinates per-thread sent-message history recall (hardware Up/Down or Ctrl+Up/Down and touch
- * controls) alongside `@mention` resident autocomplete for a chat composer.
+ * controls), `@mention` resident autocomplete, and `:shortcode:` emoji autocomplete for a chat composer.
  */
 internal class ChatComposerAssistController(
     val mentionSuggestions: List<MentionCandidate>,
     val activeMentionQuery: MentionQuery?,
+    val emojiSuggestions: List<EmojiEntry>,
+    val activeEmojiQuery: EmojiShortcodeQuery?,
     val hasHistory: Boolean,
     val isRecalling: Boolean,
     val canRecallPrevious: Boolean,
@@ -83,6 +91,8 @@ internal class ChatComposerAssistController(
     val onRecallPrevious: () -> Unit,
     val onRecallNext: () -> Unit,
     val onSelectMention: (MentionCandidate) -> Unit,
+    val onSelectEmoji: (EmojiEntry) -> Unit,
+    val onInsertEmoji: (EmojiEntry) -> Unit,
     val recordSent: (String) -> Unit,
 )
 
@@ -95,6 +105,7 @@ internal fun rememberChatComposerAssistController(
     val isKeypadMode = LocalKeypadMode.current.isKeypadActive
     val focusManager = LocalFocusManager.current
     val allHistory by host.chatSentHistory.history.collectAsStateWithLifecycle()
+    val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
     val historyLines = allHistory[threadKey].orEmpty()
 
     var recallIndex by remember(threadKey, historyLines) { mutableStateOf<Int?>(null) }
@@ -117,6 +128,33 @@ internal fun rememberChatComposerAssistController(
             host = host,
             threadKey = threadKey,
             query = activeMentionQuery,
+        )
+    }
+
+    // Preserve @mention priority and never suggest/mutate while IME composition is active.
+    val activeEmojiQuery = remember(
+        fieldValue.text,
+        fieldValue.selection,
+        fieldValue.composition,
+        activeMentionQuery,
+    ) {
+        if (activeMentionQuery != null || fieldValue.composition != null) {
+            null
+        } else {
+            ChatEmojiShortcodeMatcher.extractShortcodeQuery(
+                text = fieldValue.text,
+                cursorPosition = fieldValue.selection.end,
+                selectionStart = fieldValue.selection.start,
+            )
+        }
+    }
+
+    val emojiSuggestions = remember(activeEmojiQuery, recentEmojiShortcodes) {
+        val query = activeEmojiQuery ?: return@remember emptyList()
+        EmojiDictionary.search(
+            query = query.query,
+            recentShortcodes = recentEmojiShortcodes,
+            maxResults = ChatEmojiShortcodeMatcher.DEFAULT_MAX_RESULTS,
         )
     }
 
@@ -212,9 +250,63 @@ internal fun rememberChatComposerAssistController(
         applyMentionNow(fieldValue, candidate)
     }
 
+    val onSelectEmoji: (EmojiEntry) -> Unit = { entry ->
+        if (fieldValue.composition == null) {
+            val query = ChatEmojiShortcodeMatcher.extractShortcodeQuery(
+                text = fieldValue.text,
+                cursorPosition = fieldValue.selection.end,
+                selectionStart = fieldValue.selection.start,
+            )
+            if (query != null) {
+                val replacement = ChatEmojiShortcodeMatcher.applyShortcode(
+                    text = fieldValue.text,
+                    query = query,
+                    entry = entry,
+                )
+                recallIndex = null
+                savedDraft = null
+                host.recordRecentEmoji(entry.shortcode)
+                autoReplace.replaceFieldValue(
+                    TextFieldValue(
+                        text = replacement.text,
+                        selection = TextRange(replacement.cursorPosition),
+                        composition = null,
+                    ),
+                )
+            }
+        }
+    }
+
+    val onInsertEmoji: (EmojiEntry) -> Unit = { entry ->
+        val replacement = ChatEmojiShortcodeMatcher.insertGlyph(
+            text = fieldValue.text,
+            selectionStart = fieldValue.selection.start,
+            selectionEnd = fieldValue.selection.end,
+            entry = entry,
+        )
+        recallIndex = null
+        savedDraft = null
+        host.recordRecentEmoji(entry.shortcode)
+        autoReplace.replaceFieldValue(
+            TextFieldValue(
+                text = replacement.text,
+                selection = TextRange(replacement.cursorPosition),
+                composition = null,
+            ),
+        )
+    }
+
     val handlePreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         if (keyEvent.type != KeyEventType.KeyDown) {
             false
+        } else if (
+            mentionSuggestions.isEmpty() &&
+            emojiSuggestions.isNotEmpty() &&
+            fieldValue.composition == null &&
+            (keyEvent.key == Key.Tab || keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+        ) {
+            onSelectEmoji(emojiSuggestions.first())
+            true
         } else if (
             !ChatMentionMatcher.shouldHandleHistoryKey(
                 text = fieldValue.text,
@@ -265,6 +357,8 @@ internal fun rememberChatComposerAssistController(
     return ChatComposerAssistController(
         mentionSuggestions = mentionSuggestions,
         activeMentionQuery = activeMentionQuery,
+        emojiSuggestions = emojiSuggestions,
+        activeEmojiQuery = activeEmojiQuery,
         hasHistory = historyLines.isNotEmpty(),
         isRecalling = recallIndex != null,
         canRecallPrevious = canRecallPrevious,
@@ -274,6 +368,8 @@ internal fun rememberChatComposerAssistController(
         onRecallPrevious = onRecallPrevious,
         onRecallNext = onRecallNext,
         onSelectMention = onSelectMention,
+        onSelectEmoji = onSelectEmoji,
+        onInsertEmoji = onInsertEmoji,
         recordSent = recordSent,
     )
 }
@@ -463,8 +559,9 @@ internal fun ChatComposerAssistStrip(
     modifier: Modifier = Modifier,
 ) {
     val showMentions = controller.mentionSuggestions.isNotEmpty()
+    val showEmojis = !showMentions && controller.emojiSuggestions.isNotEmpty()
     val showHistory = controller.isRecalling
-    if (!showMentions && !showHistory) return
+    if (!showMentions && !showEmojis && !showHistory) return
 
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -498,6 +595,23 @@ internal fun ChatComposerAssistStrip(
                             candidate = candidate,
                             highlighted = index == 0,
                             onClick = { controller.onSelectMention(candidate) },
+                        )
+                    }
+                }
+            } else if (showEmojis) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("chat_emoji_strip"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    controller.emojiSuggestions.forEachIndexed { index, entry ->
+                        EmojiSuggestionChip(
+                            entry = entry,
+                            highlighted = index == 0,
+                            onClick = { controller.onSelectEmoji(entry) },
                         )
                     }
                 }
@@ -607,6 +721,38 @@ private fun MentionSuggestionChip(
                 contentDescription = chipDescription
             }
             .testTag("chat_mention_chip_${candidate.id}"),
+    )
+}
+
+@Composable
+private fun EmojiSuggestionChip(
+    entry: EmojiEntry,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+) {
+    val chipDescription = stringResource(
+        R.string.social_chat_emoji_chip_cd,
+        entry.glyph,
+        entry.formattedShortcode,
+    )
+    ThemedChip(
+        onClick = onClick,
+        selected = highlighted,
+        label = {
+            Text(
+                text = "${entry.glyph} ${entry.formattedShortcode}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = chipDescription
+            }
+            .testTag("chat_emoji_chip_${entry.shortcode}"),
     )
 }
 

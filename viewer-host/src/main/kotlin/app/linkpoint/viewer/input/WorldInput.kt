@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sign
@@ -969,16 +970,74 @@ class WorldInputController(
             if (prev && !value) clearHeld()
         }
 
-    /** True while any TextField / IME editor is focused; prevents WASD from moving while typing. */
-    @Volatile private var _textInputFocused: Boolean = false
-    var textInputFocused: Boolean
-        get() = _textInputFocused
-        set(value) {
-            val prev = _textInputFocused
-            _textInputFocused = value
-            _textInputFocusedState.value = value
-            if (!prev && value) clearHeld()
+    /**
+     * Idempotent focus lease representing a single focused text input registered with a
+     * [WorldInputController]. Calling [release] (or [close]) more than once is a safe no-op.
+     */
+    class TextInputFocusLease internal constructor(
+        private val controller: WorldInputController,
+        private val token: Any,
+    ) : AutoCloseable {
+        private val released = AtomicBoolean(false)
+
+        val isActive: Boolean
+            get() = !released.get()
+
+        fun release() {
+            if (released.compareAndSet(false, true)) {
+                controller.releaseTextInputFocus(token)
+            }
         }
+
+        override fun close() {
+            release()
+        }
+    }
+
+    private val textInputFocusLock = Any()
+    private val activeTextInputFocusTokens = HashSet<Any>()
+
+    /** True while any TextField / IME editor holds an active focus lease; prevents WASD from moving while typing. */
+    @Volatile private var _textInputFocused: Boolean = false
+    val textInputFocused: Boolean
+        get() = _textInputFocused
+
+    /** Number of currently active text-input focus leases held on this controller. */
+    val activeTextInputFocusCount: Int
+        get() = synchronized(textInputFocusLock) { activeTextInputFocusTokens.size }
+
+    /**
+     * Acquires an idempotent text-input focus lease. While at least one lease is active,
+     * [textInputFocused] and [textInputFocusedState] remain `true`. Transitioning from 0 to 1
+     * active leases clears any held 3D movement inputs via [clearHeld].
+     */
+    fun acquireTextInputFocus(): TextInputFocusLease {
+        val token = Any()
+        var transitionedToFocused = false
+        synchronized(textInputFocusLock) {
+            val wasEmpty = activeTextInputFocusTokens.isEmpty()
+            activeTextInputFocusTokens.add(token)
+            if (wasEmpty) {
+                _textInputFocused = true
+                _textInputFocusedState.value = true
+                transitionedToFocused = true
+            }
+        }
+        if (transitionedToFocused) {
+            clearHeld()
+        }
+        return TextInputFocusLease(controller = this, token = token)
+    }
+
+    private fun releaseTextInputFocus(token: Any) {
+        synchronized(textInputFocusLock) {
+            if (!activeTextInputFocusTokens.remove(token)) return
+            if (activeTextInputFocusTokens.isEmpty()) {
+                _textInputFocused = false
+                _textInputFocusedState.value = false
+            }
+        }
+    }
 
     /**
      * True while the 3D viewport (`WorldSurfaceView`) holds keyboard focus rather than Compose
