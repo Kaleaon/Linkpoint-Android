@@ -140,11 +140,7 @@ class CatalogVisualSnapshotCompletenessTest {
     fun all23CanonicalScreensHaveCommittedGoldenPngsAcrossAllFormFactors() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
-        assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            45,
-            registeredIds.size,
-        )
+        CatalogVisualSnapshotSpec.assertRegistryContract()
 
         val missing = findMissingOrInvalidGoldens(
             snapshotsDir = snapshotsDir,
@@ -164,11 +160,7 @@ class CatalogVisualSnapshotCompletenessTest {
     fun all23CanonicalScreensHaveCommittedLightThemeGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
-        assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            45,
-            registeredIds.size,
-        )
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         assertTrue(
             "CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE must be a light palette",
             CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE.light,
@@ -400,12 +392,7 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedPhoneCatalogGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
-        assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            45,
-            registeredIds.size,
-        )
+        CatalogVisualSnapshotSpec.assertRegistryContract()
 
         val expectedFiles = buildList {
             for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {

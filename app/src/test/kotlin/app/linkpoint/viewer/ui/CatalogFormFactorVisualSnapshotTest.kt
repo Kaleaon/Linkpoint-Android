@@ -14,6 +14,10 @@ import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -36,6 +40,29 @@ import java.util.TimeZone
  */
 object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val suiteClassName: String = "CatalogFormFactorVisualSnapshotTest"
+
+    /**
+     * Assert the exact registry IDs against the independent checked-in catalog fixture.
+     * A duplicate or missing ID fails even if the total count happens to match.
+     */
+    fun assertRegistryContract() {
+        val fixture = requireNotNull(javaClass.classLoader?.getResourceAsStream("canonical-screen-catalog.json"))
+            .use { Json.parseToJsonElement(it.readBytes().decodeToString()).jsonObject }
+        val expectedCanonical = fixture.getValue("screens").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        val expectedExtended = fixture.getValue("androidUnmodeledScreens").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        val canonicalIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val extendedIds = CatalogScreenRegistry.EXTENDED_ENTRIES.map { it.id }
+        assertEquals("Canonical fixture IDs must be unique", expectedCanonical.size, expectedCanonical.toSet().size)
+        assertEquals("Extended fixture IDs must be unique", expectedExtended.size, expectedExtended.toSet().size)
+        assertEquals("Expected canonical catalog screen IDs", expectedCanonical.toSet(), canonicalIds.toSet())
+        assertEquals("Expected extended catalog screen IDs", expectedExtended.toSet(), extendedIds.toSet())
+        assertEquals("Canonical registry IDs must be unique", expectedCanonical.size, canonicalIds.size)
+        assertEquals("Extended registry IDs must be unique", expectedExtended.size, extendedIds.size)
+        val allIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+        assertEquals("Expected all catalog screen IDs", (expectedCanonical + expectedExtended).toSet(), allIds.toSet())
+        assertEquals("All catalog screen IDs must be unique", allIds.size, allIds.toSet().size)
+        assertEquals("Expected full catalog size", expectedCanonical.size + expectedExtended.size, allIds.size)
+    }
 
     const val BUCKET_FLIP_PHONE_320DP = "flip_phone_320dp"
     const val BUCKET_COMPACT_PHONE_360DP = "compact_phone_360dp"
@@ -317,7 +344,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w320dp-h533dp")
     fun flipPhone320dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -338,7 +365,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -358,7 +385,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpLightAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -379,7 +406,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w600dp-h900dp-port")
     fun foldableBook600dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -399,7 +426,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w600dp-h800dp-port")
     fun foldableTabletop600dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -419,7 +446,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
