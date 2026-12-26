@@ -113,10 +113,75 @@ class RoleplayPersonaSwitchCoordinatorTest {
         assertEquals(1, outcomes.size)
         val outcome = outcomes.single()
         assertTrue(outcome.hasPartialFailures)
-        assertEquals(3, outcome.failures.size)
+        assertEquals(
+            listOf(
+                PersonaSwitchFailure.AoSetNotFound("Missing AO"),
+                PersonaSwitchFailure.TitlerZeroChannel,
+                PersonaSwitchFailure.OutfitEquipFailed("Outfit equip failed"),
+            ),
+            outcome.failures,
+        )
         assertFalse(outcome.aoSelected)
         assertFalse(outcome.titlerSent)
         assertFalse(outcome.outfitEquipped)
+    }
+
+    @Test
+    fun launchSwitchEmitsTypedFailuresForDisconnectAndBlankErrorFallbacks() = runTest {
+        val outfitId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val persona = RoleplayPersona(
+            id = "offline",
+            displayName = "Offline Persona",
+            outfitFolderId = outfitId,
+            titlerChannel = 5,
+            titlerCommand = "title Offline",
+        )
+
+        val disconnectedOutcomes = mutableListOf<PersonaSwitchOutcome>()
+        val disconnectedCoordinator = RoleplayPersonaSwitchCoordinator(
+            scope = this,
+            isConnected = { false },
+            wearOutfitFolder = { _, _ -> OutfitActionResult.NotConnected },
+            selectAoSet = { true },
+            sendTitlerCommand = { _, _ -> },
+            applyChatDefaults = { _, _ -> },
+            formatOutfitOutcome = { FormattedOutfitActionOutcome("", isError = true) },
+            onSwitchOutcome = { disconnectedOutcomes += it },
+        )
+
+        val _ = disconnectedCoordinator.launchSwitch(persona)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                PersonaSwitchFailure.TitlerNotConnected,
+                PersonaSwitchFailure.OutfitNotConnected,
+            ),
+            disconnectedOutcomes.single().failures,
+        )
+
+        val exceptionOutcomes = mutableListOf<PersonaSwitchOutcome>()
+        val exceptionCoordinator = RoleplayPersonaSwitchCoordinator(
+            scope = this,
+            isConnected = { true },
+            wearOutfitFolder = { _, _ -> OutfitActionResult.Failed("") },
+            selectAoSet = { true },
+            sendTitlerCommand = { _, _ -> throw IllegalStateException("Channel busy") },
+            applyChatDefaults = { _, _ -> },
+            formatOutfitOutcome = { FormattedOutfitActionOutcome("   ", isError = true) },
+            onSwitchOutcome = { exceptionOutcomes += it },
+        )
+
+        val _ = exceptionCoordinator.launchSwitch(persona)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                PersonaSwitchFailure.TitlerCommandFailed("Channel busy"),
+                PersonaSwitchFailure.OutfitEquipFailed(null),
+            ),
+            exceptionOutcomes.single().failures,
+        )
     }
 
     @Test
