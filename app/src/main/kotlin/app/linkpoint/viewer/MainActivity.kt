@@ -885,12 +885,16 @@ class MainActivity :
      * connect to a loopback workload server (`127.0.0.1`), or trigger teleport-churn
      * transitions without altering release user behavior.
      */
-    internal fun handleBenchmarkIntent(host: ViewerHost, i: android.content.Intent) {
+    internal fun handleBenchmarkIntent(
+        host: ViewerHost,
+        i: android.content.Intent,
+        onTeleport: (String) -> Unit = { host.teleportToLocation(it) },
+    ) {
         val rawBackendExtra = i.getStringExtra("benchmark_backend")?.trim()?.takeIf { it.isNotEmpty() }
         val rawFilamentApiExtra = i.getStringExtra("benchmark_filament_api")?.trim()?.takeIf { it.isNotEmpty() }
         val explicitTab = i.getStringExtra("benchmark_tab")?.trim()?.takeIf { it.isNotEmpty() }
         val workloadExtra = i.getStringExtra("benchmark_workload")?.trim()?.takeIf { it.isNotEmpty() }
-        val teleportRegion = i.getStringExtra("benchmark_teleport_region")?.trim()?.takeIf { it.isNotEmpty() }
+        val teleportRegion = resolveBenchmarkTeleportRegion(i)
         val loginUrl = i.getStringExtra("benchmark_login_url")?.trim()?.takeIf { it.isNotEmpty() }
         val isBenchmarkLaunch = i.getBooleanExtra("benchmark_mode", false) ||
             rawBackendExtra != null ||
@@ -935,7 +939,7 @@ class MainActivity :
             host.debugTab.value = resolvedTab
         }
         teleportRegion?.let { regionName ->
-            host.teleportToLocation(regionName)
+            onTeleport(regionName)
             return
         }
         if (loginUrl == null) {
@@ -970,6 +974,14 @@ class MainActivity :
             tosAccepted = true,
         )
     }
+}
+
+internal fun resolveBenchmarkTeleportRegion(intent: android.content.Intent): String? {
+    val raw = intent.getStringExtra("benchmark_teleport_region")?.trim()?.takeIf { it.isNotEmpty() }
+    if (raw != null) return raw
+    val encoded = intent.getStringExtra("benchmark_teleport_region_encoded")?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return null
+    return android.net.Uri.decode(encoded)?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 internal fun resolveBenchmarkWorkloadPbrEnabled(workloadExtra: String?): Boolean? {
