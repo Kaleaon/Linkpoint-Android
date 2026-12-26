@@ -47,8 +47,6 @@ import app.linkpoint.core.net.TerrainRawXferException
 import app.linkpoint.core.net.TerrainRawXferFailure
 import app.linkpoint.core.scene.StudioPlanCompatibilityWarning
 import app.linkpoint.core.scene.StudioPlanCompatibilityWarningKind
-import app.linkpoint.core.scene.StudioPlanParseException
-import app.linkpoint.core.scene.StudioPlanParseFailure
 import app.linkpoint.core.scene.StudioPlanRezFailureReason
 import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
 import app.linkpoint.core.scene.StudioPlanRezOutcome
@@ -1827,43 +1825,6 @@ internal fun TerrainRawXferException.formatLocalized(context: Context): String =
 
 @Composable
 internal fun TerrainRawXferException.formatLocalized(): String = failure.formatLocalized()
-
-private fun StudioPlanParseFailure.toSpec(): LocalizedMessageSpec = when (this) {
-    StudioPlanParseFailure.EmptyFile ->
-        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_empty_file)
-
-    StudioPlanParseFailure.InvalidJson ->
-        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_json)
-
-    StudioPlanParseFailure.InvalidArchive ->
-        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_archive)
-
-    is StudioPlanParseFailure.UnsupportedSchemaVersion ->
-        LocalizedStringSpec(
-            R.string.world_build_rez_studio_plan_parse_unsupported_version,
-            listOf(version, expectedVersion),
-        )
-
-    is StudioPlanParseFailure.RootIndexOutOfRange ->
-        LocalizedPluralSpec(
-            R.plurals.world_build_rez_studio_plan_parse_root_index_out_of_range,
-            primCount,
-            listOf(rootIndex, primCount),
-        )
-
-    StudioPlanParseFailure.InvalidLocalTextureId ->
-        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_local_texture_id)
-}
-
-internal fun StudioPlanParseFailure.formatLocalized(context: Context): String = toSpec().resolve(context)
-
-@Composable
-internal fun StudioPlanParseFailure.formatLocalized(): String = toSpec().resolveComposable()
-
-internal fun StudioPlanParseException.formatLocalized(context: Context): String = failure.formatLocalized(context)
-
-@Composable
-internal fun StudioPlanParseException.formatLocalized(): String = failure.formatLocalized()
 
 private fun StudioPlanRezInterruptionReason.toSpec(): LocalizedMessageSpec = when (this) {
     is StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload ->

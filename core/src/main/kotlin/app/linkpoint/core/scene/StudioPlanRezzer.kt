@@ -312,25 +312,6 @@ fun inferPrimPreset(params: PrimParams): PrimPreset {
     } ?: PrimPreset.BOX
 }
 
-/** Typed validation and parse failure reasons emitted by [StudioPlanCodec]. */
-sealed interface StudioPlanParseFailure {
-    data object EmptyFile : StudioPlanParseFailure
-    data object InvalidJson : StudioPlanParseFailure
-    data object InvalidArchive : StudioPlanParseFailure
-    data class UnsupportedSchemaVersion(val version: Int, val expectedVersion: Int) : StudioPlanParseFailure
-    data class RootIndexOutOfRange(val rootIndex: Int, val primCount: Int) : StudioPlanParseFailure
-    data object InvalidLocalTextureId : StudioPlanParseFailure
-}
-
-/**
- * [IllegalArgumentException] carrying a typed [StudioPlanParseFailure] so UI layers can render
- * localized parse diagnostics without relying on raw English exception messages.
- */
-class StudioPlanParseException(
-    val failure: StudioPlanParseFailure,
-    cause: Throwable? = null,
-) : IllegalArgumentException(failure.toString(), cause)
-
 /**
  * Unified `.pfs` loader backed by [PrimforgeProjectCodec.read] for canonical binary ZIP `.pfs`
  * archives, with a read-only legacy JSON fallback for older `.pfs` fixtures.
@@ -382,26 +363,20 @@ object StudioPlanCodec {
                 if (versionMatch != null) {
                     val actual = versionMatch.groupValues[1].toIntOrNull() ?: 0
                     val expected = versionMatch.groupValues[2].toIntOrNull() ?: PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION
-                    throw StudioPlanParseException(
-                        StudioPlanParseFailure.UnsupportedSchemaVersion(
-                            version = actual,
-                            expectedVersion = expected,
-                        ),
-                        e,
-                    )
+                    throw StudioPlanParseException(StudioPlanParseFailure.UnsupportedSchemaVersion(actual, expected), e)
                 }
                 throw StudioPlanParseException(StudioPlanParseFailure.InvalidArchive, e)
             }
         }
 
-        // Read-only legacy JSON fallback bounded by limits.maxTotalUncompressedBytes.
+        // Read-only legacy JSON fallback bounded by limits.maxTotalUncompressedBytes and limits.maxPrims.
         val rawBytes = readBoundedBytes(pushback, limits.maxTotalUncompressedBytes)
         val rawText = String(rawBytes, Charsets.UTF_8)
-        return parse(rawText).toPrimforgeProject()
+        return parse(rawText, maxPrims = limits.maxPrims).toPrimforgeProject()
     }
 
     /** Read-only legacy UTF-8 JSON `.pfs` studio plan parser retained for backward compatibility. */
-    fun parse(rawJson: String): StudioPlan {
+    fun parse(rawJson: String, maxPrims: Int = PfsReadLimits().maxPrims): StudioPlan {
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty()) {
             throw StudioPlanParseException(StudioPlanParseFailure.EmptyFile)
@@ -413,15 +388,13 @@ object StudioPlanCodec {
         }
         val version = root["version"]?.jsonPrimitive?.intOrNull ?: CURRENT_SCHEMA_VERSION
         if (version != CURRENT_SCHEMA_VERSION) {
-            throw StudioPlanParseException(
-                StudioPlanParseFailure.UnsupportedSchemaVersion(
-                    version = version,
-                    expectedVersion = CURRENT_SCHEMA_VERSION,
-                ),
-            )
+            throw StudioPlanParseException(StudioPlanParseFailure.UnsupportedSchemaVersion(version, CURRENT_SCHEMA_VERSION))
         }
         val planName = root["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Plan" }
         val primArray = root["prims"]?.jsonArray ?: JsonArray(emptyList())
+        if (primArray.size > maxPrims) {
+            throw StudioPlanParseException(StudioPlanParseFailure.PrimLimitExceeded(primArray.size, maxPrims))
+        }
         val prims = primArray.mapIndexed { idx, el ->
             parsePrim(el.jsonObject, idx)
         }
@@ -795,6 +768,7 @@ sealed interface StudioPlanPreflightBlocker {
         val maxDistanceMeters: Float,
         val maxAllowedMeters: Float = LinksetRules.MAX_LINK_DISTANCE_METERS,
     ) : StudioPlanPreflightBlocker
+    data class InPlaceUpdateApprovalRequired(val updateCount: Int) : StudioPlanPreflightBlocker
 }
 
 /** Result of evaluating parcel permissions, prim capacity, wire compatibility, and advisory Land Impact before rezzing. */
@@ -1441,13 +1415,18 @@ class StudioPlanRezCoordinator(
         val interruptionReason: StudioPlanRezInterruptionReason,
     ) : RuntimeException()
 
-    /** Load the existing persisted sync manifest for [project] on the current region, if any. */
-    fun loadManifest(project: PrimforgeProject): StudioBuildSyncManifest? {
+    /** Inspect whether a local sync manifest exists for [project] on the current region without binding. */
+    fun findMatchingManifest(project: PrimforgeProject): StudioBuildSyncManifest? {
         val store = manifestStore ?: return null
         if (accountScope.isBlank()) return null
-        val regionId = canonicalRegionIdentity(session.region.value)
-        return store.load(accountScope, project.manifest.projectId, regionId)
+        return store.load(accountScope, project.manifest.projectId, canonicalRegionIdentity(session.region.value))
     }
+
+    /** Load the existing persisted sync manifest for [project] only when [provenance] is verified. */
+    fun loadManifest(
+        project: PrimforgeProject,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+    ): StudioBuildSyncManifest? = findMatchingManifest(project)?.takeIf { it.matchesProvenance(provenance) }
 
     /**
      * Resolve the rez anchor: explicit [anchorOverride] first, then the persisted
@@ -1462,11 +1441,13 @@ class StudioPlanRezCoordinator(
     /** Evaluate current parcel eligibility, remaining prim capacity, and wire compatibility for [project]. */
     fun evaluatePreflight(
         project: PrimforgeProject,
-        manifest: StudioBuildSyncManifest? = loadManifest(project),
+        manifest: StudioBuildSyncManifest? = null,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
         anchorOverride: Vec3? = null,
     ): StudioPlanPreflightResult {
-        val requiredNewPrims = if (manifest != null) {
-            planReconciliation(project, manifest, anchorOverride = anchorOverride)?.primsToRezCount
+        val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
+        val requiredNewPrims = if (verifiedManifest != null) {
+            planReconciliation(project, verifiedManifest, provenance = provenance, anchorOverride = anchorOverride)?.primsToRezCount
                 ?: project.prims.size
         } else {
             project.prims.size
@@ -1480,7 +1461,7 @@ class StudioPlanRezCoordinator(
             rlvaAllowsRez = session.rlvaAllowsRez,
             project = project,
             requiredNewPrims = requiredNewPrims,
-            anchorAvailable = resolveAnchor(anchorOverride, manifest) != null,
+            anchorAvailable = resolveAnchor(anchorOverride, verifiedManifest) != null,
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
@@ -1497,14 +1478,18 @@ class StudioPlanRezCoordinator(
      */
     fun planReconciliation(
         project: PrimforgeProject,
-        manifest: StudioBuildSyncManifest? = loadManifest(project),
+        manifest: StudioBuildSyncManifest? = null,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
         anchorOverride: Vec3? = null,
-        promotedTextures: Map<UUID, UUID> = manifest?.promotedTextureUuids().orEmpty(),
-        promotedMaterials: Map<UUID, UUID> = manifest?.promotedMaterialUuids().orEmpty(),
+        promotedTextures: Map<UUID, UUID>? = null,
+        promotedMaterials: Map<UUID, UUID>? = null,
         relativeToRoot: Boolean = true,
     ): StudioBuildReconcilePlan? {
         val regionId = canonicalRegionIdentity(session.region.value)
-        val anchor = resolveAnchor(anchorOverride, manifest) ?: return null
+        val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
+        val effectivePromotedTextures = promotedTextures ?: verifiedManifest?.promotedTextureUuids().orEmpty()
+        val effectivePromotedMaterials = promotedMaterials ?: verifiedManifest?.promotedMaterialUuids().orEmpty()
+        val anchor = resolveAnchor(anchorOverride, verifiedManifest) ?: return null
 
         val primsByLocalId = HashMap<Long, LocalScenePrim>(project.prims.size)
         for (prim in project.prims) {
@@ -1526,10 +1511,10 @@ class StudioPlanRezCoordinator(
                 prim = prim,
                 targetPosition = targetPos,
                 targetRotation = targetRot,
-                promotedTextures = promotedTextures,
-                promotedMaterials = promotedMaterials,
+                promotedTextures = effectivePromotedTextures,
+                promotedMaterials = effectivePromotedMaterials,
             )
-            val record = manifest?.prims?.get(prim.localId)
+            val record = verifiedManifest?.prims?.get(prim.localId)
             val fullUuid = record?.gridFullUuidOrNull()
             val liveObj = fullUuid?.let { session.scene.findByFullId(it) }
                 ?: record?.lastGridLocalId?.let { session.scene.get(it) }?.takeIf {
@@ -1575,8 +1560,8 @@ class StudioPlanRezCoordinator(
             val _ = projectLocalIds.add(prim.localId)
         }
         val removedItems = ArrayList<StudioBuildRemovedPrimItem>()
-        if (manifest != null) {
-            for ((localPrimId, record) in manifest.prims) {
+        if (verifiedManifest != null) {
+            for ((localPrimId, record) in verifiedManifest.prims) {
                 if (localPrimId in projectLocalIds) continue
                 val fullUuid = record.gridFullUuidOrNull()
                 val liveObj = fullUuid?.let { session.scene.findByFullId(it) }
@@ -1608,10 +1593,12 @@ class StudioPlanRezCoordinator(
      */
     suspend fun quoteAssetUploads(
         project: PrimforgeProject,
-        manifest: StudioBuildSyncManifest? = loadManifest(project),
+        manifest: StudioBuildSyncManifest? = null,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
     ): StudioPlanTextureQuoteSummary {
-        val alreadyPromotedTextures = manifest?.promotedTextureUuids().orEmpty()
-        val alreadyPromotedMaterials = manifest?.promotedMaterialUuids().orEmpty()
+        val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
+        val alreadyPromotedTextures = verifiedManifest?.promotedTextureUuids().orEmpty()
+        val alreadyPromotedMaterials = verifiedManifest?.promotedMaterialUuids().orEmpty()
 
         val referencedTextures = project.referencedUploadableTextureIds(
             includeLegacyMaterials = session.hasRenderMaterialsCapability,
@@ -1717,17 +1704,28 @@ class StudioPlanRezCoordinator(
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
         deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
         relativeToRoot: Boolean = true,
+        manifestProvenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+        approveInPlaceUpdates: Boolean = false,
         onProgress: (StudioPlanRezProgress) -> Unit = {},
     ): StudioPlanRezOutcome {
         val regionInfo = session.region.value
         val regionId = canonicalRegionIdentity(regionInfo)
-        val initialManifest = loadManifest(project)
+        val existingManifestOnDisk = findMatchingManifest(project)
+        val initialManifest = existingManifestOnDisk?.takeIf { it.matchesProvenance(manifestProvenance) }
+        val persistProjectId = if (initialManifest == null && existingManifestOnDisk != null) {
+            UUID.randomUUID().toString()
+        } else {
+            project.manifest.projectId
+        }
+        val activeProvenanceToken = initialManifest?.provenanceToken?.takeIf { it.isNotBlank() }
+            ?: StudioBuildSyncManifest.generateProvenanceToken()
         val initialPromotedTextures = LinkedHashMap<UUID, UUID>(initialManifest?.promotedTextureUuids().orEmpty())
         val initialPromotedMaterials = LinkedHashMap<UUID, UUID>(initialManifest?.promotedMaterialUuids().orEmpty())
 
         val initialPlan = planReconciliation(
             project = project,
             manifest = initialManifest,
+            provenance = manifestProvenance,
             anchorOverride = anchorOverride,
             promotedTextures = initialPromotedTextures,
             promotedMaterials = initialPromotedMaterials,
@@ -1764,6 +1762,11 @@ class StudioPlanRezCoordinator(
         )
         if (!preflight.canRez) {
             return StudioPlanRezOutcome.Blocked(preflight)
+        }
+        if (initialPlan.updateCount > 0 && !approveInPlaceUpdates) {
+            return StudioPlanRezOutcome.Blocked(
+                preflight.copy(blockers = preflight.blockers + StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(initialPlan.updateCount)),
+            )
         }
 
         if (initialPlan.hasConflicts && conflictResolution == StudioBuildConflictResolution.PAUSE_ON_CONFLICT) {
@@ -1893,19 +1896,16 @@ class StudioPlanRezCoordinator(
                 manifestDirty = false
                 StudioBuildSyncManifest(
                     accountScope = accountScope,
-                    projectId = project.manifest.projectId,
+                    projectId = persistProjectId,
                     projectName = project.manifest.projectName,
                     regionId = regionId,
                     regionName = regionInfo?.name.orEmpty(),
-                    anchorPosition = listOf(
-                        initialPlan.anchorPosition.x,
-                        initialPlan.anchorPosition.y,
-                        initialPlan.anchorPosition.z,
-                    ),
+                    anchorPosition = listOf(initialPlan.anchorPosition.x, initialPlan.anchorPosition.y, initialPlan.anchorPosition.z),
                     promotedTextures = promotedTextureMap.entries.associate { it.key.toString() to it.value.toString() },
                     promotedMaterials = promotedMaterialMap.entries.associate { it.key.toString() to it.value.toString() },
                     prims = manifestPrims.toMap(),
                     updatedAtUtc = Instant.now().toString(),
+                    provenanceToken = activeProvenanceToken,
                 )
             }
             withContext(NonCancellable) {

@@ -71,6 +71,8 @@ sealed interface OfflineOutboxPayload {
         val uploadBundledAssets: Boolean = true,
         val approvedUploadFeeLinden: Int? = null,
         val conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        val manifestProvenanceToken: String? = null,
+        val allowInPlaceUpdates: Boolean = false,
     ) : OfflineOutboxPayload
 }
 
@@ -491,7 +493,8 @@ class OfflineOutboxStore internal constructor(
 
     /**
      * Queues a lightweight deferred `.pfs` studio build sync reference.
-     * Replaces any existing queued entry for the same [projectId] within [accountScope].
+     * Existing queued entries are preserved unless the caller supplies an explicit
+     * verified [replaceExistingItemId].
      */
     fun enqueueStudioBuildSync(
         accountScope: String,
@@ -504,6 +507,9 @@ class OfflineOutboxStore internal constructor(
         uploadBundledAssets: Boolean = true,
         approvedUploadFeeLinden: Int? = null,
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        manifestProvenanceToken: String? = null,
+        allowInPlaceUpdates: Boolean = false,
+        replaceExistingItemId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val scope = sanitizeScope(accountScope)
         val cleanProjectId = projectId.trim()
@@ -522,12 +528,14 @@ class OfflineOutboxStore internal constructor(
             uploadBundledAssets = uploadBundledAssets,
             approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
             conflictResolution = conflictResolution,
+            manifestProvenanceToken = manifestProvenanceToken?.trim()?.takeIf { it.isNotEmpty() },
+            allowInPlaceUpdates = allowInPlaceUpdates,
         )
         return enqueueItem(
             scope = scope,
             payload = payload,
             replaceExistingReplaceOutfit = false,
-            replaceExistingProjectId = cleanProjectId,
+            replaceExistingItemId = replaceExistingItemId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -1168,7 +1176,7 @@ class OfflineOutboxStore internal constructor(
         scope: String,
         payload: OfflineOutboxPayload,
         replaceExistingReplaceOutfit: Boolean,
-        replaceExistingProjectId: String? = null,
+        replaceExistingItemId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> = synchronized(lock) {
         val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
             is OfflineOutboxLoadResult.Ok -> res.items
@@ -1178,8 +1186,9 @@ class OfflineOutboxStore internal constructor(
         }
         val wouldReplaceBusyItem = loaded.any { item ->
             val replacesOutfit = replaceExistingReplaceOutfit && (item.payload as? OfflineOutboxPayload.DeferredOutfitEquip)?.replace == true
-            val replacesBuild = replaceExistingProjectId != null &&
-                (item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync)?.projectId == replaceExistingProjectId
+            val replacesBuild = replaceExistingItemId != null &&
+                item.id == replaceExistingItemId &&
+                item.payload is OfflineOutboxPayload.DeferredStudioBuildSync
             isBusyForSync(item) && (replacesOutfit || replacesBuild)
         }
         if (wouldReplaceBusyItem) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
@@ -1189,9 +1198,9 @@ class OfflineOutboxStore internal constructor(
             val dropOutfit = replaceExistingReplaceOutfit &&
                 payloadItem is OfflineOutboxPayload.DeferredOutfitEquip &&
                 payloadItem.replace
-            val dropBuild = replaceExistingProjectId != null &&
-                payloadItem is OfflineOutboxPayload.DeferredStudioBuildSync &&
-                payloadItem.projectId == replaceExistingProjectId
+            val dropBuild = replaceExistingItemId != null &&
+                item.id == replaceExistingItemId &&
+                payloadItem is OfflineOutboxPayload.DeferredStudioBuildSync
             if (dropBuild) {
                 val _ = replacedBuildItems.add(payloadItem)
             }
@@ -2191,6 +2200,8 @@ class OfflineOutboxStore internal constructor(
             val approvedUploadFeeLinden: Int? = null,
             val lastQuotedUploadFeeLinden: Int? = null,
             val conflictResolution: String? = null,
+            val manifestProvenanceToken: String? = null,
+            val allowInPlaceUpdates: Boolean? = null,
         )
 
         @Serializable
@@ -2277,6 +2288,8 @@ class OfflineOutboxStore internal constructor(
                         uploadBundledAssets = payload.uploadBundledAssets,
                         approvedUploadFeeLinden = payload.approvedUploadFeeLinden,
                         conflictResolution = payload.conflictResolution.name,
+                        manifestProvenanceToken = payload.manifestProvenanceToken,
+                        allowInPlaceUpdates = payload.allowInPlaceUpdates,
                     )
                 }
             }
@@ -2343,6 +2356,8 @@ class OfflineOutboxStore internal constructor(
                             uploadBundledAssets = dto.uploadBundledAssets ?: true,
                             approvedUploadFeeLinden = dto.approvedUploadFeeLinden?.coerceAtLeast(0),
                             conflictResolution = resolution,
+                            manifestProvenanceToken = dto.manifestProvenanceToken?.trim()?.takeIf { it.isNotEmpty() },
+                            allowInPlaceUpdates = dto.allowInPlaceUpdates ?: false,
                         )
                     }
 
