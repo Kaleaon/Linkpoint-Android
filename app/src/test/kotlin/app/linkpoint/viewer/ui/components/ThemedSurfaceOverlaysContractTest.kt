@@ -514,9 +514,19 @@ class ThemedSurfaceOverlaysContractTest {
             val _ = enabledNode.assertHeightIsAtLeast(48.dp)
             val _ = disabledNode.assertHeightIsAtLeast(48.dp)
             assertEquals("${pack.key} child focus shape must match tileShape", expectedTileShape, observedChildFocusShape)
+            // Disabled content is dimmed by blending opaque toward the
+            // backdrop with a WCAG contrast floor (alpha stays 1f), so
+            // dimming shows as colour movement, not alpha loss.
+            val disabledColorShift = abs(disabledContentColor.red - enabledContentColor.red) +
+                abs(disabledContentColor.green - enabledContentColor.green) +
+                abs(disabledContentColor.blue - enabledContentColor.blue)
             assertTrue(
-                "${pack.key} disabled content alpha (${disabledContentColor.alpha}) must be < enabled (${enabledContentColor.alpha})",
-                disabledContentColor.alpha < enabledContentColor.alpha,
+                "${pack.key} disabled content alpha (${disabledContentColor.alpha}) must not exceed enabled (${enabledContentColor.alpha})",
+                disabledContentColor.alpha <= enabledContentColor.alpha,
+            )
+            assertTrue(
+                "${pack.key} disabled content must be dimmed from enabled (shift=$disabledColorShift)",
+                disabledColorShift > 0.01f || disabledContentColor.alpha < enabledContentColor.alpha,
             )
 
             val _ = enabledNode.performClick()

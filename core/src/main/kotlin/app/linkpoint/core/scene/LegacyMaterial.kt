@@ -871,10 +871,10 @@ class LegacyMaterialFetcher(
 
     /**
      * Evict targeted legacy Blinn-Phong material [ids] from cached (`CacheSlot(material)`),
-     * negative-cached (`CacheSlot(null)`), transient failure cooldowns, and pending/in-flight
+     * negative-cached (`CacheSlot(null)`), transient failure cooldown, and pending/in-flight
      * state, bumping [completionVersion] when any entry was removed.
      *
-     * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
+     * Skips sentinel IDs, including [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
      * [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the number of unique
      * material entries evicted.
      */
@@ -882,7 +882,7 @@ class LegacyMaterialFetcher(
         if (ids.isEmpty()) return 0
         val sanitized = LinkedHashSet<UUID>(ids.size)
         for (id in ids) {
-            if (id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) continue
+            if (isSentinelLegacyMaterialId(id)) continue
             if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) continue
             val _ = sanitized.add(id)
         }
