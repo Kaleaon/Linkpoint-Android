@@ -3,6 +3,10 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.diagnostics.MeshAnomalyType
 import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdList
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.UploadQuoteExpiredException
@@ -18,6 +22,7 @@ import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -830,6 +835,112 @@ class AssetUploadLogicTest {
         assertEquals(1, summary.uploadedCount)
         assertEquals(0, summary.compatibleCount)
         assertEquals(0, summary.skippedCount)
+    }
+
+    @Test
+    fun resolveSingleAssetPayloadBytesSerializesLlsdXmlAssetResourcesForMesh() {
+        val mesh = AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+            daeBytes = minimalCollada,
+            fileName = "quad.dae",
+            options = ColladaToGltfOptions(),
+        )
+
+        val payload = AssetUploadLogic.resolveSingleAssetPayloadBytes(UploadAssetKind.MESH, mesh, null)
+        assertNotNull("Mesh payload must not be null", payload)
+        val parsed = Llsd.parseXml(payload!!).asLlsdMap()
+        assertNotNull("Mesh Step 2 payload must parse as LLSD XML map", parsed)
+        assertEquals("MUT_Unspecified", parsed!!["metric"])
+        val meshList = parsed["mesh_list"].asLlsdList()
+        assertNotNull(meshList)
+        assertArrayEquals(mesh.llMeshBytes, meshList!!.single() as ByteArray)
+        assertTrue(parsed["texture_list"].asLlsdList()!!.isEmpty())
+        assertEquals(1, parsed["instance_list"].asLlsdList()!!.size)
+
+        // When Step 1 cached the exact serialized XML bytes, Step 2 reuses them verbatim.
+        val cachedXml = MeshUploadEncoder.serializeAssetResourcesXml(
+            MeshUploadEncoder.buildAssetResources(
+                model = mesh.parsedModel,
+                llMeshBytes = mesh.llMeshBytes,
+                boundsSize = mesh.lodPackage.boundsSize,
+                options = mesh.meshUploadOptions.copy(scaleMultiplier = 2.0f),
+            ),
+        )
+        val cachedMesh = mesh.copy(quotedAssetResourcesXml = cachedXml)
+        val resolvedFromCache = AssetUploadLogic.resolveSingleAssetPayloadBytes(UploadAssetKind.MESH, cachedMesh, null)
+        assertArrayEquals(cachedXml, resolvedFromCache)
+    }
+
+    @Test
+    fun resolveMeshEmbeddedTexturesRunsLazilyCachesAndPassesThroughJ2c() = runTest {
+        val baseMesh = AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+            daeBytes = minimalCollada,
+            fileName = "quad.dae",
+            options = ColladaToGltfOptions(),
+        )
+        val rawPngStub = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val existingJ2c = J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 3,
+            pixels = ByteArray(4 * 4 * 3) { 0x40 },
+        ).bytes
+        val transcodedJ2c = J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 3,
+            pixels = ByteArray(4 * 4 * 3) { 0x7F },
+        ).bytes
+        val meshWithEmbedded = baseMesh.copy(embeddedTextures = listOf(rawPngStub, existingJ2c))
+
+        var transcodeCalls = 0
+        val transcoder: suspend (Int, ByteArray) -> ByteArray = { _, _ ->
+            transcodeCalls += 1
+            transcodedJ2c
+        }
+
+        // Disabled includeTextures skips transcoding completely
+        val (unchangedMesh, skippedTextures) = AssetUploadLogic.resolveMeshEmbeddedTexturesForUpload(
+            mesh = meshWithEmbedded,
+            includeTextures = false,
+            textureTranscoder = transcoder,
+        )
+        assertEquals(0, transcodeCalls)
+        assertTrue(skippedTextures.isEmpty())
+        assertNull(unchangedMesh.transcodedEmbeddedTextures)
+
+        // Enabled includeTextures transcodes only the raw PNG and passes through the existing .j2c
+        val (cachedMesh, activeTextures) = AssetUploadLogic.resolveMeshEmbeddedTexturesForUpload(
+            mesh = meshWithEmbedded,
+            includeTextures = true,
+            textureTranscoder = transcoder,
+        )
+        assertEquals(1, transcodeCalls)
+        assertEquals(2, activeTextures.size)
+        assertArrayEquals(transcodedJ2c, activeTextures[0])
+        assertArrayEquals(existingJ2c, activeTextures[1])
+        assertTrue(activeTextures.all { MeshUploadEncoder.isJpeg2000Codestream(it) })
+
+        // Subsequent resolution reuses cached transcoded textures without transcoding again
+        val (_, reusedTextures) = AssetUploadLogic.resolveMeshEmbeddedTexturesForUpload(
+            mesh = cachedMesh,
+            includeTextures = true,
+            textureTranscoder = transcoder,
+        )
+        assertEquals(1, transcodeCalls)
+        assertEquals(2, reusedTextures.size)
+
+        // Re-encoding geometry options preserves cached transcoded textures and clears stale quote XML
+        val reencoded = AssetUploadLogic.reencodePreparedMesh(
+            current = cachedMesh.copy(quotedAssetResourcesXml = byteArrayOf(1, 2, 3)),
+            meshUploadOptions = MeshUploadOptions(includeTextures = true, scaleMultiplier = 1.5f),
+        )
+        assertNotNull(reencoded.transcodedEmbeddedTextures)
+        assertNull(reencoded.quotedAssetResourcesXml)
+        val step2Payload = AssetUploadLogic.resolveSingleAssetPayloadBytes(UploadAssetKind.MESH, reencoded, null)
+        val parsed = Llsd.parseXml(step2Payload!!).asLlsdMap()!!
+        val texList = parsed["texture_list"].asLlsdList()!!
+        assertEquals(2, texList.size)
+        assertTrue(texList.all { MeshUploadEncoder.isJpeg2000Codestream(it as ByteArray) })
     }
 
     private fun buildEmbeddedGltfBox(sx: Float, sy: Float, sz: Float): ByteArray {

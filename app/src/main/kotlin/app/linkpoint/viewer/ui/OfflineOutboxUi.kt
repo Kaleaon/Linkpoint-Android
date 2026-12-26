@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -124,6 +126,7 @@ internal fun formatOfflineOutboxError(
 internal fun formatOfflineOutboxSyncFailure(
     context: Context,
     code: OfflineOutboxSyncFailureCode,
+    quotedUploadFeeLinden: Int? = null,
 ): String = when (code) {
     OfflineOutboxSyncFailureCode.INVALID_RECIPIENT ->
         context.getString(R.string.offline_outbox_sync_error_invalid_recipient)
@@ -165,13 +168,23 @@ internal fun formatOfflineOutboxSyncFailure(
         context.getString(R.string.offline_outbox_sync_error_build_preflight_blocked)
 
     OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED ->
-        context.getString(R.string.offline_outbox_sync_error_build_fee_approval_required)
+        if (quotedUploadFeeLinden != null && quotedUploadFeeLinden > 0) {
+            context.getString(
+                R.string.offline_outbox_sync_error_build_fee_approval_required_quoted,
+                quotedUploadFeeLinden,
+            )
+        } else {
+            context.getString(R.string.offline_outbox_sync_error_build_fee_approval_required)
+        }
 
     OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED ->
         context.getString(R.string.offline_outbox_sync_error_build_conflict)
 
     OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH ->
         context.getString(R.string.offline_outbox_sync_error_build_region_mismatch)
+
+    OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH ->
+        context.getString(R.string.offline_outbox_sync_error_build_parcel_mismatch)
 
     OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED ->
         context.getString(R.string.offline_outbox_sync_error_build_interrupted)
@@ -469,7 +482,7 @@ internal fun OfflineOutboxTab(
                     }
                 }
             },
-            onSaveStudioBuild = { uploadAssets, feeCap, resolution, onError ->
+            onSaveStudioBuild = { uploadAssets, feeCap, resolution, targetRegionName, onError ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
                         host.offlineOutboxStore.updateStudioBuildSync(
@@ -478,6 +491,7 @@ internal fun OfflineOutboxTab(
                             uploadBundledAssets = uploadAssets,
                             approvedUploadFeeLinden = feeCap,
                             conflictResolution = resolution,
+                            targetRegionName = targetRegionName,
                         )
                     }
                     when (result) {
@@ -641,7 +655,11 @@ internal fun OfflineOutboxItemCard(
             val context = LocalContext.current
             val lastErrorCode = item.lastErrorCode
             val localizedError = when {
-                lastErrorCode != null -> formatOfflineOutboxSyncFailure(context, lastErrorCode)
+                lastErrorCode != null -> formatOfflineOutboxSyncFailure(
+                    context = context,
+                    code = lastErrorCode,
+                    quotedUploadFeeLinden = item.lastQuotedUploadFeeLinden,
+                )
 
                 item.status == OfflineOutboxItemStatus.FAILED || !item.lastError.isNullOrBlank() ->
                     formatOfflineOutboxSyncFailure(context, OfflineOutboxSyncFailureCode.SYNC_FAILED)
@@ -745,8 +763,9 @@ internal fun OfflineOutboxEditItemHost(
         uploadBundledAssets: Boolean,
         approvedUploadFeeLinden: Int?,
         conflictResolution: StudioBuildConflictResolution,
+        targetRegionName: String?,
         onError: (String) -> Unit,
-    ) -> Unit = { _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _, _ -> },
 ) {
     when (val payload = item.payload) {
         is OfflineOutboxPayload.QueuedImReply -> OfflineOutboxImReplyDialog(
@@ -775,6 +794,9 @@ internal fun OfflineOutboxEditItemHost(
 
         is OfflineOutboxPayload.DeferredStudioBuildSync -> OfflineOutboxStudioBuildEditDialog(
             payload = payload,
+            quotedUploadFeeLinden = item.lastQuotedUploadFeeLinden?.takeIf {
+                item.lastErrorCode == OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED && it > 0
+            },
             onDismiss = onDismiss,
             onSave = onSaveStudioBuild,
         )
@@ -1078,22 +1100,37 @@ internal fun OfflineOutboxOutfitEditDialog(
 @Composable
 internal fun OfflineOutboxStudioBuildEditDialog(
     payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+    quotedUploadFeeLinden: Int? = null,
     onDismiss: () -> Unit,
     onSave: (
         uploadBundledAssets: Boolean,
         approvedUploadFeeLinden: Int?,
         conflictResolution: StudioBuildConflictResolution,
+        targetRegionName: String?,
         onError: (String) -> Unit,
     ) -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val activeQuote = quotedUploadFeeLinden?.takeIf { it > 0 }
+    val approvedFee = payload.approvedUploadFeeLinden
+    val initialFeeCap = when {
+        activeQuote != null && (approvedFee == null || approvedFee < activeQuote) ->
+            activeQuote.toString()
+
+        else -> approvedFee?.toString().orEmpty()
+    }
     var uploadAssets by rememberSaveable(payload.projectId, payload.uploadBundledAssets) {
         mutableStateOf(payload.uploadBundledAssets)
     }
-    var feeCapText by rememberSaveable(payload.projectId, payload.approvedUploadFeeLinden) {
-        mutableStateOf(payload.approvedUploadFeeLinden?.toString().orEmpty())
+    var feeCapText by rememberSaveable(payload.projectId, payload.approvedUploadFeeLinden, activeQuote) {
+        mutableStateOf(initialFeeCap)
     }
-    var overwriteConflicts by rememberSaveable(payload.projectId, payload.conflictResolution) {
-        mutableStateOf(payload.conflictResolution == StudioBuildConflictResolution.OVERWRITE_REMOTE)
+    var targetRegionName by rememberSaveable(payload.projectId, payload.targetRegionName) {
+        mutableStateOf(payload.targetRegionName.orEmpty())
+    }
+    var conflictResolution by rememberSaveable(payload.projectId, payload.conflictResolution) {
+        mutableStateOf(payload.conflictResolution)
     }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -1114,12 +1151,8 @@ internal fun OfflineOutboxStudioBuildEditDialog(
                 onClick = {
                     error = null
                     val parsedCap = feeCapText.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()?.coerceAtLeast(0)
-                    val resolution = if (overwriteConflicts) {
-                        StudioBuildConflictResolution.OVERWRITE_REMOTE
-                    } else {
-                        StudioBuildConflictResolution.PAUSE_ON_CONFLICT
-                    }
-                    onSave(uploadAssets, parsedCap, resolution) { err -> error = err }
+                    val cleanRegion = targetRegionName.trim().takeIf { it.isNotEmpty() }
+                    onSave(uploadAssets, parsedCap, conflictResolution, cleanRegion) { err -> error = err }
                 },
                 variant = ThemedButtonVariant.PRIMARY,
                 modifier = Modifier
@@ -1130,11 +1163,24 @@ internal fun OfflineOutboxStudioBuildEditDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             Text(
                 text = payload.projectName,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
+            )
+            ThemedTextField(
+                value = targetRegionName,
+                onValueChange = {
+                    targetRegionName = it
+                    error = null
+                },
+                label = { Text(stringResource(R.string.offline_build_outbox_target_region_label)) },
+                placeholder = { Text(stringResource(R.string.offline_outbox_item_build_any_region)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_outbox_build_target_region_input"),
             )
             val uploadLabel = stringResource(R.string.offline_outbox_build_upload_assets_label)
             Row(
@@ -1168,31 +1214,48 @@ internal fun OfflineOutboxStudioBuildEditDialog(
                         .fillMaxWidth()
                         .testTag("offline_outbox_build_fee_cap_input"),
                 )
+                if (activeQuote != null) {
+                    Text(
+                        text = stringResource(R.string.offline_outbox_build_quoted_fee_hint, activeQuote),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.primary,
+                        modifier = Modifier.testTag("offline_outbox_build_quoted_fee_hint"),
+                    )
+                }
             }
-            val overwriteLabel = stringResource(R.string.offline_outbox_build_overwrite_conflicts_label)
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Text(
-                    text = overwriteLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.offline_build_outbox_conflict_policy_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
                 )
-                ThemedSwitch(
-                    checked = overwriteConflicts,
-                    onCheckedChange = { overwriteConflicts = it },
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .semantics { contentDescription = overwriteLabel }
-                        .testTag("offline_outbox_build_overwrite_switch"),
-                )
+                        .fillMaxWidth()
+                        .selectableGroup()
+                        .testTag("offline_outbox_build_conflict_group"),
+                    horizontalSpacing = density.compactSpacing,
+                ) {
+                    for (policy in StudioBuildConflictResolution.entries) {
+                        ThemedChip(
+                            selected = conflictResolution == policy,
+                            onClick = { conflictResolution = policy },
+                            label = { Text(stringResource(policy.offlineOutboxLabelRes())) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_outbox_build_conflict_${policy.name.lowercase()}"),
+                        )
+                    }
+                }
             }
             error?.let { msg ->
                 Text(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = cs.error,
                     modifier = Modifier
                         .linkpointAssertiveAlert()
                         .testTag("offline_outbox_build_error"),
@@ -1430,8 +1493,17 @@ internal fun OfflineOutboxReviewSheet(
                     is OfflineOutboxResult.Error -> onError(formatOfflineOutboxError(context, res.code, res.detail))
                 }
             },
-            onSaveStudioBuild = { uploadAssets, feeCap, resolution, onError ->
-                when (val res = host.updatePendingOutboxStudioBuild(current.id, uploadAssets, feeCap, resolution)) {
+            onSaveStudioBuild = { uploadAssets, feeCap, resolution, targetRegionName, onError ->
+                when (
+                    val res = host.updatePendingOutboxStudioBuild(
+                        itemId = current.id,
+                        uploadBundledAssets = uploadAssets,
+                        approvedUploadFeeLinden = feeCap,
+                        conflictResolution = resolution,
+                        targetRegionName = targetRegionName,
+                        updateTargetRegion = true,
+                    )
+                ) {
                     is OfflineOutboxResult.Ok -> editingItem = null
                     is OfflineOutboxResult.Error -> onError(formatOfflineOutboxError(context, res.code, res.detail))
                 }

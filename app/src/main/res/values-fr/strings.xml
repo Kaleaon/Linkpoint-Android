@@ -332,6 +332,7 @@
     <string name="core_notice_inv_rename_folder_failed">Impossible de renommer le dossier d\'inventaire.</string>
     <string name="core_notice_inv_rename_item_failed">Impossible de renommer l\'élément d\'inventaire.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Impossible de détacher le repère favori.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Impossible d\'appliquer les autorisations de partage par défaut au nouvel élément d\'inventaire.</string>
     <string name="core_notice_inventory_root_unavailable">Le dossier racine de l\'inventaire n\'est pas encore disponible.</string>
     <string name="core_notice_item_already_rezzing">%1$s est déjà en cours de rez.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s ne peut pas être rezzé dans le monde.</string>
