@@ -60,9 +60,11 @@ import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1496,10 +1498,13 @@ class OfflineBuildStudioComposeRobolectricTest {
         assertEquals(2, pickerLaunches.get())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun pfsRecoverBypassesConfirmationWhenSceneIsEmptyAndClean() {
         val tempDir = Files.createTempDirectory("offline-studio-recover-empty-ui-test").toFile()
-        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val scheduler = TestCoroutineScheduler()
+        val dispatcher = StandardTestDispatcher(scheduler)
+        val controllerScope = CoroutineScope(SupervisorJob() + dispatcher)
         try {
             val assetStore = StudioLocalAssetStore(
                 projectDir = File(tempDir, "studio_local_assets"),
@@ -1511,6 +1516,8 @@ class OfflineBuildStudioComposeRobolectricTest {
                 studioLocalAssetStore = assetStore,
                 tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
                 scope = controllerScope,
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
                 autosaveDebounceMs = 60_000L,
             )
             val store = OfflineBuildStudioController.studioProjectStore(tempDir)
@@ -1529,10 +1536,9 @@ class OfflineBuildStudioComposeRobolectricTest {
                 }
             }
             composeRule.waitForIdle()
-            composeRule.waitUntil(timeoutMillis = 15_000L) {
-                ShadowLooper.idleMainLooper()
-                controller.persistenceState.value.isInitialized
-            }
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            assertTrue(controller.persistenceState.value.isInitialized)
             assertTrue(controller.persistenceState.value.showRecoveryBanner)
             assertTrue(controller.state.primsSnapshot().isEmpty())
 
@@ -1541,21 +1547,27 @@ class OfflineBuildStudioComposeRobolectricTest {
             val _ = recoverButton.performScrollTo()
             val _ = recoverButton.performClick()
             composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                ShadowLooper.idleMainLooper()
-                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
-            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_build_status_banner")
+                .performScrollTo()
+                .assertIsDisplayed()
             assertFalse(controller.persistenceState.value.hasUnsavedChanges)
         } finally {
             controllerScope.cancel()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
             val _ = tempDir.deleteRecursively()
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun pfsRecoverRequiresConfirmationWhenSceneHasPrimsAndEdits() {
         val tempDir = Files.createTempDirectory("offline-studio-recover-dirty-ui-test").toFile()
-        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val scheduler = TestCoroutineScheduler()
+        val dispatcher = StandardTestDispatcher(scheduler)
+        val controllerScope = CoroutineScope(SupervisorJob() + dispatcher)
         try {
             val assetStore = StudioLocalAssetStore(
                 projectDir = File(tempDir, "studio_local_assets"),
@@ -1567,6 +1579,8 @@ class OfflineBuildStudioComposeRobolectricTest {
                 studioLocalAssetStore = assetStore,
                 tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
                 scope = controllerScope,
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
                 autosaveDebounceMs = 60_000L,
             )
             val store = OfflineBuildStudioController.studioProjectStore(tempDir)
@@ -1585,16 +1599,19 @@ class OfflineBuildStudioComposeRobolectricTest {
                 }
             }
             composeRule.waitForIdle()
-            composeRule.waitUntil(timeoutMillis = 15_000L) {
-                ShadowLooper.idleMainLooper()
-                controller.persistenceState.value.isInitialized
-            }
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            assertTrue(controller.persistenceState.value.isInitialized)
             composeRule.runOnUiThread {
                 val _ = controller.state.createPrim(preset = OfflinePrimShapePreset.SPHERE)
             }
             composeRule.waitForIdle()
             assertEquals(1, controller.state.primsSnapshot().size)
             assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+            // Persist the pending journal entry without advancing the 60-second autosave.
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            val persistedJournalCount = store.inspectRecovery().journalEntryCount
+            assertTrue(persistedJournalCount > 0)
 
             val recoverBtn = composeRule.onNodeWithTag("offline_build_pfs_recover_button")
             val _ = recoverBtn.performScrollTo()
@@ -1606,20 +1623,27 @@ class OfflineBuildStudioComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_cancel").performClick()
             composeRule.waitForIdle()
             assertEquals(1, controller.state.primsSnapshot().size)
+            assertEquals(persistedJournalCount, store.inspectRecovery().journalEntryCount)
 
-            // Confirming runs recovery and replaces the scene with the saved empty project.
+            // Confirming triggers fail-closed recovery, preserving active edits and durable journal.
             val _ = recoverBtn.performScrollTo()
             val _ = recoverBtn.performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_confirm").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                ShadowLooper.idleMainLooper()
-                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
-            }
-            assertTrue(controller.state.primsSnapshot().isEmpty())
-            assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_build_status_banner")
+                .performScrollTo()
+                .assertIsDisplayed()
+            assertEquals(1, controller.state.primsSnapshot().size)
+            assertEquals(persistedJournalCount, store.inspectRecovery().journalEntryCount)
+            assertNotNull(controller.persistenceState.value.lastErrorMessage)
+            assertFalse(controller.persistenceState.value.isWorking)
+            assertTrue(controller.persistenceState.value.hasUnsavedChanges)
         } finally {
             controllerScope.cancel()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
             val _ = tempDir.deleteRecursively()
         }
     }

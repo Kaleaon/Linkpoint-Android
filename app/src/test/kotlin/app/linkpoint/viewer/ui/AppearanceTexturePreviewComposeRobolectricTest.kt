@@ -206,6 +206,18 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             composeRule.runOnUiThread { showEditor = false }
             composeRule.waitForIdle()
             assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            // Re-entering AppearanceEditorTab while the dirty draft survives restores the UPPER_BAKED preview.
+            assertTrue(
+                "Expected SKIN to remain dirty across tab disposal, dirtySlots=${host.appearanceDraft.state.value.dirtySlots}",
+                host.appearanceDraft.state.value.dirtySlots.any { it.first == WearableType.SKIN },
+            )
+            composeRule.runOnUiThread { showEditor = true }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
         } finally {
             host.appearanceBomPreview.clearAll()
             host.removeLocalTexture(skinTexEntry.id)

@@ -332,6 +332,8 @@ import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.NavigationLayoutPreset
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
@@ -371,6 +373,7 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
+import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -2771,6 +2774,7 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
+    val navigationLayoutSettings = MutableStateFlow(prefs.navigationLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
@@ -5782,7 +5786,7 @@ class ViewerHost(
 
     /** Live avatar quick hover-height offset in meters (`-2.00..+2.00`). */
     val localHoverHeight = MutableStateFlow(0f)
-    private var hoverSyncJob: kotlinx.coroutines.Job? = null
+    private val hoverSyncDebouncer = HoverSyncDebouncer.forSession(scope, session)
 
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
@@ -6624,6 +6628,7 @@ class ViewerHost(
                 )
             }
         }
+        hoverSyncDebouncer.observeSession(session)
         scope.launch {
             var lastRegionHandle: Long? = null
             session.region.collect { region ->
@@ -7052,7 +7057,7 @@ class ViewerHost(
                         // later reload to restore it. If the reconnect fails, the next
                         // DISCONNECTED emission runs this cleanup then.
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
-                            hoverSyncJob?.cancel()
+                            hoverSyncDebouncer.cancel()
                             localHoverHeight.value = 0f
                             appearanceDraft.reset(selfId = null, appearance = null)
                             appearanceBomPreview.clearAll()
@@ -12807,8 +12812,8 @@ class ViewerHost(
     fun setLayout(key: String) {
         val resolvedKey = ViewerHostBridge.resolveLayoutPackKey(key)
         val changed = resolvedKey != layout.value
-        layoutPackController.switchPack(resolvedKey, palette.value)
-        inventoryPaneCoordinator.disposeAllSecondaryPanes()
+        val outcome = layoutPackController.switchPack(resolvedKey, palette.value)
+        if (outcome.switched) inventoryPaneCoordinator.disposeAllSecondaryPanes()
         prefs.layoutKey = resolvedKey
         layout.value = resolvedKey
         if (changed) {
@@ -15811,13 +15816,7 @@ class ViewerHost(
         localHoverHeight.value = clamped
         session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }
         session.setLocalHoverHeight(clamped, syncToGrid = syncImmediately)
-        hoverSyncJob?.cancel()
-        if (!syncImmediately) {
-            hoverSyncJob = scope.launch {
-                kotlinx.coroutines.delay(220L)
-                session.setLocalHoverHeight(clamped, syncToGrid = true)
-            }
-        }
+        hoverSyncDebouncer.schedule(clamped, syncImmediately)
     }
 
     /**
@@ -17873,6 +17872,23 @@ class ViewerHost(
 
     fun resetHudOverlayLayoutSettings() {
         updateHudOverlayLayoutSettings { HudOverlayLayoutSettings.DEFAULT }
+    }
+
+    fun updateNavigationLayoutSettings(
+        transform: (NavigationLayoutSettings) -> NavigationLayoutSettings,
+    ) {
+        val next = transform(navigationLayoutSettings.value).normalized()
+        if (next == navigationLayoutSettings.value) return
+        prefs.navigationLayoutSettings = next
+        navigationLayoutSettings.value = next
+    }
+
+    fun applyNavigationLayoutPreset(preset: NavigationLayoutPreset) {
+        updateNavigationLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun resetNavigationLayoutSettings() {
+        updateNavigationLayoutSettings { NavigationLayoutSettings.DEFAULT }
     }
 
     fun setHudTopEssentialsBarVisible(visible: Boolean) {

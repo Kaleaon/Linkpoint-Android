@@ -105,12 +105,32 @@ class AppearanceBomPreviewCoordinator(
         wearableType: WearableType,
         debounceMs: Long = 0L,
     ) {
-        val slots = AvatarTextureSlots.wearableSlotsFor(wearableType)
-        if (slots.isEmpty()) return
-        val slotsByBakedIndex = slots.groupBy { it.bakedIndex }
-        for ((bakedIndex, entries) in slotsByBakedIndex) {
+        previewWearableChannels(listOf(wearableType), debounceMs = debounceMs)
+    }
+
+    /**
+     * Re-composite all baked channels affected by [wearableTypes], deduplicating shared
+     * [BakedTextureLayer] channels so each channel is scheduled once with all combined loading
+     * slots.
+     *
+     * Pass a positive [debounceMs] to coalesce rapid consecutive slider drags before decoding and
+     * compositing.
+     */
+    fun previewWearableChannels(
+        wearableTypes: Collection<WearableType>,
+        debounceMs: Long = 0L,
+    ) {
+        if (wearableTypes.isEmpty()) return
+        val loadingByBakedIndex = LinkedHashMap<Int, LinkedHashSet<Int>>()
+        for (wearableType in wearableTypes) {
+            for (slot in AvatarTextureSlots.wearableSlotsFor(wearableType)) {
+                val _ = loadingByBakedIndex
+                    .getOrPut(slot.bakedIndex) { LinkedHashSet() }
+                    .add(slot.teIndex)
+            }
+        }
+        for ((bakedIndex, loadingIndices) in loadingByBakedIndex) {
             val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
-            val loadingIndices = entries.mapTo(LinkedHashSet()) { it.teIndex }
             scheduleComposite(
                 bakedLayer = bakedLayer,
                 loadingTeIndices = loadingIndices,
@@ -121,13 +141,17 @@ class AppearanceBomPreviewCoordinator(
 
     /**
      * Clear ephemeral appearance preview BoM overrides for all baked channels affected by
-     * [wearableType], optionally re-compositing a channel if another dirty wearable draft still
-     * targets that same baked channel.
+     * [wearableType], evicting any cached worn wearable snapshots for [wearableType] and optionally
+     * re-compositing a channel if another dirty wearable draft still targets that same baked
+     * channel.
      */
     fun clearForWearableType(
         wearableType: WearableType,
         recompositeRemainingDirty: Boolean = false,
     ) {
+        synchronized(lock) {
+            val _ = fetchedWearableCache.keys.removeAll { it.type == wearableType }
+        }
         val affectedBakedSlots = AvatarTextureSlots.affectedBakedSlots(wearableType)
         if (affectedBakedSlots.isEmpty()) return
         val editorState = if (recompositeRemainingDirty) editorStateProvider() else null
