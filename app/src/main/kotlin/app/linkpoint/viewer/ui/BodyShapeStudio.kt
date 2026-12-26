@@ -56,7 +56,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -978,7 +978,7 @@ private fun BodyShapeStatusBanner(
             val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                 borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1036,7 +1036,7 @@ private fun BodyShapeStatusBanner(
             val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                 borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1103,7 +1103,7 @@ private fun BodyShapeStatusBanner(
     xmlError?.let { errorText ->
         ThemedSurface(
             shape = MaterialTheme.shapes.small,
-            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
             borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()

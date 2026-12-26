@@ -27,7 +27,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -446,7 +446,7 @@ internal fun InventoryActionSheetWornBadge(layerLabel: String) {
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = LocalLinkpointLook.current.badgeShape,
-        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
+        containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
         borderColor = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .padding(top = 6.dp)

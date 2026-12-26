@@ -55,7 +55,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -445,7 +445,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         }
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
-                            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                             borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()

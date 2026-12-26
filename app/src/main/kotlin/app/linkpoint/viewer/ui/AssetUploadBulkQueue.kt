@@ -67,7 +67,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -962,9 +962,9 @@ private fun BulkUploadQueueRow(
     val canEdit = !busy && !isUploaded && item.skipReason == null && item.kind != null && item.kind != UploadAssetKind.MESH
 
     val rowBackground = when {
-        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
-        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
-        isUploaded -> cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
+        isSkipped -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
+        isFailed -> cs.themedSubtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
+        isUploaded -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
         else -> cs.surfaceContainerLow
     }
 
@@ -1118,8 +1118,8 @@ private fun BulkQueueItemThumbnail(
         else -> cs.outlineVariant
     }
     val boxBg = when {
-        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY)
-        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR)
+        isSkipped -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
+        isFailed -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
         else -> cs.surfaceContainerHigh
     }
     ThemedSurface(

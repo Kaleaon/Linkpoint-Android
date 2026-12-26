@@ -61,7 +61,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -709,7 +709,7 @@ internal fun AppearanceEditorTab(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
                                 shape = MaterialTheme.shapes.small,
-                                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                                 borderColor = cs.error,
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {

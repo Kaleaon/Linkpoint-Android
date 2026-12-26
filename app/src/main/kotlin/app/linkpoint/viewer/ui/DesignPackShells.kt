@@ -74,6 +74,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -689,7 +690,13 @@ private fun PipBoyWorldTelemetryToggleButton(
             modifier = Modifier
                 .size(36.dp)
                 .clip(buttonShape)
-                .background(if (expanded) activeColors.container else cs.subtleContainerTint(ContainerTone.PRIMARY))
+                .background(
+                    if (expanded) {
+                        activeColors.container
+                    } else {
+                        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = LocalHighContrastEnabled.current)
+                    },
+                )
                 .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -958,7 +965,10 @@ private fun PipBoyTelemetryCell(
         value
     }
     val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
-    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
+    val highContrast = LocalHighContrastEnabled.current
+    val cellBackground = remember(cs, highContrast) {
+        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+    }
     val cellModifier = modifier
         .background(cellBackground, cellShape)
         .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
@@ -1031,14 +1041,18 @@ private fun PipBoyLinkGaugeCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+    val highContrast = LocalHighContrastEnabled.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
-    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
+    val cellBackground = remember(cs, highContrast) {
+        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+    }
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val linkLabel = stringResource(R.string.shell_design_pack_link)
     val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)

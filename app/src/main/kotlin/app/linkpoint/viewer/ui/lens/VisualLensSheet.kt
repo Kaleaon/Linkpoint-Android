@@ -45,7 +45,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -290,7 +290,7 @@ private fun VisualLensErrorCard(
 
     ThemedSurface(
         shape = look.cardShape,
-        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
         contentColor = cs.error,
         modifier = Modifier
             .fillMaxWidth()
@@ -737,7 +737,7 @@ private fun VisualLensTranslationFeedback(
         is VisualLensTranslationState.ModelDownloadRequired -> {
             ThemedSurface(
                 shape = look.cardShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
                 border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.searchHighlightColors
 import kotlinx.coroutines.flow.StateFlow
@@ -144,12 +145,14 @@ fun LinkifiedMessageText(
         if (menuExpanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
     )
 
+    val highContrast = LocalHighContrastEnabled.current
     val effectiveKeywordStyle =
-        remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface) {
+        remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface, highContrast) {
             keywordAlertStyle ?: KeywordAlertStyleResolver.resolveFromAccent(
                 rawAccent = keywordHighlightColor,
                 baseSurface = cs.surfaceContainer,
                 onSurface = cs.onSurface,
+                highContrast = highContrast,
             )
         }
     val searchHighlight = remember(

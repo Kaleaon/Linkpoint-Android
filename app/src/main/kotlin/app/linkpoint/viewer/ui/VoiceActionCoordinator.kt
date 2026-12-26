@@ -58,7 +58,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
@@ -464,7 +464,7 @@ private fun VoiceCaptionModelDownloadBanner(
     val dstName = SupportedTranslationLanguages.displayNameFor(prompt.targetLanguage)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
         shape = MaterialTheme.shapes.small,
         borderColor = cs.outlineVariant,
         modifier = modifier
