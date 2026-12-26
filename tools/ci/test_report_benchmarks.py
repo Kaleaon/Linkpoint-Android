@@ -6576,6 +6576,60 @@ jobs:
         validated = report_benchmarks.validate_baseline_document(baseline, source="custom_baseline.json")
         self.assertEqual(validated["benchmarks"]["CustomSuite::throughput"]["unit"], "frames/s")
 
+    def test_parsed_opensim_and_macrobenchmark_reports_emit_manifest_tier_and_execution_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            opensim_dir = os.path.join(tmp, "opensim")
+            macro_dir = os.path.join(tmp, "macro")
+            os.makedirs(opensim_dir)
+            os.makedirs(macro_dir)
+
+            _write_json(
+                os.path.join(opensim_dir, "dense-pbr.json"),
+                {
+                    "manifestVersion": 1,
+                    "tierId": "dense-pbr",
+                    "executionMode": "headless-jvm-protocol",
+                    "profile": "dense-pbr",
+                    "loginDurationMs": 500.0,
+                    "materialDecodeTotalMs": 120.0,
+                    "materialsRequested": 6,
+                },
+            )
+            _write_json(
+                os.path.join(macro_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                            "name": "viewportFilamentDensePbrFrameTiming",
+                            "repeatIterations": 5,
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {
+                                    "P50": 12.5,
+                                    "P95": 16.0,
+                                    "P99": 18.0,
+                                    "runs": [[12.0, 12.5, 13.0, 14.0, 16.0]],
+                                },
+                            },
+                        },
+                    ],
+                },
+            )
+
+            opensim_records, opensim_errors, _ = report_benchmarks.parse_benchmark_reports(opensim_dir)
+            self.assertEqual(opensim_errors, [])
+            opensim_rec = opensim_records["dense-pbr::materialDecodeTotalMs"]
+            self.assertEqual(opensim_rec["manifestVersion"], 1)
+            self.assertEqual(opensim_rec["tierId"], "dense-pbr")
+            self.assertEqual(opensim_rec["executionMode"], "headless-jvm-protocol")
+
+            macro_records, macro_errors, _ = report_benchmarks.parse_benchmark_reports(macro_dir)
+            self.assertEqual(macro_errors, [])
+            macro_rec = macro_records["FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50"]
+            self.assertEqual(macro_rec["manifestVersion"], 1)
+            self.assertEqual(macro_rec["tierId"], "dense-pbr")
+            self.assertEqual(macro_rec["executionMode"], "android-device-frame-timing")
+
 
 if __name__ == "__main__":
     unittest.main()
