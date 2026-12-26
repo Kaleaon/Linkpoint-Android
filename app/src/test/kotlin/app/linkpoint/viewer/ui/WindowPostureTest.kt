@@ -1605,7 +1605,24 @@ class WindowPostureTest {
         )
         assertTrue(collapsedIme.showTrailingTabletopBar)
 
-        // Extreme IME shrinkage (< leading + hingeGap): clamps leading so leading + gap <= liveHeight.
+        // Partial hinge overlap clips the visible gap without stealing the leading pane's pixels.
+        val partialIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 400f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomChromeHeightDp = 80f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(preImeGeometry, partialIme.structuralGeometry)
+        assertEquals(390f, requireNotNull(partialIme.effectiveLeadingSizePx), 0.01f)
+        assertEquals(10f, partialIme.effectiveHingeGapPx, 0.01f)
+        assertFalse(partialIme.showTrailingTabletopBar)
+
+        // Extreme IME shrinkage covers the hinge entirely: keep all visible leading content.
         val extremeIme = resolveTabletopSplitLayout(
             posture = centeredHinge,
             density = 1f,
@@ -1618,8 +1635,8 @@ class WindowPostureTest {
             hasTrailingTabletopBar = true,
         )
         assertEquals(preImeGeometry, extremeIme.structuralGeometry)
-        assertEquals(280f, requireNotNull(extremeIme.effectiveLeadingSizePx), 0.01f)
-        assertEquals(20f, extremeIme.effectiveHingeGapPx, 0.01f)
+        assertEquals(300f, requireNotNull(extremeIme.effectiveLeadingSizePx), 0.01f)
+        assertEquals(0f, extremeIme.effectiveHingeGapPx, 0.01f)
         assertFalse(extremeIme.showTrailingTabletopBar)
 
         // Without a valid structural hinge, structuralGeometry remains null so single-pane fallback still works.
