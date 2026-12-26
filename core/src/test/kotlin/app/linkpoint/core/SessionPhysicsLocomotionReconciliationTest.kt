@@ -17,7 +17,7 @@ import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LslBridgeConfig
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -29,6 +29,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Verifies physics- and parcel-aware locomotion reconciliation in [ViewerSession] /
@@ -37,7 +38,7 @@ import java.util.concurrent.atomic.AtomicLong
 class SessionPhysicsLocomotionReconciliationTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope(context: CoroutineContext) = CoroutineScope(context + SupervisorJob(context[Job]))
 
     private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(
         agentId = agent.toString(),
@@ -120,7 +121,7 @@ class SessionPhysicsLocomotionReconciliationTest {
     @Test
     fun landingOnValidCollisionPlaneWithCustomAoClearsFlightAllowsGroundSitAndUpdatesLslBridge() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope()
+            val sc = scope(coroutineContext)
             val monoMs = AtomicLong(10_000L)
             val s = createTestViewerSession(
                 noHttp,
@@ -209,8 +210,11 @@ class SessionPhysicsLocomotionReconciliationTest {
                 }
                 assertEquals(0L, clearedFlags and AgentControl.FLY)
             } finally {
-                s.logout()
-                sc.cancel()
+                try {
+                    s.logout()
+                } finally {
+                    sc.cancel()
+                }
             }
         }
     }
@@ -218,7 +222,7 @@ class SessionPhysicsLocomotionReconciliationTest {
     @Test
     fun enteringNoFlyParcelWithCustomAoClearsFlightAndControlFlags() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope()
+            val sc = scope(coroutineContext)
             val eq = ScriptedEventQueue()
             val monoMs = AtomicLong(20_000L)
             val http = FakeHttp { url, _ ->
@@ -316,8 +320,11 @@ class SessionPhysicsLocomotionReconciliationTest {
                 assertEquals(0L, clearedFlags and AgentControl.FLY)
             } finally {
                 eq.close()
-                s.logout()
-                sc.cancel()
+                try {
+                    s.logout()
+                } finally {
+                    sc.cancel()
+                }
             }
         }
     }
@@ -325,7 +332,7 @@ class SessionPhysicsLocomotionReconciliationTest {
     @Test
     fun customAoClearsStalePostureFlagsAndDerivesCrouchFromLocalInput() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope()
+            val sc = scope(coroutineContext)
             val monoMs = AtomicLong(30_000L)
             val s = createTestViewerSession(
                 noHttp,
@@ -373,8 +380,11 @@ class SessionPhysicsLocomotionReconciliationTest {
                 assertFalse(s.locomotion.value.isCrouchWalking)
                 assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
             } finally {
-                s.logout()
-                sc.cancel()
+                try {
+                    s.logout()
+                } finally {
+                    sc.cancel()
+                }
             }
         }
     }
