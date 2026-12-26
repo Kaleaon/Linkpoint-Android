@@ -1602,6 +1602,7 @@ fun WorldActionSheet(
                                 ),
                                 icon = LinkpointIcons.Action.BlockBan,
                                 active = !particleOwnerBlocked,
+                                selected = !particleOwnerBlocked,
                                 accent = if (particleOwnerBlocked) cs.primary else cs.error,
                                 onClick = {
                                     var nowBlocked = false
