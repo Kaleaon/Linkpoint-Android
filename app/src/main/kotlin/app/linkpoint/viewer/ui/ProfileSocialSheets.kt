@@ -438,7 +438,7 @@ internal fun InviteResidentToGroupDialog(
                                         }
                                     },
                                 )
-                                .testTag("profile_group_invite_group_${group.id}"),
+                                .testTagForGroupId("profile_group_invite_group", group.id),
                         ) {
                             Row(
                                 modifier = Modifier

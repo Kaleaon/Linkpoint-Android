@@ -365,7 +365,8 @@ internal class ViewerSessionMediaVoiceHandler(
             autoPilotLastProgressAtMs = 0L
             autoPilotBestVerticalDist = Float.POSITIVE_INFINITY
             autoPilotLastVerticalProgressAtMs = 0L
-            autoPilotFlightSuppressed = false
+            autoPilotFlightSuppression = null
+            autoPilotLastParcelAllowsFly = null
             autoPilotTrackedTargetX = Float.NaN
             autoPilotTrackedTargetY = Float.NaN
             autoPilotTrackedTargetZ = Float.NaN
@@ -464,19 +465,35 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             if (from == Messages.NULL_UUID || from == agentIdBacking) return
             if (!typing) {
-                localTypingPeerTracker.noteStop(from)
-                _localTypingPeers.update { current -> if (from in current) current - from else current }
+                synchronized(localTypingLock) {
+                    localTypingPeerTracker.noteStop(from)
+                    _localTypingPeers.update { current -> if (from in current) current - from else current }
+                }
                 return
             }
             val resolvedName = fromName.trim().ifEmpty { names[from]?.trim().orEmpty() }
-            val deadline = localTypingPeerTracker.noteStart(from, clock())
-            _localTypingPeers.update { it + (from to resolvedName) }
+            val deadline = synchronized(localTypingLock) {
+                val nextDeadline = localTypingPeerTracker.noteStart(from, clock())
+                _localTypingPeers.update { it + (from to resolvedName) }
+                nextDeadline
+            }
             scope.launch {
                 delay((deadline - clock()).coerceAtLeast(1L))
-                val expired = localTypingPeerTracker.expireDue(clock())
-                if (expired.isNotEmpty()) {
-                    _localTypingPeers.update { it - expired }
+                synchronized(localTypingLock) {
+                    val expired = localTypingPeerTracker.expireDue(clock())
+                    if (expired.isNotEmpty()) {
+                        _localTypingPeers.update { it - expired }
+                    }
                 }
+            }
+        }
+    }
+
+    fun clearLocalTypingPeers() {
+        with(session) {
+            synchronized(localTypingLock) {
+                localTypingPeerTracker.clear()
+                _localTypingPeers.value = emptyMap()
             }
         }
     }
@@ -485,8 +502,7 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             typingPeerTracker.clear()
             _typingPeers.value = emptySet()
-            localTypingPeerTracker.clear()
-            _localTypingPeers.value = emptyMap()
+            clearLocalTypingPeers()
         }
     }
 
@@ -565,6 +581,7 @@ internal class ViewerSessionMediaVoiceHandler(
             }
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
+            localOneShotAnimationCoordinator.reset()
             advanceSimulatorAnimationEpoch()
         }
     }

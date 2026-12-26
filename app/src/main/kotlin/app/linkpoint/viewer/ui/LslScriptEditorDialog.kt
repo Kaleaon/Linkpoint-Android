@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
 import app.linkpoint.core.lsl.LslPreprocessorDiagnosticCode
@@ -153,6 +154,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -196,57 +198,282 @@ internal data class ScriptSnippet(
     val body: String,
 )
 
+internal data class ScriptEditHistoryLimits(
+    val maxEntries: Int,
+    val maxTotalBytes: Int,
+)
+
+internal data class RestoredScriptSource(
+    val source: String,
+    val hasLoadedSource: Boolean,
+)
+
 /**
  * Bounded undo/redo history for cursor-aware [TextFieldValue] edits (typing, symbol insertion,
- * indentation, snippet insertion, and Find & Replace operations).
+ * indentation, snippet insertion, and Find & Replace operations) with device-tier byte caps,
+ * rapid single-character typing coalescing, and memory-trim pruning.
  */
 internal class ScriptEditHistory(
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxTotalBytes: Int = DEFAULT_MAX_TOTAL_BYTES,
+    private val coalesceWindowMs: Long = DEFAULT_COALESCE_WINDOW_MS,
+    private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
+    private enum class EditKind {
+        NONE,
+        INSERT,
+        DELETE,
+    }
+
+    private var maxEntriesLimit: Int = maxEntries.coerceAtLeast(1)
+    private var maxTotalBytesLimit: Int = maxTotalBytes.coerceAtLeast(0)
     private val undoStack = ArrayDeque<TextFieldValue>()
     private val redoStack = ArrayDeque<TextFieldValue>()
+    private var totalRetainedBytes: Int = 0
+    private var lastEditKind: EditKind = EditKind.NONE
+    private var lastEditCursor: Int = -1
+    private var lastEditTimestampMs: Long = Long.MIN_VALUE
 
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
     val undoDepth: Int get() = undoStack.size
     val redoDepth: Int get() = redoStack.size
+    val retainedBytes: Int get() = totalRetainedBytes
+    val maxEntries: Int get() = maxEntriesLimit
+    val maxTotalBytes: Int get() = maxTotalBytesLimit
 
-    fun record(previous: TextFieldValue, next: TextFieldValue) {
+    fun record(
+        previous: TextFieldValue,
+        next: TextFieldValue,
+        coalesce: Boolean = true,
+        timestampMs: Long = clockMs(),
+    ) {
         if (previous.text == next.text) return
-        if (undoStack.size >= maxEntries) {
-            undoStack.removeFirst()
+        clearRedoStack()
+
+        val editKind = classifySingleCharEdit(previous, next)
+        val withinWindow = timestampMs >= lastEditTimestampMs &&
+            (timestampMs - lastEditTimestampMs) <= coalesceWindowMs
+        if (coalesce &&
+            editKind != EditKind.NONE &&
+            undoStack.isNotEmpty() &&
+            lastEditKind == editKind &&
+            previous.selection.start == lastEditCursor &&
+            withinWindow
+        ) {
+            lastEditCursor = next.selection.start
+            lastEditTimestampMs = timestampMs
+            return
         }
+
         undoStack.addLast(previous)
-        redoStack.clear()
+        totalRetainedBytes += estimateEntryBytes(previous)
+        if (coalesce && editKind != EditKind.NONE) {
+            lastEditKind = editKind
+            lastEditCursor = next.selection.start
+            lastEditTimestampMs = timestampMs
+        } else {
+            resetCoalescing()
+        }
+        val _ = evictToBudget(preferRedoFirst = true)
     }
 
     fun undo(current: TextFieldValue): TextFieldValue? {
         if (undoStack.isEmpty()) return null
+        resetCoalescing()
         val restored = undoStack.removeLast()
-        if (redoStack.size >= maxEntries) {
-            redoStack.removeFirst()
-        }
+        totalRetainedBytes = (totalRetainedBytes - estimateEntryBytes(restored)).coerceAtLeast(0)
         redoStack.addLast(current)
+        totalRetainedBytes += estimateEntryBytes(current)
+        val _ = evictToBudget(preferRedoFirst = false)
         return restored
     }
 
     fun redo(current: TextFieldValue): TextFieldValue? {
         if (redoStack.isEmpty()) return null
+        resetCoalescing()
         val restored = redoStack.removeLast()
-        if (undoStack.size >= maxEntries) {
-            undoStack.removeFirst()
-        }
+        totalRetainedBytes = (totalRetainedBytes - estimateEntryBytes(restored)).coerceAtLeast(0)
         undoStack.addLast(current)
+        totalRetainedBytes += estimateEntryBytes(current)
+        val _ = evictToBudget(preferRedoFirst = true)
         return restored
+    }
+
+    /**
+     * Prunes retained snapshots in response to a system memory trim event.
+     *
+     * - Under normal trim (`aggressive = false`), clears `redoStack` and prunes `undoStack`
+     *   to at most half of its current entries and half of `maxTotalBytes`.
+     * - Under aggressive trim (`aggressive = true`), drops all remaining non-essential snapshots.
+     *
+     * Returns the number of evicted snapshots.
+     */
+    fun trim(aggressive: Boolean): Int {
+        resetCoalescing()
+        var evicted = clearRedoStack()
+        if (aggressive) {
+            evicted += undoStack.size
+            undoStack.clear()
+            totalRetainedBytes = 0
+            return evicted
+        }
+        if (undoStack.isEmpty()) return evicted
+        val targetEntries = (undoStack.size / 2)
+            .coerceAtLeast(1)
+            .coerceAtMost((maxEntriesLimit / 2).coerceAtLeast(1))
+        val targetBytes = maxTotalBytesLimit / 2
+        while (undoStack.size > targetEntries || (totalRetainedBytes > targetBytes && undoStack.isNotEmpty())) {
+            removeOldestUndo()
+            evicted += 1
+        }
+        return evicted
+    }
+
+    fun applyDeviceTier(tier: DeviceTier): Int {
+        val limits = limitsFor(tier)
+        maxEntriesLimit = limits.maxEntries.coerceAtLeast(1)
+        maxTotalBytesLimit = limits.maxTotalBytes.coerceAtLeast(0)
+        val evicted = evictToBudget(preferRedoFirst = true)
+        if (evicted > 0) {
+            resetCoalescing()
+        }
+        return evicted
     }
 
     fun clear() {
         undoStack.clear()
         redoStack.clear()
+        totalRetainedBytes = 0
+        resetCoalescing()
+    }
+
+    private fun clearRedoStack(): Int {
+        val removed = redoStack.size
+        if (removed == 0) return 0
+        for (entry in redoStack) {
+            totalRetainedBytes = (totalRetainedBytes - estimateEntryBytes(entry)).coerceAtLeast(0)
+        }
+        redoStack.clear()
+        return removed
+    }
+
+    private fun evictToBudget(preferRedoFirst: Boolean): Int {
+        var evicted = 0
+        while (undoStack.size > maxEntriesLimit) {
+            removeOldestUndo()
+            evicted += 1
+        }
+        while (redoStack.size > maxEntriesLimit) {
+            removeOldestRedo()
+            evicted += 1
+        }
+        while (totalRetainedBytes > maxTotalBytesLimit) {
+            if (preferRedoFirst && redoStack.isNotEmpty()) {
+                removeOldestRedo()
+                evicted += 1
+            } else if (undoStack.isNotEmpty()) {
+                removeOldestUndo()
+                evicted += 1
+            } else if (redoStack.isNotEmpty()) {
+                removeOldestRedo()
+                evicted += 1
+            } else {
+                break
+            }
+        }
+        return evicted
+    }
+
+    private fun removeOldestUndo() {
+        val removed = undoStack.removeFirst()
+        totalRetainedBytes = (totalRetainedBytes - estimateEntryBytes(removed)).coerceAtLeast(0)
+    }
+
+    private fun removeOldestRedo() {
+        val removed = redoStack.removeFirst()
+        totalRetainedBytes = (totalRetainedBytes - estimateEntryBytes(removed)).coerceAtLeast(0)
+    }
+
+    private fun resetCoalescing() {
+        lastEditKind = EditKind.NONE
+        lastEditCursor = -1
+        lastEditTimestampMs = Long.MIN_VALUE
+    }
+
+    private fun classifySingleCharEdit(previous: TextFieldValue, next: TextFieldValue): EditKind {
+        if (!previous.selection.collapsed || !next.selection.collapsed) return EditKind.NONE
+        val delta = next.text.length - previous.text.length
+        return when (delta) {
+            1 -> {
+                val insertPos = previous.selection.start
+                if (next.selection.start == insertPos + 1 &&
+                    insertPos in next.text.indices &&
+                    next.text[insertPos] != '\n'
+                ) {
+                    EditKind.INSERT
+                } else {
+                    EditKind.NONE
+                }
+            }
+
+            -1 -> {
+                val prevCursor = previous.selection.start
+                val nextCursor = next.selection.start
+                if (nextCursor == prevCursor - 1 || nextCursor == prevCursor) {
+                    EditKind.DELETE
+                } else {
+                    EditKind.NONE
+                }
+            }
+
+            else -> EditKind.NONE
+        }
     }
 
     companion object {
         const val DEFAULT_MAX_ENTRIES = 100
+        const val DEFAULT_MAX_TOTAL_BYTES = 6 * 1024 * 1024
+        const val CONSTRAINED_MAX_ENTRIES = 30
+        const val CONSTRAINED_MAX_TOTAL_BYTES = 1 * 1024 * 1024
+        const val STANDARD_MAX_ENTRIES = 60
+        const val STANDARD_MAX_TOTAL_BYTES = 3 * 1024 * 1024
+        const val HIGH_END_MAX_ENTRIES = DEFAULT_MAX_ENTRIES
+        const val HIGH_END_MAX_TOTAL_BYTES = DEFAULT_MAX_TOTAL_BYTES
+        const val DEFAULT_COALESCE_WINDOW_MS = 750L
+
+        fun limitsFor(tier: DeviceTier): ScriptEditHistoryLimits = when (tier) {
+            DeviceTier.CONSTRAINED -> ScriptEditHistoryLimits(
+                maxEntries = CONSTRAINED_MAX_ENTRIES,
+                maxTotalBytes = CONSTRAINED_MAX_TOTAL_BYTES,
+            )
+
+            DeviceTier.STANDARD -> ScriptEditHistoryLimits(
+                maxEntries = STANDARD_MAX_ENTRIES,
+                maxTotalBytes = STANDARD_MAX_TOTAL_BYTES,
+            )
+
+            DeviceTier.HIGH_END -> ScriptEditHistoryLimits(
+                maxEntries = HIGH_END_MAX_ENTRIES,
+                maxTotalBytes = HIGH_END_MAX_TOTAL_BYTES,
+            )
+        }
+
+        fun forDeviceTier(
+            tier: DeviceTier,
+            coalesceWindowMs: Long = DEFAULT_COALESCE_WINDOW_MS,
+            clockMs: () -> Long = System::currentTimeMillis,
+        ): ScriptEditHistory {
+            val limits = limitsFor(tier)
+            return ScriptEditHistory(
+                maxEntries = limits.maxEntries,
+                maxTotalBytes = limits.maxTotalBytes,
+                coalesceWindowMs = coalesceWindowMs,
+                clockMs = clockMs,
+            )
+        }
+
+        internal fun estimateEntryBytes(value: TextFieldValue): Int = value.text.length * 2
     }
 }
 
@@ -470,12 +697,54 @@ internal object LslScriptEditorLogic {
         readOnly: Boolean = false,
     ): Boolean = !readOnly && hasLoadedSource && !saving && !loading && loadError == null
 
+    const val INLINE_SAVEABLE_SOURCE_MAX_CHARS: Int = 16 * 1024
+    private const val HEX_DIGITS: String = "0123456789abcdef"
+
+    fun sourceFingerprint(source: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(source.toByteArray(Charsets.UTF_8))
+        val hex = buildString(digest.size * 2) {
+            for (byte in digest) {
+                val value = byte.toInt() and 0xFF
+                append(HEX_DIGITS[value ushr 4])
+                append(HEX_DIGITS[value and 0x0F])
+            }
+        }
+        return "${source.length}:$hex"
+    }
+
+    fun matchesFingerprint(source: String, fingerprint: String): Boolean {
+        val separatorIndex = fingerprint.indexOf(':')
+        if (separatorIndex <= 0) return false
+        val expectedLength = fingerprint.substring(0, separatorIndex).toIntOrNull() ?: return false
+        if (source.length != expectedLength) return false
+        return sourceFingerprint(source) == fingerprint
+    }
+
+    fun resolveRestoredSource(
+        hasLoadedSource: Boolean,
+        savedInlineSource: String,
+        savedDraftToken: String?,
+        sessionDraft: String?,
+    ): RestoredScriptSource {
+        if (!hasLoadedSource) {
+            return RestoredScriptSource(source = "", hasLoadedSource = false)
+        }
+        if (savedDraftToken != null) {
+            return if (sessionDraft != null) {
+                RestoredScriptSource(source = sessionDraft, hasLoadedSource = true)
+            } else {
+                RestoredScriptSource(source = "", hasLoadedSource = false)
+            }
+        }
+        return RestoredScriptSource(source = savedInlineSource, hasLoadedSource = true)
+    }
+
     fun isDirty(
         hasLoadedSource: Boolean,
         loadError: String?,
         source: String,
-        initialSource: String,
-    ): Boolean = hasLoadedSource && loadError == null && source != initialSource
+        baselineFingerprint: String,
+    ): Boolean = hasLoadedSource && loadError == null && !matchesFingerprint(source, baselineFingerprint)
 
     fun dismissAction(saving: Boolean, isDirty: Boolean): LslEditorDismissAction = when {
         saving -> LslEditorDismissAction.BLOCK
@@ -775,8 +1044,14 @@ private fun LslScriptEditorDialogContent(
     val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val supportsSlua = capabilityProfile.supportsSlua
 
-    var source by rememberSaveable(itemId) { mutableStateOf("") }
-    var initialSource by rememberSaveable(itemId) { mutableStateOf("") }
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val scriptEditorTrimEvent by host.scriptEditorTrimEvent.collectAsStateWithLifecycle()
+
+    var savedInlineSource by rememberSaveable(itemId) { mutableStateOf("") }
+    var savedDraftToken by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
+    var baselineFingerprint by rememberSaveable(itemId) {
+        mutableStateOf(LslScriptEditorLogic.sourceFingerprint(""))
+    }
     var hasLoadedSource by rememberSaveable(itemId) { mutableStateOf(false) }
     var scriptTarget by rememberSaveable(itemId) {
         mutableStateOf(
@@ -789,9 +1064,50 @@ private fun LslScriptEditorDialogContent(
     }
     var running by rememberSaveable(itemId) { mutableStateOf(runState?.running ?: true) }
 
+    val initialDraftResolution = remember(itemId) {
+        LslScriptEditorLogic.resolveRestoredSource(
+            hasLoadedSource = hasLoadedSource,
+            savedInlineSource = savedInlineSource,
+            savedDraftToken = savedDraftToken,
+            sessionDraft = host.scriptEditorDrafts.get(itemId),
+        )
+    }
+    var source by remember(itemId) { mutableStateOf(initialDraftResolution.source) }
+    val updateSource: (String) -> Unit = { nextSource ->
+        source = nextSource
+        if (nextSource.length <= LslScriptEditorLogic.INLINE_SAVEABLE_SOURCE_MAX_CHARS) {
+            savedInlineSource = nextSource
+            savedDraftToken = null
+            host.scriptEditorDrafts.remove(itemId)
+        } else {
+            savedInlineSource = ""
+            savedDraftToken = itemId.toString()
+            host.scriptEditorDrafts.put(itemId, nextSource)
+        }
+    }
+
     var editorValue by remember(itemId) { mutableStateOf(TextFieldValue(source)) }
-    val editHistory = remember(itemId) { ScriptEditHistory() }
+    val editHistory = remember(itemId) { ScriptEditHistory.forDeviceTier(deviceTier) }
     var historyVersion by remember(itemId) { mutableIntStateOf(0) }
+    LaunchedEffect(editHistory, deviceTier) {
+        if (editHistory.applyDeviceTier(deviceTier) > 0) {
+            historyVersion += 1
+        }
+    }
+    var lastHandledTrimSeq by remember(itemId) { mutableLongStateOf(scriptEditorTrimEvent.sequence) }
+    LaunchedEffect(scriptEditorTrimEvent.sequence) {
+        if (scriptEditorTrimEvent.sequence > lastHandledTrimSeq) {
+            lastHandledTrimSeq = scriptEditorTrimEvent.sequence
+            val evicted = editHistory.trim(aggressive = scriptEditorTrimEvent.tier.isAggressive)
+            host.scriptEditorDrafts.trim(
+                aggressive = scriptEditorTrimEvent.tier.isAggressive,
+                protectedItemId = itemId,
+            )
+            if (evicted > 0) {
+                historyVersion += 1
+            }
+        }
+    }
     val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
     var textLayoutResult by remember(itemId) { mutableStateOf<TextLayoutResult?>(null) }
@@ -804,7 +1120,9 @@ private fun LslScriptEditorDialogContent(
     var activeMatchIndex by rememberSaveable(itemId) { mutableIntStateOf(0) }
     var goToLineInput by rememberSaveable(itemId) { mutableStateOf("") }
 
-    var loading by remember(itemId) { mutableStateOf(!hasLoadedSource && !isRestrictedTaskReadOnly) }
+    var loading by remember(itemId) {
+        mutableStateOf(!initialDraftResolution.hasLoadedSource && !isRestrictedTaskReadOnly)
+    }
     var saving by remember(itemId) { mutableStateOf(false) }
     var loadError by remember(itemId) { mutableStateOf<String?>(null) }
     var loadAttempt by remember(itemId) { mutableIntStateOf(0) }
@@ -983,7 +1301,7 @@ private fun LslScriptEditorDialogContent(
         dictationController.cancel()
         if (dictationHasPreview && !readOnly) {
             editorValue = dictationBaseValue
-            source = dictationBaseValue.text
+            updateSource(dictationBaseValue.text)
         }
         dictationHasPreview = false
         if (!statusIsError) {
@@ -991,7 +1309,7 @@ private fun LslScriptEditorDialogContent(
         }
     }
 
-    val applyEditorEdit: (TextFieldValue) -> Unit = { next ->
+    val applyEditorEdit: (TextFieldValue, Boolean) -> Unit = { next, coalesce ->
         if (!readOnly) {
             val textChangedFromCurrent = next.text != editorValue.text
             val hadDictation = dictationSessionActive ||
@@ -1006,13 +1324,13 @@ private fun LslScriptEditorDialogContent(
                 editorValue = editorValue.copy(selection = TextRange(clampedStart, clampedEnd))
             } else {
                 if (next.text != editorValue.text) {
-                    editHistory.record(editorValue, next)
+                    editHistory.record(editorValue, next, coalesce = coalesce)
                     historyVersion += 1
                     pendingUploadConfirm = false
                 }
                 editorValue = next
                 if (next.text != source) {
-                    source = next.text
+                    updateSource(next.text)
                 }
             }
         }
@@ -1051,7 +1369,7 @@ private fun LslScriptEditorDialogContent(
                     val preview = formatAndInsertDictation(dictationBaseValue, ds.partialText)
                     dictationHasPreview = true
                     editorValue = preview
-                    source = preview.text
+                    updateSource(preview.text)
                 }
             }
 
@@ -1061,12 +1379,12 @@ private fun LslScriptEditorDialogContent(
                     if (dictationSessionActive && !readOnly) {
                         val finalValue = formatAndInsertDictation(dictationBaseValue, ds.finalText)
                         if (finalValue.text != dictationBaseValue.text) {
-                            editHistory.record(dictationBaseValue, finalValue)
+                            editHistory.record(dictationBaseValue, finalValue, coalesce = false)
                             historyVersion += 1
                             pendingUploadConfirm = false
                         }
                         editorValue = finalValue
-                        source = finalValue.text
+                        updateSource(finalValue.text)
                         statusText = null
                         statusIsError = false
                         performHaptic(HapticEffect.CONFIRM)
@@ -1083,7 +1401,7 @@ private fun LslScriptEditorDialogContent(
                     if (dictationSessionActive) {
                         if (dictationHasPreview && !readOnly) {
                             editorValue = dictationBaseValue
-                            source = dictationBaseValue.text
+                            updateSource(dictationBaseValue.text)
                         }
                         performHaptic(HapticEffect.REJECT)
                         statusText = ds.message.asString(context)
@@ -1098,7 +1416,7 @@ private fun LslScriptEditorDialogContent(
             DictationState.Idle -> {
                 if (dictationSessionActive && dictationHasPreview && !readOnly) {
                     editorValue = dictationBaseValue
-                    source = dictationBaseValue.text
+                    updateSource(dictationBaseValue.text)
                 }
                 dictationSessionActive = false
                 dictationHasPreview = false
@@ -1111,7 +1429,7 @@ private fun LslScriptEditorDialogContent(
             cancelActiveDictation()
             editHistory.undo(editorValue)?.let { restored ->
                 editorValue = restored
-                source = restored.text
+                updateSource(restored.text)
                 historyVersion += 1
             }
         }
@@ -1122,7 +1440,7 @@ private fun LslScriptEditorDialogContent(
             cancelActiveDictation()
             editHistory.redo(editorValue)?.let { restored ->
                 editorValue = restored
-                source = restored.text
+                updateSource(restored.text)
                 historyVersion += 1
             }
         }
@@ -1165,25 +1483,32 @@ private fun LslScriptEditorDialogContent(
         }
     }
 
+    val effectiveHasLoadedSource = hasLoadedSource &&
+        (savedDraftToken == null || host.scriptEditorDrafts.get(itemId) != null)
     val isDirty = !readOnly && LslScriptEditorLogic.isDirty(
-        hasLoadedSource = hasLoadedSource,
+        hasLoadedSource = effectiveHasLoadedSource,
         loadError = loadError,
         source = source,
-        initialSource = initialSource,
+        baselineFingerprint = baselineFingerprint,
     )
     val canSave = LslScriptEditorLogic.canSave(
         saving = saving,
         loading = loading,
         loadError = loadError,
-        hasLoadedSource = hasLoadedSource,
+        hasLoadedSource = effectiveHasLoadedSource,
         readOnly = readOnly,
     )
     val dismissAction = LslScriptEditorLogic.dismissAction(saving = saving, isDirty = isDirty)
     val requestDismiss = {
         when (dismissAction) {
             LslEditorDismissAction.BLOCK -> Unit
+
             LslEditorDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
-            LslEditorDismissAction.DISMISS -> onDismiss()
+
+            LslEditorDismissAction.DISMISS -> {
+                host.scriptEditorDrafts.remove(itemId)
+                onDismiss()
+            }
         }
     }
 
@@ -1218,6 +1543,10 @@ private fun LslScriptEditorDialogContent(
             loading = false
             return@LaunchedEffect
         }
+        if (hasLoadedSource && savedDraftToken != null && host.scriptEditorDrafts.get(itemId) == null) {
+            hasLoadedSource = false
+            savedDraftToken = null
+        }
         if (!LslScriptEditorLogic.shouldFetchSource(hasLoadedSource = hasLoadedSource, loadAttempt = loadAttempt)) {
             loading = false
             return@LaunchedEffect
@@ -1225,8 +1554,8 @@ private fun LslScriptEditorDialogContent(
         when (loadMode) {
             LslScriptLoadMode.NEW_SCRIPT_TEMPLATE -> {
                 val starter = LslScriptEditorLogic.defaultSourceFor(scriptTarget)
-                source = starter
-                initialSource = starter
+                updateSource(starter)
+                baselineFingerprint = LslScriptEditorLogic.sourceFingerprint(starter)
                 editorValue = TextFieldValue(starter)
                 editHistory.clear()
                 historyVersion += 1
@@ -1275,8 +1604,8 @@ private fun LslScriptEditorDialogContent(
                     } else {
                         rawText
                     }
-                    source = text
-                    initialSource = text
+                    updateSource(text)
+                    baselineFingerprint = LslScriptEditorLogic.sourceFingerprint(text)
                     editorValue = TextFieldValue(text)
                     editHistory.clear()
                     historyVersion += 1
@@ -1350,8 +1679,8 @@ private fun LslScriptEditorDialogContent(
                 LslScriptEditorLogic.isStarterTemplate(source)
             ) {
                 val starter = LslScriptEditorLogic.defaultSourceFor(nextTarget)
-                source = starter
-                initialSource = starter
+                updateSource(starter)
+                baselineFingerprint = LslScriptEditorLogic.sourceFingerprint(starter)
                 editorValue = TextFieldValue(starter)
                 editHistory.clear()
                 historyVersion += 1
@@ -1389,7 +1718,7 @@ private fun LslScriptEditorDialogContent(
                     when (val decoded = ScriptFileTransferLogic.decodeImportedScript(bytes)) {
                         is ScriptFileDecodeResult.Success -> {
                             cancelActiveDictation()
-                            applyEditorEdit(TextFieldValue(text = decoded.text, selection = TextRange(0)))
+                            applyEditorEdit(TextFieldValue(text = decoded.text, selection = TextRange(0)), false)
                             compileErrors = emptyList()
                             compilePreprocessorDiagnostics = emptyList()
                             val label = displayName?.takeIf { it.isNotBlank() }
@@ -1687,7 +2016,7 @@ private fun LslScriptEditorDialogContent(
                     onRedo = performRedo,
                     onInsertSnippet = { snippet ->
                         cancelActiveDictation()
-                        applyEditorEdit(LslScriptEditorLogic.insertAtCursor(editorValue, snippet.body))
+                        applyEditorEdit(LslScriptEditorLogic.insertAtCursor(editorValue, snippet.body), false)
                     },
                     onToggleSearch = { showSearchToolbar = !showSearchToolbar },
                     showPreprocessorControl = canShowEditorTools && isLslTarget,
@@ -1777,6 +2106,7 @@ private fun LslScriptEditorDialogContent(
                                         text = result.text,
                                         selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
                                     ),
+                                    false,
                                 )
                             }
                         },
@@ -1795,6 +2125,7 @@ private fun LslScriptEditorDialogContent(
                                         text = result.text,
                                         selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
                                     ),
+                                    false,
                                 )
                             }
                         },
@@ -1986,7 +2317,7 @@ private fun LslScriptEditorDialogContent(
                                         value = editorValue,
                                         onValueChange = { next ->
                                             if (!readOnly) {
-                                                applyEditorEdit(next)
+                                                applyEditorEdit(next, true)
                                             } else {
                                                 editorValue = next.copy(text = source)
                                             }
@@ -2049,6 +2380,7 @@ private fun LslScriptEditorDialogContent(
                                         text = applied.text,
                                         selection = TextRange(applied.cursorOffset),
                                     ),
+                                    false,
                                 )
                             },
                         )
@@ -2056,15 +2388,15 @@ private fun LslScriptEditorDialogContent(
                     ScriptSymbolAccessoryBar(
                         onIndent = {
                             cancelActiveDictation()
-                            applyEditorEdit(LslScriptEditorLogic.indentSelection(editorValue))
+                            applyEditorEdit(LslScriptEditorLogic.indentSelection(editorValue), false)
                         },
                         onOutdent = {
                             cancelActiveDictation()
-                            applyEditorEdit(LslScriptEditorLogic.outdentSelection(editorValue))
+                            applyEditorEdit(LslScriptEditorLogic.outdentSelection(editorValue), false)
                         },
                         onInsertSymbol = { symbol ->
                             cancelActiveDictation()
-                            applyEditorEdit(LslScriptEditorLogic.insertAtCursor(editorValue, symbol))
+                            applyEditorEdit(LslScriptEditorLogic.insertAtCursor(editorValue, symbol), false)
                         },
                     )
                 }
@@ -2105,7 +2437,7 @@ private fun LslScriptEditorDialogContent(
                             compileErrors = res.errors
                             compilePreprocessorDiagnostics = res.preprocessorDiagnostics
                             if (res.compiled) {
-                                initialSource = sourceToSave
+                                baselineFingerprint = LslScriptEditorLogic.sourceFingerprint(sourceToSave)
                                 statusIsError = false
                                 statusText = when {
                                     isTaskScript && res.running ->
@@ -2434,6 +2766,7 @@ private fun LslScriptEditorDialogContent(
             dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
             onConfirm = {
                 showDiscardConfirm = false
+                host.scriptEditorDrafts.remove(itemId)
                 onDismiss()
             },
             onDismiss = { showDiscardConfirm = false },
