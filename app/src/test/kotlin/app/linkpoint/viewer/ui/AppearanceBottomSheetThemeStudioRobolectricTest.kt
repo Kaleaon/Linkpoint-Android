@@ -108,6 +108,13 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("appearance_tab_layouts").assertIsSelected()
         val _ = composeRule.onNodeWithTag("appearance_large_type_switch").assertExists()
+        val reduceMotionSwitch = composeRule.onNodeWithTag("appearance_reduce_motion_switch")
+        val _ = reduceMotionSwitch.assertExists().assertHeightIsAtLeast(48.dp)
+        val initialReduceMotion = app.host.reduceMotionEnabled.value
+        val _ = reduceMotionSwitch.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(!initialReduceMotion, app.host.reduceMotionEnabled.value)
+        app.host.setReduceMotionEnabled(initialReduceMotion)
     }
 
     @Test
