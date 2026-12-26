@@ -208,23 +208,18 @@ internal fun resolveFrostedAccentInk(
     }
     val baseTint = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
     val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
-    val frostedTint = ColorContrast.resolveLiquidGlassTint(
-        baseTint = baseTint,
+    val envelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = baseTint,
         alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
         highlight = highlight,
         isLight = isLight,
         refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-    )
-    val envelope = listOf(baseTint) + ColorContrast.liquidGlassCompositeEnvelope(
-        tint = frostedTint,
-        highlight = highlight,
-        isLight = isLight,
-        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        minTextContrast = look.textFloor,
     )
     return ColorContrast.ensureMinContrastAgainstAll(
         fg = preferred,
         backgrounds = envelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
 }
 
