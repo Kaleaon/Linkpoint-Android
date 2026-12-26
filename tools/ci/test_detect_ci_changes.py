@@ -1247,11 +1247,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         for baseline_path in (
             "tools/ci/opensim_workload_baseline.json",
             "tools/ci/opensim_live_latency_baseline.json",
+            ".github/workflows/opensim-workload-baseline-refresh.yml",
         ):
             with self.subTest(baseline_path=baseline_path):
                 baseline_flags = detector.classify_changed_files([baseline_path])
                 self.assertTrue(baseline_flags["opensim"], baseline_flags)
                 self.assertTrue(baseline_flags["ci_helpers"], baseline_flags)
+                self.assertFalse(baseline_flags["benchmarks"], baseline_flags)
                 self.assertFalse(baseline_flags["app_instrumentation"], baseline_flags)
                 self.assertFalse(baseline_flags["core"], baseline_flags)
                 self.assertFalse(baseline_flags["app"], baseline_flags)
