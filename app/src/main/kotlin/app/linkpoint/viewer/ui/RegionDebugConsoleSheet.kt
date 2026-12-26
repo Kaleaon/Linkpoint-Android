@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -246,7 +247,13 @@ fun RegionDebugConsoleSheet(
         onClose = onDismiss,
         closeTestTag = "region_debug_console_close_button",
         scrollableBody = false,
-        compactBodyHeaderReserve = 112.dp,
+        // Reserve covers fixed body content above the transcript (48dp quick
+        // chips + list spacing + panel body padding, plus the optional
+        // unavailable banner) so chrome unpins into unified scroll before
+        // the transcript LazyColumn crushes below the 72dp primary-scroll
+        // minimum (overlay matrix: 63/67/46dp at reserve 56dp). Same
+        // reserve as ChatEmojiPickerSheet's EMOJI_PICKER_HEADER_RESERVE.
+        compactBodyHeaderReserve = 124.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("region_debug_console_sheet"),
         headerActions = {
@@ -595,7 +602,7 @@ fun RegionDebugConsoleSheet(
                 transcriptContent(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = clampedMin),
+                        .height(maxOf(clampedMin, 72.dp)),
                 )
             } else {
                 BoxWithConstraints(

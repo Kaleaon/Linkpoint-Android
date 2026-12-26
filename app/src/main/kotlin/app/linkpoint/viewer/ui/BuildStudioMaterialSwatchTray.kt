@@ -110,8 +110,8 @@ internal fun BuildStudioMaterialSwatchTray(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
+                    horizontalSpacing = densityTokens.itemSpacing,
+                    verticalSpacing = densityTokens.itemSpacing,
                     itemVerticalAlignment = Alignment.CenterVertically,
                     fillMaxWidth = false,
                 ) {
@@ -130,7 +130,7 @@ internal fun BuildStudioMaterialSwatchTray(
                             )
                             Text(
                                 text = stringResource(R.string.world_build_studio_swatch_pick_face),
-                                modifier = Modifier.padding(start = 6.dp),
+                                modifier = Modifier.padding(start = densityTokens.compactSpacing),
                             )
                         }
                     }
@@ -156,7 +156,7 @@ internal fun BuildStudioMaterialSwatchTray(
                 )
             } else {
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("build_swatch_strip"),
@@ -193,7 +193,7 @@ internal fun BuildStudioMaterialSwatchTray(
                             modifier = Modifier.testTag("build_swatch_count"),
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedIconButton(
@@ -246,7 +246,7 @@ internal fun BuildStudioMaterialSwatchTray(
             // Selective Apply Filter Chips (horizontal scroll, >= 48dp touch target height)
             LinkpointHorizontalScrollStrip(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SwatchChannelFilterChip(
@@ -285,13 +285,14 @@ private fun SwatchChannelFilterChip(
     onClick: () -> Unit,
     testTag: String,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedChip(
         selected = selected,
         onClick = onClick,
         label = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
             ) {
                 if (selected) {
                     Icon(
@@ -324,6 +325,7 @@ private fun MaterialSwatchTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val border = if (isSelected) {
         look.borderStroke(
             color = cs.primaryContainer,
@@ -332,7 +334,7 @@ private fun MaterialSwatchTile(
         )
     } else {
         look.borderStroke(
-            color = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha),
+            color = cs.outlineVariant,
             containerColor = cs.surfaceContainerLow,
         )
     }
@@ -372,8 +374,8 @@ private fun MaterialSwatchTile(
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -395,7 +397,7 @@ private fun MaterialSwatchTile(
                         containerColor = cs.hudOverlaySurface(look, baseColor = cs.surface),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(4.dp)
+                            .padding(densityTokens.microSpacing)
                             .size(20.dp),
                     ) {
                         Box(
@@ -417,7 +419,7 @@ private fun MaterialSwatchTile(
                     containerColor = cs.hudOverlaySurface(look, baseColor = cs.surface),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(4.dp),
+                        .padding(densityTokens.microSpacing),
                 ) {
                     Text(
                         text = modeBadgeText,
@@ -426,7 +428,7 @@ private fun MaterialSwatchTile(
                         color = if (swatch.hasPbr) cs.primary else cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        modifier = Modifier.padding(horizontal = densityTokens.microSpacing, vertical = 1.dp),
                     )
                 }
             }
@@ -505,6 +507,7 @@ internal fun BuildStudioFaceDropperBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val containerColor = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
@@ -520,8 +523,8 @@ internal fun BuildStudioFaceDropperBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.itemSpacing),
+            modifier = Modifier.padding(start = densityTokens.screenPadding, end = densityTokens.microSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.World.TargetCrosshair,

@@ -440,6 +440,8 @@ class GesturesScreenComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gestures_select_toggle_button").performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$waveId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_select_checkbox_$waveId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("gesture_edit_$waveId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("gesture_play_$waveId").assertIsNotEnabled()

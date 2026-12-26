@@ -3062,6 +3062,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
             "compact_phone_360dp_shell_chrome_ime_open",
+            "foldable_book_600dp_shell_chrome_ime_open",
+            "foldable_tabletop_840dp_shell_chrome_ime_open",
         )
 
         private val KNOWN_MATRIX_CONFIG_NAMES: Set<String> by lazy {

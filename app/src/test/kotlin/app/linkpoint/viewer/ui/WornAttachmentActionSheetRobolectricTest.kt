@@ -668,12 +668,20 @@ class WornAttachmentActionSheetRobolectricTest {
                 .performClick()
             composeRule.waitForIdle()
 
-            // In Replace mode the current point (Skull) is detach-locked.
+            // In Replace mode the current point (Skull) stays enabled:
+            // AttachmentRlvaGate skips the detach check for a same-point
+            // re-attach of the worn item itself and excludes its aliases
+            // from displaced-item checks. Moving it to another point
+            // (Chest) is detach-locked and shows the lock reason.
             val _ = composeRule.onNodeWithTag("attach_picker_mode_replace")
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("attach_picker_point_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("attach_picker_point_1")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()

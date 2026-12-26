@@ -124,6 +124,7 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
@@ -2820,8 +2821,8 @@ class BrutalistLayoutContractRobolectricTest {
             val _ = lgRecordNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val lgRecordColors = extractNodeBackgroundColors(lgRecordNode.fetchSemanticsNode().layoutInfo)
             assertTrue(
-                "Liquid Glass active macro toggle must preserve 0.28f translucent fill, got $lgRecordColors",
-                lgRecordColors.any { it == lgCs.tertiaryContainer.copy(alpha = 0.28f) },
+                "Liquid Glass active macro toggle must preserve subtleContainerTint translucent fill, got $lgRecordColors",
+                lgRecordColors.any { it == lgCs.subtleContainerTint(ContainerTone.TERTIARY) },
             )
 
             val lgDotInfo = composeRule.onNodeWithTag("script_dialog_record_macro_dot", useUnmergedTree = true)
@@ -2842,8 +2843,8 @@ class BrutalistLayoutContractRobolectricTest {
             val _ = lgActiveTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val lgActiveTabColors = extractNodeBackgroundColors(lgActiveTab.fetchSemanticsNode().layoutInfo)
             assertTrue(
-                "Liquid Glass selected tab pill must preserve 0.26f translucent fill, got $lgActiveTabColors",
-                lgActiveTabColors.any { it == lgCs.primaryContainer.copy(alpha = 0.26f) },
+                "Liquid Glass selected tab pill must preserve subtleContainerTint translucent fill, got $lgActiveTabColors",
+                lgActiveTabColors.any { it == lgCs.subtleContainerTint(ContainerTone.PRIMARY) },
             )
             assertEquals(
                 emptyList<Dp>(),
