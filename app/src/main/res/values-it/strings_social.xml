@@ -387,10 +387,14 @@
     <string name="inventory_filter_date_hours">Ore</string>
     <string name="inventory_filter_date_newer_than">Più recente di</string>
     <string name="inventory_filter_date_older_than">Più vecchio di</string>
+    <string name="inventory_filter_links_hide">Nascondi collegamenti</string>
+    <string name="inventory_filter_links_only">Solo collegamenti</string>
+    <string name="inventory_filter_links_show">Mostra collegamenti</string>
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
     <string name="inventory_filter_section_date">Data</string>
     <string name="inventory_filter_section_folder_sorting">Ordinamento cartelle</string>
+    <string name="inventory_filter_section_links">Collegamenti</string>
     <string name="inventory_filter_section_more_types">Altri tipi (selezione multipla)</string>
     <string name="inventory_filter_section_permissions">Permessi (selezione multipla)</string>
     <string name="inventory_filter_section_scope">Ambito</string>

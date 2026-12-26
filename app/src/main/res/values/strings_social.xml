@@ -370,10 +370,14 @@
     <string name="inventory_filter_date_hours">Hours</string>
     <string name="inventory_filter_date_newer_than">Newer than</string>
     <string name="inventory_filter_date_older_than">Older than</string>
+    <string name="inventory_filter_links_hide">Hide Links</string>
+    <string name="inventory_filter_links_only">Links Only</string>
+    <string name="inventory_filter_links_show">Show Links</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
     <string name="inventory_filter_section_date">Date</string>
     <string name="inventory_filter_section_folder_sorting">Folder sorting</string>
+    <string name="inventory_filter_section_links">Links</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
     <string name="inventory_filter_section_permissions">Permissions (multi-select)</string>
     <string name="inventory_filter_section_scope">Scope</string>
