@@ -33,8 +33,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -431,8 +433,12 @@ class StudioPlanRezzerTest {
             sentTextureEntries += localId to textureEntry
         }
 
+        val sentPhysicsUpdates = ArrayList<Pair<Long, ObjectPhysicsData>>()
+
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {
             callLog += "physics:$localId:${physics.physicsShapeType}"
+            sentPhysicsUpdates += localId to physics
+            scene.updateObjectLocal(localId) { it.copy(physicsData = physics) }
         }
 
         override fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {
@@ -5281,26 +5287,63 @@ class StudioPlanRezzerTest {
         val uploadedMaterialPayloads = ArrayList<ByteArray>()
         session.onUploadMaterial = { _, bytes -> uploadedMaterialPayloads += bytes }
 
+        // With asset-only GLTF_MATERIAL texture discovery, missing syntheticLocalTex fails closed before Phase 1.
         val coordinator = StudioPlanRezCoordinator(session = session)
-        val outcome = coordinator.rezOrReconcileProject(
+        val missingOutcome = coordinator.rezOrReconcileProject(
             project = project,
+            uploadBundledAssets = true,
+            anchorOverride = Vec3(128f, 128f, 25f),
+        )
+        assertTrue("Expected MissingBundledAssetPayload, got $missingOutcome", missingOutcome is StudioPlanRezOutcome.Failed)
+        val missingReason = (missingOutcome as StudioPlanRezOutcome.Failed).failureReason as StudioPlanRezFailureReason.MissingBundledAssetPayload
+        assertEquals(listOf(syntheticLocalTex), missingReason.missingTextureIds)
+        assertTrue(uploadedMaterialPayloads.isEmpty())
+
+        // Once the synthetic local texture is registered in session.localTextures, Phase 1 promotes all three
+        // asset-referenced textures and Phase 2 rewrites them without leaking local or bundled UUIDs.
+        val registeredLocalTex = registerTestLocalTexture(session.localTextures, "Synthetic", byteArrayOf(1, 2, 3))
+        val validRawGltfJson = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to promotedBundledTex,
+                TextureSlot.NORMAL to unpromotedBundledTex,
+                TextureSlot.METALLIC_ROUGHNESS to registeredLocalTex,
+                TextureSlot.EMISSIVE to gridEmissiveTex,
+            ),
+            specularTextureId = unpromotedBundledTex,
+            specularColorTextureId = registeredLocalTex,
+        ).toGltfJson()
+        val validProject = project.copy(
+            assets = project.assets + (
+                rawAssetMatId to PfsBundledAsset(
+                    id = rawAssetMatId,
+                    extension = "gltf",
+                    bytes = validRawGltfJson.toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                )
+                ),
+        )
+        val outcome = coordinator.rezOrReconcileProject(
+            project = validProject,
             uploadBundledAssets = true,
             anchorOverride = Vec3(128f, 128f, 25f),
         )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
         val completed = outcome as StudioPlanRezOutcome.Completed
-        assertEquals(1, completed.uploadedTexturesCount)
+        assertEquals(3, completed.uploadedTexturesCount)
         assertEquals(1, completed.uploadedMaterialsCount)
         assertEquals(1, uploadedMaterialPayloads.size)
 
         val uploadedMat = GltfMaterial.parseGltf(String(uploadedMaterialPayloads.single(), Charsets.UTF_8))
-        val expectedPromotedTexId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-000000000001")
-        assertEquals(expectedPromotedTexId, uploadedMat.textures[TextureSlot.BASE_COLOR])
-        assertNull("Unpromoted bundled normal texture must be stripped", uploadedMat.textures[TextureSlot.NORMAL])
-        assertNull("Synthetic local MR texture must be stripped", uploadedMat.textures[TextureSlot.METALLIC_ROUGHNESS])
+        val promotedBase = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-000000000001")
+        val promotedNormal = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-000000000002")
+        val promotedMr = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-000000000003")
+        assertEquals(promotedBase, uploadedMat.textures[TextureSlot.BASE_COLOR])
+        assertEquals(promotedNormal, uploadedMat.textures[TextureSlot.NORMAL])
+        assertEquals(promotedMr, uploadedMat.textures[TextureSlot.METALLIC_ROUGHNESS])
         assertEquals(gridEmissiveTex, uploadedMat.textures[TextureSlot.EMISSIVE])
-        assertNull("Unpromoted bundled specular texture must be stripped", uploadedMat.specularTextureId)
-        assertNull("Synthetic local specularColor texture must be stripped", uploadedMat.specularColorTextureId)
+        assertEquals(promotedNormal, uploadedMat.specularTextureId)
+        assertEquals(promotedMr, uploadedMat.specularColorTextureId)
+        assertFalse(LocalTextureRegistry.containsSyntheticUuid(uploadedMat))
     }
 
     @Test
@@ -5394,6 +5437,298 @@ class StudioPlanRezzerTest {
         assertNull("Unpromoted bundled legacy map must not reach the simulator", legacy.normMap)
         assertEquals(genuine, legacy.specMap)
         assertEquals(70, legacy.specExp)
+    }
+
+    @Test
+    fun planQuoteAndUploadIncludeTransmissionThicknessAndAssetOnlyGltfTextures() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val uploadedMaterialPayloads = LinkedHashMap<String, String>()
+        session.onUploadMaterial = { name, bytes ->
+            uploadedMaterialPayloads[name] = String(bytes, Charsets.UTF_8)
+        }
+        val coordinator = StudioPlanRezCoordinator(session = session)
+
+        val pbrMatId = UUID.fromString("cccc0001-0001-4000-8000-000000000001")
+        val assetOnlyMatId = UUID.fromString("cccc0002-0002-4000-8000-000000000002")
+        val transmissionTexId = UUID.fromString("cccccccc-1001-4000-8000-000000000001")
+        val thicknessTexId = UUID.fromString("cccccccc-1002-4000-8000-000000000002")
+        val assetOnlyTexId = UUID.fromString("cccccccc-1003-4000-8000-000000000003")
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+
+        val pbrMat = GltfMaterial(
+            transmissionFactor = 0.7f,
+            transmissionTextureId = transmissionTexId,
+            thicknessFactor = 0.3f,
+            thicknessTextureId = thicknessTexId,
+        )
+        val assetOnlyMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to assetOnlyTexId),
+            transmissionFactor = 0.5f,
+            transmissionTextureId = assetOnlyTexId,
+        )
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ext-pbr-upload", projectName = "Extended PBR"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "GlassPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(pbrMatId, assetOnlyMatId),
+                ),
+            ),
+            pbrMaterials = mapOf(pbrMatId to pbrMat),
+            assets = mapOf(
+                transmissionTexId to PfsBundledAsset(transmissionTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                thicknessTexId to PfsBundledAsset(thicknessTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                assetOnlyTexId to PfsBundledAsset(assetOnlyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                assetOnlyMatId to PfsBundledAsset(
+                    id = assetOnlyMatId,
+                    extension = "gltf",
+                    bytes = assetOnlyMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val plan = project.planAssetUploads()
+        assertEquals(listOf(transmissionTexId, thicknessTexId, assetOnlyTexId), plan.textureIds)
+        assertEquals(listOf(pbrMatId, assetOnlyMatId), plan.materialIds)
+        assertTrue(assetOnlyMatId in plan.resolvedPbrMaterials)
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(setOf(transmissionTexId, thicknessTexId, assetOnlyTexId), quote.quotesByLocalId.keys)
+        assertEquals(setOf(pbrMatId, assetOnlyMatId), quote.materialQuotesByLocalId.keys)
+        assertEquals(50, quote.totalUploadPrice)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(3, completed.uploadedTexturesCount)
+        assertEquals(2, completed.uploadedMaterialsCount)
+
+        val parsedPbrUpload = GltfMaterial.parseGltf(
+            requireNotNull(uploadedMaterialPayloads["Material ${pbrMatId.toString().take(8)}"]),
+        )
+        assertNotNull("Promoted transmissionTextureId must survive upload", parsedPbrUpload.transmissionTextureId)
+        assertNotNull("Promoted thicknessTextureId must survive upload", parsedPbrUpload.thicknessTextureId)
+        assertNotEquals(transmissionTexId, parsedPbrUpload.transmissionTextureId)
+        assertNotEquals(thicknessTexId, parsedPbrUpload.thicknessTextureId)
+
+        val parsedAssetOnlyUpload = GltfMaterial.parseGltf(
+            requireNotNull(uploadedMaterialPayloads["Material ${assetOnlyMatId.toString().take(8)}"]),
+        )
+        assertNotNull("Promoted asset-only baseColor must survive upload", parsedAssetOnlyUpload.textures[TextureSlot.BASE_COLOR])
+        assertNotNull("Promoted asset-only transmissionTextureId must survive upload", parsedAssetOnlyUpload.transmissionTextureId)
+        assertEquals(
+            parsedAssetOnlyUpload.textures[TextureSlot.BASE_COLOR],
+            parsedAssetOnlyUpload.transmissionTextureId,
+        )
+        assertNotEquals(assetOnlyTexId, parsedAssetOnlyUpload.transmissionTextureId)
+    }
+
+    @Test
+    fun missingModifyMaterialParamsExcludesPbrQuotesAndUploadsWhileKeepingSharedTextures() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.capabilities.value = session.capabilities.value - StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS
+        val coordinator = StudioPlanRezCoordinator(session = session)
+
+        val pbrMatId = UUID.fromString("dddddddd-0001-4000-8000-000000000001")
+        val pbrOnlyTexId = UUID.fromString("dddddddd-1001-4000-8000-000000000001")
+        val overrideOnlyTexId = UUID.fromString("dddddddd-1002-4000-8000-000000000002")
+        val sharedFaceTexId = UUID.fromString("dddddddd-1003-4000-8000-000000000003")
+        val sharedSpotlightTexId = UUID.fromString("dddddddd-1004-4000-8000-000000000004")
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-no-pbr-cap", projectName = "No PBR Cap"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "HybridPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(sharedFaceTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                    lightImage = LightImageParams(texture = sharedSpotlightTexId, fov = 1f, focus = 0f, ambiance = 0f),
+                    materialIds = listOf(pbrMatId),
+                    faceMaterialOverrides = mapOf(
+                        0 to MaterialOverride(textures = listOf(overrideOnlyTexId)),
+                    ),
+                ),
+            ),
+            pbrMaterials = mapOf(
+                pbrMatId to GltfMaterial(
+                    textures = mapOf(TextureSlot.BASE_COLOR to sharedFaceTexId),
+                    transmissionTextureId = pbrOnlyTexId,
+                    thicknessTextureId = sharedSpotlightTexId,
+                ),
+            ),
+            assets = mapOf(
+                pbrOnlyTexId to PfsBundledAsset(pbrOnlyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                overrideOnlyTexId to PfsBundledAsset(overrideOnlyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                sharedFaceTexId to PfsBundledAsset(sharedFaceTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                sharedSpotlightTexId to PfsBundledAsset(sharedSpotlightTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(setOf(sharedFaceTexId, sharedSpotlightTexId), quote.quotesByLocalId.keys)
+        assertTrue("PBR materials must not be quoted without ModifyMaterialParams", quote.materialQuotesByLocalId.isEmpty())
+        assertEquals(20, quote.totalUploadPrice)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(2, completed.uploadedTexturesCount)
+        assertEquals(0, completed.uploadedMaterialsCount)
+        assertTrue(session.callLog.none { it.startsWith("uploadMat:") })
+        assertTrue(session.appliedFaceMaterials.isEmpty())
+        assertTrue(session.committedPbrOverrides.isEmpty())
+    }
+
+    @Test
+    fun faceOverridePreservesAllExtendedPbrFieldsIncludingAssetOnlyBaseMaterial() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(session = session)
+
+        val assetOnlyMatId = UUID.fromString("eeeeeeee-0001-4000-8000-000000000001")
+        val clearcoatNormalTexId = UUID.fromString("eeeeeeee-1000-4000-8000-000000000000")
+        val transTexId = UUID.fromString("eeeeeeee-1001-4000-8000-000000000001")
+        val thickTexId = UUID.fromString("eeeeeeee-1002-4000-8000-000000000002")
+        val transXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 2f, rotation = 0.5f)
+        val thickXform = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 1.5f, scaleV = 0.5f, rotation = 0.25f)
+
+        val baseMat = GltfMaterial(
+            textures = mapOf(TextureSlot.CLEARCOAT_NORMAL to clearcoatNormalTexId),
+            clearcoatFactor = 0.85f,
+            clearcoatRoughnessFactor = 0.2f,
+            clearcoatNormalScale = 0.6f,
+            sheenColorFactor = floatArrayOf(0.8f, 0.4f, 0.2f),
+            sheenRoughnessFactor = 0.45f,
+            anisotropyStrength = 0.7f,
+            anisotropyRotation = 0.9f,
+            unlit = true,
+            transmissionFactor = 0.75f,
+            transmissionTextureId = transTexId,
+            transmissionTextureTransform = transXform,
+            thicknessFactor = 0.5f,
+            thicknessTextureId = thickTexId,
+            thicknessTextureTransform = thickXform,
+            attenuationDistance = 3.0f,
+            attenuationColor = floatArrayOf(0.2f, 0.5f, 0.8f),
+        )
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ext-override", projectName = "Ext Override"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "FacetPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(assetOnlyMatId),
+                    faceMaterialOverrides = mapOf(0 to MaterialOverride(roughnessFactor = 0.33f)),
+                ),
+            ),
+            assets = mapOf(
+                assetOnlyMatId to PfsBundledAsset(
+                    id = assetOnlyMatId,
+                    extension = "gltf",
+                    bytes = baseMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = false)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val committed = session.committedPbrOverrides.single().third
+        val roundTripped = GltfMaterial.parseGltf(committed.toGltfJson())
+
+        assertEquals(0.33f, roundTripped.roughnessFactor, 1e-5f)
+        assertEquals(0.85f, roundTripped.clearcoatFactor, 1e-5f)
+        assertEquals(0.2f, roundTripped.clearcoatRoughnessFactor, 1e-5f)
+        assertEquals(0.6f, roundTripped.clearcoatNormalScale, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.8f, 0.4f, 0.2f), roundTripped.sheenColorFactor, 1e-5f)
+        assertEquals(0.45f, roundTripped.sheenRoughnessFactor, 1e-5f)
+        assertEquals(0.7f, roundTripped.anisotropyStrength, 1e-5f)
+        assertEquals(0.9f, roundTripped.anisotropyRotation, 1e-5f)
+        assertTrue(roundTripped.unlit)
+        assertEquals(0.75f, roundTripped.transmissionFactor, 1e-5f)
+        assertEquals(transTexId, roundTripped.transmissionTextureId)
+        assertEquals(transXform, roundTripped.transmissionTextureTransform)
+        assertEquals(0.5f, roundTripped.thicknessFactor, 1e-5f)
+        assertEquals(thickTexId, roundTripped.thicknessTextureId)
+        assertEquals(thickXform, roundTripped.thicknessTextureTransform)
+        assertEquals(3.0f, roundTripped.attenuationDistance, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.2f, 0.5f, 0.8f), roundTripped.attenuationColor, 1e-5f)
+    }
+
+    @Test
+    fun inPlaceUpdateClearingPhysicsResetsToDefaultWithoutReconciliationDrift() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_physics_reset",
+        )
+        val customPhysics = ObjectPhysicsData(
+            physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
+            density = 2500f,
+            friction = 0.9f,
+            restitution = 0.2f,
+            gravityMultiplier = 1.5f,
+        )
+        val v1Prim = LocalScenePrim(
+            localId = 1L,
+            name = "Crate",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicsData = customPhysics,
+        )
+        val v1Project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phys-reset", projectName = "Physics Reset"),
+            prims = listOf(v1Prim),
+        )
+
+        val rezOutcome = coordinator.rezOrReconcileProject(project = v1Project, uploadBundledAssets = false)
+        assertTrue("Expected Completed, got $rezOutcome", rezOutcome is StudioPlanRezOutcome.Completed)
+        val rezzedLocalId = (rezOutcome as StudioPlanRezOutcome.Completed).localIds.single()
+        assertEquals(customPhysics, session.sentPhysicsUpdates.last().second)
+
+        // Second sync clears physicsData to null -> must reset simulator physics to ObjectPhysicsData.DEFAULT.
+        val v2Project = v1Project.copy(prims = listOf(v1Prim.copy(physicsData = null)))
+        session.sentPhysicsUpdates.clear()
+        val updateOutcome = coordinator.rezOrReconcileProject(project = v2Project, uploadBundledAssets = false)
+        assertTrue("Expected Completed, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (updateOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+        assertEquals(listOf(rezzedLocalId to ObjectPhysicsData.DEFAULT), session.sentPhysicsUpdates)
+
+        // Third reconciliation with null physicsData vs live ObjectPhysicsData.DEFAULT -> SKIP_UNCHANGED.
+        val savedManifest = requireNotNull(coordinator.loadManifest(v2Project))
+        val plan = requireNotNull(coordinator.planReconciliation(project = v2Project, manifest = savedManifest))
+        assertEquals(StudioBuildReconcileActionKind.SKIP_UNCHANGED, plan.items.single().kind)
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {

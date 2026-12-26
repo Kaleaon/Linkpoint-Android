@@ -1575,6 +1575,76 @@ class RezStudioPlanWizardComposeRobolectricTest {
         composeRule.onNodeWithTag("rez_studio_plan_quote_button").assertDoesNotExist()
     }
 
+    @Test
+    fun pbrMaterialsUnsupportedShowsWarningAndExcludesPbrOnlyAssetsFromCount() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "No PBR Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.capabilities.value = session.capabilities.value - StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS
+        val pbrMatId = UUID.fromString("bbbbbbbb-1111-4000-8000-000000000001")
+        val pbrOnlyTexId = UUID.fromString("bbbbbbbb-2222-4000-8000-000000000002")
+        val pbrMaterial = app.linkpoint.core.scene.GltfMaterial(
+            transmissionFactor = 0.5f,
+            transmissionTextureId = pbrOnlyTexId,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-pbr-warn", projectName = "PBR Glass"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Glass",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(pbrMatId),
+                ),
+            ),
+            pbrMaterials = mapOf(pbrMatId to pbrMaterial),
+            assets = mapOf(
+                pbrOnlyTexId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = pbrOnlyTexId,
+                    extension = "png",
+                    bytes = byteArrayOf(1, 2, 3),
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_compat_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("PBR", substring = true, ignoreCase = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("rez_studio_plan_quote_button").assertDoesNotExist()
+    }
+
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")

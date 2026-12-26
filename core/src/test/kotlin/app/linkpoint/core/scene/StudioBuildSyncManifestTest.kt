@@ -146,4 +146,42 @@ class StudioBuildSyncManifestTest {
         scene.setLocalLegacyMaterial(10L, 0, LegacyMaterial(specExp = 150))
         assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, baseProps))
     }
+
+    @Test
+    fun appendPhysicsNormalizesNullAndDefaultIdentically() {
+        val pos = Vec3(10f, 20f, 30f)
+        val nullPhysicsPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Block",
+            x = 10f,
+            y = 20f,
+            z = 30f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicsData = null,
+        )
+        val defaultPhysicsPrim = nullPhysicsPrim.copy(physicsData = ObjectPhysicsData.DEFAULT)
+        val customPhysicsPrim = nullPhysicsPrim.copy(
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL),
+        )
+
+        assertEquals(
+            computeProjectPrimHash(nullPhysicsPrim, pos),
+            computeProjectPrimHash(defaultPhysicsPrim, pos),
+        )
+        assertNotEquals(
+            computeProjectPrimHash(nullPhysicsPrim, pos),
+            computeProjectPrimHash(customPhysicsPrim, pos),
+        )
+
+        val scene = SceneStore()
+        val fullId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        val liveNull = SimObject(localId = 11L, fullId = fullId, position = pos, physicsData = null)
+        val liveDefault = liveNull.copy(physicsData = ObjectPhysicsData.DEFAULT)
+        assertEquals(
+            computeLiveObjectHash(liveNull, scene, null),
+            computeLiveObjectHash(liveDefault, scene, null),
+        )
+    }
 }

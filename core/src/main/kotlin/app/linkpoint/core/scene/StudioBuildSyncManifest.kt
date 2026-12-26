@@ -899,16 +899,12 @@ private fun appendFlexible(sb: StringBuilder, f: FlexibleParams?) {
 
 private fun appendPhysics(sb: StringBuilder, p: ObjectPhysicsData?) {
     sb.append("|phys=")
-    if (p == null) {
-        sb.append("none")
-    } else {
-        val c = p.clamped()
-        sb.append(c.physicsShapeType).append(',')
-            .append(formatFloat(c.density)).append(',')
-            .append(formatFloat(c.friction)).append(',')
-            .append(formatFloat(c.restitution)).append(',')
-            .append(formatFloat(c.gravityMultiplier))
-    }
+    val c = (p ?: ObjectPhysicsData.DEFAULT).clamped()
+    sb.append(c.physicsShapeType).append(',')
+        .append(formatFloat(c.density)).append(',')
+        .append(formatFloat(c.friction)).append(',')
+        .append(formatFloat(c.restitution)).append(',')
+        .append(formatFloat(c.gravityMultiplier))
 }
 
 private fun appendReflectionProbe(sb: StringBuilder, r: ReflectionProbeParams?) {

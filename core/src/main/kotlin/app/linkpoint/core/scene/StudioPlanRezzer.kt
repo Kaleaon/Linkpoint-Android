@@ -236,67 +236,6 @@ data class StudioPlan(
     }
 }
 
-/**
- * Distinct uploadable texture UUIDs referenced by [PrimforgeProject] prims, spotlights, PBR
- * materials, and (when [includeLegacyMaterials] is true) legacy Blinn-Phong face materials.
- */
-fun PrimforgeProject.referencedUploadableTextureIds(
-    includeLegacyMaterials: Boolean = true,
-): List<UUID> {
-    val seen = LinkedHashSet<UUID>()
-    fun consider(uuid: UUID?) {
-        if (uuid == null || uuid == Llsd.NIL_UUID) return
-        val isLocal = LocalTextureRegistry.isLocalTextureId(uuid)
-        val isBundledTexture = assets[uuid]?.kind == PfsAssetKind.TEXTURE
-        if (isLocal || isBundledTexture) {
-            val _ = seen.add(uuid)
-        }
-    }
-    for (prim in prims) {
-        prim.textures?.let { te ->
-            consider(te.default.textureId)
-            for (faceIdx in te.explicitFaces) {
-                consider(te.face(faceIdx).textureId)
-            }
-        }
-        consider(prim.lightImage?.texture)
-        for (override in prim.faceMaterialOverrides.values) {
-            for (texId in override.textures) {
-                consider(texId)
-            }
-        }
-        if (includeLegacyMaterials) {
-            for (legacyMaterial in prim.faceLegacyMaterials.values) {
-                consider(legacyMaterial.normMap)
-                consider(legacyMaterial.specMap)
-            }
-        }
-    }
-    for (material in pbrMaterials.values) {
-        for (texId in material.textures.values) {
-            consider(texId)
-        }
-        consider(material.specularTextureId)
-        consider(material.specularColorTextureId)
-    }
-    return seen.toList()
-}
-
-/** Distinct glTF PBR material UUIDs referenced by [PrimforgeProject] prims that are bundled for upload. */
-fun PrimforgeProject.referencedUploadableMaterialIds(): List<UUID> {
-    val seen = LinkedHashSet<UUID>()
-    for (prim in prims) {
-        for (matId in prim.materialIds) {
-            if (matId == Llsd.NIL_UUID) continue
-            val isBundled = matId in pbrMaterials || assets[matId]?.kind == PfsAssetKind.GLTF_MATERIAL
-            if (isBundled) {
-                val _ = seen.add(matId)
-            }
-        }
-    }
-    return seen.toList()
-}
-
 /** Index of the linkset root prim within [PrimforgeProject.prims]. */
 fun PrimforgeProject.rootPrimIndex(): Int {
     if (prims.isEmpty()) return 0
@@ -1602,11 +1541,12 @@ class StudioPlanRezCoordinator(
         val alreadyPromotedTextures = manifest?.promotedTextureUuids().orEmpty()
         val alreadyPromotedMaterials = manifest?.promotedMaterialUuids().orEmpty()
 
-        val referencedTextures = project.referencedUploadableTextureIds(
+        val uploadPlan = project.planAssetUploads(
+            includePbrMaterials = session.hasModifyMaterialParamsCapability,
             includeLegacyMaterials = session.hasRenderMaterialsCapability,
-        ).filterNot { it in alreadyPromotedTextures }
-        val referencedMaterials = project.referencedUploadableMaterialIds()
-            .filterNot { it in alreadyPromotedMaterials }
+        )
+        val referencedTextures = uploadPlan.textureIds.filterNot { it in alreadyPromotedTextures }
+        val referencedMaterials = uploadPlan.materialIds.filterNot { it in alreadyPromotedMaterials }
 
         val missingTextures = ArrayList<UUID>()
         val quoteRequests = ArrayList<AssetQuoteRequest>(referencedTextures.size + referencedMaterials.size)
@@ -1780,10 +1720,12 @@ class StudioPlanRezCoordinator(
             }
         }
 
+        val uploadPlan = project.planAssetUploads(
+            includePbrMaterials = session.hasModifyMaterialParamsCapability,
+            includeLegacyMaterials = session.hasRenderMaterialsCapability,
+        )
         val texturePayloadsById = if (uploadBundledAssets) {
-            project.referencedUploadableTextureIds(
-                includeLegacyMaterials = session.hasRenderMaterialsCapability,
-            )
+            uploadPlan.textureIds
                 .filterNot { it in initialPromotedTextures }
                 .associateWith { id -> resolveTexturePayload(id, project) }
         } else {
@@ -1793,7 +1735,7 @@ class StudioPlanRezCoordinator(
         val textureUploadQueue = texturePayloadsById.values.filterNotNull()
 
         val referencedMaterialIds = if (uploadBundledAssets) {
-            project.referencedUploadableMaterialIds()
+            uploadPlan.materialIds
                 .filterNot { it in initialPromotedMaterials }
         } else {
             emptyList()
@@ -1971,6 +1913,7 @@ class StudioPlanRezCoordinator(
                     val gltfBytes = resolveMaterialBytesForUpload(
                         matId = matId,
                         project = project,
+                        resolvedPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         promotedTextureMap = promotedTexturesSnapshot,
                         bundledTextureIds = bundledTextureIds,
                     )
@@ -2096,7 +2039,7 @@ class StudioPlanRezCoordinator(
                         promotedMaterialMap = promotedMaterialMap,
                         bundledTextureIds = bundledTextureIds,
                         bundledMaterialIds = bundledMaterialIds,
-                        projectPbrMaterials = project.pbrMaterials,
+                        projectPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         isInPlaceUpdate = true,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
@@ -2223,7 +2166,7 @@ class StudioPlanRezCoordinator(
                         promotedMaterialMap = promotedMaterialMap,
                         bundledTextureIds = bundledTextureIds,
                         bundledMaterialIds = bundledMaterialIds,
-                        projectPbrMaterials = project.pbrMaterials,
+                        projectPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         isInPlaceUpdate = false,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
@@ -2713,8 +2656,8 @@ class StudioPlanRezCoordinator(
             )
             session.updateObjectTextureEntry(localId, sanitizedTe)
         }
-        prim.physicsData?.let { physics ->
-            session.updateObjectPhysics(localId, physics)
+        if (prim.physicsData != null || isInPlaceUpdate) {
+            session.updateObjectPhysics(localId, prim.physicsData ?: ObjectPhysicsData.DEFAULT)
         }
         if (prim.reflectionProbe != null || isInPlaceUpdate) {
             session.updateObjectReflectionProbe(localId, prim.reflectionProbe)
@@ -2984,30 +2927,7 @@ class StudioPlanRezCoordinator(
     private fun buildWireOverrideGltfMaterial(
         base: GltfMaterial?,
         override: MaterialOverride,
-    ): GltfMaterial {
-        val resolved = ResolvedPbr.resolve(base, override)
-        return GltfMaterial(
-            baseColor = resolved.baseColor.copyOf(),
-            metallicFactor = resolved.metallic,
-            roughnessFactor = resolved.roughness,
-            emissive = resolved.emissive.copyOf(),
-            alphaMode = resolved.alphaMode,
-            alphaCutoff = resolved.alphaCutoff,
-            doubleSided = resolved.doubleSided,
-            textures = resolved.textures.toMap(),
-            transforms = resolved.transforms.toMap(),
-            normalScale = resolved.normalScale,
-            occlusionStrength = resolved.occlusionStrength,
-            emissiveStrength = resolved.emissiveStrength,
-            ior = resolved.ior,
-            specularFactor = resolved.specularFactor,
-            specularColorFactor = resolved.specularColorFactor.copyOf(),
-            specularTextureId = resolved.specularTextureId,
-            specularTextureTransform = resolved.specularTextureTransform,
-            specularColorTextureId = resolved.specularColorTextureId,
-            specularColorTextureTransform = resolved.specularColorTextureTransform,
-        )
-    }
+    ): GltfMaterial = ResolvedPbr.resolve(base, override).toGltfMaterial()
 
     private fun resolveWireTransform(
         localId: Long,
@@ -3265,10 +3185,12 @@ class StudioPlanRezCoordinator(
     private fun resolveMaterialBytesForUpload(
         matId: UUID,
         project: PrimforgeProject,
+        resolvedPbrMaterials: Map<UUID, GltfMaterial>,
         promotedTextureMap: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
     ): ByteArray? {
-        val material = project.pbrMaterials[matId]
+        val material = resolvedPbrMaterials[matId]
+            ?: project.pbrMaterials[matId]
             ?: project.assets[matId]
                 ?.takeIf { it.bytes.isNotEmpty() }
                 ?.let { asset ->
