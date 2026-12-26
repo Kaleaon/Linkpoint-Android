@@ -201,15 +201,20 @@ class LocalMeshRegistry(
         unknownJointCount: Int,
         boundsSize: FloatArray,
         lastModifiedMs: Long? = null,
+        sourceFileName: String? = null,
+        sourceUri: String? = null,
+        expectedContentVersion: Long? = null,
     ): Pair<LocalMeshEntry, List<UUID>>? {
         if (!isLocalMeshId(localMeshId)) return null
         require(decodedLods.isNotEmpty()) { "Local mesh must have at least one decoded LOD" }
         val trimResult = synchronized(lock) {
             val existing = entries[localMeshId] ?: return null
+            if (expectedContentVersion != null && existing.contentVersion != expectedContentVersion) return null
+            require(sourceFileName == null || sourceBytes != null) { "A new source identity requires source bytes" }
             val updated = LocalMeshEntry(
                 id = existing.id,
                 displayName = existing.displayName,
-                sourceFileName = existing.sourceFileName,
+                sourceFileName = sourceFileName ?: existing.sourceFileName,
                 sourceBytes = sourceBytes?.copyOf() ?: existing.sourceBytes,
                 decodedLods = LinkedHashMap(decodedLods),
                 lodTriangleCounts = LinkedHashMap(lodTriangleCounts),
@@ -219,8 +224,8 @@ class LocalMeshRegistry(
                 jointCount = jointCount,
                 unknownJointCount = unknownJointCount,
                 boundsSize = boundsSize.copyOf(),
-                sourceUri = existing.sourceUri,
-                lastModifiedMs = lastModifiedMs ?: existing.lastModifiedMs,
+                sourceUri = if (sourceFileName != null) sourceUri else existing.sourceUri,
+                lastModifiedMs = if (sourceFileName != null) lastModifiedMs else lastModifiedMs ?: existing.lastModifiedMs,
                 createdAtMs = existing.createdAtMs,
                 contentVersion = existing.contentVersion + 1L,
             )
