@@ -179,9 +179,12 @@ internal fun ScriptDialogInteractionContent(
                     .testTag("script_dialog_staleness_notice"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(
+                        horizontal = look.densityTokens.listSpacing,
+                        vertical = look.densityTokens.itemSpacing,
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Nav.History,
@@ -328,11 +331,8 @@ internal fun ScriptDialogInteractionContent(
                                         cs.onSurface.copy(alpha = 0.38f)
                                     },
                                     border = look.borderStroke(
-                                        color = if (isPinned) {
-                                            cs.primary.copy(alpha = 0.55f)
-                                        } else {
-                                            cs.outlineVariant.copy(alpha = 0.5f)
-                                        },
+                                        color = if (isPinned) cs.primary else cs.outlineVariant,
+                                        enforceContrast = isConnected,
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -352,7 +352,10 @@ internal fun ScriptDialogInteractionContent(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                            .padding(
+                                                horizontal = look.densityTokens.itemSpacing,
+                                                vertical = look.densityTokens.controlVerticalPadding,
+                                            ),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -432,7 +435,7 @@ private fun ScriptDialogShortcutDeck(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("script_dialog_macro_row"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
             ) {
                 macros.forEachIndexed { index, macro ->
                     val runMacroCd = stringResource(R.string.script_dialog_run_macro_cd, macro.name)
@@ -443,7 +446,7 @@ private fun ScriptDialogShortcutDeck(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.primaryContainer.copy(alpha = if (chipEnabled) 0.22f else 0.10f),
                         contentColor = if (chipEnabled) cs.primary else cs.onSurfaceVariant,
-                        border = look.borderStroke(color = cs.primary.copy(alpha = if (chipEnabled) 0.45f else 0.2f)),
+                        border = look.borderStroke(color = cs.primary, enforceContrast = chipEnabled),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
@@ -461,9 +464,12 @@ private fun ScriptDialogShortcutDeck(
                         Row(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(
+                                    horizontal = look.densityTokens.controlHorizontalPadding,
+                                    vertical = look.densityTokens.controlVerticalPadding,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Media.Play,
@@ -492,7 +498,7 @@ private fun ScriptDialogShortcutDeck(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("script_dialog_pinned_row"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
             ) {
                 pinnedItems.forEach { item ->
                     val selectButtonCd = stringResource(R.string.script_dialog_select_button_cd, item.label)
@@ -502,7 +508,7 @@ private fun ScriptDialogShortcutDeck(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.primaryContainer.copy(alpha = if (isConnected) 0.20f else 0.10f),
                         contentColor = if (isConnected) cs.primary else cs.onSurfaceVariant,
-                        border = look.borderStroke(color = cs.primary.copy(alpha = if (isConnected) 0.40f else 0.2f)),
+                        border = look.borderStroke(color = cs.primary, enforceContrast = isConnected),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
@@ -520,9 +526,12 @@ private fun ScriptDialogShortcutDeck(
                         Row(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(
+                                    horizontal = look.densityTokens.controlHorizontalPadding,
+                                    vertical = look.densityTokens.controlVerticalPadding,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Pin,
@@ -621,7 +630,7 @@ internal fun ScriptDialogMacroReplayBanner(
         role = ThemedSurfaceRole.CARD,
         containerColor = if (isError) cs.errorContainer else cs.surfaceContainerHigh,
         contentColor = if (isError) cs.onErrorContainer else cs.onSurface,
-        border = look.borderStroke(color = if (isError) cs.error else cs.primary.copy(alpha = 0.5f)),
+        border = look.borderStroke(color = if (isError) cs.error else cs.primary),
         modifier = modifier
             .fillMaxWidth()
             .testTag("script_dialog_macro_replay_status"),
@@ -629,9 +638,12 @@ internal fun ScriptDialogMacroReplayBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(
+                    horizontal = look.densityTokens.listSpacing,
+                    vertical = look.densityTokens.compactSpacing,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
         ) {
             ThemedInlineStatusText(
                 text = message,

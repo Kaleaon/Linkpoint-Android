@@ -470,11 +470,14 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                             val rawCode = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
                             val plainDesc = rlvaRestrictionDescription(r.behaviour)
                             ThemedCard(
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = look.densityTokens.itemSpacing,
+                                    vertical = look.densityTokens.microSpacing,
+                                ),
                                 containerColor = cs.surfaceContainer,
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(

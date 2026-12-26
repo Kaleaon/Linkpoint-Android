@@ -288,7 +288,8 @@ object AccessibleControlsDefaults {
      * [Modifier.linkpointFocusableHeader] that explicitly opt out of inheriting
      * [app.linkpoint.viewer.theme.LocalFocusRingShape] / `look.tileShape`.
      */
-    val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(4.dp)
+    val FOCUSABLE_HEADER_FOCUS_RADIUS: Dp = 4.dp
+    val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(FOCUSABLE_HEADER_FOCUS_RADIUS)
 
     /**
      * Default horizontal inset padding inside [Modifier.linkpointFocusableHeader] so the inset
