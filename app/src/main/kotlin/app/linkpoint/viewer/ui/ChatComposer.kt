@@ -234,7 +234,7 @@ internal fun Composer(
         pack = pack,
         colorScheme = cs,
         containerColor = composerContainerColor,
-        border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
+        border = if (isPipBoy && pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
     )
     val composerBarModifier = Modifier
@@ -261,9 +261,12 @@ internal fun Composer(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ThemedHorizontalDivider(
-                color = barChrome.dividerColor ?: Color.Unspecified,
-            )
+            if (barChrome.surfaceBorder == null) {
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("chat_composer_top_divider"),
+                    color = barChrome.dividerColor ?: Color.Unspecified,
+                )
+            }
             Column(
                 modifier = Modifier
                     .widthIn(max = readingMeasure)

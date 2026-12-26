@@ -18,13 +18,16 @@ import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -59,6 +62,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Behavioral Robolectric and look-contract tests verifying that [LayoutPacks.TERMINAL] shares
@@ -255,9 +259,102 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("chat_composer_bar").assertIsDisplayed()
+        val barNode = composeRule.onNodeWithTag("chat_composer_bar")
+        val _ = barNode.assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("chat_composer_input").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("chat_composer_pipboy_prompt", useUnmergedTree = true).assertExists()
+
+        // Single 1dp top divider aligned to the top of chat_composer_bar without a duplicate outer box border.
+        val _ = composeRule.onAllNodesWithTag("chat_composer_top_divider").assertCountEquals(1)
+        val barBounds = barNode.getUnclippedBoundsInRoot()
+        val dividerBounds = composeRule.onNodeWithTag("chat_composer_top_divider").getUnclippedBoundsInRoot()
+        assertTrue(
+            "chat_composer_top_divider height ${dividerBounds.height} must be ~1.dp",
+            dividerBounds.height >= 0.5.dp && dividerBounds.height <= 1.5.dp,
+        )
+        assertTrue(
+            "chat_composer_top_divider top (${dividerBounds.top}) must align with chat_composer_bar top (${barBounds.top})",
+            abs(dividerBounds.top.value - barBounds.top.value) <= 1f,
+        )
+        val barSemanticsNode = barNode.fetchSemanticsNode()
+        val barAndContainerModifiers = buildList {
+            addAll(barSemanticsNode.layoutInfo.getModifierInfo())
+            barSemanticsNode.parent?.layoutInfo?.getModifierInfo()?.let(::addAll)
+        }
+        val hasOuterBoxBorder = barAndContainerModifiers.any { info ->
+            info.modifier.javaClass.name.contains("BorderModifier")
+        }
+        assertFalse(
+            "chat_composer_bar must not draw a duplicate outer box border around its top divider in Terminal",
+            hasOuterBoxBorder,
+        )
+    }
+
+    @Test
+    fun chatScreenComposerUsesSingleTwoDpTopDividerInTerminalHighContrastAndOuterBorderInPipBoy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        var activePack by mutableStateOf(LayoutPacks.TERMINAL)
+        var highContrast by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                Box(Modifier.width(411.dp).fillMaxSize()) {
+                    ChatScreen(host)
+                }
+            }
+        }
+
+        // Terminal High Contrast: single 2dp top divider aligned to chat_composer_bar with no outer BorderModifier.
+        val terminalBarNode = composeRule.onNodeWithTag("chat_composer_bar")
+        val _ = terminalBarNode.assertIsDisplayed()
+        val _ = composeRule.onAllNodesWithTag("chat_composer_top_divider").assertCountEquals(1)
+        val terminalBarBounds = terminalBarNode.getUnclippedBoundsInRoot()
+        val terminalDividerBounds = composeRule.onNodeWithTag("chat_composer_top_divider").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Terminal High Contrast chat_composer_top_divider height ${terminalDividerBounds.height} must be ~2.dp",
+            terminalDividerBounds.height >= 1.5.dp && terminalDividerBounds.height <= 2.5.dp,
+        )
+        assertTrue(
+            "Terminal High Contrast chat_composer_top_divider top (${terminalDividerBounds.top}) must align with chat_composer_bar top (${terminalBarBounds.top})",
+            abs(terminalDividerBounds.top.value - terminalBarBounds.top.value) <= 1f,
+        )
+        val terminalSemanticsNode = terminalBarNode.fetchSemanticsNode()
+        val terminalModifiers = buildList {
+            addAll(terminalSemanticsNode.layoutInfo.getModifierInfo())
+            terminalSemanticsNode.parent?.layoutInfo?.getModifierInfo()?.let(::addAll)
+        }
+        assertFalse(
+            "chat_composer_bar must not draw an outer BorderModifier in Terminal High Contrast",
+            terminalModifiers.any { it.modifier.javaClass.name.contains("BorderModifier") },
+        )
+
+        // Pip-Boy: retains its outer four-sided BorderModifier and omits the redundant inner top divider.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.PIP_BOY
+            highContrast = false
+        }
+        composeRule.waitForIdle()
+
+        val pipBoyBarNode = composeRule.onNodeWithTag("chat_composer_bar")
+        val _ = pipBoyBarNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_composer_top_divider").assertDoesNotExist()
+        val pipBoySemanticsNode = pipBoyBarNode.fetchSemanticsNode()
+        val pipBoyModifiers = buildList {
+            addAll(pipBoySemanticsNode.layoutInfo.getModifierInfo())
+            pipBoySemanticsNode.parent?.layoutInfo?.getModifierInfo()?.let(::addAll)
+        }
+        assertTrue(
+            "chat_composer_bar must retain its outer BorderModifier in Pip-Boy",
+            pipBoyModifiers.any { it.modifier.javaClass.name.contains("BorderModifier") },
+        )
     }
 
     @Test
