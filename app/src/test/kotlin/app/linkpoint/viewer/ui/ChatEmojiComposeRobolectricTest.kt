@@ -159,7 +159,7 @@ class ChatEmojiComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.prefs.saveChatRecentEmojis(emptyList())
         app.host.recentEmojiShortcodes.value = emptyList()
-        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         var draft by mutableStateOf("Hi ")
         composeRule.setContent {
