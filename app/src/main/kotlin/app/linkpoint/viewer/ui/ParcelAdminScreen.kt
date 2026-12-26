@@ -2557,21 +2557,33 @@ private fun ParcelAdminScreenState.TerraformTabContent(
             valueRange = 2f..12f,
             unit = SliderValueUnit.METERS,
         )
+        val canTerraform = host.session.canTerraformCurrentParcel(parcel = p, region = region)
         val terraformActionLabel = stringResource(terraformAction.labelRes())
         ThemedButton(
             onClick = {
-                host.session.terraformLand(
+                val applied = host.session.terraformLand(
                     terraformAction,
                     brushSize = brushSize,
                     radiusMeters = brushRadius,
                 )
                 retryAction = null
-                actionFeedback =
+                actionFeedback = if (applied) {
                     AsyncActionFeedback.Success(
                         "Applied $terraformActionLabel brush around avatar.",
                     )
+                } else {
+                    AsyncActionFeedback.Error(
+                        ctx.getString(
+                            if (region?.blockTerraform == true) {
+                                R.string.world_terrain_sculpt_blocked_region
+                            } else {
+                                R.string.world_terrain_sculpt_blocked_parcel
+                            },
+                        ),
+                    )
+                }
             },
-            enabled = canManage,
+            enabled = canTerraform,
             modifier =
             Modifier
                 .fillMaxWidth()
@@ -2600,7 +2612,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
                 )
             },
             variant = ThemedButtonVariant.OUTLINED,
-            enabled = canManage && isConnected,
+            enabled = canTerraform && isConnected,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -2613,6 +2625,23 @@ private fun ParcelAdminScreenState.TerraformTabContent(
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
             Text(stringResource(R.string.settings_parcel_admin_undo_terrain))
+        }
+        ThemedButton(
+            onClick = {
+                val _ = host.requestAppNavigation(
+                    tab = "WORLD",
+                    clearMoreScreen = true,
+                    worldTool = ActiveWorldTool.TERRAIN_SCULPT.name,
+                )
+            },
+            variant = ThemedButtonVariant.TONAL,
+            enabled = isConnected,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_terraform_open_3d_sculpt"),
+        ) {
+            Text(stringResource(R.string.world_terrain_sculpt_open_3d_button))
         }
     }
 }

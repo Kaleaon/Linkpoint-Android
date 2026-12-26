@@ -743,6 +743,7 @@ class GlesWorldRenderer(
         scene = session.scene,
         ownLocalIdProvider = { lastSelfAvatarLocalId },
         avatarPoseProvider = { avatarTracker.poseFor(it) },
+        heightmapProvider = { session.heightmap },
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
@@ -9633,6 +9634,8 @@ class GlesWorldRenderer(
             onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
             onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
             onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
+            onGizmoPressureUpdate = gizmoController::updatePointerPressure,
+            canHandoffGizmoToTwoFingerCamera = { gizmoController.isTerrainSculptActive },
             onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
             onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
             onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
