@@ -50,7 +50,7 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(21, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(22, SETTINGS_PANEL_DESCRIPTORS.size)
 
         // Declutter slice 12 (#2444): only brand header + Appearance start expanded.
         val expectedExpanded = setOf(
@@ -511,6 +511,7 @@ class SettingsSearchAndRoutingTest {
                 "RLVa" to SETTINGS_ADVANCED_PANEL_KEY,
                 "FPS" to SETTINGS_GRAPHICS_PANEL_KEY,
                 "HUD" to SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                "navigation" to SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
             )) {
                 val fallbackMatches = filterSettingsPanels(
                     descriptors = SETTINGS_PANEL_DESCRIPTORS,
@@ -692,6 +693,7 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_APPEARANCE_PANEL_KEY,
+                SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
                 SETTINGS_LANGUAGE_PANEL_KEY,
             ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.APPEARANCE).map { it.key },
