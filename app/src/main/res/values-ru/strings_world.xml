@@ -214,7 +214,57 @@
     <string name="bom_layer_sketch_bom">Эскиз BoM</string>
     <string name="bom_layer_sketch_channel_action">Рисовать на %1$s</string>
     <string name="bom_layer_sketch_channel_subtitle">Локальный BoM-предпросмотр на %1$s · %2$d×%3$d px (лимит %4$d px)</string>
+    <string name="crowd_diet_active_badge">Активно</string>
+    <plurals name="crowd_diet_active_summary">
+        <item quantity="one">Цель: %1$s / %2$s ARC · %3$d снятый предмет готов к восстановлению</item>
+        <item quantity="few">Цель: %1$s / %2$s ARC · %3$d снятых предмета готовы к восстановлению</item>
+        <item quantity="many">Цель: %1$s / %2$s ARC · %3$d снятых предметов готовы к восстановлению</item>
+        <item quantity="other">Цель: %1$s / %2$s ARC · %3$d снятого предмета готовы к восстановлению</item>
+    </plurals>
+    <plurals name="crowd_diet_active_summary_no_arc">
+        <item quantity="one">%1$d снятый предмет готов к восстановлению</item>
+        <item quantity="few">%1$d снятых предмета готовы к восстановлению</item>
+        <item quantity="many">%1$d снятых предметов готовы к восстановлению</item>
+        <item quantity="other">%1$d снятого предмета готовы к восстановлению</item>
+    </plurals>
+    <string name="crowd_diet_banner_restore_action">Восстановить образ</string>
+    <plurals name="crowd_diet_banner_summary">
+        <item quantity="one">Снят %1$d предмет · Сэкономлено %2$s ARC</item>
+        <item quantity="few">Снято %1$d предмета · Сэкономлено %2$s ARC</item>
+        <item quantity="many">Снято %1$d предметов · Сэкономлено %2$s ARC</item>
+        <item quantity="other">Снято %1$d предмета · Сэкономлено %2$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_banner_title">Облегчение образа активно</string>
+    <string name="crowd_diet_card_description">Снимайте тяжёлые не-HUD предметы перед посещением людных мест. Можно восстановить в любой момент.</string>
+    <string name="crowd_diet_card_title">Облегчение образа</string>
+    <string name="crowd_diet_notice_already_light">Вы уже укладываетесь в выбранный лимит облегчения образа.</string>
+    <string name="crowd_diet_notice_not_connected">Подключитесь к Second Life перед использованием облегчения образа.</string>
+    <string name="crowd_diet_notice_restored">Образ восстановлен после облегчения.</string>
+    <string name="crowd_diet_notice_rlva_blocked_restore">RLVa заблокировал восстановление: %1$s</string>
+    <string name="crowd_diet_notice_rlva_blocked_shed">RLVa оставил заблокированные слоты надетыми: %1$s</string>
+    <string name="crowd_diet_notice_try_on_active">Сохраните или отмените активную примерку перед запуском облегчения образа.</string>
+    <string name="crowd_diet_preset_arc">Ниже 80k ARC</string>
+    <string name="crowd_diet_preset_scripts">Снять тяжёлые скрипты</string>
+    <plurals name="crowd_diet_preview_arc_summary">
+        <item quantity="one">Будет снят %1$d предмет · Цель: %2$s / %3$s ARC</item>
+        <item quantity="few">Будет снято %1$d предмета · Цель: %2$s / %3$s ARC</item>
+        <item quantity="many">Будет снято %1$d предметов · Цель: %2$s / %3$s ARC</item>
+        <item quantity="other">Будет снято %1$d предмета · Цель: %2$s / %3$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_preview_on_target">Цель: %1$s / %2$s ARC · Уже в пределах нормы</string>
+    <plurals name="crowd_diet_preview_scripts_summary">
+        <item quantity="one">Будет снят %1$d предмет со скриптами · Оценка экономии: %2$s КБ</item>
+        <item quantity="few">Будет снято %1$d предмета со скриптами · Оценка экономии: %2$s КБ</item>
+        <item quantity="many">Будет снято %1$d предметов со скриптами · Оценка экономии: %2$s КБ</item>
+        <item quantity="other">Будет снято %1$d предмета со скриптами · Оценка экономии: %2$s КБ</item>
+    </plurals>
+    <string name="crowd_diet_restore_button">Восстановить образ (%1$d)</string>
     <string name="crowd_diet_rlva_detach_restricted">Снятие ограничено правилами RLVa</string>
+    <string name="crowd_diet_row_rlva_locked">Заблокировано RLVa</string>
+    <string name="crowd_diet_row_shed">Снято</string>
+    <string name="crowd_diet_shed_row_metrics">%1$s · ARC %2$s · %3$s КБ</string>
+    <string name="crowd_diet_shed_row_metrics_no_point">ARC %1$s · %2$s КБ</string>
+    <string name="crowd_diet_start_button">Запустить облегчение образа</string>
     <string name="enum_ao_slot_crouch">Приседание</string>
     <string name="enum_ao_slot_crouch_short_label">Присесть</string>
     <string name="enum_ao_slot_crouch_walk">Ходьба вприсядку</string>
@@ -897,6 +947,13 @@
     <string name="teleport_readiness_action_skip_retry">Пропустить и повторить позже</string>
     <string name="teleport_readiness_badge_busy">%1$d в регионе · Оживлённо</string>
     <string name="teleport_readiness_badge_crowded">%1$d в регионе · Переполнено</string>
+    <plurals name="teleport_readiness_crowd_diet_toggle_summary">
+        <item quantity="one">Временно снять %1$d тяжёлый предмет (~%2$s ARC). Восстановление в одно касание.</item>
+        <item quantity="few">Временно снять %1$d тяжёлых предмета (~%2$s ARC). Восстановление в одно касание.</item>
+        <item quantity="many">Временно снять %1$d тяжёлых предметов (~%2$s ARC). Восстановление в одно касание.</item>
+        <item quantity="other">Временно снять %1$d тяжёлого предмета (~%2$s ARC). Восстановление в одно касание.</item>
+    </plurals>
+    <string name="teleport_readiness_crowd_diet_toggle_title">Снять тяжёлые вложения (облегчение образа)</string>
     <string name="teleport_readiness_kicker_busy">Уведомление об оживлённом регионе</string>
     <string name="teleport_readiness_kicker_crowded">Предупреждение о переполненном регионе</string>
     <string name="teleport_readiness_level_busy">Оживлённо</string>
@@ -924,6 +981,7 @@
     <string name="teleport_recovery_target_label">ЦЕЛЬ: %1$s</string>
     <string name="teleport_recovery_timed_out_title">Время телепортации истекло</string>
     <string name="teleport_safe_arrival_banner_body">Дальность прорисовки 64 м · Упрощённые аватары · Частицы на паузе</string>
+    <string name="teleport_safe_arrival_banner_body_with_crowd_diet">Дальность прорисовки 64 м · Частицы выкл. · %1$s</string>
     <string name="teleport_safe_arrival_banner_restore">Вернуть обычную графику</string>
     <string name="teleport_safe_arrival_banner_title">Безопасное прибытие активно</string>
     <string name="teleport_screen_agents_in_region">%1$d в регионе</string>
@@ -1951,16 +2009,16 @@
         <item quantity="other">Пропущено %1$d наборов связей, так как прим всё ещё связан с другим корнем.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
-        <item quantity="one">Не удалось подтвердить разъединение %1$d прима.</item>
-        <item quantity="few">Не удалось подтвердить разъединение %1$d примов.</item>
-        <item quantity="many">Не удалось подтвердить разъединение %1$d примов.</item>
-        <item quantity="other">Не удалось подтвердить разъединение %1$d примов.</item>
+        <item quantity="one">Не удалось подтвердить разъединение: %1$d прим.</item>
+        <item quantity="few">Не удалось подтвердить разъединение: %1$d прима.</item>
+        <item quantity="many">Не удалось подтвердить разъединение: %1$d примов.</item>
+        <item quantity="other">Не удалось подтвердить разъединение: %1$d прима.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
-        <item quantity="one">Симулятор не подтвердил связывание %1$d набора связей.</item>
-        <item quantity="few">Симулятор не подтвердил связывание %1$d наборов связей.</item>
-        <item quantity="many">Симулятор не подтвердил связывание %1$d наборов связей.</item>
-        <item quantity="other">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+        <item quantity="one">Симулятор не подтвердил связывание: %1$d набор связей.</item>
+        <item quantity="few">Симулятор не подтвердил связывание: %1$d набора связей.</item>
+        <item quantity="many">Симулятор не подтвердил связывание: %1$d наборов связей.</item>
+        <item quantity="other">Симулятор не подтвердил связывание: %1$d набора связей.</item>
     </plurals>
     <string name="world_build_section_multiselect_linking">Множественный выбор и связывание</string>
     <string name="world_build_section_prim_flags">Флаги примитива</string>
@@ -2086,6 +2144,8 @@
     <string name="world_build_studio_eyedropper_swatch_cd">Применить образец цвета %1$s</string>
     <string name="world_build_studio_f">Г%1$s</string>
     <string name="world_build_studio_face_copied_status">Параметры внешнего вида грани скопированы</string>
+    <string name="world_build_studio_face_dropper_cancel_cd">Отменить выбор грани</string>
+    <string name="world_build_studio_face_dropper_prompt">Коснитесь любой грани, чтобы взять образец материала</string>
     <string name="world_build_studio_face_indexed">Грань F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Параметры грани вставлены — нажмите Применить</string>
     <string name="world_build_studio_face_selected">Грань %1$d</string>
@@ -2115,6 +2175,11 @@
     <string name="world_build_studio_features_light_intensity">Интенсивность</string>
     <string name="world_build_studio_features_light_radius">Радиус</string>
     <string name="world_build_studio_features_light_updated">Точечный свет обновлён</string>
+    <string name="world_build_studio_features_pathfinding_child_disabled">Выберите корневой прим связки, чтобы изменить тип поиска пути.</string>
+    <string name="world_build_studio_features_pathfinding_current">Текущий тип: %1$s</string>
+    <string name="world_build_studio_features_pathfinding_readonly">Только чтение: требуются права на изменение и доступ к навигационной сетке.</string>
+    <string name="world_build_studio_features_pathfinding_unavailable">Поиск пути недоступен в этом регионе.</string>
+    <string name="world_build_studio_features_pathfinding_updated">Тип связки поиска пути сохранён (ожидается перестроение навигационной сетки).</string>
     <string name="world_build_studio_features_physics_apply">Применить физику</string>
     <string name="world_build_studio_features_physics_current">Текущая форма: %1$s</string>
     <string name="world_build_studio_features_physics_density">Плотность (кг/м³)</string>
@@ -2166,6 +2231,7 @@
     <string name="world_build_studio_features_section_animesh">Анимированная сетка</string>
     <string name="world_build_studio_features_section_flexible">Гибкий путь</string>
     <string name="world_build_studio_features_section_light">Точечный свет</string>
+    <string name="world_build_studio_features_section_pathfinding">Связка поиска пути</string>
     <string name="world_build_studio_features_section_physics">Физика</string>
     <string name="world_build_studio_features_section_projector">Проектор света</string>
     <string name="world_build_studio_features_section_reflection_probe">Зонд отражений</string>
@@ -2690,14 +2756,35 @@
     <string name="world_build_studio_status_updated_sale_settings">Настройки продажи обновлены</string>
     <string name="world_build_studio_status_updated_texture">Текстура и внешний вид обновлены</string>
     <string name="world_build_studio_surface_reflectance">Отражение поверхности</string>
+    <string name="world_build_studio_swatch_applied_status">Образец материала %1$s применён</string>
+    <string name="world_build_studio_swatch_apply_failed">Не удалось применить образец материала</string>
+    <string name="world_build_studio_swatch_channel_blinn_phong">Блинн-Фонг</string>
+    <string name="world_build_studio_swatch_channel_diffuse">Диффузный</string>
+    <string name="world_build_studio_swatch_channel_pbr">PBR-материал</string>
+    <string name="world_build_studio_swatch_channel_uv_scale">UV / Масштаб</string>
+    <string name="world_build_studio_swatch_clear">Очистить</string>
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="one">%1$d / %2$d образец</item>
         <item quantity="few">%1$d / %2$d образца</item>
         <item quantity="many">%1$d / %2$d образцов</item>
         <item quantity="other">%1$d / %2$d образца</item>
     </plurals>
+    <string name="world_build_studio_swatch_default_face_label">Грань %1$d</string>
+    <string name="world_build_studio_swatch_delete_cd">Удалить образец</string>
+    <string name="world_build_studio_swatch_empty_hint">Нажмите «Выбрать грань» или «Сохранить», чтобы сохранить до 12 повторно используемых материалов</string>
+    <string name="world_build_studio_swatch_missing_caps_status">Регион не поддерживает необходимые возможности: %1$s</string>
     <string name="world_build_studio_swatch_no_channels_selected">Выберите хотя бы один канал материала для применения</string>
+    <string name="world_build_studio_swatch_object_face_label">%1$s (грань %2$d)</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">UUID объекта недоступен</string>
+    <string name="world_build_studio_swatch_pick_face">Выбрать грань</string>
+    <string name="world_build_studio_swatch_pin_cd">Закрепить образец</string>
+    <string name="world_build_studio_swatch_sampled_status">Взят образец: %1$s</string>
+    <string name="world_build_studio_swatch_save">Сохранить</string>
+    <string name="world_build_studio_swatch_saved_status">Образец %1$s сохранён</string>
+    <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
+    <string name="world_build_studio_swatch_tray_full_pinned">Все 12 образцов закреплены; открепите или удалите один, чтобы добавить новые</string>
+    <string name="world_build_studio_swatch_tray_title">Образцы материалов</string>
+    <string name="world_build_studio_swatch_unpin_cd">Открепить образец</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
@@ -5159,6 +5246,34 @@
     </plurals>
     <string name="world_teleport_history_search_cd">Поиск по недавним точкам телепортации</string>
     <string name="world_teleporting_to_destination">Телепортация в %1$s</string>
+    <string name="world_terrain_sculpt_blocked_parcel">Участок запрещает изменение рельефа</string>
+    <string name="world_terrain_sculpt_blocked_parcel_detail">Этот участок отключает изменение рельефа для вашей учётной записи. Мазки кисти недоступны.</string>
+    <string name="world_terrain_sculpt_blocked_region">Регион запрещает изменение рельефа</string>
+    <string name="world_terrain_sculpt_blocked_region_detail">В этом имении или регионе изменение рельефа отключено. Мазки кисти недоступны.</string>
+    <string name="world_terrain_sculpt_close_cd">Закрыть скульптурирование рельефа</string>
+    <string name="world_terrain_sculpt_elevation_unknown">Высота —</string>
+    <string name="world_terrain_sculpt_elevation_z">Высота %1$s м</string>
+    <string name="world_terrain_sculpt_mode_camera">Камера</string>
+    <string name="world_terrain_sculpt_mode_sculpt">Скульпт</string>
+    <string name="world_terrain_sculpt_open_3d_button">Скульптурировать в 3D-окне</string>
+    <string name="world_terrain_sculpt_radius_label">Радиус</string>
+    <string name="world_terrain_sculpt_radius_value">%1$s м</string>
+    <string name="world_terrain_sculpt_ring_badge">%1$s · %2$s м</string>
+    <string name="world_terrain_sculpt_ring_blocked">Изменение рельефа запрещено</string>
+    <string name="world_terrain_sculpt_ring_locked_badge">%1$s · %2$s м · Z %3$s м</string>
+    <string name="world_terrain_sculpt_ring_sample_badge">Проба Z · %1$s м</string>
+    <string name="world_terrain_sculpt_sample_z">Проба Z</string>
+    <string name="world_terrain_sculpt_sample_z_locked">Высота %1$s м ×</string>
+    <string name="world_terrain_sculpt_sample_z_picking">Коснитесь земли…</string>
+    <string name="world_terrain_sculpt_size_large_short">Б</string>
+    <string name="world_terrain_sculpt_size_medium_short">Ср.</string>
+    <string name="world_terrain_sculpt_size_small_short">М</string>
+    <string name="world_terrain_sculpt_strength_label">Сила</string>
+    <string name="world_terrain_sculpt_strength_value">%1$d%%</string>
+    <string name="world_terrain_sculpt_title">Скульптурирование рельефа</string>
+    <string name="world_terrain_sculpt_undo">Отменить</string>
+    <string name="world_terrain_sculpt_undo_cd">Отменить последний мазок рельефа</string>
+    <string name="world_terrain_sculpt_undo_sent">Запрошена отмена</string>
     <string name="world_theater_mode_cd">Вывести 3D-мир на внешний экран в режиме театра</string>
     <string name="world_theater_mode_chip">Театр</string>
     <string name="world_tool_dock_collapse">Свернуть панель инструментов</string>
@@ -5212,6 +5327,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Телепорт недоступен офлайн или ограничен RLVa</string>
     <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_tools_teleports">Телепорты</string>
+    <string name="world_tools_terrain_sculpt">Скульптурирование рельефа</string>
     <string name="world_tools_world_map">Карта мира</string>
     <string name="world_touch_cockpit_disconnected_state">Отключено</string>
     <string name="world_touch_cockpit_exit">Выйти из театра</string>

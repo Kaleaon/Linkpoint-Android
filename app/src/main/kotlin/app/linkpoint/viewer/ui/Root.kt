@@ -4635,44 +4635,6 @@ private fun PolishedGlassShell(
     }
 }
 
-private val TERMINAL_RAIL_NAV_HEADER_HEIGHT = 24.dp
-
-/**
- * Fixed vertical chrome budget passed from [TerminalWireframeShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the `// NAV` header label and, when compact landscape mode
- * merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal divider,
- * and two extra `Column` gaps.
- */
-@Immutable
-internal data class TerminalRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolveTerminalRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp,
-): TerminalRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
-        TerminalRailChromeBudget(
-            baseHeaderHeight = mergedHeaderHeight,
-            minHeaderHeight = mergedHeaderHeight,
-            extraFixedHeight = safeDivider + safeGap * 2,
-        )
-    } else {
-        TerminalRailChromeBudget(
-            baseHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT,
-            minHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT,
-            extraFixedHeight = 0.dp,
-        )
-    }
-}
-
 /** 2. Terminal: crisp 1dp wireframe chrome, monospace status readout, `>` active command tabs. */
 @Composable
 private fun TerminalWireframeShell(
@@ -4694,6 +4656,7 @@ private fun TerminalWireframeShell(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
+        fontScale = currentEffectiveFontScale(),
     )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
@@ -4725,6 +4688,7 @@ private fun TerminalWireframeShell(
                     color = cs.primary,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
+                val isCompressed = fitMetrics.compressionPass > 0
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
@@ -4745,7 +4709,7 @@ private fun TerminalWireframeShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = if (fitMetrics.compressionPass > 0) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = if (isCompressed) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -4760,7 +4724,7 @@ private fun TerminalWireframeShell(
                             text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelMedium,
                             color = tabFg,
-                            maxLines = 2,
+                            maxLines = if (isCompressed) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -5745,7 +5709,7 @@ private fun LcarsSplitFrameShell(
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
                                                             color = segFg,
-                                                            maxLines = 2,
+                                                            maxLines = if (railScope.fitMetrics.compressionPass > 0) 1 else 2,
                                                             softWrap = true,
                                                             overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f),
@@ -6883,7 +6847,7 @@ private fun PressEditorialShell(
                                 ),
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                 color = if (active) cs.primary else cs.onSurfaceVariant,
-                                maxLines = 2,
+                                maxLines = if (isCompressed) 1 else 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
@@ -7464,7 +7428,7 @@ private fun OrbitalHudShell(
                             text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onPrimaryContainer else inactiveTabColor,
-                            maxLines = 2,
+                            maxLines = if (isCompressed) 1 else 2,
                             softWrap = true,
                             textAlign = TextAlign.Center,
                             overflow = TextOverflow.Ellipsis,
