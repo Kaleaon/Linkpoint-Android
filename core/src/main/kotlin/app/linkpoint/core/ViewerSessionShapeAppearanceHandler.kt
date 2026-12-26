@@ -2154,7 +2154,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 } finally {
                     if (!terminalStateEmitted) {
                         val activeSave = appearanceSaveJob.get()
-                        val activeBake = appearanceBakeJob.get()
+                        val activeBake = legacyBakeTracker.currentJob()
                         val replacedByNewer = (activeSave != null && activeSave != ssaJob) ||
                             (activeBake != null && activeBake != ssaJob)
                         if (!replacedByNewer && _appearanceSyncState.value.isActive) {
@@ -2181,7 +2181,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 )
                 try {
                     bakeJob.join()
-                    if (bakeJob.isCancelled && appearanceBakeJob.get() == null && _appearanceSyncState.value.isActive) {
+                    if (bakeJob.isCancelled && legacyBakeTracker.currentJob() == null && _appearanceSyncState.value.isActive) {
                         _appearanceSyncState.value = AppearanceSyncState.Idle
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2858,42 +2858,7 @@ internal class ViewerSessionShapeAppearanceHandler(
      * - When `AgentPreferences` is absent (e.g. legacy OpenSimulator regions), falls back to
      *   sending `AgentSetAppearance` with the trailing `AppearanceHover` block.
      */
-    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
-        with(session) {
-            val clamped = clampAvatarHoverZ(zMeters)
-            synchronized(hoverOverrideLock) {
-                localHoverHeightOverride = clamped
-                localHoverHeightOverrideSetAtMs = hoverClockMs()
-            }
-            val myId = selfId ?: return
-            scene.setAvatarHoverHeight(myId, clamped)
-            if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
-            val capUrl = _capabilities.value["AgentPreferences"]?.takeIf { it.isNotBlank() }
-            if (capUrl == null) {
-                hoverPreferencesJob?.cancel()
-                hoverPreferencesJob = null
-                sendAgentSetAppearance()
-                return
-            }
-            val payload = Llsd.toXml(mapOf("hover_height" to clamped.toDouble())).toByteArray()
-            hoverPreferencesJob?.cancel()
-            hoverPreferencesJob = scope.launch(Dispatchers.IO) {
-                try {
-                    http.post(
-                        url = capUrl,
-                        body = payload,
-                        contentType = "application/llsd+xml",
-                        headers = mapOf("Accept" to "application/llsd+xml"),
-                        timeoutMs = 15_000,
-                    )
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort AgentPreferences sync; local scene hover offset remains active.
-                }
-            }
-        }
-    }
+    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) = session.hoverHeightSync.setLocalHoverHeight(zMeters, syncToGrid)
 
     /**
      * Best-effort sync of the active viewer language and script-visibility flag to the simulator
