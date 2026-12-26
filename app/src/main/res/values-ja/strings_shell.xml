@@ -758,7 +758,7 @@
     <string name="offline_outbox_status_failed">失敗</string>
     <string name="offline_outbox_status_pending">待機中</string>
     <string name="offline_outbox_status_syncing">同期中…</string>
-    <string name="offline_outbox_sync_error_build_conflict">インワールドのリモート編集とこのビルドが競合しました。</string>
+    <string name="offline_outbox_sync_error_build_conflict">インワールドのリモート編集とこのビルドが競合しました。項目を編集するか、手動で調整してください。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">アップロード料金が承認上限を超えています。項目を編集して承認してください。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">アップロード料金（L$%1$d）が承認済みL$上限を超えています。キュー項目を編集して承認してください。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">予約済みの .pfs ビルドファイルを読み取れませんでした。</string>
@@ -1408,6 +1408,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">メニューバーにフォーカス</string>
     <string name="shell_desktop_shortcut_friends">フレンド</string>
     <string name="shell_desktop_shortcut_group_build_mode">構築モード</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">デスクトップメニュー</string>

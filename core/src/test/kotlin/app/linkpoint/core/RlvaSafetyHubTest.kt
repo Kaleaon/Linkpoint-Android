@@ -14,8 +14,8 @@ import app.linkpoint.core.tools.RlvaTrustPolicy
 import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -24,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.Executors
 
 class RlvaSafetyHubTest {
 
@@ -173,10 +174,11 @@ class RlvaSafetyHubTest {
     @Test
     fun unauthorizedOwnerSayRecordsRejectedOwnerAuditEntryAndFurnitureSafeAppliesAllowedCategories() = runBlocking {
         FakeSim("SafetyHub", 1000, 1001).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(http, scope)
             try {
-                val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-                val session = createTestViewerSession(http, scope)
                 val login = LoginResult(
                     agentId = sim.agent.toString(),
                     sessionId = UUID.randomUUID().toString(),
@@ -247,7 +249,9 @@ class RlvaSafetyHubTest {
                 session.clearRlvaAuditLog()
                 assertTrue(session.rlvaAuditLog.value.isEmpty())
             } finally {
+                session.logout()
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }

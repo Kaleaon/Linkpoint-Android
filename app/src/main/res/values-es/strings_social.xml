@@ -1909,7 +1909,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT listo</string>
     <string name="social_voice_chat_bar_mode_speaking">Hablando</string>
     <string name="social_voice_hardware_ptt_headset_hook">Botón de auriculares</string>
-    <string name="social_voice_hardware_ptt_hint">Activo durante la voz espacial cuando Pulsar para hablar está activado. El otro botón de volumen conserva el volumen normal del sistema.</string>
+    <string name="social_voice_hardware_ptt_hint">Activo durante la voz espacial cuando Pulsar para hablar está activado. El botón de auriculares funciona en segundo plano; Bajar volumen y Subir volumen funcionan solo en primer plano, y el otro botón de volumen conserva el volumen normal del sistema.</string>
     <string name="social_voice_hardware_ptt_off">Desactivado</string>
     <string name="social_voice_hardware_ptt_title">Botón físico de PTT</string>
     <string name="social_voice_hardware_ptt_volume_down">Bajar volumen</string>
