@@ -1418,7 +1418,7 @@ internal class WorldRendererMaterialTextureDelegate(
             if (jelly) {
                 val _ = avatarRevealCoordinator.updateAvatar(
                     avatarLocalId = o.localId,
-                    nowMs = System.currentTimeMillis(),
+                    nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs(),
                     worldPosZ = session.scene.worldTransform(o)?.first?.z ?: o.position.z,
                     avatarScaleZ = o.scale.z,
                     hasPendingBodyTextures = false,
@@ -1545,7 +1545,7 @@ internal class WorldRendererMaterialTextureDelegate(
             val worldPosZ = session.scene.worldTransform(o)?.first?.z ?: o.position.z
             val revealSnap = avatarRevealCoordinator.updateAvatar(
                 avatarLocalId = o.localId,
-                nowMs = System.currentTimeMillis(),
+                nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs(),
                 worldPosZ = worldPosZ,
                 avatarScaleZ = o.scale.z,
                 hasPendingBodyTextures = anyPendingBodyTex,
