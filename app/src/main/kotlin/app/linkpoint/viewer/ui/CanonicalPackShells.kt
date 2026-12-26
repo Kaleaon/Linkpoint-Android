@@ -932,7 +932,8 @@ internal fun CyberpunkShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT)
-                        .background(cs.primary),
+                        .background(cyberpunkChrome.railDivider)
+                        .testTag("shell_cyberpunk_rail_top_accent"),
                 )
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
