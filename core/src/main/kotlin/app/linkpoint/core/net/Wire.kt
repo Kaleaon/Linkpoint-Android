@@ -948,3 +948,12 @@ object AgentControl {
     /** Primary fire / left mouse button up in Mouselook (1 << 31). */
     const val ML_LBUTTON_UP = 0x80000000L
 }
+
+/** Bits of AgentUpdate.State (U8 bitmask). */
+object AgentState {
+    /** Avatar is currently typing in local chat (`AGENT_STATE_TYPING`). */
+    const val TYPING = 0x04
+
+    /** Avatar is currently editing an object (`AGENT_STATE_EDITING`). */
+    const val EDITING = 0x10
+}

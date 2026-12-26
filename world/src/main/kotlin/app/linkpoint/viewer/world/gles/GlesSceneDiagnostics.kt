@@ -481,7 +481,7 @@ internal object GlesSceneDiagnostics {
         culler: FrustumCuller?,
         selfLocalId: Long?,
         lodFactor: Float,
-        textures: GlesTextureCache,
+        textures: GlesTextureCache?,
         textureFetcher: TextureFetcher,
         waterHiddenLocalIds: Set<Long>,
         meshes: MeshFetcher,
@@ -496,7 +496,7 @@ internal object GlesSceneDiagnostics {
         lodFactor = lodFactor,
         waterHiddenLocalIds = waterHiddenLocalIds,
         peekResidentTexture = { id ->
-            textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+            textures?.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
         },
         textureFetcher = textureFetcher,
         meshes = meshes,
@@ -515,7 +515,7 @@ internal object GlesSceneDiagnostics {
         culler: FrustumCuller?,
         selfLocalId: Long?,
         lodFactor: Float,
-        textures: GlesTextureCache,
+        textures: GlesTextureCache?,
         textureFetcher: TextureFetcher,
         waterHiddenLocalIds: Set<Long>,
         meshes: MeshFetcher,
@@ -558,7 +558,7 @@ internal object GlesSceneDiagnostics {
         waterHiddenLocalIds = waterHiddenLocalIds,
         isJellyDolled = avatarTracker::isJellyDolled,
         peekResidentTexture = { id ->
-            textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+            textures?.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
         },
         textureFetcher = textureFetcher,
         meshes = meshes,
@@ -571,8 +571,8 @@ internal object GlesSceneDiagnostics {
         materialFetcher = materialFetcher,
         sharedPool = sharedPool,
         thermalGovernor = thermalGovernor,
-        gpuTextureEvictions = textures.gpuTextureEvictions,
-        gpuTextureEvictedBytes = textures.gpuTextureEvictedBytes,
+        gpuTextureEvictions = textures?.gpuTextureEvictions ?: 0L,
+        gpuTextureEvictedBytes = textures?.gpuTextureEvictedBytes ?: 0L,
     )
 
     fun projectVirtualWorldNodes(

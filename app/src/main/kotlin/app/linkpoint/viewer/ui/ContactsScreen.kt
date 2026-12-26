@@ -425,7 +425,7 @@ internal fun ContactsScreen(
                                 }
                                 val filteredContacts = remember(sortedContacts, contactSetState, mutedIds, searchQuery) {
                                     sortedContacts.filter { c ->
-                                        val contactUuid = runCatching { UUID.fromString(c.id) }.getOrNull()
+                                        val contactUuid = contactIdentityUuid(c.id)
                                         val blocked = contactUuid != null && contactUuid in mutedIds
                                         val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
                                         val displayName = resolvedSet.displayName(c.name)
@@ -469,7 +469,7 @@ internal fun ContactsScreen(
                                             ),
                                         ) {
                                             items(filteredContacts, key = { it.id }) { c ->
-                                                val contactUuid = remember(c.id) { runCatching { UUID.fromString(c.id) }.getOrNull() }
+                                                val contactUuid = remember(c.id) { contactIdentityUuid(c.id) }
                                                 val blocked = contactUuid != null && contactUuid in mutedIds
                                                 val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
                                                 val displayName = resolvedSet.displayName(c.name)
