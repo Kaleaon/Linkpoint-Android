@@ -3,10 +3,11 @@ package app.linkpoint.core
 import java.io.File
 
 /**
- * Static scanner discovering modal overlays embedded inside `*Ui.kt` files under
+ * Static scanner discovering modal overlays embedded inside `*Ui.kt`, `*Tab.kt`, and `*Screen.kt`
+ * files (and multi-overlay `*Sheets.kt` / `*Dialogs.kt` files when configured) under
  * `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
  *
- * Detects every top-level `@Composable` function inside a `*Ui.kt` file that either:
+ * Detects every top-level `@Composable` function inside a scanned file that either:
  * 1. Has a name ending in `Sheet`, `Dialog`, `Modal`, or `Drawer`, or
  * 2. Invokes `ThemedBottomSheet`, `ThemedDialog`, `ModalBottomSheet`, or
  *    `ThemedCommerceConfirmationDialog` in its body.
@@ -14,6 +15,9 @@ import java.io.File
  * Uses [KotlinSourceMasking] so comments and string literals cannot cause false positives.
  */
 object EmbeddedOverlayScanner {
+
+    val DEFAULT_EMBEDDED_FILE_SUFFIXES: Set<String> = setOf("Ui.kt", "Tab.kt", "Screen.kt")
+    val MULTI_OVERLAY_FILE_SUFFIXES: Set<String> = setOf("Sheets.kt", "Dialogs.kt")
 
     data class DiscoveredEmbeddedOverlay(
         val relativeFilePath: String,
@@ -26,17 +30,20 @@ object EmbeddedOverlayScanner {
 
     private val OVERLAY_SYMBOL_SUFFIX_REGEX = Regex("""^.*(Sheet|Dialog|Modal|Drawer)$""")
     private val TOP_LEVEL_FUN_REGEX = Regex(
-        """^(?:(?:private|internal|public)\s+)?fun\s+([A-Za-z0-9_]+)\s*\(""",
+        """^(?:(?:private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?([A-Za-z0-9_]+)\s*\(""",
     )
     private val MODAL_SHELL_INVOCATION_REGEX = Regex(
         """(?<![A-Za-z0-9_])(ThemedBottomSheet|ThemedDialog|ModalBottomSheet|ThemedCommerceConfirmationDialog)\s*\(""",
     )
     private val COMPOSABLE_ANNOTATION_REGEX = Regex("""(?<![A-Za-z0-9_])@Composable(?![A-Za-z0-9_])""")
 
-    fun scanDirectory(uiRoot: File): List<DiscoveredEmbeddedOverlay> {
+    fun scanDirectory(
+        uiRoot: File,
+        fileSuffixes: Set<String> = DEFAULT_EMBEDDED_FILE_SUFFIXES,
+    ): List<DiscoveredEmbeddedOverlay> {
         val discovered = mutableListOf<DiscoveredEmbeddedOverlay>()
         uiRoot.walkTopDown()
-            .filter { file -> file.isFile && file.name.endsWith("Ui.kt") }
+            .filter { file -> file.isFile && fileSuffixes.any { suffix -> file.name.endsWith(suffix) } }
             .sortedBy { file -> file.relativeTo(uiRoot).invariantSeparatorsPath }
             .forEach { file ->
                 val relativePath = file.relativeTo(uiRoot).invariantSeparatorsPath
