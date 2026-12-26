@@ -371,6 +371,149 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertLessEqual(peak_slots, workers)
         self.assertEqual(peak_slots, workers)
 
+    def test_prefer_full_pool_starts_largest_parallel_module_first_and_runs_all_once(self) -> None:
+        from collections import Counter
+        import threading
+        from unittest import mock
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        specs = (
+            ("test_audit.py", 400, False),
+            ("test_large_z.py", 300, True),
+            ("test_large_a.py", 300, True),
+            ("test_small.py", 100, False),
+        )
+        modules = [
+            run_helper_tests.DiscoveredModule(root, root / name, name, size, parallel)
+            for name, size, parallel in specs
+        ]
+        lock = threading.Lock()
+        starts: list[tuple[str, int, float]] = []
+
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable):
+            with lock:
+                starts.append((mod.rel_path, inner_workers, timeout_seconds))
+            return run_helper_tests.ModuleResult(
+                module=mod,
+                returncode=0,
+                duration_seconds=0.01,
+                tests_run=1,
+                stdout="",
+                stderr="Ran 1 test in 0.01s\n\nOK\n",
+            )
+
+        with mock.patch.object(run_helper_tests, "run_module", side_effect=fake_run_module):
+            results = run_helper_tests.run_all_modules(
+                modules,
+                repo_root=root,
+                workers=4,
+                inner_workers=1,
+                self_parallel_inner_workers=3,
+                prefer_full_pool_for_largest_self_parallel=True,
+                timeout_seconds=600.0,
+            )
+
+        self.assertEqual(starts[0], ("test_large_a.py", 4, 600.0))
+        self.assertEqual(Counter(name for name, _, _ in starts), Counter(m.rel_path for m in modules))
+        self.assertEqual(
+            {name: budget for name, budget, _ in starts},
+            {
+                "test_audit.py": 1,
+                "test_large_z.py": 3,
+                "test_large_a.py": 4,
+                "test_small.py": 1,
+            },
+        )
+        self.assertTrue(all(timeout == 600.0 for _, _, timeout in starts))
+        self.assertEqual(len(results), len(modules))
+        self.assertTrue(all(result.passed for result in results))
+
+    def test_cli_largest_parallel_budget_and_explicit_override_execute_exact_test_ids(self) -> None:
+        import os
+        from unittest import mock
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        specs = (
+            ("large", 30, True),
+            ("other", 10, True),
+            ("plain1", 5, False),
+            ("plain2", 5, False),
+        )
+        for name, padding, parallel in specs:
+            self._write_module(
+                root / f"tools/ci/test_{name}.py",
+                "import os, unittest\n"
+                "from pathlib import Path\n"
+                + ("# parallel_unittest\n" if parallel else "")
+                + "# padding\n" * padding
+                + "class Fixture(unittest.TestCase):\n"
+                "    def test_one(self):\n"
+                f"        with Path('{name}.log').open('a', encoding='utf-8') as log:\n"
+                "            _ = log.write(self.id() + ':' + os.environ['LINKPOINT_HELPER_TEST_INNER' + '_WORKERS'] + '\\n')\n"
+                "    def test_two(self):\n"
+                f"        with Path('{name}.log').open('a', encoding='utf-8') as log:\n"
+                "            _ = log.write(self.id() + ':' + os.environ['LINKPOINT_HELPER_TEST_INNER' + '_WORKERS'] + '\\n')\n",
+            )
+
+        for override in ("default", "argument", "environment"):
+            with self.subTest(override=override), mock.patch.dict(os.environ):
+                os.environ.pop(run_helper_tests.INNER_WORKERS_ENV_VAR, None)
+                args = ("--suite", "tools/ci", "--workers", "4")
+                if override == "argument":
+                    args += ("--inner-workers", "2")
+                elif override == "environment":
+                    os.environ[run_helper_tests.INNER_WORKERS_ENV_VAR] = "2"
+                for name, _, _ in specs:
+                    (root / f"{name}.log").unlink(missing_ok=True)
+                result = self._run_cli(root, *args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Ran 8 tests across 4 modules", result.stdout)
+                standard_budget = max(1, (os.cpu_count() or 4) // 4)
+                for name, _, parallel in specs:
+                    log = root / f"{name}.log"
+                    if override != "default":
+                        budget = 2
+                    elif name == "large":
+                        budget = 4
+                    elif parallel:
+                        budget = 3
+                    else:
+                        budget = standard_budget
+                    self.assertEqual(
+                        sorted(log.read_text(encoding="utf-8").splitlines()),
+                        [
+                            f"test_{name}.Fixture.test_one:{budget}",
+                            f"test_{name}.Fixture.test_two:{budget}",
+                        ],
+                    )
+
+    def test_full_pool_module_timeout_propagates_and_remaining_module_runs(self) -> None:
+        import os
+        from unittest import mock
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_slow.py",
+            "import time, unittest\n"
+            "# parallel_unittest\n"
+            "class Slow(unittest.TestCase):\n"
+            "    def test_sleep(self):\n"
+            "        time.sleep(5)\n",
+        )
+        self._write_module(
+            root / "tools/ci/test_ok.py",
+            "import unittest\n"
+            "class Ok(unittest.TestCase):\n"
+            "    def test_ok(self): self.assertTrue(True)\n",
+        )
+        with mock.patch.dict(os.environ):
+            os.environ.pop(run_helper_tests.INNER_WORKERS_ENV_VAR, None)
+            result = self._run_cli(root, "--suite", "tools/ci", "--workers", "2", "--timeout", "0.5", "--verbose")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("[TIMEOUT] tools/ci/test_slow.py", result.stderr)
+        self.assertIn("[PASS] tools/ci/test_ok.py (1 tests", result.stdout)
+        self.assertIn("1 passed, 1 failed", result.stderr)
+
     def test_forwards_workflow_commands_with_mixed_self_parallel_and_standard_modules(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self._write_module(

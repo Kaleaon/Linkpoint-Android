@@ -265,6 +265,7 @@ def run_all_modules(
     workers: int,
     inner_workers: int,
     self_parallel_inner_workers: int | None = None,
+    prefer_full_pool_for_largest_self_parallel: bool = False,
     timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS,
     python_executable: str = sys.executable,
 ) -> list[ModuleResult]:
@@ -275,7 +276,11 @@ def run_all_modules(
     ``LINKPOINT_HELPER_TEST_INNER_WORKERS`` or ``parallel_unittest``) start
     immediately alongside standard modules, receive ``self_parallel_inner_workers``
     (or ``inner_workers`` when unset), and reserve up to ``workers`` slots so
-    total concurrent worker slots stay bounded to ``workers``.
+    total concurrent worker slots stay bounded to ``workers``. By default at the
+    CLI level, the largest self-parallel module starts first with the entire
+    outer pool: unlike fixed mixed scheduling, this lets its long-running tail
+    use all slots after short standard modules would otherwise finish. Explicit
+    inner-worker budgets retain the mixed scheduling policy.
     """
     if not modules:
         return []
@@ -286,8 +291,17 @@ def run_all_modules(
         self_parallel_inner_workers if self_parallel_inner_workers is not None else inner_workers,
     )
     standard_inner = max(1, inner_workers)
+    full_pool_module = None
+    if prefer_full_pool_for_largest_self_parallel and slot_budget > 1 and len(modules) > 1:
+        full_pool_module = min(
+            (mod for mod in modules if mod.self_parallel),
+            key=lambda mod: (-mod.size_bytes, mod.rel_path),
+            default=None,
+        )
 
     def _module_budget(mod: DiscoveredModule) -> tuple[int, int]:
+        if mod is full_pool_module:
+            return slot_budget, slot_budget
         if mod.self_parallel:
             return min(slot_budget, dedicated_inner), dedicated_inner
         return 1, standard_inner
@@ -307,6 +321,9 @@ def run_all_modules(
         return results
 
     pending = list(modules)
+    if full_pool_module is not None:
+        pending.remove(full_pool_module)
+        pending.insert(0, full_pool_module)
     available_slots = slot_budget
     in_flight: dict[Future[ModuleResult], int] = {}
     results: list[ModuleResult] = []
@@ -456,6 +473,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         workers=workers,
         inner_workers=inner_workers,
         self_parallel_inner_workers=self_parallel_inner,
+        prefer_full_pool_for_largest_self_parallel=explicit_inner is None,
         timeout_seconds=args.timeout,
     )
     wall_seconds = time.monotonic() - started
