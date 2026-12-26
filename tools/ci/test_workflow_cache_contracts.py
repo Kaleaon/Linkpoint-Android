@@ -396,6 +396,12 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                                 f"{wf_name}:{job_id} must omit key-suffix so v3 config-cache keys are content-addressed",
                             )
                     elif uses.startswith("gradle/actions/setup-gradle@"):
+                        with self.subTest(workflow=wf_name, job=job_id, check="gradle-home-cache-excludes"):
+                            self.assertEqual(
+                                with_cfg.get("gradle-home-cache-excludes"),
+                                "caches/build-cache-1",
+                                f"{wf_name}:{job_id} setup-gradle must exclude caches/build-cache-1",
+                            )
                         if with_cfg.get("cache-read-only") is not True:
                             non_readonly_setup_gradle.append((wf_name, job_id, with_cfg))
 
@@ -438,6 +444,49 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                     save_steps[0]["with"]["key"],
                     "${{ steps.restore-ccache.outputs.cache-key }}",
                 )
+
+    def test_physical_device_lab_restores_reachable_gradle_build_cache_keys(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
+        jobs = wf["jobs"]
+        expected = {
+            "build-instrumentation-apks": (
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                [
+                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                    "gradle-build-cache-v2-${{ runner.os }}-core-",
+                ],
+            ),
+            "build-benchmark-apks": (
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+                [
+                    "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-core-",
+                ],
+            ),
+        }
+        for job_id, (expected_key, expected_restore_keys) in expected.items():
+            with self.subTest(job=job_id):
+                steps = jobs[job_id]["steps"]
+                restore_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and str(s.get("uses") or "").startswith("actions/cache/restore@")
+                    and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+                ]
+                self.assertEqual(len(restore_steps), 1)
+                with_cfg = restore_steps[0]["with"]
+                self.assertEqual(with_cfg["key"], expected_key)
+                actual_restore_keys = [
+                    line.strip()
+                    for line in str(with_cfg.get("restore-keys") or "").splitlines()
+                    if line.strip()
+                ]
+                self.assertEqual(actual_restore_keys, expected_restore_keys)
+                for key_str in [with_cfg["key"], *actual_restore_keys]:
+                    self.assertNotIn("arm64", key_str)
 
     def test_emulator_smoke_apk_restores_debug_x86_64_ccache_read_only(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "emulator-smoke-apk.yml"])["emulator-smoke-apk.yml"]

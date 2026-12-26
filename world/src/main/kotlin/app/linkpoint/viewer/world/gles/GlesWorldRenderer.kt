@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
@@ -255,8 +254,6 @@ class GlesWorldRenderer(
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
     private val glContext = GlesContextManager()
-    private val isDebuggableApp: Boolean =
-        ((context.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     private var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT
     private val useEs3Pipeline: Boolean
         get() = glContext.isEs3 && softwareRendererCaps.allowEs3ShaderPipeline
@@ -275,7 +272,7 @@ class GlesWorldRenderer(
     private var planarMirrorPass: GlesPlanarMirrorPass? = null
     private var activeLocalProbeTexId: Int = 0
     private var activeLocalProbeUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null
-    private val mirrorOpaqueBatchScratch = GlesOpaqueBatchScratch<GlesMeshBuffer>()
+    private val filteredOpaqueBatchScratch = GlesOpaqueBatchScratch<GlesMeshBuffer>()
     private val sceneCullerScratch = SharedSceneCuller.Scratch()
     private var offscreenReflectionPassActive: Boolean = false
     private var lastFrameDtSeconds: Float = 0f
@@ -1209,7 +1206,6 @@ class GlesWorldRenderer(
                     deviceTier = deviceTier,
                     maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                     allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
-                    strictPerTextureGlErrorCheck = isDebuggableApp,
                 ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1465,7 +1461,6 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
-                strictPerTextureGlErrorCheck = isDebuggableApp,
             ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1768,7 +1763,6 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
-                strictPerTextureGlErrorCheck = isDebuggableApp,
             ).also {
                 it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
@@ -2204,7 +2198,7 @@ class GlesWorldRenderer(
             outDurationsNanos = drainedGpuDurationsScratch,
             nowNanos = workStartNs,
         )
-        val pacingGpuExecutionNanos = gpuTimerRing.lastMeasuredGpuNanos
+        val pacingGpuExecutionNanos = gpuTimerRing.latestGpuExecutionNanos()
         val telemetry = displayPowerMonitor.telemetry.value
         var swapStartNs = 0L
         var workNanos = 0L
@@ -2295,6 +2289,7 @@ class GlesWorldRenderer(
         val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
 
         val gpuMem = computeGpuMemoryBreakdown()
+        val freshGpuExecutionNanos = gpuTimerRing.consumeFreshGpuExecutionNanos()
         val frameResult = reportGlesFramePacingAndAdpf(
             framePacing = framePacing,
             frameTelemetry = frameTelemetry,
@@ -2304,6 +2299,7 @@ class GlesWorldRenderer(
             workNanos = workNanos,
             swapWaitNanos = swapWaitNanos,
             measuredGpuExecutionNanos = pacingGpuExecutionNanos,
+            telemetryGpuExecutionNanos = freshGpuExecutionNanos,
             batterySaverEnabled = batterySaverEnabled,
             telemetry = telemetry,
             capturingCubemap = capturingCubemap,
@@ -2317,7 +2313,7 @@ class GlesWorldRenderer(
             textureBytes = gpuMem.textureBytes,
             geometryBytes = gpuMem.geometryBytes,
             shadowBufferBytes = gpuMem.passBufferBytes,
-            freshGpuExecutionNanos = gpuTimerRing.consumeFreshGpuExecutionNanos(),
+            freshGpuExecutionNanos = freshGpuExecutionNanos,
             isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
             drainedGpuDurationsNanos = drainedGpuDurationsScratch,
             drainedGpuDurationCount = drainedGpuSampleCount,
@@ -5678,6 +5674,7 @@ class GlesWorldRenderer(
         Matrix.multiplyMM(viewProjMat, 0, projMat, 0, viewMat, 0)
 
         val es3Pipeline = useEs3Pipeline
+        val instancingEnabled = es3Pipeline && uniformBuffers.isReady && uniformBuffers.isInstanceReady
         if (es3Pipeline && uniformBuffers.isReady) {
             uniformBuffers.uploadFrame(
                 viewProj = viewProjMat,
@@ -5804,6 +5801,13 @@ class GlesWorldRenderer(
                 GLES20.glEnable(GLES20.GL_CULL_FACE)
                 GLES20.glCullFace(GLES20.GL_BACK)
                 val reflOpaque = reflectionCulling.filterReflectionOpaque(buckets.opaque)
+                val reflOpaqueBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+                    sourceOpaque = buckets.opaque,
+                    sourceBatches = buckets.opaqueBatches,
+                    filteredOpaque = reflOpaque,
+                    scratch = filteredOpaqueBatchScratch,
+                    instancingEnabled = instancingEnabled,
+                )
                 offscreenReflectionPassActive = true
                 try {
                     drawBucket(
@@ -5816,7 +5820,7 @@ class GlesWorldRenderer(
                         isTransparentPass = false,
                         cameraPos = reflCamPos,
                         viewProj = reflectionCulling.reflViewProjMat,
-                        batches = if (reflOpaque === buckets.opaque) buckets.opaqueBatches else emptyList(),
+                        batches = reflOpaqueBatches,
                         counters = frameCounters,
                     )
                 } finally {
@@ -5986,6 +5990,13 @@ class GlesWorldRenderer(
                         GLES20.glEnable(GLES20.GL_CULL_FACE)
                         GLES20.glCullFace(GLES20.GL_BACK)
                         val probeOpaque = reflectionCulling.filterLocalProbeOpaque(buckets.opaque)
+                        val probeOpaqueBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+                            sourceOpaque = buckets.opaque,
+                            sourceBatches = buckets.opaqueBatches,
+                            filteredOpaque = probeOpaque,
+                            scratch = filteredOpaqueBatchScratch,
+                            instancingEnabled = instancingEnabled,
+                        )
                         offscreenReflectionPassActive = true
                         try {
                             drawBucket(
@@ -5998,7 +6009,7 @@ class GlesWorldRenderer(
                                 isTransparentPass = false,
                                 cameraPos = faceCamPos,
                                 viewProj = faceVp,
-                                batches = emptyList(),
+                                batches = probeOpaqueBatches,
                                 counters = frameCounters,
                             )
                         } finally {
@@ -6199,9 +6210,12 @@ class GlesWorldRenderer(
                             GLES20.glEnable(GLES20.GL_CULL_FACE)
                             GLES20.glCullFace(GLES20.GL_BACK)
                             val mirrorOpaque = reflectionCulling.filterPlanarMirrorOpaque(buckets.opaque)
-                            val mirrorOpaqueBatches = GlesDrawListPlanner.planOpaqueInstanceBatchesInto(
-                                opaqueItems = mirrorOpaque,
-                                scratch = mirrorOpaqueBatchScratch,
+                            val mirrorOpaqueBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+                                sourceOpaque = buckets.opaque,
+                                sourceBatches = buckets.opaqueBatches,
+                                filteredOpaque = mirrorOpaque,
+                                scratch = filteredOpaqueBatchScratch,
+                                instancingEnabled = instancingEnabled,
                             )
                             offscreenReflectionPassActive = true
                             try {
@@ -6330,6 +6344,13 @@ class GlesWorldRenderer(
             GLES20.glEnable(GLES20.GL_CULL_FACE)
             GLES20.glCullFace(GLES20.GL_BACK)
             val mainOpaque = reflectionCulling.filterMainOpaque(buckets.opaque)
+            val mainOpaqueBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+                sourceOpaque = buckets.opaque,
+                sourceBatches = buckets.opaqueBatches,
+                filteredOpaque = mainOpaque,
+                scratch = filteredOpaqueBatchScratch,
+                instancingEnabled = instancingEnabled,
+            )
             drawBucket(
                 mainOpaque,
                 lib,
@@ -6339,7 +6360,7 @@ class GlesWorldRenderer(
                 directToneMap,
                 isTransparentPass = false,
                 cameraPos = viewCamPos,
-                batches = if (mainOpaque === buckets.opaque) buckets.opaqueBatches else emptyList(),
+                batches = mainOpaqueBatches,
                 counters = frameCounters,
             )
         } finally {
