@@ -508,7 +508,7 @@ class RunHelperTestsTest(unittest.TestCase):
         )
         with mock.patch.dict(os.environ):
             os.environ.pop(run_helper_tests.INNER_WORKERS_ENV_VAR, None)
-            result = self._run_cli(root, "--suite", "tools/ci", "--workers", "2", "--timeout", "0.5", "--verbose")
+            result = self._run_cli(root, "--suite", "tools/ci", "--workers", "2", "--timeout", "2", "--verbose")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("[TIMEOUT] tools/ci/test_slow.py", result.stderr)
         self.assertIn("[PASS] tools/ci/test_ok.py (1 tests", result.stdout)

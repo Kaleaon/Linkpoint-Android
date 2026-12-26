@@ -72,6 +72,7 @@ import java.util.UUID
 fun GroupsScreen(
     host: ViewerHost,
     showSubViewFilterBar: Boolean = false,
+    initialSelectedGroupId: UUID? = null,
 ) {
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val activeSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
@@ -127,9 +128,30 @@ fun GroupsScreen(
             attachmentStates = digestAttachmentStates,
         )
     }
-    var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var selectedGroup by remember(initialSelectedGroupId) {
+        mutableStateOf(
+            initialSelectedGroupId?.let { id -> groups.firstOrNull { it.id == id } },
+        )
+    }
+    // The remember above captures groups at first composition: a pre-load
+    // initial id with an empty list would leave the selection null forever.
+    // Seed once when the group arrives; any user-driven assignment marks
+    // the seed consumed so it never overrides a choice or re-seeds on back.
+    var initialSeedConsumed by remember(initialSelectedGroupId) { mutableStateOf(false) }
+    LaunchedEffect(initialSelectedGroupId, groups) {
+        if (!initialSeedConsumed && selectedGroup == null) {
+            initialSelectedGroupId?.let { id -> groups.firstOrNull { it.id == id } }
+                ?.let {
+                    selectedGroup = it
+                    initialSeedConsumed = true
+                }
+        }
+    }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
-    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
+    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) {
+        selectedGroup = it
+        initialSeedConsumed = true
+    }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     val modals = remember { GroupsModalState() }
@@ -242,6 +264,7 @@ fun GroupsScreen(
                         runGroupInlineSessionAction = ::runGroupInlineSessionAction,
                         onSelectRolesGroupId = { rolesGroupId = it },
                         onBackToGroups = {
+                            initialSeedConsumed = true
                             selectedGroup = null
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
                         },
@@ -277,7 +300,10 @@ fun GroupsScreen(
                         ctx = ctx,
                         modals = modals,
                         initialTab = initialGroupTab,
-                        onBack = { selectedGroup = null },
+                        onBack = {
+                            initialSeedConsumed = true
+                            selectedGroup = null
+                        },
                     )
                 } else {
                     GroupsListAndNoticesView(
@@ -295,7 +321,10 @@ fun GroupsScreen(
                         onGroupSearchQueryChange = { groupSearchQuery = it },
                         groupSortMode = groupSortMode,
                         onGroupSortModeChange = { groupSortMode = it },
-                        onSelectGroup = { selectedGroup = it },
+                        onSelectGroup = {
+                            initialSeedConsumed = true
+                            selectedGroup = it
+                        },
                         onOpenGroupRoles = { group ->
                             rolesGroupId = group.id
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
@@ -304,6 +333,7 @@ fun GroupsScreen(
                         digestUnreadCount = mergedDigestNotices.count { !it.isRead },
                         digestAttachmentCount = mergedDigestNotices.count { it.hasAttachment },
                         onOpenNoticesDigest = {
+                            initialSeedConsumed = true
                             selectedGroup = null
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "notices")
                         },
@@ -324,7 +354,10 @@ fun GroupsScreen(
                     disconnectedMsg = disconnectedMsg,
                     uiScope = uiScope,
                     modals = modals,
-                    onClearSelectedGroup = { selectedGroup = null },
+                    onClearSelectedGroup = {
+                        initialSeedConsumed = true
+                        selectedGroup = null
+                    },
                 )
             }
         }

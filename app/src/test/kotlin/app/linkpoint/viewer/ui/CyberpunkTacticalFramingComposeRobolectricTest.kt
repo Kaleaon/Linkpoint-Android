@@ -793,14 +793,17 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 palette = targetPalette
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("command_palette_row_$firstRoutineEntryId")
+            val row = composeRule.onNodeWithTag("command_palette_row_$firstRoutineEntryId")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(56.dp)
-            val _ = composeRule.onNodeWithTag("command_palette_run_$firstRoutineEntryId")
+            val _ = composeRule.onNodeWithTag(
+                "command_palette_run_$firstRoutineEntryId",
+                useUnmergedTree = true,
+            )
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
-                .performClick()
+            val _ = row.performClick()
             composeRule.waitForIdle()
             assertEquals(
                 "Routine run callback must fire for ${targetPalette.key}",

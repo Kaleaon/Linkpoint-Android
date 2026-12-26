@@ -448,16 +448,19 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         val _ = litInstances.evictWhere { it.useExtendedPbr }
         primLitExt?.let { retiredMaterials.add(it) }
         primLitExt = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK in disabledNames) {
         val _ = litMaskedInstances.evictWhere { it.useExtendedPbr }
         primLitExtMask?.let { retiredMaterials.add(it) }
         primLitExtMask = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND in disabledNames) {
         val _ = litBlendInstances.evictWhere { it.useExtendedPbr }
         primLitExtBlend?.let { retiredMaterials.add(it) }
         primLitExtBlend = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE in disabledNames) {
         val _ = litInstances.evictWhere { it.useExtendedPbrProbe }
@@ -726,6 +729,7 @@ internal fun Materials.onBeforeDestroyTextureImpl(
             }
         },
     )
+    projectorGoboAtlas.invalidateTexture(oldTexture)
     if (projectorState.currentProjectorTexture === oldTexture) {
         val shadowDisableDelta = if (validReplacement == null && projectorState.hasBoundShadow) {
             ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE
@@ -734,21 +738,34 @@ internal fun Materials.onBeforeDestroyTextureImpl(
         }
         forEachLitAndMaskedInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
-                mi.setParameter("uProjMap", target, sampler)
-                if (validReplacement == null) {
-                    mi.setParameter("uUseProjector", 0f)
-                    mi.setParameter("uUseProjector1", 0f)
-                    if (shadowDisableDelta.hasChanges) {
-                        applyProjectorShadowToInstance(mi, null, null, shadowDisableDelta)
+                val caps = projectorParamCapsFor(mi.material)
+                if (caps.hasProjector) {
+                    if (caps.hasProjMap) {
+                        mi.setParameter("uProjMap", target, sampler)
                     }
-                } else {
-                    mi.setParameter(
-                        "uUseProjector",
-                        TextureRebindLogic.resolveLitColorUseFlag(
-                            hasTexture = true,
-                            requiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
-                        ),
-                    )
+                    if (caps.hasProjUvRect) {
+                        mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+                        mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+                    }
+                    if (validReplacement == null) {
+                        mi.setParameter("uUseProjector", 0f)
+                        mi.setParameter("uUseProjector1", 0f)
+                        if (shadowDisableDelta.hasChanges) {
+                            applyProjectorShadowToInstance(mi, null, null, shadowDisableDelta)
+                        }
+                    } else {
+                        mi.setParameter(
+                            "uUseProjector",
+                            if (caps.hasProjMap) {
+                                TextureRebindLogic.resolveLitColorUseFlag(
+                                    hasTexture = true,
+                                    requiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
+                                )
+                            } else {
+                                3f
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -759,7 +776,17 @@ internal fun Materials.onBeforeDestroyTextureImpl(
     }
     if (projectorState.currentProjectorTexture1 === oldTexture) {
         val downgradeSlot1Shadow = validReplacement == null && projectorState.currentShadowActiveSlotCount >= 2
-        val sharesSlot0Gobo = validReplacement != null && validReplacement === projectorState.currentProjectorTexture
+        val slot0Tex = validBindableTexture(projectorState.currentProjectorTexture)
+        val slot0Target = slot0Tex ?: white
+        val slot0Flag = if (slot0Tex != null) {
+            TextureRebindLogic.resolveLitColorUseFlag(
+                hasTexture = true,
+                requiresShaderSrgbDecode = projectorState.currentProjectorRequiresShaderSrgbDecode,
+            )
+        } else {
+            0f
+        }
+        val sharesSlot0Gobo = validReplacement != null && validReplacement === slot0Tex
         val replacementSlot1Flag = if (sharesSlot0Gobo) {
             TextureRebindLogic.resolveLitColorUseFlag(
                 hasTexture = true,
@@ -770,16 +797,29 @@ internal fun Materials.onBeforeDestroyTextureImpl(
         }
         forEachLitAndMaskedInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
-                if (validReplacement == null) {
-                    mi.setParameter("uUseProjector1", 0f)
-                    if (downgradeSlot1Shadow &&
-                        projectorShadowScope.isInstanceSynced(mi) &&
-                        shadowParamCapsFor(mi.material).hasShadowMapParams
-                    ) {
-                        mi.setParameter(ProjectorShadowBindingLogic.PARAM_USE_SHADOW_MAP, 1f)
+                val caps = projectorParamCapsFor(mi.material)
+                if (caps.hasProjector) {
+                    if (caps.hasProjMap) {
+                        mi.setParameter("uProjMap", slot0Target, sampler)
                     }
-                } else {
-                    mi.setParameter("uUseProjector1", replacementSlot1Flag)
+                    if (caps.hasProjUvRect) {
+                        mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+                        mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+                    }
+                    if (slot0Tex != null) {
+                        mi.setParameter("uUseProjector", if (caps.hasProjMap) slot0Flag else 3f)
+                    }
+                    if (validReplacement == null) {
+                        mi.setParameter("uUseProjector1", 0f)
+                        if (downgradeSlot1Shadow &&
+                            projectorShadowScope.isInstanceSynced(mi) &&
+                            shadowParamCapsFor(mi.material).hasShadowMapParams
+                        ) {
+                            mi.setParameter(ProjectorShadowBindingLogic.PARAM_USE_SHADOW_MAP, 1f)
+                        }
+                    } else {
+                        mi.setParameter("uUseProjector1", if (caps.hasProjMap) replacementSlot1Flag else 3f)
+                    }
                 }
             }
         }
@@ -1648,24 +1688,32 @@ internal fun Materials.applyProjectorToInstance(
     requiresShaderSrgbDecode1: Boolean = false,
 ) {
     val mat = mi.material
-    val hasProjector = projectorParamCapsCache.getOrPut(mat) { mat.hasParameter("uUseProjector") }
-    if (!hasProjector) return
+    val caps = projectorParamCapsFor(mat)
+    if (!caps.hasProjector) return
     if (projector == null || texture == null) {
         mi.setParameter("uUseProjector", 0f)
-        mi.setParameter("uProjMap", white, sampler)
+        if (caps.hasProjMap) {
+            mi.setParameter("uProjMap", white, sampler)
+        }
+        if (caps.hasProjUvRect) {
+            mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+            mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+        }
         mi.setParameter("uUseProjector1", 0f)
         if (applyShadow) {
             applyProjectorShadowToInstance(mi, null, null, shadowDelta)
         }
         return
     }
-    mi.setParameter(
-        "uUseProjector",
-        TextureRebindLogic.resolveLitColorUseFlag(
-            hasTexture = true,
-            requiresShaderSrgbDecode = requiresShaderSrgbDecode,
-        ),
+    val atlasPlan = projectorGoboAtlas.resolvePlan(
+        hasProjector0 = true,
+        tex0 = texture,
+        srgb0 = requiresShaderSrgbDecode,
+        hasProjector1 = projector1 != null && texture1 != null,
+        tex1 = texture1,
+        srgb1 = requiresShaderSrgbDecode1,
     )
+    mi.setParameter("uUseProjector", if (caps.hasProjMap) atlasPlan.useFlag0 else 3f)
     mi.setParameter("uProjOrigin", projector.origin.x, projector.origin.y, projector.origin.z)
     mi.setParameter("uProjAxis", projector.axis.x, projector.axis.y, projector.axis.z)
     mi.setParameter("uProjRight", projector.right.x, projector.right.y, projector.right.z)
@@ -1676,25 +1724,27 @@ internal fun Materials.applyProjectorToInstance(
     mi.setParameter("uProjRange", projector.range)
     mi.setParameter("uProjFocus", projector.focus)
     mi.setParameter("uProjAmbiance", projector.ambiance)
-    mi.setParameter("uProjLod", projector.projLod)
+    mi.setParameter("uProjLod", ProjectorGoboAtlas.effectiveProjLod(projector.projLod, atlasPlan.maxLodCap0))
     mi.setParameter("uProjColor", projector.colorR, projector.colorG, projector.colorB)
     mi.setParameter("uProjFalloff", projector.falloff)
     mi.setParameter("uProjSize", projector.size)
     mi.setParameter("uProjCenter", projector.center.x, projector.center.y, projector.center.z)
-    mi.setParameter("uProjMap", texture, sampler)
+    if (caps.hasProjMap) {
+        val projTex = atlasPlan.boundTexture ?: white
+        val projSampler = if (atlasPlan.usesAtlas) cubemapClampSampler else sampler
+        mi.setParameter("uProjMap", projTex, projSampler)
+    }
+    if (caps.hasProjUvRect) {
+        val r0 = atlasPlan.uvRect0
+        val r1 = atlasPlan.uvRect1
+        mi.setParameter("uProjUvRect0", r0.uMin, r0.vMin, r0.uMax, r0.vMax)
+        mi.setParameter("uProjUvRect1", r1.uMin, r1.vMin, r1.uMax, r1.vMax)
+    }
 
     if (projector1 == null || texture1 == null) {
         mi.setParameter("uUseProjector1", 0f)
     } else {
-        val useProjector1Flag = if (texture1 === texture) {
-            TextureRebindLogic.resolveLitColorUseFlag(
-                hasTexture = true,
-                requiresShaderSrgbDecode = requiresShaderSrgbDecode1,
-            )
-        } else {
-            3f
-        }
-        mi.setParameter("uUseProjector1", useProjector1Flag)
+        mi.setParameter("uUseProjector1", if (caps.hasProjMap) atlasPlan.useFlag1 else 3f)
         mi.setParameter("uProjOrigin1", projector1.origin.x, projector1.origin.y, projector1.origin.z)
         mi.setParameter("uProjAxis1", projector1.axis.x, projector1.axis.y, projector1.axis.z)
         mi.setParameter("uProjRight1", projector1.right.x, projector1.right.y, projector1.right.z)
@@ -1705,7 +1755,7 @@ internal fun Materials.applyProjectorToInstance(
         mi.setParameter("uProjRange1", projector1.range)
         mi.setParameter("uProjFocus1", projector1.focus)
         mi.setParameter("uProjAmbiance1", projector1.ambiance)
-        mi.setParameter("uProjLod1", projector1.projLod)
+        mi.setParameter("uProjLod1", ProjectorGoboAtlas.effectiveProjLod(projector1.projLod, atlasPlan.maxLodCap1))
         mi.setParameter("uProjColor1", projector1.colorR, projector1.colorG, projector1.colorB)
         mi.setParameter("uProjFalloff1", projector1.falloff)
         mi.setParameter("uProjSize1", projector1.size)
@@ -1809,6 +1859,7 @@ internal fun Materials.destroyImpl() {
     unlitTerrainInstance = null
     TextureBindingIndexLogic.clear(textureBindings, instanceTextures)
     projectorState.clear()
+    projectorGoboAtlas.clear()
     projectorShadowScope.clear()
     projectorParamCapsCache.clear()
     shadowParamCapsCache.clear()
@@ -1877,6 +1928,7 @@ internal fun Materials.destroyImpl() {
     avatarSkinSss?.let { optionalAndRetired.add(it) }
     avatarSkinSssMask?.let { optionalAndRetired.add(it) }
     optionalAndRetired.addAll(instancedTintMaterials.values)
+    optionalAndRetired.addAll(lazyProjectorMaterials.values)
     optionalAndRetired.addAll(retiredMaterials)
     for (mat in optionalAndRetired) {
         if (safeMaterialObjectNativeHandle(mat) != 0L) {
@@ -1885,6 +1937,8 @@ internal fun Materials.destroyImpl() {
     }
     instancedTintMaterials.clear()
     failedInstancedTintMaterials.clear()
+    lazyProjectorMaterials.clear()
+    failedLazyProjectorMaterials.clear()
     retiredMaterials.clear()
     primBlend2Pass = null
     primLitBlend = null

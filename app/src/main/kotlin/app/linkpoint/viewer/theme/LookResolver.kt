@@ -414,20 +414,6 @@ enum class RadarRingStyle {
 }
 
 /**
- * Exhaustive resolved radar chrome profile shared across PeopleScreens, RadarFilterSortLogic,
- * RadarTopPivotChrome, and SoundRadarOverlay.
- */
-@Immutable
-data class RadarChromeProfile(
-    val perimeterStyle: RadarPerimeterStyle,
-    val soundRadarReticleStyle: SoundRadarReticleStyle,
-    val crosshairStyle: RadarCrosshairStyle,
-    val ringStyle: RadarRingStyle,
-    val headingConeAlpha: Float,
-    val headingConeCrtAlpha: Float = headingConeAlpha,
-)
-
-/**
  * Immutable shared tool panel chrome tokens resolved exhaustively for every [NavChrome] pack.
  */
 @Immutable
@@ -535,17 +521,6 @@ data class SectionTitleChromeTokens(
     val leadingIndicator: SectionTitleLeadingIndicator,
     val titleColorRole: SectionTitleColorRole,
 )
-
-/**
- * Semantic surface treatment descriptor resolved from [NavChrome] per `skin-contracts.v1.json`.
- */
-enum class SurfaceTreatment {
-    STANDARD,
-    BEVEL,
-    GLOSS,
-    FROSTED,
-    AQUA_PORCELAIN,
-}
 
 /**
  * Semantic box/terminal chrome treatment resolved from [NavChrome] by [LookResolver.chromeProfileFor].
@@ -1024,6 +999,7 @@ data class ResolvedLook(
     val sectionTitleChrome: SectionTitleChromeTokens,
     val worldChatChrome: WorldChatChromeTokens,
     val radarChrome: RadarChromeProfile,
+    val radialHudStyle: RadialHudStyle = RadialHudStyle.STANDARD,
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
@@ -1530,6 +1506,8 @@ object LookResolver {
             toastBorderPolicy = toastBorderPolicy,
         )
     }
+
+    fun radialHudStyleFor(navChrome: NavChrome): RadialHudStyle = resolveRadialHudStyle(navChrome)
 
     /**
      * Resolves an exhaustive [RadarChromeProfile] for all 21 [NavChrome] layout packs, unifying
@@ -5109,6 +5087,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),
             radarChrome = radarChromeProfileFor(layout.navChrome),
+            radialHudStyle = radialHudStyleFor(layout.navChrome),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             cardStackSpacing = cardStackSpacingFor(layout),
