@@ -1042,6 +1042,21 @@ private fun DrawScope.drawProjectedJointPin(
     )
 }
 
+private fun buildTerrainBrushRingPath(
+    points: List<Pair<Float, Float>>,
+    segmentStarts: List<Int>,
+    closed: Boolean,
+): Path = Path().apply {
+    for ((i, pt) in points.withIndex()) {
+        if (i == 0 || i in segmentStarts) {
+            moveTo(pt.first, pt.second)
+        } else {
+            lineTo(pt.first, pt.second)
+        }
+    }
+    if (closed) close()
+}
+
 private fun DrawScope.drawProjectedTerrainBrushRing(
     brush: ProjectedTerrainBrushRing,
     ringColor: Color,
@@ -1050,20 +1065,14 @@ private fun DrawScope.drawProjectedTerrainBrushRing(
     haloPadPx: Float,
     crosshairArmPx: Float,
 ) {
-    if (brush.outerRingPoints.size >= 3) {
-        val outerPath = Path().apply {
-            val first = brush.outerRingPoints.first()
-            moveTo(first.first, first.second)
-            for (i in 1 until brush.outerRingPoints.size) {
-                val pt = brush.outerRingPoints[i]
-                lineTo(pt.first, pt.second)
-            }
-            close()
+    if (brush.outerRingPoints.size >= 2) {
+        val outerPath = buildTerrainBrushRingPath(brush.outerRingPoints, brush.outerRingSegmentStarts, brush.outerRingClosed)
+        if (brush.outerRingClosed && brush.outerRingPoints.size >= 3) {
+            drawPath(
+                path = outerPath,
+                color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.14f else 0.08f),
+            )
         }
-        drawPath(
-            path = outerPath,
-            color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.14f else 0.08f),
-        )
         drawPath(
             path = outerPath,
             color = haloColor,
@@ -1076,20 +1085,14 @@ private fun DrawScope.drawProjectedTerrainBrushRing(
         )
     }
 
-    if (brush.innerRingPoints.size >= 3) {
-        val innerPath = Path().apply {
-            val first = brush.innerRingPoints.first()
-            moveTo(first.first, first.second)
-            for (i in 1 until brush.innerRingPoints.size) {
-                val pt = brush.innerRingPoints[i]
-                lineTo(pt.first, pt.second)
-            }
-            close()
+    if (brush.innerRingPoints.size >= 2) {
+        val innerPath = buildTerrainBrushRingPath(brush.innerRingPoints, brush.innerRingSegmentStarts, brush.innerRingClosed)
+        if (brush.innerRingClosed && brush.innerRingPoints.size >= 3) {
+            drawPath(
+                path = innerPath,
+                color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.16f else 0.09f),
+            )
         }
-        drawPath(
-            path = innerPath,
-            color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.16f else 0.09f),
-        )
         drawPath(
             path = innerPath,
             color = ringColor.copy(alpha = 0.55f),

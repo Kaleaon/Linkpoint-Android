@@ -187,6 +187,11 @@ data class ProjectedTerrainBrushRing(
     val isBlocked: Boolean = false,
     val pressure: Float = 0f,
     val lockedHeightMeters: Float? = null,
+    /** Indices of visible points which must start a new contour rather than bridge a clipped arc. */
+    val outerRingSegmentStarts: List<Int> = emptyList(),
+    val innerRingSegmentStarts: List<Int> = emptyList(),
+    val outerRingClosed: Boolean = true,
+    val innerRingClosed: Boolean = true,
 )
 
 /**
@@ -1259,6 +1264,12 @@ object ViewportGizmoProjector {
         return result
     }
 
+    private data class TerrainRingProjection(
+        val points: List<Pair<Float, Float>>,
+        val segmentStarts: List<Int>,
+        val closed: Boolean,
+    )
+
     /**
      * Projects a terrain-conforming 3D brush ring (outer ring + inner falloff ring + center
      * crosshair) onto screen space by sampling [heightSampler] around [centerWorld].
@@ -1298,8 +1309,11 @@ object ViewportGizmoProjector {
             viewportWidth = viewportWidth,
         ) ?: return ProjectedGizmoState.INACTIVE
 
-        fun sampleRing(r: Float): List<Pair<Float, Float>> {
+        fun sampleRing(r: Float): TerrainRingProjection {
             val pts = ArrayList<Pair<Float, Float>>(TERRAIN_RING_SEGMENT_COUNT + 1)
+            val segmentStarts = ArrayList<Int>()
+            var previousWasClipped = false
+            var closed = true
             for (i in 0..TERRAIN_RING_SEGMENT_COUNT) {
                 val theta = (2.0 * PI * i.toDouble() / TERRAIN_RING_SEGMENT_COUNT.toDouble()).toFloat()
                 val wx = centerWorld.x + cos(theta) * r
@@ -1316,11 +1330,18 @@ object ViewportGizmoProjector {
                     viewportOffsetX = viewportOffsetX,
                     viewportWidth = viewportWidth,
                 )
-                if (projected != null) {
+                if (projected == null) {
+                    previousWasClipped = true
+                    closed = false
+                } else {
+                    if (previousWasClipped && pts.isNotEmpty()) {
+                        segmentStarts += pts.size
+                    }
                     pts += projected.x to projected.y
+                    previousWasClipped = false
                 }
             }
-            return pts
+            return TerrainRingProjection(pts, segmentStarts, closed)
         }
 
         val outerRing = sampleRing(safeRadius)
@@ -1330,14 +1351,18 @@ object ViewportGizmoProjector {
             centerScreenX = centerScreen.x,
             centerScreenY = centerScreen.y,
             radiusMeters = safeRadius,
-            outerRingPoints = outerRing,
-            innerRingPoints = innerRing,
+            outerRingPoints = outerRing.points,
+            innerRingPoints = innerRing.points,
             actionLabel = actionLabel,
             isActiveStroke = isActiveStroke,
             isSampleMode = isSampleMode,
             isBlocked = isBlocked,
             pressure = pressure.coerceIn(0f, 1f),
             lockedHeightMeters = lockedHeightMeters,
+            outerRingSegmentStarts = outerRing.segmentStarts,
+            innerRingSegmentStarts = innerRing.segmentStarts,
+            outerRingClosed = outerRing.closed,
+            innerRingClosed = innerRing.closed,
         )
         return ProjectedGizmoState(
             active = true,
