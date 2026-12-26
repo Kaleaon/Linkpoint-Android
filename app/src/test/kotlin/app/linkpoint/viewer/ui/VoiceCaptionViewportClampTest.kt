@@ -7,6 +7,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.voiceLiveCaptionsVerticalOffset
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -314,5 +315,62 @@ class VoiceCaptionViewportClampTest {
 
         backing["voice_live_captions_vertical_offset"] = "corrupt"
         assertEquals(0f, prefs.voiceLiveCaptionsVerticalOffset, 0.0001f)
+    }
+
+    @Test
+    fun postureVoiceCaptionVerticalBoundsClampUpwardTravelBeforeTabletopHinge() {
+        val fullViewportHeight = 900.dp
+        val topChrome = 64.dp
+        val topBanner = 48.dp
+        val chatBar = 56.dp
+        val captionHeight = 96.dp
+        val bottomPad = 6.dp
+        val spacing = 6.dp
+
+        val flatBounds = resolvePostureVoiceCaptionVerticalBounds(
+            paneMetrics = null,
+            viewportHeightDp = fullViewportHeight,
+            topChromeClearanceDp = topChrome,
+            topBannerHeightDp = topBanner,
+            bottomChatBarHeightDp = chatBar,
+            captionHeightDp = captionHeight,
+            bottomPaddingDp = bottomPad,
+            interItemSpacingDp = spacing,
+        )
+        assertEquals(VOICE_CAPTION_MIN_OFFSET_DP, flatBounds.minOffsetDp, 0.01f)
+
+        // Tabletop lower pane height 300dp: upward travel must stop at the lower pane top (hinge boundary)
+        val tabletopPane = HingeSafeOverlayPaneMetrics(
+            safePanePx = ModalSafePanePx(
+                leftPx = 0f,
+                topPx = 460f,
+                widthPx = 720f,
+                heightPx = 300f,
+                isConstrained = true,
+                postureKind = DevicePostureKind.TABLETOP,
+            ),
+            paneWidthDp = 720.dp,
+            paneHeightDp = 300.dp,
+        )
+        val tabletopBounds = resolvePostureVoiceCaptionVerticalBounds(
+            paneMetrics = tabletopPane,
+            viewportHeightDp = fullViewportHeight,
+            topChromeClearanceDp = topChrome,
+            topBannerHeightDp = topBanner,
+            bottomChatBarHeightDp = chatBar,
+            captionHeightDp = captionHeight,
+            bottomPaddingDp = bottomPad,
+            interItemSpacingDp = spacing,
+        )
+        assertTrue(
+            "Tabletop upward travel must be clamped above -260dp (got ${tabletopBounds.minOffsetDp})",
+            tabletopBounds.minOffsetDp > VOICE_CAPTION_MIN_OFFSET_DP,
+        )
+        val bottomAnchor = bottomPad.value + chatBar.value + spacing.value
+        val maxUpwardTopInLowerPane = 300f - bottomAnchor - captionHeight.value + tabletopBounds.minOffsetDp
+        assertTrue(
+            "Caption top inside tabletop lower pane ($maxUpwardTopInLowerPane) must stay >= 0dp (below hinge)",
+            maxUpwardTopInLowerPane >= -0.01f,
+        )
     }
 }

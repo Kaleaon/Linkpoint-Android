@@ -951,4 +951,109 @@ class HingeSafeOverlayFrameComposeRobolectricTest {
             LayoutDirection.Rtl,
         )
     }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun linkpointSnackbarHostAvoidsTabletopHingeWithImeClosedAndOpen() {
+        val hinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = hinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var backgroundClicks by mutableIntStateOf(0)
+        lateinit var density: Density
+        var hostView: View? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            val snackbarHostState = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                val _ = snackbarHostState.showSnackbar(
+                    message = "Object moved to trash",
+                    actionLabel = "Undo",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        snackbarHost = {
+                            LinkpointSnackbarHost(hostState = snackbarHostState)
+                        },
+                    ) { _ ->
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            ThemedButton(
+                                onClick = { backgroundClicks++ },
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .testTag("tabletop_snackbar_underlying_button"),
+                            ) {
+                                Text("Underlying Action")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. IME closed -> snackbar stays strictly in lower tabletop pane below horizontal hinge
+        composeRule.waitForIdle()
+        val closedBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val closedTopPx = with(density) { closedBounds.top.toPx() }
+        assertTrue(
+            "TABLETOP snackbar with IME closed must stay below hinge bottom (topPx=$closedTopPx, hingeBottom=${hinge.bottom})",
+            closedTopPx >= hinge.bottom - 1f,
+        )
+
+        // 2. IME open (400dp fills lower pane) -> snackbar moves cleanly into upper tabletop pane above hinge
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val imeHeightPx = with(density) { 400.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+        val openBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val openBottomPx = with(density) { openBounds.bottom.toPx() }
+        assertTrue(
+            "TABLETOP snackbar with 400dp IME open must stay above hinge top (bottomPx=$openBottomPx, hingeTop=${hinge.top})",
+            openBottomPx <= hinge.top + 1f,
+        )
+        val actionBounds = composeRule.onNodeWithTag("undo_snackbar_action").getUnclippedBoundsInRoot()
+        assertTrue((actionBounds.right - actionBounds.left) >= 48.dp)
+        assertTrue((actionBounds.bottom - actionBounds.top) >= 48.dp)
+
+        // Touch pass-through outside snackbar surface still reaches underlying content
+        val _ = composeRule.onNodeWithTag("tabletop_snackbar_underlying_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, backgroundClicks)
+
+        // 3. IME dismissed -> snackbar returns cleanly to lower tabletop pane below hinge
+        composeRule.runOnUiThread {
+            val emptyInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, emptyInsets)
+        }
+        composeRule.waitForIdle()
+        val dismissedBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dismissedTopPx = with(density) { dismissedBounds.top.toPx() }
+        assertTrue(
+            "TABLETOP snackbar after IME dismiss must stay below hinge bottom (topPx=$dismissedTopPx, hingeBottom=${hinge.bottom})",
+            dismissedTopPx >= hinge.bottom - 1f,
+        )
+    }
 }

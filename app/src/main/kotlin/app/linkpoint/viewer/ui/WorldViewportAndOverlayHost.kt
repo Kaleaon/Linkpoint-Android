@@ -1216,12 +1216,23 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.MACRO_STRIP,
                         defaultAlignment = Alignment.BottomCenter,
-                        defaultModeModifier = Modifier.padding(
-                            start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
-                            end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance),
-                            bottom = bottomCenterBandBottomPadding,
-                        ),
-                    ) {
+                        hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                        hingePaneTestTag = "world_macro_strip_hinge_pane",
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val endPadding = if (isBookConstrained) {
+                                HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                            } else {
+                                maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance)
+                            }
+                            Modifier.padding(
+                                start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+                                end = endPadding,
+                                bottom = bottomCenterBandBottomPadding,
+                            )
+                        },
+                    ) { _ ->
                         HudMacroStripOverlay(
                             macros = hudTapMacros,
                             canShowHuds = rlvaCanShowHud,
@@ -1250,12 +1261,23 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             metrics = metrics,
                             clusterId = Hud2dClusterId.HOP_ITINERARY,
                             defaultAlignment = Alignment.TopCenter,
-                            defaultModeModifier = Modifier.padding(
-                                top = hudTopClearance + extraHudPadTop,
-                                start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
-                                end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance),
-                            ),
-                        ) {
+                            hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                            hingePaneTestTag = "world_hop_itinerary_hinge_pane",
+                            defaultModeModifierProvider = { overlayMetrics ->
+                                val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                    overlayMetrics.postureKind == DevicePostureKind.BOOK
+                                val endPadding = if (isBookConstrained) {
+                                    HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                                } else {
+                                    maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance)
+                                }
+                                Modifier.padding(
+                                    top = hudTopClearance + extraHudPadTop,
+                                    start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+                                    end = endPadding,
+                                )
+                            },
+                        ) { _ ->
                             HopItineraryHudPill(
                                 itinerary = activeTour,
                                 paused = hopItineraryState.activePaused,

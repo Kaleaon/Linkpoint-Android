@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -651,6 +652,36 @@ internal fun computeVoiceCaptionVerticalBounds(
     return VoiceCaptionVerticalBounds(
         minOffsetDp = -availableUpwardTravel,
         maxOffsetDp = availableDownwardTravel,
+    )
+}
+
+/**
+ * Computes posture-aware [VoiceCaptionVerticalBounds] using the active [HingeSafeOverlayPaneMetrics]
+ * height when constrained. In [DevicePostureKind.TABLETOP], the lower pane's top edge is the
+ * horizontal hinge boundary, so top chrome and top banner clearances (which live in the upper pane)
+ * are omitted and upward travel stops cleanly before the hinge.
+ */
+internal fun resolvePostureVoiceCaptionVerticalBounds(
+    paneMetrics: HingeSafeOverlayPaneMetrics?,
+    viewportHeightDp: Dp,
+    topChromeClearanceDp: Dp,
+    topBannerHeightDp: Dp,
+    bottomChatBarHeightDp: Dp,
+    captionHeightDp: Dp,
+    bottomPaddingDp: Dp = 6.dp,
+    interItemSpacingDp: Dp = 4.dp,
+): VoiceCaptionVerticalBounds {
+    val isConstrained = paneMetrics?.isConstrained == true
+    val isTabletopConstrained = isConstrained && paneMetrics.postureKind == DevicePostureKind.TABLETOP
+    val effectiveHeightDp = if (isConstrained) paneMetrics.paneHeightDp else viewportHeightDp
+    return computeVoiceCaptionVerticalBounds(
+        viewportHeightDp = effectiveHeightDp,
+        topChromeClearanceDp = if (isTabletopConstrained) 0.dp else topChromeClearanceDp,
+        topBannerHeightDp = if (isTabletopConstrained) 0.dp else topBannerHeightDp,
+        bottomChatBarHeightDp = bottomChatBarHeightDp,
+        captionHeightDp = captionHeightDp,
+        bottomPaddingDp = bottomPaddingDp,
+        interItemSpacingDp = interItemSpacingDp,
     )
 }
 

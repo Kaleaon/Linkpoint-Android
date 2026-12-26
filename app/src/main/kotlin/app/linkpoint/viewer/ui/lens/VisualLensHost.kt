@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.view.SurfaceView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TriggerSource
@@ -41,6 +44,9 @@ import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.lens.ZxingVisualLensQrEngine
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.DevicePostureKind
+import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
@@ -481,84 +487,104 @@ fun VisualLensHost(
         } else {
             val qrSourceFallback = stringResource(R.string.visual_lens_qr_source)
             val qrSourceWithTitle = stringResource(R.string.visual_lens_qr_source_with_title, title)
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .viewportOverlayBottomSafeAreaPadding()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.cardPadding),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                VisualLensSheet(
-                    title = title,
-                    scanState = scanState,
-                    translationState = translationState,
-                    canSwitchToPrimTexture = canSwitchToPrimTexture,
-                    statusNotice = statusNotice,
-                    onSwitchToViewportCrop = {
-                        val existingSnap = snapshotBitmap
-                        if (existingSnap != null && !existingSnap.isRecycled) {
-                            showingCropOverlay = true
-                        } else {
-                            val primHit = (target as? VisualLensSessionTarget.PrimSign)?.hit
-                            launchViewportCropCapture(
-                                fallbackReason = VisualLensFallbackReason.NONE,
-                                screenX = primHit?.screenX,
-                                screenY = primHit?.screenY,
-                            )
-                        }
-                    },
-                    onSwitchToPrimTexture = {
-                        val primTarget = target as? VisualLensSessionTarget.PrimSign ?: return@VisualLensSheet
-                        launchPrimTextureScan(primTarget)
-                    },
-                    onRetryScan = { retryCurrentScan() },
-                    onRecaptureViewport = { recaptureViewport() },
-                    onActionItemClick = { item ->
-                        when (item) {
-                            is VisualLensActionItem.ViewerUri -> {
-                                val routed = uriRouter.routeAction(item.action, sourceLabel = title)
-                                if (routed) {
-                                    onDismiss()
-                                } else {
-                                    statusNotice = VisualLensStatusNotice(
-                                        message = connectionRequiredStatus,
-                                        copyableUri = item.rawUri,
-                                    )
-                                }
-                            }
-
-                            is VisualLensActionItem.Pairing -> {
-                                val qrSource = if (title.isNotBlank()) qrSourceWithTitle else qrSourceFallback
-                                val routed = uriRouter.route(
-                                    rawUri = item.rawUri,
-                                    sourceLabel = qrSource,
-                                    triggerSource = TriggerSource.Qr(title = title.takeIf { it.isNotBlank() }),
+            HingeSafeOverlayFrame(
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                paneContentAlignment = Alignment.BottomCenter,
+                paneTestTag = "visual_lens_sheet_hinge_pane",
+                modifier = modifier.fillMaxSize(),
+            ) { overlayMetrics ->
+                val verticalPadding = LocalLinkpointDensity.current.cardPadding
+                val sheetMaxHeightDp = if (
+                    overlayMetrics.isConstrained &&
+                    overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                ) {
+                    (overlayMetrics.paneHeightDp - verticalPadding * 2).coerceAtLeast(0.dp)
+                } else {
+                    Dp.Unspecified
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .viewportOverlayBottomSafeAreaPadding()
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = verticalPadding,
+                        ),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    VisualLensSheet(
+                        title = title,
+                        scanState = scanState,
+                        translationState = translationState,
+                        canSwitchToPrimTexture = canSwitchToPrimTexture,
+                        statusNotice = statusNotice,
+                        onSwitchToViewportCrop = {
+                            val existingSnap = snapshotBitmap
+                            if (existingSnap != null && !existingSnap.isRecycled) {
+                                showingCropOverlay = true
+                            } else {
+                                val primHit = (target as? VisualLensSessionTarget.PrimSign)?.hit
+                                launchViewportCropCapture(
+                                    fallbackReason = VisualLensFallbackReason.NONE,
+                                    screenX = primHit?.screenX,
+                                    screenY = primHit?.screenY,
                                 )
-                                if (routed) {
-                                    onDismiss()
-                                } else {
-                                    copyToClipboard(item.rawUri)
-                                }
                             }
+                        },
+                        onSwitchToPrimTexture = {
+                            val primTarget = target as? VisualLensSessionTarget.PrimSign ?: return@VisualLensSheet
+                            launchPrimTextureScan(primTarget)
+                        },
+                        onRetryScan = { retryCurrentScan() },
+                        onRecaptureViewport = { recaptureViewport() },
+                        onActionItemClick = { item ->
+                            when (item) {
+                                is VisualLensActionItem.ViewerUri -> {
+                                    val routed = uriRouter.routeAction(item.action, sourceLabel = title)
+                                    if (routed) {
+                                        onDismiss()
+                                    } else {
+                                        statusNotice = VisualLensStatusNotice(
+                                            message = connectionRequiredStatus,
+                                            copyableUri = item.rawUri,
+                                        )
+                                    }
+                                }
 
-                            is VisualLensActionItem.PlainQr -> copyToClipboard(item.text)
-                        }
-                    },
-                    onCopyText = ::copyToClipboard,
-                    onShareText = ::sharePlainText,
-                    onTranslate = { runTranslation(allowMeteredDownload = false) },
-                    onToggleShowOriginal = {
-                        val current = translationState
-                        if (current is VisualLensTranslationState.Translated) {
-                            translationState = current.copy(showingOriginal = !current.showingOriginal)
-                        }
-                    },
-                    onConfirmModelDownload = { runTranslation(allowMeteredDownload = true) },
-                    onDismiss = {
-                        transitionAudio.emitCloseOnce()
-                        onDismiss()
-                    },
-                )
+                                is VisualLensActionItem.Pairing -> {
+                                    val qrSource = if (title.isNotBlank()) qrSourceWithTitle else qrSourceFallback
+                                    val routed = uriRouter.route(
+                                        rawUri = item.rawUri,
+                                        sourceLabel = qrSource,
+                                        triggerSource = TriggerSource.Qr(title = title.takeIf { it.isNotBlank() }),
+                                    )
+                                    if (routed) {
+                                        onDismiss()
+                                    } else {
+                                        copyToClipboard(item.rawUri)
+                                    }
+                                }
+
+                                is VisualLensActionItem.PlainQr -> copyToClipboard(item.text)
+                            }
+                        },
+                        onCopyText = ::copyToClipboard,
+                        onShareText = ::sharePlainText,
+                        onTranslate = { runTranslation(allowMeteredDownload = false) },
+                        onToggleShowOriginal = {
+                            val current = translationState
+                            if (current is VisualLensTranslationState.Translated) {
+                                translationState = current.copy(showingOriginal = !current.showingOriginal)
+                            }
+                        },
+                        onConfirmModelDownload = { runTranslation(allowMeteredDownload = true) },
+                        onDismiss = {
+                            transitionAudio.emitCloseOnce()
+                            onDismiss()
+                        },
+                        maxHeightDp = sheetMaxHeightDp,
+                    )
+                }
             }
         }
     }
