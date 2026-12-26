@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -106,7 +105,6 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -118,7 +116,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -936,13 +933,15 @@ fun WorldMinimapOverlay(
                 .semantics { paneTitle = miniMapLabel }
                 .testTag("world_minimap_overlay"),
             accentColor = cs.primary,
-            showTopStrip = true,
+            // Collapsed pill budget has no room for the decorative top strip;
+            // rendering it squeezed the 48dp close button below touch target.
+            showTopStrip = false,
         ) {
             if (stackCollapsedHeader) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     MinimapCoordinateHeader(
@@ -2876,24 +2875,3 @@ fun WaypointAutopilotStrip(
     }
 }
 
-/**
- * Resolves the `borderOverride` for `world_autopilot_strip` from [look] and [colorScheme].
- * Omits the override under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
- * [ResolvedLook.cardBorder] is `null`) so [ThemedHudSurface] renders borderless, while
- * preserving the WCAG AA contrast-guarded [resolveAutopilotStripBorderColor] stroke for
- * non-tonal packs.
- */
-internal fun resolveAutopilotStripBorder(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
-    null
-} else {
-    look.borderStroke(color = resolveAutopilotStripBorderColor(colorScheme))
-}
-
-internal fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
-    fg = colorScheme.tertiary,
-    bg = colorScheme.tertiaryContainer.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
-)

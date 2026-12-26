@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -32,8 +33,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -42,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
@@ -68,6 +72,7 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptDialogHistoryEntry
 import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.core.model.ScriptDialogRecordingState
+import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -97,6 +102,7 @@ import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -124,12 +130,14 @@ import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
@@ -1945,15 +1953,13 @@ class BrutalistLayoutContractRobolectricTest {
         )
     }
 
-    private fun extractSubtreeModifiers(rootLayoutInfo: LayoutInfo): List<Modifier> {
-        val modifiers = mutableListOf<Modifier>()
+    private fun collectSubtreeLayoutInfos(rootLayoutInfo: LayoutInfo): List<LayoutInfo> {
+        val nodes = mutableListOf<LayoutInfo>()
         val queue = ArrayDeque<LayoutInfo>()
         queue.add(rootLayoutInfo)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            current.getModifierInfo().forEach { info ->
-                modifiers.add(info.modifier)
-            }
+            nodes.add(current)
             val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
                 ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
             val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
@@ -1963,7 +1969,181 @@ class BrutalistLayoutContractRobolectricTest {
                 }
             }
         }
-        return modifiers
+        return nodes
+    }
+
+    private fun readFieldValue(target: Any, fieldName: String): Any? {
+        val field = generateSequence<Class<*>>(target.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField(fieldName) }.getOrNull() }
+            .firstOrNull()
+            ?: return null
+        field.isAccessible = true
+        return field.get(target)
+    }
+
+    private fun extractSubtreeBorderShapes(rootLayoutInfo: LayoutInfo): List<Shape> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("BorderModifier")) return@mapNotNull null
+            readFieldValue(modifier, "shape") as? Shape
+        }
+    }
+
+    private fun extractSubtreeBorderAlphas(rootLayoutInfo: LayoutInfo): List<Float> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("BorderModifier")) return@mapNotNull null
+            val brush = readFieldValue(modifier, "brush") as? SolidColor ?: return@mapNotNull null
+            brush.value.alpha
+        }
+    }
+
+    private fun extractSubtreeNonTransparentBackgroundAlphas(rootLayoutInfo: LayoutInfo): List<Float> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
+            val rawColor = readFieldValue(modifier, "color") ?: return@mapNotNull null
+            val color = when (rawColor) {
+                is Color -> rawColor
+                is Long -> Color(rawColor.toULong())
+                else -> null
+            } ?: return@mapNotNull null
+            if (color == Color.Transparent || color == Color.Unspecified) null else color.alpha
+        }
+    }
+
+    @Test
+    fun terrainSculptStudio_honorsBrutalistSharpShapesOpaqueFillsBordersAndBlockSliders() {
+        var activePack by mutableStateOf(brutalistPack)
+        var showBlocked by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = 24.5f,
+                        lockedHeightMeters = null,
+                        stylusPressure = 0.6f,
+                        strengthFraction = 0.5f,
+                        canTerraform = !showBlocked,
+                        regionBlocksTerraform = showBlocked,
+                        isConnected = true,
+                        undoFeedback = "Undo sent",
+                        onUndo = {},
+                        onClose = {},
+                    )
+                    TerrainSculptDockedPanel(
+                        action = TerraformAction.RAISE,
+                        brushSize = 1,
+                        radiusMeters = 4.0f,
+                        strengthFraction = 0.5f,
+                        cameraMode = false,
+                        sampleMode = false,
+                        lockedHeightMeters = null,
+                        canTerraform = !showBlocked,
+                        regionBlocksTerraform = showBlocked,
+                        onSelectAction = {},
+                        onSelectBrushSize = {},
+                        onRadiusChange = {},
+                        onStrengthChange = {},
+                        onCameraModeChange = {},
+                        onToggleSampleMode = {},
+                        onClearLockedHeight = {},
+                        onHaptic = {},
+                    )
+                }
+            }
+        }
+
+        val brutalistLook = requireNotNull(observedLook)
+        assertEquals(SliderThumbStyle.BRUTALIST_BLOCK, brutalistLook.controlProfile.sliderThumbStyle)
+        assertEquals(RectangleShape, brutalistLook.panelShape)
+        assertEquals(RectangleShape, brutalistLook.badgeShape)
+        assertEquals(RectangleShape, brutalistLook.buttonShape)
+        assertEquals(RectangleShape, brutalistLook.cardShape)
+        assertEquals(RectangleShape, brutalistLook.segShape)
+        assertEquals(RectangleShape, brutalistLook.statusDotShape)
+
+        val topPillInfo = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo
+        val dockedPanelInfo = composeRule.onNodeWithTag("terrain_sculpt_docked_panel", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo
+
+        val topShapes = extractSubtreeBorderShapes(topPillInfo)
+        val dockedShapes = extractSubtreeBorderShapes(dockedPanelInfo)
+        assertTrue("Expected Brutalist top pill border shapes to be non-empty", topShapes.isNotEmpty())
+        assertTrue(
+            "Brutalist top pill must use RectangleShape everywhere, got $topShapes",
+            topShapes.all { it == RectangleShape },
+        )
+        assertTrue("Expected Brutalist docked panel border shapes to be non-empty", dockedShapes.isNotEmpty())
+        assertTrue(
+            "Brutalist docked panel must use RectangleShape everywhere, got $dockedShapes",
+            dockedShapes.all { it == RectangleShape },
+        )
+
+        val topBorderWidths = extractSubtreeBorderWidthsDp(topPillInfo)
+        val dockedBorderWidths = extractSubtreeBorderWidthsDp(dockedPanelInfo)
+        assertTrue("Expected Brutalist top pill borders to be 1.dp, got $topBorderWidths", topBorderWidths.isNotEmpty() && topBorderWidths.all { it == 1.dp })
+        assertTrue("Expected Brutalist docked panel borders to be 1.dp, got $dockedBorderWidths", dockedBorderWidths.isNotEmpty() && dockedBorderWidths.all { it == 1.dp })
+
+        val topBorderAlphas = extractSubtreeBorderAlphas(topPillInfo)
+        val dockedBorderAlphas = extractSubtreeBorderAlphas(dockedPanelInfo)
+        assertTrue("Expected opaque 1.0f Brutalist top pill borders, got $topBorderAlphas", topBorderAlphas.isNotEmpty() && topBorderAlphas.all { it >= 0.999f })
+        assertTrue("Expected opaque 1.0f Brutalist docked panel borders, got $dockedBorderAlphas", dockedBorderAlphas.isNotEmpty() && dockedBorderAlphas.all { it >= 0.999f })
+
+        val topBgAlphas = extractSubtreeNonTransparentBackgroundAlphas(topPillInfo)
+        val dockedBgAlphas = extractSubtreeNonTransparentBackgroundAlphas(dockedPanelInfo)
+        assertTrue("Expected opaque 1.0f Brutalist top pill fills, got $topBgAlphas", topBgAlphas.isNotEmpty() && topBgAlphas.all { it >= 0.999f })
+        assertTrue("Expected opaque 1.0f Brutalist docked panel fills, got $dockedBgAlphas", dockedBgAlphas.isNotEmpty() && dockedBgAlphas.all { it >= 0.999f })
+
+        // Verify both sliders render through ThemedSlider/SkinSlider with Brutalist block thumb border (1.dp RectangleShape)
+        for (sliderTag in listOf("terrain_sculpt_radius_slider", "terrain_sculpt_strength_slider")) {
+            val sliderInfo = composeRule.onNodeWithTag(sliderTag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo
+            val sliderShapes = extractSubtreeBorderShapes(sliderInfo)
+            val sliderWidths = extractSubtreeBorderWidthsDp(sliderInfo)
+            assertTrue(
+                "Brutalist $sliderTag must render ThemedSlider/SkinSlider block thumb with RectangleShape border, got $sliderShapes",
+                sliderShapes.isNotEmpty() && sliderShapes.all { it == RectangleShape },
+            )
+            assertTrue(
+                "Brutalist $sliderTag thumb border must be 1.dp, got $sliderWidths",
+                sliderWidths.isNotEmpty() && sliderWidths.all { it == 1.dp },
+            )
+        }
+
+        // Verify blocked parcel/region state also stays sharp and opaque in Brutalist mode
+        showBlocked = true
+        composeRule.waitForIdle()
+        val blockedPillInfo = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo
+        val blockedShapes = extractSubtreeBorderShapes(blockedPillInfo)
+        val blockedBgAlphas = extractSubtreeNonTransparentBackgroundAlphas(blockedPillInfo)
+        val blockedBorderAlphas = extractSubtreeBorderAlphas(blockedPillInfo)
+        assertTrue("Blocked Brutalist pill must use RectangleShape, got $blockedShapes", blockedShapes.isNotEmpty() && blockedShapes.all { it == RectangleShape })
+        assertTrue("Blocked Brutalist pill must use 1.0f opaque fills, got $blockedBgAlphas", blockedBgAlphas.isNotEmpty() && blockedBgAlphas.all { it >= 0.999f })
+        assertTrue("Blocked Brutalist pill must use 1.0f opaque borders, got $blockedBorderAlphas", blockedBorderAlphas.isNotEmpty() && blockedBorderAlphas.all { it >= 0.999f })
+
+        // Switching to Liquid Glass adapts borders and shapes away from Brutalist 1.dp/RectangleShape
+        showBlocked = false
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val lgTopInfo = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo
+        val lgTopWidths = extractSubtreeBorderWidthsDp(lgTopInfo)
+        assertTrue(
+            "Liquid Glass top pill must adapt to look.hudOverlayBorderWidth (1.5.dp), got $lgTopWidths",
+            1.5.dp in lgTopWidths,
+        )
+    }
+
+    private fun extractSubtreeModifiers(rootLayoutInfo: LayoutInfo): List<Modifier> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().map { it.modifier }
     }
 
     private fun extractBackgroundBrushes(modifiers: List<Modifier>): List<Brush> = modifiers.mapNotNull { modifier ->
@@ -2687,5 +2867,106 @@ class BrutalistLayoutContractRobolectricTest {
             setSessionFlow<ScriptDialogRecordingState>(session, "_scriptDialogRecording", ScriptDialogRecordingState.Idle)
             setSessionFlow(session, "_dialogHistory", emptyList<ScriptDialogHistoryEntry>())
         }
+    }
+
+    private fun extractFocusRingShapeOverride(layoutInfo: LayoutInfo): Shape? {
+        val focusRingModifier = layoutInfo.getModifierInfo()
+            .firstOrNull { it.modifier.javaClass.simpleName == "LinkpointFocusRingElement" }
+            ?.modifier
+        assertNotNull(
+            "Expected LinkpointFocusRingElement modifier on focusable header",
+            focusRingModifier,
+        )
+        val field = requireNotNull(focusRingModifier).javaClass.getDeclaredField("shapeOverride")
+        field.isAccessible = true
+        return field.get(focusRingModifier) as Shape?
+    }
+
+    @Test
+    fun focusableHeader_delegatesToBrutalistRectangleShapeAndHonorsExplicitOverride() {
+        var observedLocalFocusRingShape: Shape? = null
+        var observedTileShape: Shape? = null
+        val explicitOverrideShape = RoundedCornerShape(4.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = brutalistPack,
+            ) {
+                observedLocalFocusRingShape = LocalFocusRingShape.current
+                observedTileShape = LocalLinkpointLook.current.tileShape
+                val defaultFocusRequester = remember { FocusRequester() }
+                val overrideFocusRequester = remember { FocusRequester() }
+                Column {
+                    Text(
+                        text = "DEFAULT BRUTALIST HEADER",
+                        modifier = Modifier
+                            .linkpointFocusableHeader(defaultFocusRequester)
+                            .testTag("brutalist_default_focusable_header"),
+                    )
+                    Text(
+                        text = "OVERRIDE HEADER",
+                        modifier = Modifier
+                            .linkpointFocusableHeader(
+                                focusRequester = overrideFocusRequester,
+                                shape = explicitOverrideShape,
+                            )
+                            .testTag("brutalist_override_focusable_header"),
+                    )
+                    ThemedDialog(
+                        onDismissRequest = {},
+                        title = "Brutalist Modal",
+                    ) {
+                        Text("Modal body")
+                    }
+                }
+            }
+        }
+
+        // Brutalist LinkpointTheme provides RectangleShape via LocalFocusRingShape and look.tileShape.
+        assertEquals(RectangleShape, observedLocalFocusRingShape)
+        assertEquals(RectangleShape, observedTileShape)
+
+        // Default linkpointFocusableHeader omits shapeOverride so LinkpointFocusRingNode resolves
+        // LocalFocusRingShape (RectangleShape) while preserving focusability and heading semantics.
+        val defaultHeaderNode = composeRule.onNodeWithTag("brutalist_default_focusable_header")
+        val _ = defaultHeaderNode.requestFocus().assertIsFocused()
+        val defaultSemantics = defaultHeaderNode.fetchSemanticsNode()
+        assertTrue(
+            "Default focusable header must expose heading semantics",
+            SemanticsProperties.Heading in defaultSemantics.config,
+        )
+        assertEquals(
+            "Default linkpointFocusableHeader must pass null shapeOverride to delegate to LocalFocusRingShape",
+            null,
+            extractFocusRingShapeOverride(defaultSemantics.layoutInfo),
+        )
+
+        // Explicit shape overrides continue to supersede LocalFocusRingShape.
+        val overrideHeaderNode = composeRule.onNodeWithTag("brutalist_override_focusable_header")
+        val _ = overrideHeaderNode.requestFocus().assertIsFocused()
+        val overrideSemantics = overrideHeaderNode.fetchSemanticsNode()
+        assertTrue(
+            "Explicit-override focusable header must expose heading semantics",
+            SemanticsProperties.Heading in overrideSemantics.config,
+        )
+        assertEquals(
+            "Explicit shape passed to linkpointFocusableHeader must be preserved as shapeOverride",
+            explicitOverrideShape,
+            extractFocusRingShapeOverride(overrideSemantics.layoutInfo),
+        )
+
+        // Production ThemedDialog header inherits Brutalist RectangleShape via null shapeOverride.
+        val dialogTitleSemantics = composeRule.onNodeWithText("BRUTALIST MODAL", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertTrue(
+            "ThemedDialog header must expose heading semantics",
+            SemanticsProperties.Heading in dialogTitleSemantics.config,
+        )
+        assertEquals(
+            "ThemedDialog header must delegate focus ring shape to Brutalist LocalFocusRingShape",
+            null,
+            extractFocusRingShapeOverride(dialogTitleSemantics.layoutInfo),
+        )
     }
 }
