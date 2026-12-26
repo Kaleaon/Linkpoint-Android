@@ -2793,6 +2793,10 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
                     extraHudPadTopDp = extraHudPadTop.value,
                     extraHudPadBottomDp = extraHudPadBottom.value,
                     trailingDrawerClearanceDp = trailingDrawerClearance.value,
+                    hudTopClearanceDp = hudTopClearance.value,
+                    activeTopBanner = activeTopBanner != null && !effectiveOneHandedMode.isActive,
+                    measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+                    topBannerLayout = topBannerLayout,
                 ),
             )
         }

@@ -1015,7 +1015,7 @@ object AvatarRig {
         val avgLegZ = -0.5f * (leftLegZ + rightLegZ)
 
         // Now add `.anim` position tracks sparsely on top of the static local offsets.
-        var animPelvisPosWeight = 0f
+        var animPelvisWeight = 0f
         if (useWorkspaceAnim) {
             val animPosCount = workspace.animPosCount
             if (animPosCount > 0) {
@@ -1024,7 +1024,7 @@ object AvatarRig {
                 val animPosWeights = workspace.animPosWeights
                 for (k in 0 until animPosCount) {
                     val idx = animPosJointIndices[k]
-                    if (idx == IDX_PELVIS) animPelvisPosWeight = animPosWeights[k].coerceIn(0f, 1f)
+                    if (idx == IDX_PELVIS) animPelvisWeight = maxOf(animPelvisWeight, animPosWeights[k].coerceIn(0f, 1f))
                     val i3 = idx * 3
                     val k3 = k * 3
                     val pIdx = parentIndex[idx]
@@ -1040,24 +1040,31 @@ object AvatarRig {
                     }
                 }
             }
-        } else if (blendedPose != null && blendedPose.positions.isNotEmpty()) {
-            for ((name, animOff) in blendedPose.positions) {
-                val idx = JOINT_INDEX[name] ?: continue
-                if (idx == IDX_PELVIS) {
-                    animPelvisPosWeight = (blendedPose.positionWeights[name] ?: 1f).coerceIn(0f, 1f)
+            animPelvisWeight = maxOf(animPelvisWeight, workspace.animJointWeight[IDX_PELVIS].coerceIn(0f, 1f))
+        } else if (blendedPose != null) {
+            if (blendedPose.positions.isNotEmpty()) {
+                for ((name, animOff) in blendedPose.positions) {
+                    val idx = JOINT_INDEX[name] ?: continue
+                    if (idx == IDX_PELVIS) {
+                        animPelvisWeight = maxOf(animPelvisWeight, (blendedPose.positionWeights[name] ?: 1f).coerceIn(0f, 1f))
+                    }
+                    val i3 = idx * 3
+                    val pIdx = parentIndex[idx]
+                    if (pIdx < 0) {
+                        localOffsets[i3] += animOff.x
+                        localOffsets[i3 + 1] += animOff.y
+                        localOffsets[i3 + 2] += animOff.z
+                    } else {
+                        val p3 = pIdx * 3
+                        localOffsets[i3] += animOff.x * worldScale[p3]
+                        localOffsets[i3 + 1] += animOff.y * worldScale[p3 + 1]
+                        localOffsets[i3 + 2] += animOff.z * worldScale[p3 + 2]
+                    }
                 }
-                val i3 = idx * 3
-                val pIdx = parentIndex[idx]
-                if (pIdx < 0) {
-                    localOffsets[i3] += animOff.x
-                    localOffsets[i3 + 1] += animOff.y
-                    localOffsets[i3 + 2] += animOff.z
-                } else {
-                    val p3 = pIdx * 3
-                    localOffsets[i3] += animOff.x * worldScale[p3]
-                    localOffsets[i3 + 1] += animOff.y * worldScale[p3 + 1]
-                    localOffsets[i3 + 2] += animOff.z * worldScale[p3 + 2]
-                }
+            }
+            if ("mPelvis" in blendedPose.rotations) {
+                val rotWeight = (blendedPose.jointWeights["mPelvis"] ?: 1f).coerceIn(0f, 1f)
+                animPelvisWeight = maxOf(animPelvisWeight, rotWeight)
             }
         }
 
@@ -1080,7 +1087,7 @@ object AvatarRig {
         val pelvisBaseZ = groundedSoleZ + effectiveSoleToPelvis + resolvedHover + resolvedPelvisOffsetZ
 
         val proceduralPelvisZ = proceduralPelvisOffsetZ(motion, phaseSeconds, legHeightScale)
-        val effectiveProceduralPelvisZ = proceduralPelvisZ * (1f - animPelvisPosWeight)
+        val effectiveProceduralPelvisZ = proceduralPelvisZ * (1f - animPelvisWeight)
         val pelvisZ = pelvisBaseZ + effectiveProceduralPelvisZ
 
         // Reset local rotations to identity (0, 0, 0, 1) and apply procedural rotations,

@@ -2509,7 +2509,7 @@ data class InventoryState(
     private val itemIndex: InventoryItemIndex
         get() = precomputedItemIndex ?: itemIndexLazy.value
 
-    internal fun isItemByIdInitialized(): Boolean = precomputedItemIndex != null || itemIndexLazy.isInitialized()
+    fun isItemByIdInitialized(): Boolean = precomputedItemIndex != null || itemIndexLazy.isInitialized()
 
     internal fun itemIndexIfInitialized(): InventoryItemIndex? = precomputedItemIndex
         ?: if (itemIndexLazy.isInitialized()) itemIndexLazy.value else null
@@ -2863,10 +2863,16 @@ data class InventoryState(
     fun findItem(itemId: UUID): InventoryItem? = if (items.isEmpty()) null else itemIndex.find(itemId)
 
     /**
+     * Find a tracked landmark (`assetType == 3`) or link (`assetType == 24`) item by its [itemId]
+     * using [landmarkIndex] without triggering [itemIndex] initialization.
+     */
+    fun findLandmarkItem(itemId: UUID): InventoryItem? = landmarkIndex.targetById[itemId]
+
+    /**
      * Resolve `AT_LINK` (`assetType == 24`) chains for landmarks using [landmarkIndex] without
      * triggering [itemIndex] initialization when the target landmark is not yet loaded.
      */
-    internal fun resolveLandmarkItem(item: InventoryItem): InventoryItem = landmarkIndex.resolveItem(item)
+    fun resolveLandmarkItem(item: InventoryItem): InventoryItem = landmarkIndex.resolveItem(item)
 
     /**
      * Follow `AT_LINK` (`assetType == 24`) targets when the linked target item is loaded in
