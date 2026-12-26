@@ -520,6 +520,16 @@
         <item quantity="many"> · %1$d avertissements</item>
         <item quantity="other"> · %1$d avertissements</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Impossible de supprimer %1$d prim verrouillée. Déverrouillez-la d\'abord dans l\'onglet Permissions.</item>
+        <item quantity="many">Impossible de supprimer %1$d prims verrouillées. Déverrouillez-les d\'abord dans l\'onglet Permissions.</item>
+        <item quantity="other">Impossible de supprimer %1$d prims verrouillées. Déverrouillez-les d\'abord dans l\'onglet Permissions.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">%1$d prim supprimée · %2$d verrouillée protégée</item>
+        <item quantity="many">%1$d prims supprimées · %2$d verrouillées protégées</item>
+        <item quantity="other">%1$d prims supprimées · %2$d verrouillées protégées</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">%1$d prim supprimée</item>
         <item quantity="many">%1$d prims supprimées</item>

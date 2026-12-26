@@ -565,6 +565,22 @@
         <item quantity="many"> · %1$d تحذيرًا</item>
         <item quantity="other"> · %1$d تحذير</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="zero">لا يمكن حذف %1$d بريم مقفل. افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="one">لا يمكن حذف بريم مقفل واحد (%1$d). افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="two">لا يمكن حذف بريمين مقفلين (%1$d). افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="few">لا يمكن حذف %1$d بريمات مقفلة. افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="many">لا يمكن حذف %1$d بريماً مقفلاً. افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="other">لا يمكن حذف %1$d بريم مقفل. افتح القفل من تبويب الأذونات أولاً.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="zero">تم حذف %1$d بريم · تمت حماية %2$d مقفل</item>
+        <item quantity="one">تم حذف بريم واحد (%1$d) · تمت حماية %2$d مقفل</item>
+        <item quantity="two">تم حذف بريمين (%1$d) · تمت حماية %2$d مقفل</item>
+        <item quantity="few">تم حذف %1$d بريمات · تمت حماية %2$d مقفل</item>
+        <item quantity="many">تم حذف %1$d بريماً · تمت حماية %2$d مقفل</item>
+        <item quantity="other">تم حذف %1$d بريم · تمت حماية %2$d مقفل</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="zero">تم حذف %1$d بريم</item>
         <item quantity="one">تم حذف بريم واحد (%1$d)</item>

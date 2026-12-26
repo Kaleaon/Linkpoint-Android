@@ -520,6 +520,16 @@
         <item quantity="many"> · %1$d avvisi</item>
         <item quantity="other"> · %1$d avvisi</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Impossibile eliminare %1$d prim bloccato. Sbloccalo prima nella scheda Permessi.</item>
+        <item quantity="many">Impossibile eliminare %1$d prim bloccati. Sbloccali prima nella scheda Permessi.</item>
+        <item quantity="other">Impossibile eliminare %1$d prim bloccati. Sbloccali prima nella scheda Permessi.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">%1$d prim eliminato · %2$d bloccato protetto</item>
+        <item quantity="many">%1$d prim eliminati · %2$d bloccati protetti</item>
+        <item quantity="other">%1$d prim eliminati · %2$d bloccati protetti</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">%1$d prim eliminato</item>
         <item quantity="many">%1$d prim eliminati</item>

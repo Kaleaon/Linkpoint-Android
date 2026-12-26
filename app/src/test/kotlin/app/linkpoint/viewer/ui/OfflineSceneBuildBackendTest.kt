@@ -1382,4 +1382,210 @@ class OfflineSceneBuildBackendTest {
         override fun delinkObjects(localIds: List<Long>) {}
         override fun deleteObject(localId: Long) {}
     }
+
+    @Test
+    fun lockedRootAndChildRejectAllSceneMutationsWhileAllowingDuplicateAndUnlock() = runTest {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val child = state.createPrim(position = Vec3(102f, 100f, 25f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 100f, 25f), scale = Vec3(1f, 1f, 1f))
+        val unlockedPeer = state.createPrim(position = Vec3(104f, 100f, 25f), scale = Vec3(1f, 1f, 1f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+        // Seed a task inventory item on child before locking root so removeTaskInventoryItem is testable.
+        assertTrue(backend.createTaskScript(child.localId, "GuardScript"))
+        val seededItem = state.taskInventoryFor(child.localId).single()
+        // Set planar texGen on root and peer so applyPlanarTextureAlign would otherwise produce an update.
+        val planarFace = FaceAppearance(
+            textureId = UUID(0L, 0L),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val planarEntry = TextureEntry(
+            default = planarFace,
+            faces = emptyMap(),
+        )
+        assertTrue(backend.updateObjectTextureEntry(root.localId, planarEntry))
+        assertTrue(backend.updateObjectTextureEntry(unlockedPeer.localId, planarEntry))
+
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = app.linkpoint.core.model.InventoryPermissions.PERM_ALL,
+            baseMask = app.linkpoint.core.model.InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = root.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = app.linkpoint.core.model.InventoryPermissions.PERM_ALL,
+            ),
+        )
+
+        assertTrue(backend.isObjectLocked(root.localId))
+        assertTrue(backend.isObjectLocked(child.localId))
+        assertFalse(backend.isObjectLocked(unlockedPeer.localId))
+        assertFalse(backend.isObjectMovable(state.scene.get(root.localId)!!))
+        assertFalse(backend.isObjectMovable(state.scene.get(child.localId)!!))
+        assertTrue(backend.isObjectMovable(state.scene.get(unlockedPeer.localId)!!))
+
+        val rootBefore = state.scene.get(root.localId)!!
+        val childBefore = state.scene.get(child.localId)!!
+        val historyBefore = state.nextUndoEntry?.id
+
+        suspend fun expectLockedReject(block: suspend ((String) -> Unit) -> Boolean) {
+            var errorMessage: String? = null
+            assertFalse(block { errorMessage = it })
+            assertEquals(OfflineSceneBuildBackend.OFFLINE_LOCKED_OBJECT_MESSAGE, errorMessage)
+        }
+
+        // Verify every mutation method rejects locked root and inherited locked child.
+        for (targetId in listOf(root.localId, child.localId)) {
+            val targetObj = state.scene.get(targetId)!!
+            val targetUuid = targetObj.fullId!!
+            expectLockedReject { backend.deleteObject(targetId, onError = it) }
+            expectLockedReject { backend.linkObjects(listOf(unlockedPeer.localId, targetId), onError = it) }
+            expectLockedReject { backend.delinkObjects(listOf(root.localId, child.localId), onError = it) }
+            expectLockedReject { backend.editObjectTransform(targetId, position = Vec3(120f, 100f, 25f), onError = it) }
+            expectLockedReject {
+                backend.editObjectTransformsBatch(
+                    listOf(BuildTransformUpdate(localId = targetId, position = Vec3(120f, 100f, 25f))),
+                    onError = it,
+                )
+            }
+            expectLockedReject { backend.updateObjectShape(targetId, targetObj.params.copy(profileHollow = 0.5f), onError = it) }
+            expectLockedReject { backend.updateObjectSculpt(targetId, SculptInfo(UUID.randomUUID(), 2), onError = it) }
+            expectLockedReject {
+                backend.updateObjectTextureEntry(
+                    targetId,
+                    TextureEntry(default = planarFace.copy(glow = 0.5f), faces = emptyMap()),
+                    onError = it,
+                )
+            }
+            expectLockedReject {
+                backend.commitLegacyMaterialEdit(
+                    localId = targetId,
+                    faceIndices = listOf(0),
+                    material = app.linkpoint.core.scene.LegacyMaterial(),
+                    onError = it,
+                )
+            }
+            expectLockedReject {
+                backend.applyBaseMaterial(
+                    localId = targetId,
+                    objectId = targetUuid,
+                    faceIndices = listOf(0),
+                    materialId = UUID.randomUUID(),
+                    onError = it,
+                )
+            }
+            expectLockedReject {
+                backend.commitFacesMaterialEdit(
+                    localId = targetId,
+                    objectId = targetUuid,
+                    faceIndices = listOf(0),
+                    material = GltfMaterial(metallicFactor = 0.9f),
+                    onError = it,
+                )
+            }
+            var mediaError: String? = null
+            val mediaResult = backend.updateObjectMedia(
+                localId = targetId,
+                faceIndices = listOf(0),
+                entry = MediaEntry(homeUrl = "https://example.org", currentUrl = "https://example.org"),
+                onError = { mediaError = it },
+            )
+            assertTrue(mediaResult.isFailure)
+            assertEquals(OfflineSceneBuildBackend.OFFLINE_LOCKED_OBJECT_MESSAGE, mediaError)
+
+            expectLockedReject { backend.updateObjectLight(targetId, LightParams(1f, 0.9f, 0.7f, 0.8f, 6f, 1f, 0f), onError = it) }
+            expectLockedReject { backend.updateObjectLightImage(targetId, LightImageParams(UUID.randomUUID(), 1.2f, 0.4f, 0.1f), onError = it) }
+            expectLockedReject { backend.updateObjectFlexible(targetId, FlexibleParams(softness = 2), onError = it) }
+            expectLockedReject { backend.updateObjectPhysics(targetId, ObjectPhysicsData(density = 500f), onError = it) }
+            expectLockedReject { backend.updateObjectReflectionProbe(targetId, ReflectionProbeParams(ambiance = 0.5f), onError = it) }
+            expectLockedReject { backend.updateObjectAnimesh(targetId, enabled = true, onError = it) }
+            expectLockedReject {
+                backend.updateObjectFlags(
+                    localId = targetId,
+                    usePhysics = true,
+                    isTemporary = false,
+                    isPhantom = true,
+                    castShadows = true,
+                    onError = it,
+                )
+            }
+            expectLockedReject { backend.updateObjectClickAction(targetId, 1, onError = it) }
+            expectLockedReject { backend.updateObjectMaterial(targetId, PhysicalMaterial.METAL, onError = it) }
+            expectLockedReject { backend.updateObjectSale(targetId, saleType = 1, salePrice = 10, onError = it) }
+            expectLockedReject { backend.renameObject(targetId, name = "Renamed", description = "Desc", onError = it) }
+            expectLockedReject { backend.createTaskScript(targetId, "BlockedScript", onError = it) }
+            expectLockedReject { backend.createTaskNotecard(targetId, "BlockedNote", onError = it) }
+        }
+        expectLockedReject {
+            backend.removeTaskInventoryItem(
+                localId = child.localId,
+                objectId = child.fullId!!,
+                itemId = seededItem.itemId,
+                onError = it,
+            )
+        }
+
+        // Planar texture align against a locked target produces zero updates and reports locked error.
+        var planarError: String? = null
+        val planarResult = backend.applyPlanarTextureAlign(
+            selectedLocalIds = listOf(root.localId, unlockedPeer.localId),
+            faceIndex = 0,
+            forcePlanarOnTargets = true,
+            onError = { planarError = it },
+        )
+        assertTrue(planarResult.updates.isEmpty())
+        assertEquals(OfflineSceneBuildBackend.OFFLINE_LOCKED_OBJECT_MESSAGE, planarError)
+
+        // Geometry snap align on a locked root returns null and reports locked error.
+        var snapError: String? = null
+        val snapResult = backend.applyGeometrySnapAlign(
+            root = state.scene.get(root.localId)!!,
+            sourceTarget = GeometrySnapTarget(
+                kind = GeometrySnapKind.FACE_CENTER,
+                position = rootBefore.position,
+                normal = Vec3(1f, 0f, 0f),
+            ),
+            destinationTarget = GeometrySnapTarget(
+                kind = GeometrySnapKind.FACE_CENTER,
+                position = unlockedPeer.position,
+                normal = Vec3(-1f, 0f, 0f),
+            ),
+            onError = { snapError = it },
+        )
+        assertNull(snapResult)
+        assertEquals(OfflineSceneBuildBackend.OFFLINE_LOCKED_OBJECT_MESSAGE, snapError)
+
+        // Scene and undo history remain completely unchanged after all rejected mutations.
+        assertEquals(rootBefore, state.scene.get(root.localId))
+        assertEquals(childBefore, state.scene.get(child.localId))
+        assertEquals(listOf(seededItem), state.taskInventoryFor(child.localId))
+        assertEquals(historyBefore, state.nextUndoEntry?.id)
+
+        // Duplicating a locked prim still succeeds.
+        assertTrue(backend.duplicateObject(root.localId))
+        assertEquals(4, state.primsSnapshot().size)
+
+        // Unlocking the root succeeds and restores subsequent edits on both root and child.
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = root.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = app.linkpoint.core.model.InventoryPermissions.PERM_ALL,
+                previousMask = lockedOwnerMask,
+            ),
+        )
+        assertFalse(backend.isObjectLocked(root.localId))
+        assertFalse(backend.isObjectLocked(child.localId))
+        assertTrue(backend.renameObject(child.localId, name = "Unlocked Child", description = "OK"))
+        assertEquals("Unlocked Child", state.inspectInfoFor(child.localId)?.name)
+    }
 }

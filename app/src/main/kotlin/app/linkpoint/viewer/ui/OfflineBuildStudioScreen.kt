@@ -77,7 +77,6 @@ import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.ObjectInspectInfo
-import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
@@ -1951,37 +1950,61 @@ internal fun OfflineBuildStudioScreen(
                         horizontalArrangement = Arrangement.End,
                     ) {
                         val canDelete = state.selectedLocalIds.isNotEmpty()
-                        ThemedButton(
-                            onClick = {
-                                val removed = state.deleteSelectedPrims()
-                                statusBanner = null
-                                if (removed > 0) {
-                                    val deleteEntryId = state.nextUndoEntry?.id
-                                    val message = resources.getQuantityString(
-                                        R.plurals.offline_build_delete_snackbar_message,
+                        val handleDeleteSelectedPrims: () -> Unit = {
+                            val deleteResult = state.deleteSelectedPrimsWithResult()
+                            val removed = deleteResult.deletedCount
+                            val skippedLocked = deleteResult.skippedLockedCount
+                            statusBanner = when {
+                                removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_blocked_locked,
+                                        skippedLocked,
+                                        skippedLocked,
+                                    ),
+                                    isError = true,
+                                )
+
+                                removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_partial_locked,
                                         removed,
                                         removed,
-                                    )
-                                    val _ = scope.launch {
-                                        val _ = showUndoSnackbar(
-                                            hostState = snack,
-                                            message = message,
-                                        ) {
-                                            val restored = deleteEntryId?.let(state::undoIfTopEntry)
-                                            if (restored != null) {
-                                                statusBanner = BuildStudioStatus(
-                                                    message = formatOfflineHistoryStatus(
-                                                        resources = resources,
-                                                        entry = restored,
-                                                        isRedo = false,
-                                                    ),
-                                                    isError = false,
-                                                )
-                                            }
+                                        skippedLocked,
+                                    ),
+                                    isError = false,
+                                )
+
+                                else -> null
+                            }
+                            if (removed > 0) {
+                                val deleteEntryId = state.nextUndoEntry?.id
+                                val message = resources.getQuantityString(
+                                    R.plurals.offline_build_delete_snackbar_message,
+                                    removed,
+                                    removed,
+                                )
+                                val _ = scope.launch {
+                                    val _ = showUndoSnackbar(
+                                        hostState = snack,
+                                        message = message,
+                                    ) {
+                                        val restored = deleteEntryId?.let(state::undoIfTopEntry)
+                                        if (restored != null) {
+                                            statusBanner = BuildStudioStatus(
+                                                message = formatOfflineHistoryStatus(
+                                                    resources = resources,
+                                                    entry = restored,
+                                                    isRedo = false,
+                                                ),
+                                                isError = false,
+                                            )
                                         }
                                     }
                                 }
-                            },
+                            }
+                        }
+                        ThemedButton(
+                            onClick = handleDeleteSelectedPrims,
                             enabled = canDelete,
                             variant = ThemedButtonVariant.OUTLINED,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
@@ -2106,7 +2129,31 @@ internal fun OfflineBuildStudioScreen(
                         }
                     },
                     onRequestDelete = {
-                        val _ = state.deleteSelectedPrims()
+                        val deleteResult = state.deleteSelectedPrimsWithResult()
+                        val removed = deleteResult.deletedCount
+                        val skippedLocked = deleteResult.skippedLockedCount
+                        statusBanner = when {
+                            removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                message = resources.getQuantityString(
+                                    R.plurals.offline_build_delete_blocked_locked,
+                                    skippedLocked,
+                                    skippedLocked,
+                                ),
+                                isError = true,
+                            )
+
+                            removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                message = resources.getQuantityString(
+                                    R.plurals.offline_build_delete_partial_locked,
+                                    removed,
+                                    removed,
+                                    skippedLocked,
+                                ),
+                                isError = false,
+                            )
+
+                            else -> null
+                        }
                     },
                     onOpenRezStudioPlan = openQueueOutboxDialog,
                     canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
@@ -2146,7 +2193,7 @@ internal fun OfflineBuildStudioScreen(
                         posSizeDecimals = posSizeDecimals,
                         rotDecimals = rotDecimals,
                         isChildPrim = selectedPrim.parentId != 0L,
-                        isObjectLocked = ObjectPermissionsLogic.isObjectLocked(selectedInspectInfo?.ownerMask ?: 0L),
+                        isObjectLocked = state.isPrimLocked(selectedPrim.localId),
                         transformFields = offlineTransformFields,
                         extendedFields = offlineExtendedFields,
                         onSelectTab = { activeTab = it },
@@ -2186,7 +2233,7 @@ internal fun OfflineBuildStudioScreen(
                         onShapeParamsChange = { offlineShapeParams = it },
                         sculptInfo = offlineSculptInfo,
                         onSculptInfoChange = { offlineSculptInfo = it },
-                        canModifyObject = true,
+                        canModifyObject = !state.isPrimLocked(selectedPrim.localId),
                         assetDisplayNames = assetDisplayNames,
                         historyRevision = state.revision.toInt(),
                         onOpenAssetPicker = openOfflineAssetPicker,
@@ -2215,7 +2262,7 @@ internal fun OfflineBuildStudioScreen(
                         onCopiedFaceChange = { copiedFace = it },
                         capabilities = emptyMap(),
                         assetDisplayNames = assetDisplayNames,
-                        canModifyObject = true,
+                        canModifyObject = !state.isPrimLocked(selectedPrim.localId),
                         readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
                         onOpenAssetPicker = openOfflineAssetPicker,
                         onRecordTextureEdit = { _, _ -> },
@@ -2290,10 +2337,30 @@ internal fun OfflineBuildStudioScreen(
                             onError = { setStatus(it, true) },
                         )
                         statusBanner = if (outcome.moves.isEmpty()) {
-                            BuildStudioStatus(
-                                message = resources.getString(R.string.world_build_align_already_aligned),
-                                isError = false,
-                            )
+                            if (outcome.skippedLockedCount > 0 && outcome.eligibleLinksetCount == 0) {
+                                BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.world_build_align_all_locked,
+                                        outcome.skippedLockedCount,
+                                        outcome.skippedLockedCount,
+                                    ),
+                                    isError = true,
+                                )
+                            } else if (outcome.skippedLockedCount > 0) {
+                                BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.world_build_align_already_aligned_with_skipped,
+                                        outcome.skippedLockedCount,
+                                        outcome.skippedLockedCount,
+                                    ),
+                                    isError = false,
+                                )
+                            } else {
+                                BuildStudioStatus(
+                                    message = resources.getString(R.string.world_build_align_already_aligned),
+                                    isError = false,
+                                )
+                            }
                         } else {
                             BuildStudioStatus(
                                 message = formatAlignResultMessage(
