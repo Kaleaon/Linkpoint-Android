@@ -756,11 +756,16 @@
     <string name="roleplay_export_ic_log_cd">تصدير سجل دردشة IC</string>
     <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية…</string>
     <string name="roleplay_persona_active_badge">نشط</string>
+    <string name="roleplay_persona_ao_picker_title">اختر مجموعة AO</string>
     <string name="roleplay_persona_ao_section">مجموعة AO</string>
     <string name="roleplay_persona_cancel_action">إلغاء</string>
     <string name="roleplay_persona_chip_ao">مجموعة AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">الزي: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">مسح تحديد %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">حذف الشخصية النشطة \"%1$s\" نهائياً؟ سيتم مسح شخصيتك النشطة.</string>
+    <string name="roleplay_persona_confirm_delete_message">حذف الشخصية \"%1$s\" نهائياً؟</string>
+    <string name="roleplay_persona_confirm_delete_title">حذف الشخصية؟</string>
     <string name="roleplay_persona_delete_cd">حذف الشخصية %1$s</string>
     <string name="roleplay_persona_edit_cd">تعديل الشخصية %1$s</string>
     <string name="roleplay_persona_empty_summary">أنشئ شخصية لتبديل الزي ومجموعة AO وأمر اللقب ونطاق الدردشة بنقرة واحدة.</string>
@@ -772,7 +777,10 @@
     <string name="roleplay_persona_new_action">جديد</string>
     <string name="roleplay_persona_none_option">بلا</string>
     <string name="roleplay_persona_ooc_style_section">نمط أقواس OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">اختر مجلد الزي</string>
     <string name="roleplay_persona_outfit_section">مجلد الزي</string>
+    <string name="roleplay_persona_picker_empty_search">لم يتم العثور على عناصر مطابقة.</string>
+    <string name="roleplay_persona_picker_search_hint">ابحث بالاسم…</string>
     <string name="roleplay_persona_pill_cd">الشخصية النشطة: %1$s. فتح استوديو الشخصيات</string>
     <string name="roleplay_persona_range_section">نطاق الدردشة الافتراضي</string>
     <string name="roleplay_persona_save_action">حفظ الشخصية</string>
@@ -1974,6 +1982,7 @@
         <item quantity="many">%1$d نسيجًا محليًا مشار إليها</item>
         <item quantity="other">%1$d نسيج محلي مشار إليه</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">تم مسح خطة الاستوديو المحمّلة لتحرير الذاكرة. اختر ملف .pfs مرة أخرى للمتابعة.</string>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">أرشيف مشروع الاستوديو ‎.pfs غير صالح أو غير قابل للقراءة.</string>
@@ -2540,6 +2549,53 @@
     <string name="world_build_studio_position_local_section">الموضع (محلي)</string>
     <string name="world_build_studio_position_pasted">تم لصق الموضع</string>
     <string name="world_build_studio_position_reference_section">الموضع (مرجع)</string>
+    <string name="world_build_studio_preflight_collapse_cd">طي تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_expand_cd">توسيع تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_fix_all">إصلاح كل المؤهل</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="zero">تحديث صلاحيات المالك التالي لـ %1$d عنصر في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="one">تحديث صلاحيات المالك التالي لـ %1$d عنصر مؤهل في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="two">تحديث صلاحيات المالك التالي لعنصرين مؤهلين (%1$d) في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="few">تحديث صلاحيات المالك التالي لـ %1$d عناصر مؤهلة في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="many">تحديث صلاحيات المالك التالي لـ %1$d عنصراً مؤهلاً في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="other">تحديث صلاحيات المالك التالي لـ %1$d عنصر مؤهل في \"%2$s\" لمطابقة %3$s؟</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">إصلاح صلاحيات العناصر المؤهلة؟</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="zero">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+        <item quantity="one">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+        <item quantity="two">تم تحديث صلاحيات المالك التالي لعنصرين (%1$d) في %2$s</item>
+        <item quantity="few">تم تحديث صلاحيات المالك التالي لـ %1$d عناصر في %2$s</item>
+        <item quantity="many">تم تحديث صلاحيات المالك التالي لـ %1$d عنصراً في %2$s</item>
+        <item quantity="other">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">إصلاح</string>
+    <string name="world_build_studio_preflight_fix_item_status">تم تحديث صلاحيات المالك التالي لـ %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">تسرب نسخ+تحويل</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">عدم تطابق الإعداد</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">للقراءة فقط</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="zero">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر.</item>
+        <item quantity="one">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر. قد يتمكن المشتري من نسخه وإعادة بيعه.</item>
+        <item quantity="two">تم اكتشاف تسرب نسخ+تحويل في عنصرين (%1$d). قد يتمكن المشتري من نسخهما وإعادة بيعهما.</item>
+        <item quantity="few">تم اكتشاف تسرب نسخ+تحويل في %1$d عناصر. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+        <item quantity="many">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصراً. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+        <item quantity="other">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">صلاحيات المالك التالي: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">نسخ / بلا تحويل</string>
+    <string name="world_build_studio_preflight_preset_full_perm">صلاحيات كاملة</string>
+    <string name="world_build_studio_preflight_preset_label">سياسة المنشئ</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">تعديل / نسخ / بلا تحويل</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">تعديل / بلا نسخ / تحويل</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">بلا نسخ / تحويل</string>
+    <string name="world_build_studio_preflight_status_attention">يحتاج مراجعة</string>
+    <string name="world_build_studio_preflight_status_ready">جاهز</string>
+    <string name="world_build_studio_preflight_title">تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_warning_default_name">يستخدم الكائن الحاوي اسماً فارغاً أو الاسم الافتراضي \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">لا يوجد معلم في المحتويات.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">لا توجد بطاقة ملاحظات في المحتويات.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">لا يوجد سكربت فك الحزمة في المحتويات.</string>
     <string name="world_build_studio_prev_part">الجزء السابق</string>
     <string name="world_build_studio_price_l">السعر (&#x2066;L$&#x2069;)</string>
     <string name="world_build_studio_prim_number">شكل #%1$d</string>
@@ -2874,6 +2930,7 @@
     <string name="world_command_palette_category_routines">الإجراءات</string>
     <string name="world_command_palette_category_settings">الإعدادات</string>
     <string name="world_command_palette_category_social">اجتماعي</string>
+    <string name="world_command_palette_chip_cd">فتح لوحة الأوامر</string>
     <string name="world_command_palette_chip_label">الأوامر</string>
     <string name="world_command_palette_clear_cd">مسح البحث</string>
     <string name="world_command_palette_confirm_title">التأكيد مطلوب: %1$s</string>
@@ -3412,6 +3469,7 @@
     <string name="world_inspector_card_ownership">الملكية والإنشاء</string>
     <string name="world_inspector_card_permissions">مصفوفة الصلاحيات</string>
     <string name="world_inspector_card_scripts">محرك السكربت والتشغيل</string>
+    <string name="world_inspector_copy_uuid_cd">نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_linkset_created_value">تاريخ الإنشاء: %1$s</string>
     <string name="world_inspector_linkset_creator_value">المنشئ: %1$s</string>
     <string name="world_inspector_linkset_empty">لا توجد أجزاء فرعية في المجموعة المرتبطة</string>
@@ -3446,6 +3504,7 @@
         <item quantity="many">تمت إعادة ضبط %1$d سكربتًا</item>
         <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">تم نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_uuid_label">معرف الكائن</string>
     <string name="world_inventory_restore_no_copy_blocked">تم حظر استعادة العنصر غير القابل للنسخ \"%1$s\" إلى آخر موقع له في Second Life لمنع فقدانه الدائم. استخدم الإظهار في العالم بدلاً من ذلك.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -4104,6 +4163,7 @@
     <string name="world_object_detail_not_for_sale">ليس للبيع</string>
     <string name="world_object_detail_owner">المالك</string>
     <string name="world_object_detail_position">الموضع</string>
+    <string name="world_object_detail_rotation">الدوران</string>
     <string name="world_object_detail_sale">البيع</string>
     <string name="world_object_detail_traits">السمات</string>
     <string name="world_object_detail_your_perms">صلاحياتك</string>
@@ -4138,6 +4198,8 @@
     <string name="world_one_handed_swap_to_right_cd">نقل قوس الإبهام إلى اليد اليمنى</string>
     <string name="world_outfit_lookbook_add">إضافة</string>
     <string name="world_outfit_lookbook_close_cd">إغلاق معرض الأزياء</string>
+    <string name="world_outfit_lookbook_current">الحالي</string>
+    <string name="world_outfit_lookbook_current_cd">الزي الحالي، %1$s</string>
     <string name="world_outfit_lookbook_empty_all">لا توجد أزياء محفوظة بعد.</string>
     <string name="world_outfit_lookbook_empty_pinned">لا توجد أزياء مثبتة بعد. اضغط على أيقونة التثبيت في بطاقة الزي لتثبيته.</string>
     <string name="world_outfit_lookbook_filter_all">الكل (%1$d)</string>
@@ -4150,6 +4212,7 @@
         <item quantity="many">%1$d عنصراً</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">تثبيت الزي</string>
     <string name="world_outfit_lookbook_remove">إزالة</string>
     <string name="world_outfit_lookbook_search_cd">البحث في الأزياء</string>

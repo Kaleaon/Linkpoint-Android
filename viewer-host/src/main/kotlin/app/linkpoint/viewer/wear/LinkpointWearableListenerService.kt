@@ -1,0 +1,492 @@
+package app.linkpoint.viewer.wear
+
+import android.content.Context
+import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearCameraCaptureState
+import app.linkpoint.core.wear.WearCameraStatusSnapshot
+import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.viewer.SessionPresenceSnapshot
+import app.linkpoint.viewer.SessionPresenceStore
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.tiles.handleAwayTileClick
+import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
+import app.linkpoint.viewer.world.SnapshotCapture
+import com.google.android.gms.wearable.CapabilityInfo
+import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.WearableListenerService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * Result of executing a [WearCommand] on the phone viewer.
+ */
+data class WearCommandResult(
+    val executed: Boolean,
+    val publishedSnapshot: SessionPresenceSnapshot,
+)
+
+/**
+ * Returns `true` when a Wear OS watch IM reply is permitted under the current Privacy Shield and
+ * RLVa `@sendim` enforcement policy.
+ */
+fun canSendWearImReply(
+    privacyShieldActive: Boolean,
+    rlvaEnabled: Boolean,
+    canSendIm: Boolean,
+): Boolean = !privacyShieldActive && (!rlvaEnabled || canSendIm)
+
+fun handleWearImReply(
+    host: ViewerHost,
+    peerId: String,
+    message: String,
+    peerName: String?,
+    sendIm: (UUID, String, String?) -> Unit = { toId, text, name ->
+        host.session.sendInstantMessage(toId = toId, text = text, peerName = name)
+    },
+): Boolean {
+    val targetUuid = runCatching { UUID.fromString(peerId) }.getOrNull() ?: return false
+    if (host.session.state.value != ConnectionState.CONNECTED) return false
+    if (!canSendWearImReply(
+            privacyShieldActive = host.privacyShieldState.value.isActive,
+            rlvaEnabled = host.rlvaEnabled.value,
+            canSendIm = host.session.rlva.canSendIm(targetUuid),
+        )
+    ) {
+        return false
+    }
+    return runCatching {
+        sendIm(targetUuid, message, peerName)
+    }.isSuccess
+}
+
+fun handleWearRespondToOffer(
+    context: Context,
+    host: ViewerHost,
+    offerId: String,
+    accept: Boolean,
+    respondAction: (PendingOffer, Boolean) -> Unit = { offer, shouldAccept ->
+        if (shouldAccept) {
+            host.session.acceptOffer(offer)
+        } else {
+            host.session.declineOffer(offer)
+        }
+    },
+): Boolean {
+    val session = host.session
+    val state = session.state.value
+    val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
+    if (state != ConnectionState.CONNECTED || privacyPolicy.privacyShieldActive) {
+        val _ = WearCompanionPublisher.publishPendingOffers(
+            context = context,
+            snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
+                connectionState = state,
+                offers = emptyList(),
+                privacyPolicy = privacyPolicy,
+            ),
+            forceImmediate = true,
+        )
+        return false
+    }
+    val targetUuid = runCatching { UUID.fromString(offerId) }.getOrNull() ?: return false
+    val offer = session.offers.value.firstOrNull { it.id == targetUuid } ?: return false
+    val succeeded = runCatching {
+        respondAction(offer, accept)
+    }.isSuccess
+    if (succeeded) {
+        val updatedOffers = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = session.state.value,
+            offers = session.offers.value,
+            privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
+        )
+        val _ = WearCompanionPublisher.publishPendingOffers(
+            context = context,
+            snapshot = updatedOffers,
+            forceImmediate = true,
+        )
+    }
+    return succeeded
+}
+
+/**
+ * Pure, JVM-testable coordinator that routes watch [WearCommand]s to [ViewerService] /
+ * [ViewerHost] using the exact same guard and state-update paths as
+ * `LinkpointQuickSettingsTiles`.
+ */
+object WearCommandCoordinator {
+    fun execute(
+        context: Context,
+        command: WearCommand,
+        isServiceRunning: Boolean = ViewerService.isRunning,
+        hostAvailable: Boolean,
+        isSessionConnected: Boolean,
+        onToggleVoiceMute: () -> Unit,
+        readMutedAfterToggle: () -> Boolean,
+        onSetPresenceStatus: (PresenceStatus) -> Unit,
+        onTeleportHome: () -> Boolean,
+        onSendImReply: (peerId: String, message: String, peerName: String?) -> Boolean = { _, _, _ -> false },
+        onRunQuickRoutine: (routineId: String) -> Boolean = { false },
+        onStopQuickRoutine: () -> Boolean = { false },
+        onCaptureSnapshot: (countdownSeconds: Int) -> Boolean = { false },
+        onTriggerHudMacro: (macroId: String) -> Boolean = { false },
+        onRespondToOffer: (offerId: String, accept: Boolean) -> Boolean = { _, _ -> false },
+        onWearSavedOutfit: (folderId: String, replace: Boolean) -> Boolean = { _, _ -> false },
+        onForceWearSync: (Context, SessionPresenceSnapshot) -> Unit = { ctx, snap ->
+            val _ = WearPresencePublisher.publish(ctx, snap, forceImmediate = true)
+        },
+        onForceCompanionSync: (Context) -> Unit = { ctx ->
+            WearCompanionPublisher.publishAllLatest(ctx, forceImmediate = true)
+        },
+    ): WearCommandResult {
+        WearPresencePublisher.markWatchConnected()
+        val current = SessionPresenceStore.readEffective(context, isServiceRunning)
+
+        if (command is WearCommand.RequestSync) {
+            val effective = if (hostAvailable && isSessionConnected) current else SessionPresenceSnapshot.OFFLINE
+            if (!effective.connected && current.connected) {
+                val _ = SessionPresenceStore.publish(context, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
+            }
+            onForceWearSync(context, effective)
+            onForceCompanionSync(context)
+            return WearCommandResult(executed = true, publishedSnapshot = effective)
+        }
+
+        if (!hostAvailable || !isSessionConnected || !current.connected) {
+            if (current.connected) {
+                val _ = SessionPresenceStore.publish(context, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
+            }
+            onForceWearSync(context, SessionPresenceSnapshot.OFFLINE)
+            return WearCommandResult(executed = false, publishedSnapshot = SessionPresenceSnapshot.OFFLINE)
+        }
+
+        return when (command) {
+            WearCommand.ToggleVoiceMute -> {
+                val toggled = handleVoiceMuteTileClick(
+                    snapshot = current,
+                    hostAvailable = true,
+                    onToggleVoiceMute = onToggleVoiceMute,
+                )
+                if (toggled) {
+                    val updated = current.copy(voiceMuted = readMutedAfterToggle()).normalized()
+                    val _ = SessionPresenceStore.publish(context, updated, forceImmediate = true)
+                    WearCommandResult(executed = true, publishedSnapshot = updated)
+                } else {
+                    onForceWearSync(context, current)
+                    WearCommandResult(executed = false, publishedSnapshot = current)
+                }
+            }
+
+            WearCommand.ToggleAway -> {
+                val nextStatus = handleAwayTileClick(
+                    snapshot = current,
+                    hostAvailable = true,
+                    isSessionConnected = true,
+                    onSetPresenceStatus = onSetPresenceStatus,
+                )
+                if (nextStatus != null) {
+                    val updated = current.copy(presenceStatus = nextStatus).normalized()
+                    val _ = SessionPresenceStore.publish(context, updated, forceImmediate = true)
+                    WearCommandResult(executed = true, publishedSnapshot = updated)
+                } else {
+                    onForceWearSync(context, current)
+                    WearCommandResult(executed = false, publishedSnapshot = current)
+                }
+            }
+
+            is WearCommand.SetPresence -> {
+                onSetPresenceStatus(command.status)
+                val updated = current.copy(presenceStatus = command.status).normalized()
+                val _ = SessionPresenceStore.publish(context, updated, forceImmediate = true)
+                WearCommandResult(executed = true, publishedSnapshot = updated)
+            }
+
+            WearCommand.TeleportHome -> {
+                val succeeded = runCatching { onTeleportHome() }.getOrDefault(false)
+                if (succeeded) {
+                    onForceWearSync(context, current)
+                    WearCommandResult(executed = true, publishedSnapshot = current)
+                } else {
+                    val _ = SessionPresenceStore.publish(context, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
+                    onForceWearSync(context, SessionPresenceSnapshot.OFFLINE)
+                    WearCommandResult(executed = false, publishedSnapshot = SessionPresenceSnapshot.OFFLINE)
+                }
+            }
+
+            is WearCommand.SendImReply -> {
+                val succeeded = runCatching {
+                    onSendImReply(command.peerId, command.message, command.peerName)
+                }.getOrDefault(false)
+                onForceWearSync(context, current)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.RunQuickRoutine -> {
+                val succeeded = runCatching {
+                    onRunQuickRoutine(command.routineId)
+                }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            WearCommand.StopQuickRoutine -> {
+                val succeeded = runCatching { onStopQuickRoutine() }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.CaptureSnapshot -> {
+                val succeeded = runCatching {
+                    onCaptureSnapshot(command.countdownSeconds)
+                }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.TriggerHudMacro -> {
+                val succeeded = runCatching {
+                    onTriggerHudMacro(command.macroId)
+                }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.RespondToOffer -> {
+                val succeeded = runCatching {
+                    onRespondToOffer(command.offerId, command.accept)
+                }.getOrDefault(false)
+                if (succeeded) {
+                    onForceCompanionSync(context)
+                }
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.WearSavedOutfit -> {
+                val succeeded = runCatching {
+                    onWearSavedOutfit(command.folderId, command.replace)
+                }.getOrDefault(false)
+                if (succeeded) {
+                    onForceCompanionSync(context)
+                }
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+        }
+    }
+
+    fun onCompanionCapabilityChanged(
+        context: Context,
+        capabilityName: String,
+        hasConnectedWatch: Boolean,
+    ) {
+        if (capabilityName != WearPresencePublisher.WEAR_COMPANION_CAPABILITY) return
+        if (hasConnectedWatch) {
+            WearPresencePublisher.markWatchConnected(context = context, forceSync = true)
+        } else {
+            WearPresencePublisher.markWatchDisconnected()
+        }
+    }
+}
+
+/**
+ * Phone-side [WearableListenerService] receiving quick-control messages from the paired Wear OS
+ * watch and forwarding them to the active [ViewerService] / [ViewerHost].
+ */
+class LinkpointWearableListenerService : WearableListenerService() {
+    override fun onCapabilityChanged(capabilityInfo: CapabilityInfo) {
+        super.onCapabilityChanged(capabilityInfo)
+        WearCommandCoordinator.onCompanionCapabilityChanged(
+            context = this,
+            capabilityName = capabilityInfo.name,
+            hasConnectedWatch = capabilityInfo.nodes.isNotEmpty(),
+        )
+    }
+
+    override fun onMessageReceived(messageEvent: MessageEvent) {
+        super.onMessageReceived(messageEvent)
+        WearPresencePublisher.markWatchConnected()
+        val command = WearCommand.fromPathAndPayload(messageEvent.path, messageEvent.data) ?: return
+        val host = resolveViewerHost()
+        val liveConnected = host?.session?.state?.value == ConnectionState.CONNECTED
+        val _ = WearCommandCoordinator.execute(
+            context = this,
+            command = command,
+            isServiceRunning = ViewerService.isRunning,
+            hostAvailable = host != null,
+            isSessionConnected = liveConnected,
+            onToggleVoiceMute = { host?.toggleVoiceMute() },
+            readMutedAfterToggle = { host?.session?.voice?.microphoneMuted?.value ?: false },
+            onSetPresenceStatus = { status -> host?.setPresenceStatus(status) },
+            onTeleportHome = {
+                val session = host?.session
+                session != null && runCatching { session.teleportHome() }.isSuccess
+            },
+            onSendImReply = { peerId, message, peerName ->
+                val activeHost = host ?: return@execute false
+                handleWearImReply(
+                    host = activeHost,
+                    peerId = peerId,
+                    message = message,
+                    peerName = peerName,
+                )
+            },
+            onRunQuickRoutine = { routineId ->
+                val activeHost = host ?: return@execute false
+                val routine = activeHost.allRoutines.value.firstOrNull { it.id == routineId }
+                    ?: return@execute false
+                if (activeHost.quickRoutineRunner.status.value is QuickRoutineStatus.Running) {
+                    return@execute false
+                }
+                activeHost.startQuickRoutine(routine) is app.linkpoint.viewer.QuickRoutineStartResult.Started
+            },
+            onStopQuickRoutine = {
+                val activeHost = host ?: return@execute false
+                activeHost.stopQuickRoutine()
+                true
+            },
+            onCaptureSnapshot = { countdownSeconds ->
+                val activeHost = host ?: return@execute false
+                triggerRemoteSnapshotCapture(activeHost, countdownSeconds)
+                true
+            },
+            onTriggerHudMacro = { macroId ->
+                val activeHost = host ?: return@execute false
+                activeHost.triggerHudTapMacroById(macroId).succeeded
+            },
+            onRespondToOffer = { offerId, accept ->
+                val activeHost = host ?: return@execute false
+                handleWearRespondToOffer(
+                    context = applicationContext ?: this,
+                    host = activeHost,
+                    offerId = offerId,
+                    accept = accept,
+                )
+            },
+            onWearSavedOutfit = { folderId, replace ->
+                val activeHost = host ?: return@execute false
+                val targetUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return@execute false
+                triggerRemoteWearOutfit(activeHost, targetUuid, replace)
+                true
+            },
+        )
+    }
+
+    private fun triggerRemoteWearOutfit(host: ViewerHost, folderId: UUID, replace: Boolean) {
+        val appContext = applicationContext ?: this
+        val _ = host.scope.launch {
+            try {
+                val _ = host.session.wearOutfitFolderResult(folderId = folderId, replace = replace)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Safety errors are surfaced via ViewerSession notices; always resync outfits below.
+            } finally {
+                val updatedOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(
+                    connectionState = host.session.state.value,
+                    snapshot = host.session.outfitsInventorySnapshot.value,
+                )
+                val _ = WearCompanionPublisher.publishSavedOutfits(
+                    context = appContext,
+                    snapshot = updatedOutfits,
+                    forceImmediate = true,
+                )
+            }
+        }
+    }
+
+    private fun triggerRemoteSnapshotCapture(host: ViewerHost, countdownSeconds: Int) {
+        val appContext = applicationContext ?: this
+        val viewportInactiveError =
+            appContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_VIEWPORT_INACTIVE))
+        val snapshotSaveFailedError =
+            appContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_SAVE_FAILED))
+        val _ = host.scope.launch {
+            if (!host.hasActiveWorldViewport()) {
+                val _ = WearCompanionPublisher.publishCameraStatus(
+                    context = appContext,
+                    snapshot = WearCameraStatusSnapshot(
+                        state = WearCameraCaptureState.ERROR,
+                        errorMessage = viewportInactiveError,
+                    ),
+                    forceImmediate = true,
+                )
+                return@launch
+            }
+            val _ = WearCompanionPublisher.publishCameraStatus(
+                context = appContext,
+                snapshot = WearCameraStatusSnapshot(state = WearCameraCaptureState.CAPTURING),
+                forceImmediate = true,
+            )
+            try {
+                if (countdownSeconds > 0) {
+                    delay(countdownSeconds * 1_000L)
+                }
+                if (!host.hasActiveWorldViewport()) {
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = WearCameraStatusSnapshot(
+                            state = WearCameraCaptureState.ERROR,
+                            errorMessage = viewportInactiveError,
+                        ),
+                        forceImmediate = true,
+                    )
+                    return@launch
+                }
+                val bundle = host.captureFullSceneForBugReport(
+                    includeScene = false,
+                    includeSnapshot = true,
+                    resolveMissingNames = false,
+                )
+                val snap = bundle.snapshot
+                if (snap == null || snap.jpegBytes.isEmpty()) {
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = WearCameraStatusSnapshot(
+                            state = WearCameraCaptureState.ERROR,
+                            errorMessage = viewportInactiveError,
+                        ),
+                        forceImmediate = true,
+                    )
+                    return@launch
+                }
+                val savedName = SnapshotCapture.saveJpegBytesToPictures(
+                    context = appContext,
+                    jpegBytes = snap.jpegBytes,
+                )
+                if (savedName != null) {
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = WearCameraStatusSnapshot(
+                            state = WearCameraCaptureState.SAVED,
+                            fileName = savedName,
+                        ),
+                        forceImmediate = true,
+                    )
+                } else {
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = WearCameraStatusSnapshot(
+                            state = WearCameraCaptureState.ERROR,
+                            errorMessage = snapshotSaveFailedError,
+                        ),
+                        forceImmediate = true,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                val _ = WearCompanionPublisher.publishCameraStatus(
+                    context = appContext,
+                    snapshot = WearCameraStatusSnapshot(
+                        state = WearCameraCaptureState.ERROR,
+                        errorMessage = error.message ?: snapshotSaveFailedError,
+                    ),
+                    forceImmediate = true,
+                )
+            }
+        }
+    }
+
+    private fun resolveViewerHost(): ViewerHost? = ViewerHostBridge.hostOrNull(application)
+}

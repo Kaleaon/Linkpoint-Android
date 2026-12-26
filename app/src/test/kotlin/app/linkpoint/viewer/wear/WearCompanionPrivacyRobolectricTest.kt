@@ -68,10 +68,16 @@ class WearCompanionPrivacyRobolectricTest {
         val publishedRadar = MutableStateFlow<List<WearRadarSnapshot>>(emptyList())
         val publishedOffers = MutableStateFlow<List<WearOffersSnapshot>>(emptyList())
         var now = 900_000L
+        var freezeClockForThrottleWindow = false
 
         WearCompanionPublisher.resetForTesting()
         WearPresencePublisher.resetForTesting()
-        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.clockMs = {
+            if (!freezeClockForThrottleWindow) {
+                now += 60_000L
+            }
+            now
+        }
         WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
         WearPresencePublisher.markWatchConnected()
         WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
@@ -96,7 +102,8 @@ class WearCompanionPrivacyRobolectricTest {
         val sessionId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
         val lureId = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
 
-        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        // Populate session state while DISCONNECTED so transitioning to CONNECTED emits
+        // plaintext IM, radar, and offer snapshots in a single deterministic step.
         setSessionFlow(
             host.session,
             "_chat",
@@ -114,14 +121,6 @@ class WearCompanionPrivacyRobolectricTest {
                 ),
             ),
         )
-        runBlocking {
-            publishedIms.awaitState(timeoutMs = 2_000L, what = "connected IM collector settled") { list ->
-                list.lastOrNull()?.connected == true
-            }
-        }
-
-        // Advance past all throttle intervals before publishing plaintext IMs, radar, and offers.
-        now += 60_000L
         setSessionFlow(host.session, "_unreadImCounts", mapOf(sessionId to 2))
         setSessionFlow(
             host.session,
@@ -133,6 +132,10 @@ class WearCompanionPrivacyRobolectricTest {
             "_offers",
             listOf(PendingOffer.Lure(id = lureId, fromName = "Alice", text = "Teleport to Secret Island")),
         )
+
+        // Advance past all throttle intervals before transitioning to CONNECTED.
+        now += 60_000L
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
 
         runBlocking {
             publishedIms.awaitState(timeoutMs = 2_000L, what = "initial plaintext IM snapshot") { list ->
@@ -146,7 +149,9 @@ class WearCompanionPrivacyRobolectricTest {
             }
         }
 
-        // Toggle Privacy Shield ON within all throttle windows (+100ms): watch must receive empty lists immediately.
+        // Freeze the clock once initial plaintext snapshots settle, then toggle Privacy Shield ON
+        // within all throttle windows (+100ms): watch must receive empty lists immediately.
+        freezeClockForThrottleWindow = true
         now += 100L
         host.setPrivacyShieldManualEnabled(true)
 
