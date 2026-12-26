@@ -55,6 +55,7 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.chat.EmojiDictionary
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
@@ -121,6 +122,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NoticeAttachmentState
@@ -195,6 +197,7 @@ import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.MultiAvatarPoseState
+import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
@@ -1887,6 +1890,16 @@ class ViewerHost(
      */
     val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
 
+    private val _creativeToolTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open creative dialogs
+     * ([app.linkpoint.viewer.ui.CameraTextureCaptureDialog] and
+     * [app.linkpoint.viewer.ui.LocalTextureSketchpadDialog]) release expendable preview bitmaps,
+     * redo stacks, and reduce reload pressure without losing active user edits.
+     */
+    val creativeToolTrimEvent: StateFlow<MemoryTrimEvent> = _creativeToolTrimEvent.asStateFlow()
+
     private val _scriptEditorTrimEvent = MutableStateFlow(MemoryTrimEvent())
 
     /**
@@ -3359,6 +3372,8 @@ class ViewerHost(
                 session.inventory.value,
                 session.receivedItemsOrObjectsFolderId(),
             )
+            override fun objectsFolderId(): UUID? = session.inventory.value.personalSystemFolderId(6)
+                ?: session.inventory.value.rootId
             override fun canRez(): Boolean = !rlvaEnabled.value || session.rlva.canRez()
             override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
@@ -3368,6 +3383,7 @@ class ViewerHost(
             override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
             override fun takeObject(localId: Long) = session.takeObject(localId)
+            override fun discardTemporaryCopy(localId: Long) = session.deleteObject(localId)
             override suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = session.wearFolderOutfitItemsResult(folderId)
             override suspend fun tryOnFolderOutfitItemsResult(folderId: UUID, demoName: String): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
                 session.wearFolderOutfitItemsResult(folderId)
@@ -3724,6 +3740,9 @@ class ViewerHost(
 
     /** Priority-ordered chat auto-replace lists (index 0 has highest priority). */
     val chatAutoReplaceLists = MutableStateFlow(prefs.loadChatAutoReplaceLists())
+
+    /** Persisted recently used emoji shortcodes (most recent first, capped at [Prefs.MAX_RECENT_EMOJIS]). */
+    val recentEmojiShortcodes = MutableStateFlow(prefs.loadChatRecentEmojis())
 
     val incomingVoiceCallRingtoneUri = MutableStateFlow(
         normalizeNotificationToneUri(
@@ -4086,6 +4105,54 @@ class ViewerHost(
     fun setComplexityXRayEnabled(enabled: Boolean) {
         _complexityXRayEnabled.value = enabled
     }
+
+    private val _objectBudgetXRayEnabled = MutableStateFlow(false)
+
+    /** Live viewport 3D Parcel Budget X-Ray toggle showing color+numeric badges over parcel objects. */
+    val objectBudgetXRayEnabled: StateFlow<Boolean> = _objectBudgetXRayEnabled.asStateFlow()
+
+    fun setObjectBudgetXRayEnabled(enabled: Boolean) {
+        _objectBudgetXRayEnabled.value = enabled
+    }
+
+    private val _objectBudgetMetric = MutableStateFlow(ParcelBudgetMetric.LAND_IMPACT)
+
+    /** Active heatmap/ranking metric for Parcel Budget Inspector and 3D Budget X-Ray overlay. */
+    val objectBudgetMetric: StateFlow<ParcelBudgetMetric> = _objectBudgetMetric.asStateFlow()
+
+    fun setObjectBudgetMetric(metric: ParcelBudgetMetric) {
+        _objectBudgetMetric.value = metric
+    }
+
+    fun cycleObjectBudgetMetric() {
+        val entries = ParcelBudgetMetric.entries
+        val nextIndex = (entries.indexOf(_objectBudgetMetric.value) + 1) % entries.size
+        _objectBudgetMetric.value = entries[nextIndex]
+    }
+
+    private val _parcelLandResourcesReport = MutableStateFlow<LandResourcesReport?>(null)
+
+    /** Latest fetched LandResourcesReport shared between Parcel Budget Inspector and 3D X-Ray badges. */
+    val parcelLandResourcesReport: StateFlow<LandResourcesReport?> = _parcelLandResourcesReport.asStateFlow()
+
+    fun updateParcelLandResourcesReport(report: LandResourcesReport?) {
+        _parcelLandResourcesReport.value = report
+    }
+
+    private val _parcelBudgetFocusLocalId = MutableStateFlow<Long?>(null)
+
+    /** Optional object localId highlighted when opening Parcel Budget Inspector from a 3D X-Ray badge. */
+    val parcelBudgetFocusLocalId: StateFlow<Long?> = _parcelBudgetFocusLocalId.asStateFlow()
+
+    fun setParcelBudgetFocusLocalId(localId: Long?) {
+        _parcelBudgetFocusLocalId.value = localId
+    }
+
+    @Volatile
+    var residentTextureBytesProvider: ((UUID) -> Long?)? = null
+
+    /** Lock-free lookup of resident GPU texture bytes from the active renderer cache, if attached. */
+    fun residentBytesForTexture(id: UUID): Long? = residentTextureBytesProvider?.invoke(id)
 
     fun updateSelfAvatarComplexity(report: AvatarComplexityReport?) {
         _selfAvatarComplexity.value = report
@@ -8838,6 +8905,7 @@ class ViewerHost(
         voice = session.voice,
         context = app,
         hapticsEnabled = hapticFeedbackEnabled.value,
+        performUiAudio = ::playUiInteractionSound,
     )
 
     fun setVoiceHardwarePttBinding(binding: HardwarePttBinding) {
@@ -14294,6 +14362,20 @@ class ViewerHost(
         chatAutoReplaceLists.value = lists
     }
 
+    fun recordRecentEmoji(shortcode: String) {
+        val canonical = EmojiDictionary.findByShortcode(shortcode)?.shortcode ?: return
+        val updated = buildList(Prefs.MAX_RECENT_EMOJIS) {
+            add(canonical)
+            for (existing in recentEmojiShortcodes.value) {
+                if (existing != canonical && size < Prefs.MAX_RECENT_EMOJIS) {
+                    add(existing)
+                }
+            }
+        }
+        prefs.saveChatRecentEmojis(updated)
+        recentEmojiShortcodes.value = updated
+    }
+
     fun addAutoReplaceList(name: String): Boolean {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return false
@@ -17365,6 +17447,10 @@ class ViewerHost(
             sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _creativeToolTrimEvent.value = MemoryTrimEvent(
+            sequence = _creativeToolTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _scriptEditorTrimEvent.value = MemoryTrimEvent(
             sequence = _scriptEditorTrimEvent.value.sequence + 1L,
             tier = tier,
@@ -19649,15 +19735,28 @@ class ViewerHost(
         uploadBundledAssets: Boolean,
         approvedUploadFeeLinden: Int?,
         conflictResolution: StudioBuildConflictResolution,
+        targetRegionName: String? = null,
+        updateTargetRegion: Boolean = false,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val accountScope = activeAccountKey()
-        val result = offlineOutboxStore.updateStudioBuildSync(
-            accountScope = accountScope,
-            itemId = itemId,
-            uploadBundledAssets = uploadBundledAssets,
-            approvedUploadFeeLinden = approvedUploadFeeLinden,
-            conflictResolution = conflictResolution,
-        )
+        val result = if (updateTargetRegion) {
+            offlineOutboxStore.updateStudioBuildSync(
+                accountScope = accountScope,
+                itemId = itemId,
+                uploadBundledAssets = uploadBundledAssets,
+                approvedUploadFeeLinden = approvedUploadFeeLinden,
+                conflictResolution = conflictResolution,
+                targetRegionName = targetRegionName,
+            )
+        } else {
+            offlineOutboxStore.updateStudioBuildSync(
+                accountScope = accountScope,
+                itemId = itemId,
+                uploadBundledAssets = uploadBundledAssets,
+                approvedUploadFeeLinden = approvedUploadFeeLinden,
+                conflictResolution = conflictResolution,
+            )
+        }
         if (result is OfflineOutboxResult.Ok) {
             pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
         }
@@ -19780,17 +19879,14 @@ class ViewerHost(
                 return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
             }
             val currentRegion = session.region.value
-            val regionMismatch = when {
-                payload.targetRegionHandle != null ->
-                    currentRegion?.handle != payload.targetRegionHandle
-
-                !payload.targetRegionName.isNullOrBlank() ->
-                    !payload.targetRegionName.equals(currentRegion?.name, ignoreCase = true)
-
-                else -> false
-            }
-            if (regionMismatch) {
-                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH)
+            val targetMismatch = validateStudioBuildSyncTarget(
+                payload = payload,
+                currentRegionHandle = currentRegion?.handle,
+                currentRegionName = currentRegion?.name,
+                currentParcelName = session.parcel.value?.name,
+            )
+            if (targetMismatch != null) {
+                return StudioBuildSyncGatewayResult.Failed(targetMismatch)
             }
             val coordinator = StudioPlanRezCoordinator(
                 session = ViewerSessionStudioPlanAdapter(session),
@@ -19807,7 +19903,8 @@ class ViewerHost(
                 val approvedCap = payload.approvedUploadFeeLinden
                 if (quote.totalUploadPrice > 0 && (approvedCap == null || quote.totalUploadPrice > approvedCap)) {
                     return StudioBuildSyncGatewayResult.Failed(
-                        OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                        code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                        quotedUploadFeeLinden = quote.totalUploadPrice,
                     )
                 }
                 quote
@@ -20710,6 +20807,39 @@ data class HudTapMacroExecutionResult(
  * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
  */
 fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
+
+/**
+ * Validates that the current connected region and parcel match a queued
+ * [OfflineOutboxPayload.DeferredStudioBuildSync] target, returning the typed
+ * [OfflineOutboxSyncFailureCode] on mismatch or `null` when eligible to rez.
+ */
+fun validateStudioBuildSyncTarget(
+    payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+    currentRegionHandle: Long?,
+    currentRegionName: String?,
+    currentParcelName: String?,
+): OfflineOutboxSyncFailureCode? {
+    val regionMismatch = when {
+        payload.targetRegionHandle != null ->
+            currentRegionHandle != payload.targetRegionHandle
+
+        !payload.targetRegionName.isNullOrBlank() ->
+            !payload.targetRegionName.equals(currentRegionName, ignoreCase = true)
+
+        else -> false
+    }
+    if (regionMismatch) {
+        return OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH
+    }
+    val targetParcel = payload.targetParcelName?.trim()?.takeIf { it.isNotEmpty() }
+    if (targetParcel != null) {
+        val activeParcel = currentParcelName?.trim()
+        if (!targetParcel.equals(activeParcel, ignoreCase = true)) {
+            return OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH
+        }
+    }
+    return null
+}
 
 /**
  * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and

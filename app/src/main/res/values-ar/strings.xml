@@ -356,6 +356,7 @@
     <string name="core_notice_inv_rename_folder_failed">تعذرت إعادة تسمية مجلد المخزون.</string>
     <string name="core_notice_inv_rename_item_failed">تعذرت إعادة تسمية عنصر المخزون.</string>
     <string name="core_notice_inv_unpin_favorite_failed">تعذر إلغاء تثبيت المعلم المفضل.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">تعذر تطبيق أذونات المشاركة الافتراضية على عنصر المخزون الجديد.</string>
     <string name="core_notice_inventory_root_unavailable">مجلد المخزون الجذري غير متاح بعد.</string>
     <string name="core_notice_item_already_rezzing">جارٍ بالفعل إظهار %1$s.</string>
     <string name="core_notice_item_cannot_be_rezzed">لا يمكن إظهار %1$s في العالم.</string>
