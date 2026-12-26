@@ -145,6 +145,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
+import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -207,65 +210,6 @@ data class MasterAudioMuteColors(
 )
 
 /**
- * Contrast-verified foreground, icon, and border colors for a teleport milestone card.
- */
-data class MilestoneAccessibleColors(
-    val effectiveBackground: Color,
-    val itemBackground: Color,
-    val borderColor: Color,
-    val iconTint: Color,
-    val textTint: Color,
-)
-
-/**
- * TalkBack state of one teleport milestone stage, localized at the call site via [labelRes]
- * so screen-reader users hear the state in their own language instead of hardcoded English.
- */
-enum class TeleportMilestoneState(@StringRes val labelRes: Int) {
-    COMPLETED(R.string.teleport_milestone_state_completed),
-    FAILED(R.string.teleport_milestone_state_failed),
-    IN_PROGRESS(R.string.teleport_milestone_state_in_progress),
-    PENDING(R.string.teleport_milestone_state_pending),
-}
-
-/**
- * Semantic tone for non-color status badges ([ThemedStatusBadge]).
- */
-enum class StatusBadgeTone {
-    NEUTRAL,
-    PRIMARY,
-    POSITIVE,
-    WARNING,
-    ERROR,
-}
-
-/**
- * Contrast-verified colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for [ThemedStatusBadge].
- */
-data class StatusBadgeColors(
-    val effectiveBackground: Color,
-    val containerColor: Color,
-    val borderColor: Color,
-    val iconTint: Color,
-    val textTint: Color,
-)
-
-/**
- * Contrast-verified multi-role colors (`>= 4.5:1` primary, title accent, and secondary metadata
- * text; `>= 3.0:1` icon and border against both parent surface and composited fill) for
- * [ThemedStatusCard].
- */
-data class StatusCardColors(
-    val effectiveBackground: Color,
-    val containerColor: Color,
-    val borderColor: Color,
-    val iconTint: Color,
-    val primaryTextColor: Color,
-    val titleAccentColor: Color,
-    val secondaryTextColor: Color,
-)
-
-/**
  * Visual button variant for [ThemedEntityActionButton].
  */
 enum class EntityActionButtonStyle {
@@ -299,8 +243,8 @@ object AccessibleControlsDefaults {
     val FOCUSABLE_HEADER_HORIZONTAL_PADDING: Dp = 6.dp
 
     /**
-     * Default vertical inset padding inside [Modifier.linkpointFocusableHeader] so the inset focus
-     * ring frames single-line and wrapped header text without intersecting glyphs.
+     * Default vertical inset padding for a solid focus ring. Dotted rings with an additional
+     * inset use [focusableHeaderContentPadding] to reserve their full inward stroke instead.
      */
     val FOCUSABLE_HEADER_VERTICAL_PADDING: Dp = 4.dp
 
@@ -309,6 +253,23 @@ object AccessibleControlsDefaults {
         horizontal = FOCUSABLE_HEADER_HORIZONTAL_PADDING,
         vertical = FOCUSABLE_HEADER_VERTICAL_PADDING,
     )
+
+    /**
+     * The halo reaches its full stroke width plus the dotted extra inset inward from the edge
+     * (see drawInsetFocusRing). Reserve that distance on all four sides without changing the
+     * normal solid-ring padding or smaller explicit caller overrides.
+     */
+    fun focusableHeaderContentPadding(
+        focusRingStyle: FocusRingStyle,
+        extraInset: Dp,
+    ): PaddingValues {
+        val inwardClearance = DEFAULT_FOCUS_RING_WIDTH + DEFAULT_FOCUS_HALO_WIDTH * 2 +
+            if (focusRingStyle == FocusRingStyle.DOTTED) extraInset.coerceAtLeast(0.dp) else 0.dp
+        return PaddingValues(
+            horizontal = FOCUSABLE_HEADER_HORIZONTAL_PADDING.coerceAtLeast(inwardClearance),
+            vertical = FOCUSABLE_HEADER_VERTICAL_PADDING.coerceAtLeast(inwardClearance),
+        )
+    }
 
     fun formatPercent(normalizedValue: Float): String = "${(normalizedValue * 100f).roundToInt()}%"
 
@@ -2029,7 +1990,10 @@ fun Modifier.linkpointFocusableHeader(
     focusRequester: FocusRequester,
     shape: Shape? = null,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING,
+    contentPadding: PaddingValues = AccessibleControlsDefaults.focusableHeaderContentPadding(
+        focusRingStyle = LocalLinkpointLook.current.focusRingStyle,
+        extraInset = LocalLinkpointLook.current.focusRingExtraInset,
+    ),
 ): Modifier = this
     .focusRequester(focusRequester)
     .linkpointFocusable(

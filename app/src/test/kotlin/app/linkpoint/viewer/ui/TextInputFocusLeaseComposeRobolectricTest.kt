@@ -139,6 +139,54 @@ class TextInputFocusLeaseComposeRobolectricTest {
         host.worldInput.clearHeld()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun escapeInDesktopInlineChatInputReleasesFocusLeaseAndRestoresMovement() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.worldInput.worldActive = true
+        host.worldInput.viewportFocused = true
+        host.worldInput.overlayOpen = false
+
+        var inlineDraft by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides host.worldInput) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column {
+                        Box(Modifier.size(48.dp).focusable().testTag("viewport_focus_anchor"))
+                        DesktopInlineChatInput(
+                            value = inlineDraft,
+                            onValueChange = { inlineDraft = it },
+                            onSubmit = {},
+                            minWidth = 120.dp,
+                            maxWidth = 280.dp,
+                            height = 36.dp,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val inlineInput = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val _ = inlineInput.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = inlineInput.assertIsFocused()
+        assertTrue(host.worldInput.textInputFocused)
+        assertEquals(1, host.worldInput.activeTextInputFocusCount)
+        assertFalse(host.worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+
+        val _ = inlineInput.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        val _ = inlineInput.assertIsNotFocused()
+        assertFalse(host.worldInput.textInputFocused)
+        assertEquals(0, host.worldInput.activeTextInputFocusCount)
+        assertTrue(host.worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(host.worldInput.axes.value.moveForward > 0.5f)
+        host.worldInput.clearHeld()
+    }
+
     @Test
     fun unmountingFocusedModalTextFieldReleasesLeaseImmediately() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -302,7 +350,7 @@ class TextInputFocusLeaseComposeRobolectricTest {
         )
 
         // Pressing Escape clears focus, releases the textInputFocused lease, and restores Ctrl+I and WASD.
-        inlineInput.performKeyInput { pressKey(Key.Escape) }
+        val _ = inlineInput.performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
         val _ = inlineInput.assertIsNotFocused()
         assertFalse(host.worldInput.textInputFocused)
