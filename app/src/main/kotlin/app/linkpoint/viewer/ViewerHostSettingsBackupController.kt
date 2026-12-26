@@ -302,6 +302,7 @@ internal class ViewerHostSettingsBackupController(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)
+        host.reloadLslPreprocessorConfigFromPrefs()
         val reloadedLslBridgeConfig = prefs.loadLslBridgeConfig()
         host.lslBridgeConfig.value = reloadedLslBridgeConfig
         host.session.configureLslBridge(reloadedLslBridgeConfig)

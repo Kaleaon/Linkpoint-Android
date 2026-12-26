@@ -36,6 +36,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.LslFolderCommit
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -430,7 +432,7 @@ class LslScriptEditorPreprocessorRobolectricTest {
     }
 
     @Test
-    fun safGrantLifecycleReplacesReleasesAndPreservesSameFolder() {
+    fun safGrantLifecycleReleasesOnlyNewExclusiveGrantsAndPreservesSameFolder() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val folderA = "content://com.android.externalstorage.documents/tree/primary%3ALslIncludesA".toUri()
         val folderB = "content://com.android.externalstorage.documents/tree/primary%3ALslIncludesB".toUri()
@@ -455,12 +457,12 @@ class LslScriptEditorPreprocessorRobolectricTest {
             assertEquals(listOf(folderB), app.contentResolver.persistedUriPermissions.map { it.uri })
 
             // Clearing releases folder B's grant and resets the configured URI.
-            app.host.clearLslLocalIncludeFolder()
+            val _ = app.host.clearLslLocalIncludeFolder()
             assertNull(app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
             assertFalse(app.host.hasPersistedLslIncludeFolderPermission(folderB.toString()))
             assertTrue(app.contentResolver.persistedUriPermissions.isEmpty())
         } finally {
-            app.host.clearLslLocalIncludeFolder()
+            val _ = app.host.clearLslLocalIncludeFolder()
             clearAllPersistedUriPermissions(app)
         }
     }
@@ -519,7 +521,7 @@ class LslScriptEditorPreprocessorRobolectricTest {
             nextUri = null
         } finally {
             app.host.takePersistableSafUriPermission = defaultTaker
-            app.host.clearLslLocalIncludeFolder()
+            val _ = app.host.clearLslLocalIncludeFolder()
             clearAllPersistedUriPermissions(app)
         }
     }
@@ -551,7 +553,7 @@ class LslScriptEditorPreprocessorRobolectricTest {
                 .assertIsDisplayed()
                 .assertTextContains(expectedRevokedNotice)
         } finally {
-            app.host.clearLslLocalIncludeFolder()
+            val _ = app.host.clearLslLocalIncludeFolder()
             clearAllPersistedUriPermissions(app)
         }
     }
@@ -620,7 +622,90 @@ class LslScriptEditorPreprocessorRobolectricTest {
             throwOnQuery = false
             assertNull(app.host.readSafLslInclude("missing.lsl"))
         } finally {
-            app.host.clearLslLocalIncludeFolder()
+            val _ = app.host.clearLslLocalIncludeFolder()
+            clearAllPersistedUriPermissions(app)
+        }
+    }
+
+    @Test
+    fun existingAndLaterSharedSafReadGrantsAreNotRevokedByLslFolderChanges() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val legacy = "content://synthetic.saf/tree/legacy".toUri()
+        val shared = "content://synthetic.saf/tree/shared".toUri()
+        clearAllPersistedUriPermissions(app)
+        app.host.updateLslPreprocessorConfig { LslPreprocessorConfig(enabled = true) }
+        try {
+            app.contentResolver.takePersistableUriPermission(legacy, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            assertTrue(app.host.setLslLocalIncludeFolder(legacy).isSuccess)
+            assertTrue(app.host.setLslLocalIncludeFolder(shared).isSuccess)
+            assertTrue(app.host.hasPersistedLslIncludeFolderPermission(legacy.toString()))
+            // Real notification-tone grant path reuses the app-wide grant after LSL acquired it.
+            assertTrue(NotificationToneUriValidator.takePersistableReadPermission(app, shared))
+            assertTrue(app.host.clearLslLocalIncludeFolder().isSuccess)
+            assertNull(app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+            assertTrue(app.host.hasPersistedLslIncludeFolderPermission(shared.toString()))
+        } finally {
+            val _ = app.host.clearLslLocalIncludeFolder()
+            clearAllPersistedUriPermissions(app)
+        }
+    }
+
+    @Test
+    fun stalePickerAndFailedDurableFolderSaveKeepPreviousSelectionAndGrant() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val first = "content://synthetic.saf/tree/first".toUri()
+        val next = "content://synthetic.saf/tree/next".toUri()
+        val ambiguous = "content://synthetic.saf/tree/ambiguous".toUri()
+        val commit = app.host.commitLslIncludeFolderUri
+        val take = app.host.takePersistableSafUriPermission
+        clearAllPersistedUriPermissions(app)
+        app.host.updateLslPreprocessorConfig { LslPreprocessorConfig(enabled = true) }
+        try {
+            val staleVersion = app.host.captureLslFolderSelectionVersion()
+            assertTrue(app.host.setLslLocalIncludeFolder(first).isSuccess)
+            assertTrue(app.host.setLslLocalIncludeFolder(next, staleVersion, null).isFailure)
+            assertFalse(app.host.hasPersistedLslIncludeFolderPermission(next.toString()))
+            app.host.takePersistableSafUriPermission = { _, _ -> throw IllegalArgumentException("unsupported synthetic provider") }
+            assertTrue(app.host.setLslLocalIncludeFolder(next).isFailure)
+            app.host.takePersistableSafUriPermission = take
+
+            app.host.commitLslIncludeFolderUri = { LslFolderCommit.RESTORED }
+            assertTrue(app.host.setLslLocalIncludeFolder(next).isFailure)
+            assertFalse(app.host.hasPersistedLslIncludeFolderPermission(next.toString()))
+            assertTrue(app.host.clearLslLocalIncludeFolder().isFailure)
+            assertEquals(first.toString(), app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+            assertTrue(app.host.hasPersistedLslIncludeFolderPermission(first.toString()))
+
+            app.host.commitLslIncludeFolderUri = { LslFolderCommit.UNCERTAIN }
+            assertTrue(app.host.setLslLocalIncludeFolder(ambiguous).isFailure)
+            assertTrue(app.host.hasPersistedLslIncludeFolderPermission(ambiguous.toString()))
+            assertEquals(first.toString(), app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+        } finally {
+            app.host.commitLslIncludeFolderUri = commit
+            app.host.takePersistableSafUriPermission = take
+            val _ = app.host.clearLslLocalIncludeFolder()
+            clearAllPersistedUriPermissions(app)
+        }
+    }
+
+    @Test
+    fun stalePreprocessingFolderFailsClosedWithoutLeakingUriIntoDiagnostic() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val first = "content://synthetic.saf/tree/original".toUri()
+        val next = "content://synthetic.saf/tree/replacement".toUri()
+        clearAllPersistedUriPermissions(app)
+        app.host.updateLslPreprocessorConfig { LslPreprocessorConfig(enabled = true) }
+        try {
+            assertTrue(app.host.setLslLocalIncludeFolder(first).isSuccess)
+            assertTrue(app.host.setLslLocalIncludeFolder(next).isSuccess)
+            val stale = assertThrows(SecurityException::class.java) {
+                val _ = app.host.readSafLslInclude("absent.lsl", first.toString())
+            }
+            assertFalse(stale.message.orEmpty().contains(first.toString()))
+            assertFalse(stale.message.orEmpty().contains(next.toString()))
+            assertTrue(stale.message.orEmpty().contains("retry preprocessing"))
+        } finally {
+            val _ = app.host.clearLslLocalIncludeFolder()
             clearAllPersistedUriPermissions(app)
         }
     }

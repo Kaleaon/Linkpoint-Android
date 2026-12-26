@@ -317,6 +317,7 @@ import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.LslFolderCommit
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NotecardDraftStore
@@ -342,6 +343,7 @@ import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.data.RoleplayPersona
+import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
@@ -355,6 +357,8 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.commitLslLocalIncludeFolderUri
+import app.linkpoint.viewer.data.hasNotificationToneReference
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.loadLslPreprocessorConfig
@@ -1775,7 +1779,7 @@ class ViewerHost(
         },
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
-        lslLocalIncludeReader = { includeName -> readSafLslInclude(includeName) }
+        lslLocalIncludeReader = { folderUri, includeName -> readSafLslInclude(includeName, folderUri) }
     }
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -5666,57 +5670,107 @@ class ViewerHost(
     }
 
     val lslPreprocessorConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())
+    private val lslFolderSelectionLock = Any()
+    private var lslFolderSelectionVersion = 0L
+
+    fun captureLslFolderSelectionVersion(): Long = synchronized(lslFolderSelectionLock) { lslFolderSelectionVersion }
 
     fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
-    ) {
-        val next = transform(lslPreprocessorConfig.value).sanitized()
-        if (next == lslPreprocessorConfig.value) return
+    ) = synchronized(lslFolderSelectionLock) {
+        val previous = lslPreprocessorConfig.value
+        val next = transform(previous).sanitized()
+        if (next == previous) return@synchronized
         prefs.saveLslPreprocessorConfig(next)
+        if (next.localIncludeFolderUri != previous.localIncludeFolderUri) lslFolderSelectionVersion++
         lslPreprocessorConfig.value = next
+    }
+
+    /** Settings restore/reset must invalidate a pending picker, not revoke a rollback's grant. */
+    internal fun reloadLslPreprocessorConfigFromPrefs() = synchronized(lslFolderSelectionLock) {
+        lslFolderSelectionVersion++
+        lslPreprocessorConfig.value = prefs.loadLslPreprocessorConfig()
     }
 
     internal var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
         app.contentResolver.takePersistableUriPermission(uri, flags)
     }
 
-    fun setLslLocalIncludeFolder(treeUri: android.net.Uri): Result<Unit> {
-        try {
-            takePersistableSafUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (se: SecurityException) {
-            return Result.failure(se)
-        }
-        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
-        val nextUriStr = treeUri.toString()
-        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = nextUriStr) }
-        if (previousUriStr != null && previousUriStr != nextUriStr) {
-            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
-            if (previousUri != null && previousUri != treeUri) {
-                val _ = runCatching {
-                    app.contentResolver.releasePersistableUriPermission(
-                        previousUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-            }
-        }
-        return Result.success(Unit)
+    internal var commitLslIncludeFolderUri: (String?) -> LslFolderCommit = prefs::commitLslLocalIncludeFolderUri
+
+    private fun persistedSafGrant(uri: android.net.Uri): SafReadGrantOwnership.Grant? = app.contentResolver.persistedUriPermissions.firstOrNull { it.uri == uri }?.let {
+        SafReadGrantOwnership.Grant(it.isReadPermission, it.isWritePermission, it.persistedTime)
     }
 
-    fun clearLslLocalIncludeFolder() {
-        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
-        if (previousUriStr != null) {
-            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
-            if (previousUri != null) {
-                val _ = runCatching {
-                    app.contentResolver.releasePersistableUriPermission(
-                        previousUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-            }
+    private fun releaseExclusiveLslReadGrant(uriString: String) {
+        val uri = uriString.toUri()
+        val _ = runCatching {
+            SafReadGrantOwnership.process.releaseLslIfExclusive(
+                uri = uriString,
+                inspect = { persistedSafGrant(uri) },
+                isShared = { prefs.hasNotificationToneReference(uriString) },
+                releaseRead = { app.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) },
+            )
         }
-        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
+    }
+
+    fun setLslLocalIncludeFolder(
+        treeUri: android.net.Uri,
+        expectedSelectionVersion: Long = captureLslFolderSelectionVersion(),
+        expectedFolderUri: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
+    ): Result<Unit> = synchronized(lslFolderSelectionLock) {
+        if (expectedSelectionVersion != lslFolderSelectionVersion || expectedFolderUri != lslPreprocessorConfig.value.localIncludeFolderUri) {
+            return@synchronized Result.failure(IllegalStateException("Local include folder selection changed; choose again"))
+        }
+        if (treeUri.scheme != "content" || !android.provider.DocumentsContract.isTreeUri(treeUri)) {
+            return@synchronized Result.failure(IllegalArgumentException("Local include folder requires a document tree"))
+        }
+        val previous = lslPreprocessorConfig.value
+        val previousUriStr = previous.localIncludeFolderUri
+        val nextUriStr = treeUri.toString()
+        val acquisition = try {
+            SafReadGrantOwnership.process.ensureLslReadGrant(
+                uri = nextUriStr,
+                inspect = { persistedSafGrant(treeUri) },
+                takeRead = { takePersistableSafUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) },
+            )
+        } catch (_: SecurityException) {
+            SafReadGrantOwnership.Acquisition.MISSING
+        } catch (_: IllegalArgumentException) {
+            SafReadGrantOwnership.Acquisition.MISSING
+        }
+        if (acquisition == SafReadGrantOwnership.Acquisition.MISSING) {
+            return@synchronized Result.failure(SecurityException("Could not persist read access to the selected local include folder"))
+        }
+        if (previousUriStr != nextUriStr) {
+            val commit = commitLslIncludeFolderUri(nextUriStr)
+            if (commit != LslFolderCommit.SAVED) {
+                // Release the attempted grant only when the prior setting is durably restored.
+                // If storage failed twice, either URI might survive restart: preserve both grants.
+                if (commit == LslFolderCommit.RESTORED && acquisition == SafReadGrantOwnership.Acquisition.NEW_EXCLUSIVE) {
+                    releaseExclusiveLslReadGrant(nextUriStr)
+                }
+                return@synchronized Result.failure(IllegalStateException("Could not save the local include folder setting"))
+            }
+            lslPreprocessorConfig.value = previous.copy(localIncludeFolderUri = nextUriStr)
+            previousUriStr?.let(::releaseExclusiveLslReadGrant)
+        }
+        lslFolderSelectionVersion++
+        Result.success(Unit)
+    }
+
+    fun clearLslLocalIncludeFolder(): Result<Unit> = synchronized(lslFolderSelectionLock) {
+        val previous = lslPreprocessorConfig.value
+        val previousUriStr = previous.localIncludeFolderUri
+        if (previousUriStr != null) {
+            if (commitLslIncludeFolderUri(null) != LslFolderCommit.SAVED) {
+                return@synchronized Result.failure(IllegalStateException("Could not clear the local include folder setting"))
+            }
+            lslPreprocessorConfig.value = previous.copy(localIncludeFolderUri = null)
+            releaseExclusiveLslReadGrant(previousUriStr)
+        }
+        lslFolderSelectionVersion++
+        Result.success(Unit)
     }
 
     fun hasPersistedLslIncludeFolderPermission(
@@ -5724,19 +5778,27 @@ class ViewerHost(
     ): Boolean {
         val cleanUri = uriString?.takeIf(String::isNotBlank) ?: return false
         val treeUri = runCatching { cleanUri.toUri() }.getOrNull() ?: return false
-        return app.contentResolver.persistedUriPermissions.any { permission ->
-            permission.uri == treeUri && permission.isReadPermission
-        }
+        return runCatching { persistedSafGrant(treeUri)?.readable == true }.getOrDefault(false)
     }
 
-    internal fun readSafLslInclude(includeName: String): String? {
-        val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
+    internal fun readSafLslInclude(
+        includeName: String,
+        expectedFolderUri: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
+    ): String? {
+        val selectionVersion = captureLslFolderSelectionVersion()
+        fun checkCurrentFolder() {
+            if (selectionVersion != captureLslFolderSelectionVersion() || expectedFolderUri != lslPreprocessorConfig.value.localIncludeFolderUri) {
+                throw SecurityException("Local #include folder changed; retry preprocessing")
+            }
+        }
+        checkCurrentFolder()
+        val treeUriStr = expectedFolderUri?.takeIf(String::isNotBlank) ?: return null
         val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
         val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
         if (segments.isEmpty()) return null
         val cr = app.contentResolver
         if (!hasPersistedLslIncludeFolderPermission(treeUriStr)) {
-            throw SecurityException("Persisted read permission missing or revoked for local #include folder: $treeUriStr")
+            throw SecurityException("Read access to the local #include folder is missing or revoked; choose the folder again or clear it")
         }
         var currentDocId = runCatching {
             android.provider.DocumentsContract.getTreeDocumentId(treeUri)
@@ -5784,24 +5846,27 @@ class ViewerHost(
                         }
                     }
                 }
-            } catch (se: SecurityException) {
-                throw se
+            } catch (_: SecurityException) {
+                throw SecurityException("Read access to the local #include folder is missing or revoked; choose the folder again or clear it")
             } catch (_: Exception) {
                 // Non-security query errors fall through to return null.
             }
+            checkCurrentFolder()
             currentDocId = matchedDocId ?: return null
         }
 
         val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
-        return try {
+        val contents = try {
             cr.openInputStream(docUri)?.use { stream ->
                 stream.bufferedReader(Charsets.UTF_8).readText()
             }
-        } catch (se: SecurityException) {
-            throw se
+        } catch (_: SecurityException) {
+            throw SecurityException("Read access to the local #include folder is missing or revoked; choose the folder again or clear it")
         } catch (_: Exception) {
             null
         }
+        checkCurrentFolder()
+        return contents
     }
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */

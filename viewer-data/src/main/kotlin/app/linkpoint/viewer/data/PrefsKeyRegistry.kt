@@ -704,6 +704,36 @@ fun Prefs.loadLslPreprocessorConfig(): LslPreprocessorConfig = LslPreprocessorCo
     localIncludeFolderUri = sp.getString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, null),
 ).sanitized()
 
+enum class LslFolderCommit { SAVED, RESTORED, UNCERTAIN }
+
+/**
+ * Local folder selection must be durable before an old app-wide URI grant can be released.
+ * A failed commit also updates SharedPreferences' in-memory map, so restore the prior entry.
+ */
+fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
+    val key = Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI
+    val previous = sp.getString(key, null)
+    val committed = runCatching {
+        sp.edit().putString(key, uri.orEmpty()).commit()
+    }.getOrDefault(false)
+    if (committed) return LslFolderCommit.SAVED
+    val restored = runCatching {
+        val editor = sp.edit()
+        if (previous == null) {
+            val _ = editor.remove(key)
+        } else {
+            val _ = editor.putString(key, previous)
+        }
+        editor.commit()
+    }.getOrDefault(false)
+    return if (restored) LslFolderCommit.RESTORED else LslFolderCommit.UNCERTAIN
+}
+
+/** Other persisted consumers may reference the same content URI (including restored settings). */
+fun Prefs.hasNotificationToneReference(uri: String): Boolean = sp.all.any { (key, value) ->
+    key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) && value is String && Prefs.normalizeNotificationToneUri(value) == uri
+}
+
 fun Prefs.saveLslPreprocessorConfig(config: LslPreprocessorConfig) {
     val clean = config.sanitized()
     sp.edit {
