@@ -1144,7 +1144,6 @@ class OfflineOutboxStore internal constructor(
         if (ciphertext.isEmpty()) return OfflineOutboxLoadResult.Ok(emptyList())
         val plaintext = when (val res = decryptBytesWithRecovery(ciphertext)) {
             is DecryptResult.Ok -> res.plaintext
-
             DecryptResult.Failed -> return OfflineOutboxLoadResult.EncryptionUnavailable
         }
         val decoded = runCatching {
@@ -1174,7 +1173,6 @@ class OfflineOutboxStore internal constructor(
         if (ciphertext.isEmpty()) return emptyList()
         val plaintext = when (val res = decryptBytesWithRecovery(ciphertext)) {
             is DecryptResult.Ok -> res.plaintext
-
             DecryptResult.Failed -> return null
         }
         return runCatching {
