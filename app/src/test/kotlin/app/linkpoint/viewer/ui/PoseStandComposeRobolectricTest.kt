@@ -495,6 +495,7 @@ class PoseStandComposeRobolectricTest {
         useUnmergedTree: Boolean = false,
     ): Bitmap {
         composeRule.waitForIdle()
+        // Callers can pass useUnmergedTree = true for nodes nested inside merged semantics (e.g. status dots).
         val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmergedTree).fetchSemanticsNode().boundsInRoot
         val fullBitmap = createBitmap(
             width = rootView.width.coerceAtLeast(1),
