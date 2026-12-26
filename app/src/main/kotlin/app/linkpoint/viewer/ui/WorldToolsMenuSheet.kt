@@ -16,14 +16,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
@@ -349,7 +346,7 @@ internal fun WorldToolsMenuSheetContent(
             val cameraPhotoChips = listOf(
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_photo),
-                    icon = Icons.Filled.CameraAlt,
+                    icon = LinkpointIcons.Media.CameraSnapshot,
                     selected = false,
                     onClick = { onSelectTool(ActiveWorldTool.PHOTOTOOLS) },
                     modifier = Modifier.testTag("world_phototools_chip"),
@@ -452,14 +449,14 @@ internal fun WorldToolsMenuSheetContent(
             val navigationWorldChips = listOf(
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_places),
-                    icon = Icons.Filled.Place,
+                    icon = LinkpointIcons.World.LocationPlace,
                     selected = activeTool == ActiveWorldTool.PLACES,
                     onClick = { onSelectTool(ActiveWorldTool.PLACES) },
                     modifier = Modifier.testTag("world_places_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_world_map),
-                    icon = Icons.Filled.Public,
+                    icon = LinkpointIcons.World.PublicGlobe,
                     selected = false,
                     onClick = onOpenWorldMap,
                     modifier = Modifier.testTag("world_map_chip"),

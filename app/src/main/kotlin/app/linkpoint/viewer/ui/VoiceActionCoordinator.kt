@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,7 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -302,7 +301,7 @@ internal fun VoiceLiveCaptionsMixerSection(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_clear_action),
-                    icon = Icons.Filled.DeleteSweep,
+                    icon = LinkpointIcons.Action.ClearList,
                     onClick = { pendingClearConfirmation = true },
                     modifier = Modifier.testTag("voice_mixer_captions_clear_button"),
                 )
@@ -461,7 +460,7 @@ private fun VoiceCaptionModelDownloadBanner(
     val dstName = SupportedTranslationLanguages.displayNameFor(prompt.targetLanguage)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
         shape = MaterialTheme.shapes.small,
         borderColor = cs.outlineVariant,
         modifier = modifier

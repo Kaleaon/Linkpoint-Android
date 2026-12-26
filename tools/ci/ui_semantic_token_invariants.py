@@ -795,6 +795,7 @@ _NON_SCROLLABLE_MODAL_CALL_START_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(ThemedDialog|ThemedBottomSheet)\s*\("
 )
 _SCROLLABLE_BODY_FALSE_ARG_RE = re.compile(r"\bscrollableBody\s*=\s*false\b")
+_PINNED_MODAL_FOOTER_SLOT_ARG_RE = re.compile(r"\b(confirmButton|dismissButton|footer)\s*=")
 _MODAL_SCROLLABLE_CONTAINER_CALL_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(Column|LazyColumn|LazyVerticalGrid|LazyVerticalStaggeredGrid)\s*\("
 )
@@ -2191,7 +2192,7 @@ def find_themed_button_on_container_low_alpha_text_violations(source: str, displ
     return violations
 
 
-def _has_top_level_scrollable_body_false(args_text: str) -> bool:
+def _extract_top_level_call_args(args_text: str) -> str:
     paren_depth = 0
     brace_depth = 0
     out: list[str] = []
@@ -2210,7 +2211,139 @@ def _has_top_level_scrollable_body_false(args_text: str) -> bool:
             out.append(" ")
         else:
             out.append(ch if paren_depth == 0 and brace_depth == 0 else " ")
-    return _SCROLLABLE_BODY_FALSE_ARG_RE.search("".join(out)) is not None
+    return "".join(out)
+
+
+def _has_top_level_scrollable_body_false(args_text: str) -> bool:
+    return _SCROLLABLE_BODY_FALSE_ARG_RE.search(_extract_top_level_call_args(args_text)) is not None
+
+
+def _has_top_level_pinned_footer_slot(args_text: str) -> bool:
+    return _PINNED_MODAL_FOOTER_SLOT_ARG_RE.search(_extract_top_level_call_args(args_text)) is not None
+
+
+def _find_last_top_level_composable_call(
+    block_text: str,
+) -> tuple[str, int, int, str] | None:
+    """Return (name, start_offset, lambda_body_start_offset, lambda_body) for the last top-level call."""
+    i = 0
+    n = len(block_text)
+    paren_depth = 0
+    brace_depth = 0
+    last_call: tuple[str, int, int, str] | None = None
+    while i < n:
+        ch = block_text[i]
+        if ch == "(":
+            paren_depth += 1
+            i += 1
+        elif ch == ")":
+            if paren_depth > 0:
+                paren_depth -= 1
+            i += 1
+        elif ch == "{":
+            brace_depth += 1
+            i += 1
+        elif ch == "}":
+            if brace_depth > 0:
+                brace_depth -= 1
+            i += 1
+        elif (
+            paren_depth == 0
+            and brace_depth == 0
+            and ch.isupper()
+            and (i == 0 or (not block_text[i - 1].isalnum() and block_text[i - 1] not in ("_", ".")))
+        ):
+            ident_end = i + 1
+            while ident_end < n and (block_text[ident_end].isalnum() or block_text[ident_end] == "_"):
+                ident_end += 1
+            name = block_text[i:ident_end]
+            after_ident = ident_end
+            while after_ident < n and block_text[after_ident].isspace():
+                after_ident += 1
+            if after_ident < n and block_text[after_ident] in ("(", "{"):
+                cursor = after_ident
+                if block_text[cursor] == "(":
+                    close_paren = _find_matching_delimiter(block_text, cursor, "(", ")")
+                    if close_paren > cursor:
+                        cursor = close_paren + 1
+                        while cursor < n and block_text[cursor].isspace():
+                            cursor += 1
+                    else:
+                        i = ident_end
+                        continue
+                if cursor < n and block_text[cursor] == "{":
+                    close_brace = _find_matching_delimiter(block_text, cursor, "{", "}")
+                    if close_brace > cursor:
+                        last_call = (
+                            name,
+                            i,
+                            cursor + 1,
+                            block_text[cursor + 1 : close_brace],
+                        )
+                        i = close_brace + 1
+                        continue
+                last_call = None
+                i = cursor
+                continue
+            i += 1
+        else:
+            i += 1
+    return last_call
+
+
+def find_trailing_inline_action_row_in_non_scrollable_modal_violations(
+    source: str, display_path: str
+) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "scrollableBody" not in masked:
+        return []
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    n = len(masked)
+    for modal_m in _NON_SCROLLABLE_MODAL_CALL_START_RE.finditer(masked):
+        modal_name = modal_m.group(1)
+        open_paren = modal_m.end() - 1
+        close_paren = _find_matching_delimiter(masked, open_paren, "(", ")")
+        if close_paren <= open_paren:
+            continue
+        args_text = masked[open_paren + 1 : close_paren]
+        if not _has_top_level_scrollable_body_false(args_text) or _has_top_level_pinned_footer_slot(args_text):
+            continue
+        after_paren = close_paren + 1
+        while after_paren < n and masked[after_paren].isspace():
+            after_paren += 1
+        if after_paren >= n or masked[after_paren] != "{":
+            continue
+        close_body = _find_matching_delimiter(masked, after_paren, "{", "}")
+        if close_body <= after_paren:
+            continue
+        body_start_offset = after_paren + 1
+        body_text = masked[body_start_offset:close_body]
+        top_level_trailing = _find_last_top_level_composable_call(body_text)
+        candidate: tuple[int, tuple[str, int, int, str]] | None = None
+        if top_level_trailing is not None:
+            t_name, _t_start, t_lambda_start, t_lambda_body = top_level_trailing
+            if t_name in ("Row", "ThemedFlowActionRow"):
+                candidate = (body_start_offset, top_level_trailing)
+            elif t_name == "Column":
+                inner = _find_last_top_level_composable_call(t_lambda_body)
+                if inner is not None:
+                    candidate = (body_start_offset + t_lambda_start, inner)
+        if candidate is not None:
+            base_offset, (trailing_name, trailing_start, _trailing_lambda_start, trailing_lambda_body) = candidate
+            if (
+                trailing_name in ("Row", "ThemedFlowActionRow")
+                and _THEMED_BUTTON_CALL_RE.search(trailing_lambda_body) is not None
+            ):
+                line_idx = _line_index_for_offset(line_starts, base_offset + trailing_start)
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: trailing inline {trailing_name} action row "
+                    f"containing ThemedButton inside {modal_name}(scrollableBody = false) "
+                    "without pinned confirmButton/dismissButton/footer slot"
+                )
+    return violations
 
 
 def _has_trailing_sibling_composable_in_same_block(body_text: str, after_container_end: int) -> bool:
@@ -2602,6 +2735,9 @@ def check_ui_semantic_token_invariants(
         # Unweighted heightIn(max = ...) scrollable container before trailing siblings in non-scrollable modals
         violations.extend(
             find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations(source, display)
+        )
+        violations.extend(
+            find_trailing_inline_action_row_in_non_scrollable_modal_violations(source, display)
         )
 
         # Fixed .chunked(2) grid

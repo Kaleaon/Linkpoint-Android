@@ -1075,6 +1075,7 @@ internal class BenchmarkWorkloadServer(
         }
 
         // 2. Standalone root prims.
+        val fallbackDynamicTargets = ArrayList<DynamicMotionTarget>()
         for (idx in 0 until tierSpec.standaloneRootPrimCount) {
             if (generation != scenarioGeneration.get()) return
             val texId = region.primTextureIds[idx % region.primTextureIds.size]
@@ -1094,11 +1095,12 @@ internal class BenchmarkWorkloadServer(
             } else {
                 FaceAppearance.NULL_ID
             }
+            val primLocalId = localIdBase + 300L + idx
             send(
                 Outgoing(
                     Msg.ObjectUpdate,
                     encodeFullObjectUpdate(
-                        localId = localIdBase + 300L + idx,
+                        localId = primLocalId,
                         fullId = regionUuid(0x12340000L, region.index, idx + 1),
                         pcode = PCode.PRIM,
                         position = Vec3(x, y, z),
@@ -1112,6 +1114,7 @@ internal class BenchmarkWorkloadServer(
                 ),
                 target,
             )
+            recordFallbackTerseTarget(fallbackDynamicTargets, primLocalId, Vec3(x, y, z), idx)
         }
 
         // 3. Standalone root sculpts.
@@ -1226,6 +1229,8 @@ internal class BenchmarkWorkloadServer(
                         phaseOffset = idx.toDouble() * 0.7,
                     ),
                 )
+            } else {
+                recordFallbackTerseTarget(fallbackDynamicTargets, localId, Vec3(x, y, 26f), idx)
             }
         }
 
@@ -1383,17 +1388,9 @@ internal class BenchmarkWorkloadServer(
         )
         val _ = avatarAnimationPacketCount.incrementAndGet()
 
-        if (tierSpec.terseUpdateIntervalMs > 0L && dynamicTargets.isNotEmpty()) {
-            streamPeriodicTerseUpdates(region, generation, target, dynamicTargets)
-        }
+        val terseTargets = resolveTerseMotionTargets(tierSpec.terseUpdateIntervalMs, dynamicTargets, fallbackDynamicTargets)
+        if (terseTargets.isNotEmpty()) streamPeriodicTerseUpdates(region, generation, target, terseTargets)
     }
-
-    private data class DynamicMotionTarget(
-        val localId: Long,
-        val basePosition: Vec3,
-        val isAvatar: Boolean,
-        val phaseOffset: Double,
-    )
 
     private fun streamPeriodicTerseUpdates(
         region: WorkloadRegion,

@@ -66,7 +66,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -303,7 +303,7 @@ fun AltMonitorSheetContent(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
                             containerColor = if (isSelected) {
-                                cs.subtleContainerTint(ContainerTone.PRIMARY)
+                                cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                             } else {
                                 cs.surfaceContainer
                             },
@@ -812,7 +812,7 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.large,
-        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
         border = look.borderStroke(color = cs.secondary),
         modifier = Modifier
             .fillMaxWidth()
@@ -829,7 +829,7 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
-                    .background(cs.subtleContainerTint(ContainerTone.SECONDARY)),
+                    .background(cs.themedSubtleContainerTint(ContainerTone.SECONDARY)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -901,7 +901,7 @@ private fun InventoryOfferInboxCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
-                    .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
+                    .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1053,7 +1053,7 @@ private fun InstantMessageInboxCard(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.large,
         containerColor = when {
-            item.isOutgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+            item.isOutgoing -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
             isSelectedReplyTarget -> cs.surfaceContainerHigh
             else -> cs.surfaceContainer
         },
@@ -1079,7 +1079,7 @@ private fun InstantMessageInboxCard(
                     .clip(LocalLinkpointLook.current.badgeShape)
                     .background(
                         if (item.isOutgoing) {
-                            cs.subtleContainerTint(ContainerTone.PRIMARY)
+                            cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                         } else {
                             cs.surfaceContainerHigh
                         },

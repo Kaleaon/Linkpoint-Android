@@ -855,6 +855,12 @@
     <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
     <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
     <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
+    <string name="settings_chat_behavior_panel_title">チャット動作と入力</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">自動置換</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">頭上チャット吹き出し</string>
+    <string name="settings_chat_behavior_subtitle_default">入力表示・吹き出しオフ</string>
+    <string name="settings_chat_behavior_subtitle_dictation">音声入力の自動送信</string>
+    <string name="settings_chat_behavior_subtitle_typing">入力インジケーター</string>
     <string name="settings_chat_play_typing_animation_summary_off">オフ — ローカルチャット入力中もアバターは現在のポーズを維持します</string>
     <string name="settings_chat_play_typing_animation_summary_on">オン — ローカルチャット入力中にアバターのタイピングアニメーションを再生します</string>
     <string name="settings_chat_play_typing_animation_title">タイピングアニメーションを再生</string>
@@ -1102,6 +1108,8 @@
     <plurals name="settings_diagnostics_subtitle_auto_capture_on">
         <item quantity="other">%1$d 件記録済み · 自動キャプチャ有効</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">表示とアクセシビリティ</string>
+    <string name="settings_display_accessibility_subtitle_default">標準密度 · 標準テキスト</string>
     <string name="settings_enable_rlva_title">RLVa (RestrainedLove API) を有効化</string>
     <string name="settings_estate_admin_add_btn">+ 追加</string>
     <string name="settings_estate_admin_confirm_ban_action">エステート追放</string>
@@ -2459,10 +2467,12 @@
     <string name="settings_search_keywords_backup_restore_reset">バックアップ 復元 リセット 初期化 エクスポート インポート 既定 ストレージ</string>
     <string name="settings_search_keywords_brand_header">概要 バージョン チャネル パレット レイアウト アプリ情報</string>
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
+    <string name="settings_search_keywords_chat_behavior">チャット 動作 入力 音声入力 タイピング アニメーション インジケーター 吹き出し 頭上 自動置換 コマンド ポーズ ooc</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
     <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
-    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター</string>
+    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
+    <string name="settings_search_keywords_display_accessibility">表示 アクセシビリティ 密度 コンパクト 大きな文字 フローティング デスクトップ 視差効果 動きを減らす 文字サイズ</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore アカウント メール</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス</string>

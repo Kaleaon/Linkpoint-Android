@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1269,7 +1266,7 @@ internal fun InventoryPickerBrowserContent(
                             .testTag("${testTagPrefix}_search_clear"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
                         )
                     }
@@ -1572,7 +1569,7 @@ internal fun InventoryPickerBrowserContent(
 internal fun sharePickerIconForAssetType(assetType: Int): ImageVector = when (assetType) {
     InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
     InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
-    InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+    InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
     InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
     else -> LinkpointIcons.Inventory.Object
 }

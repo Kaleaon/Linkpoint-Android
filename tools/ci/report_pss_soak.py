@@ -40,6 +40,9 @@ DEFAULT_HARD_THRESHOLD_PCT = 50.0
 SCHEMA_VERSION = 1
 DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
 DEFAULT_GPU_MODE = "swiftshader_indirect"
+HARDWARE_SOAK_CLASSIFICATION = "hardware_soak"
+EMULATOR_FUNCTIONAL_CLASSIFICATION = "emulator_functional"
+EMULATOR_SHORTCUT_VIEWPORT_PX = 512
 REPORT_GLOB_PATTERNS: tuple[str, ...] = (
     "multi-teleport-pss-soak-report-*.json",
 )
@@ -210,12 +213,39 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
         for stage in REQUIRED_TRIM_STAGES
     )
 
+    soak_classification_raw = payload.get("soakClassification")
+    soak_classification = (
+        soak_classification_raw.strip()
+        if isinstance(soak_classification_raw, str) and soak_classification_raw.strip()
+        else None
+    )
+    used_sw_raw = payload.get("usedSoftwareGlFallback")
+    used_sw_fallback: bool | None = used_sw_raw if isinstance(used_sw_raw, bool) else None
+    any_trim_sw_fallback = any(
+        isinstance(entry, dict) and entry.get("usedSoftwareGlFallback") is True
+        for entry in trim_evals_raw
+    )
+    if any_trim_sw_fallback:
+        used_sw_fallback = True
+    vp_w_raw = payload.get("viewportWidthPx")
+    vp_h_raw = payload.get("viewportHeightPx")
+    viewport_width_px = (
+        vp_w_raw if isinstance(vp_w_raw, int) and not isinstance(vp_w_raw, bool) else None
+    )
+    viewport_height_px = (
+        vp_h_raw if isinstance(vp_h_raw, int) and not isinstance(vp_h_raw, bool) else None
+    )
+
     return {
         "reportKey": f"{suite_name}::{backend}",
         "file": path,
         "suiteName": suite_name,
         "backend": backend,
         "regionCount": int(payload.get("regionCount") or 0),
+        "soakClassification": soak_classification,
+        "usedSoftwareGlFallback": used_sw_fallback,
+        "viewportWidthPx": viewport_width_px,
+        "viewportHeightPx": viewport_height_px,
         "passed": overall_passed,
         "plateauPassed": plateau_passed,
         "plateauViolations": plateau_violations,
@@ -472,6 +502,64 @@ def compute_regression_pct(actual: float, baseline: float, direction: str) -> fl
     return ((actual - baseline) / abs(baseline)) * 100.0
 
 
+def validate_hardware_soak_fidelity(report: dict[str, Any]) -> list[dict[str, str]]:
+    """Validate that a PSS soak report meets physical hardware soak fidelity requirements."""
+    failures: list[dict[str, str]] = []
+    report_key = report["reportKey"]
+    soak_classification = report.get("soakClassification")
+    if soak_classification != HARDWARE_SOAK_CLASSIFICATION:
+        failures.append({
+            "key": report_key,
+            "kind": "hardware_soak_fidelity",
+            "message": (
+                f"Hardware soak required for {report_key}: expected soakClassification="
+                f"{HARDWARE_SOAK_CLASSIFICATION!r}, got {soak_classification!r}."
+            ),
+        })
+
+    used_sw_fallback = report.get("usedSoftwareGlFallback")
+    if used_sw_fallback is not False:
+        failures.append({
+            "key": report_key,
+            "kind": "hardware_soak_fidelity",
+            "message": (
+                f"Hardware soak required for {report_key}: expected usedSoftwareGlFallback=false, "
+                f"got {used_sw_fallback!r}."
+            ),
+        })
+
+    vp_w = report.get("viewportWidthPx")
+    vp_h = report.get("viewportHeightPx")
+    if (
+        not isinstance(vp_w, int)
+        or isinstance(vp_w, bool)
+        or not isinstance(vp_h, int)
+        or isinstance(vp_h, bool)
+        or vp_w <= 0
+        or vp_h <= 0
+    ):
+        failures.append({
+            "key": report_key,
+            "kind": "hardware_soak_fidelity",
+            "message": (
+                f"Hardware soak required for {report_key}: missing or non-positive viewport dimensions "
+                f"(viewportWidthPx={vp_w!r}, viewportHeightPx={vp_h!r})."
+            ),
+        })
+    elif vp_w <= EMULATOR_SHORTCUT_VIEWPORT_PX and vp_h <= EMULATOR_SHORTCUT_VIEWPORT_PX:
+        failures.append({
+            "key": report_key,
+            "kind": "hardware_soak_fidelity",
+            "message": (
+                f"Hardware soak required for {report_key}: viewport {vp_w}x{vp_h} indicates a "
+                f"{EMULATOR_SHORTCUT_VIEWPORT_PX}x{EMULATOR_SHORTCUT_VIEWPORT_PX} shortcut surface "
+                "instead of a full-viewport MATCH_PARENT physical surface."
+            ),
+        })
+
+    return failures
+
+
 def compare_against_baseline(
     reports: dict[str, dict[str, Any]],
     baseline: dict[str, Any] | None,
@@ -479,6 +567,7 @@ def compare_against_baseline(
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
     fail_on_new: bool = False,
+    require_hardware_soak: bool = False,
 ) -> dict[str, Any]:
     """Compare measured soak metrics per backend against a baseline with soft and hard thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -564,6 +653,8 @@ def compare_against_baseline(
     for report_id in sorted(reports.keys()):
         report = reports[report_id]
         backend = report["backend"]
+        if require_hardware_soak:
+            failures.extend(validate_hardware_soak_fidelity(report))
         if not report.get("passed", False):
             reasons = "; ".join(report.get("failureReasons") or ["soak evaluation passed=false"])
             failures.append({
@@ -1210,6 +1301,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--require-hardware-soak",
+        action="store_true",
+        help=(
+            "Require every PSS soak report to have soakClassification='hardware_soak', "
+            "usedSoftwareGlFallback=false, and full-viewport (non-512x512) dimensions."
+        ),
+    )
+    ap.add_argument(
         "--step-outcome",
         default="",
         help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
@@ -1272,12 +1371,17 @@ def main(argv: list[str] | None = None) -> int:
         soft_threshold_pct=args.soft_threshold_pct,
         hard_threshold_pct=args.hard_threshold_pct,
         fail_on_new=args.fail_on_new,
+        require_hardware_soak=args.require_hardware_soak,
     )
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
     upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+    has_hardware_fidelity_failures = any(
+        item.get("kind") == "hardware_soak_fidelity" for item in comparison["failures"]
+    )
 
-    if args.write_baseline and reports and not upstream_failed:
+    wrote_baseline = False
+    if args.write_baseline and reports and not upstream_failed and not has_hardware_fidelity_failures:
         out_doc = build_baseline_document(
             reports,
             existing_baseline=baseline_data,
@@ -1296,6 +1400,7 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.write_baseline, "w", encoding="utf-8") as fh:
             json.dump(out_doc, fh, indent=2, sort_keys=False)
             fh.write("\n")
+        wrote_baseline = True
 
     breach_warnings: list[dict[str, str]] = []
     if args.allow_ceiling_breach_candidate:
@@ -1333,7 +1438,7 @@ def main(argv: list[str] | None = None) -> int:
         file_count,
         title=args.title,
         baseline_path=args.baseline,
-        write_baseline_path="" if upstream_failed else args.write_baseline,
+        write_baseline_path=args.write_baseline if wrote_baseline else "",
         step_outcome=normalized_step_outcome,
         breach_warnings=breach_warnings,
         blocking_failures=blocking_failures if args.allow_ceiling_breach_candidate else None,
