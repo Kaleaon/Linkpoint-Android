@@ -951,8 +951,9 @@ class IncomingCallRingtoneAndRoutingTest {
                     silencedCallId = snap.silencedCallId,
                     audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
                 )
-                if (mode == IncomingCallAlertMode.FOREGROUND_RINGTONE && snap.incoming != null) {
-                    ringtoneController.start(snap.incoming.callId)
+                val incoming = snap.incoming
+                if (mode == IncomingCallAlertMode.FOREGROUND_RINGTONE && incoming != null) {
+                    ringtoneController.start(incoming.callId)
                 } else {
                     ringtoneController.stop()
                 }
