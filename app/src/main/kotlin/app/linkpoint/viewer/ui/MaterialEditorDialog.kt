@@ -560,11 +560,12 @@ internal fun MaterialEditorContent(
     saving: Boolean,
     saveError: String?,
     textureNames: Map<UUID, String>,
-    textInputModifier: Modifier = Modifier,
     onBrowseTexture: (MaterialEditorTextureSlot) -> Unit,
     onSave: () -> Unit,
     onSaveAs: (String) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    textInputModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val isEditable = readOnlyReason == null
@@ -612,7 +613,7 @@ internal fun MaterialEditorContent(
             contentColor = cs.onBackground,
             useDefaultBorder = false,
             applySurfaceTreatment = false,
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
                 .testTag("material_editor_dialog"),
         ) {
@@ -1482,8 +1483,9 @@ private fun MaterialUvTransformsCard(
     selectedSlot: MaterialEditorTextureSlot,
     onSelectSlot: (MaterialEditorTextureSlot) -> Unit,
     enabled: Boolean,
-    textInputModifier: Modifier,
     onDraftChange: (MaterialEditorDraft) -> Unit,
+    modifier: Modifier = Modifier,
+    textInputModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1510,7 +1512,7 @@ private fun MaterialUvTransformsCard(
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
         borderColor = cs.outlineVariant,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("material_editor_uv_card"),
     ) {
@@ -1717,9 +1719,10 @@ private fun MaterialColorPickerDialog(
     initialR: Float,
     initialG: Float,
     initialB: Float,
-    textInputModifier: Modifier,
     onConfirm: (Float, Float, Float) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    textInputModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1736,7 +1739,7 @@ private fun MaterialColorPickerDialog(
     ThemedDialog(
         title = stringResource(R.string.material_editor_color_picker_title, label),
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("material_editor_color_picker_dialog"),
+        modifier = modifier.testTag("material_editor_color_picker_dialog"),
         confirmButton = {
             ThemedButton(
                 onClick = { onConfirm(curR, curG, curB) },
