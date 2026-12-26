@@ -10,8 +10,12 @@ import app.linkpoint.viewer.data.PerformanceDeckStore
 import app.linkpoint.viewer.data.StreamBookmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -315,4 +319,156 @@ class ViewerHostPerformanceDeckControllerTest {
         assertNull(controller.currentNotificationSummary())
         assertTrue(notificationSummaries.isNotEmpty())
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun queuedUpdateConfigCannotRecreateFilesAfterClearAccountAndImmediateRebindLoadsDefaults() {
+        val testDispatcher = StandardTestDispatcher()
+        val testScope = TestScope(testDispatcher)
+        val testStore = PerformanceDeckStore(tempFolder.newFolder("perf_deck_clear_account_race"))
+        val testController = createController(testStore, testScope, testDispatcher)
+        val accountKey = "agni_dj_kael"
+
+        try {
+            // Persist an initial config and let it flush to disk.
+            testController.bindAccount(accountKey)
+            testController.setAnnounceChannel(5)
+            testScope.advanceUntilIdle()
+            assertTrue(testStore.configFile(accountKey).isFile)
+            assertEquals(5, testStore.load(accountKey).announceChannel)
+
+            // Queue a new updateConfig write that has NOT yet run on testDispatcher.
+            testController.setAnnounceChannel(12)
+            assertEquals(12, testController.state.value.config.announceChannel)
+
+            // clearAccount must cancel the queued write and delete disk files synchronously.
+            testController.clearAccount(accountKey)
+            assertFalse(testStore.accountDirectory(accountKey).exists())
+            assertEquals(PerformanceDeckConfig(), testStore.load(accountKey))
+
+            // Immediate re-bind before draining the dispatcher must see defaults.
+            testController.bindAccount(accountKey)
+            assertEquals(
+                PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL,
+                testController.state.value.config.announceChannel,
+            )
+
+            // Draining the dispatcher must not resurrect the deleted file.
+            testScope.advanceUntilIdle()
+            assertFalse(testStore.accountDirectory(accountKey).exists())
+            assertEquals(PerformanceDeckConfig(), testStore.load(accountKey))
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun queuedUpdateConfigCannotRecreateFilesAfterClearGridForCanonicalAndLegacyKeys() {
+        val testDispatcher = StandardTestDispatcher()
+        val testScope = TestScope(testDispatcher)
+        val testStore = PerformanceDeckStore(tempFolder.newFolder("perf_deck_clear_grid_race"))
+        val testController = createController(testStore, testScope, testDispatcher)
+        val canonicalHash = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        val canonicalAccount = "agni_$canonicalHash"
+        val legacyAccount = "agni_dj_kael"
+
+        try {
+            // Flush initial configs for both canonical and legacy Agni accounts.
+            testController.bindAccount(canonicalAccount)
+            testController.setAnnounceChannel(7)
+            testScope.advanceUntilIdle()
+            assertTrue(testStore.configFile(canonicalAccount).isFile)
+
+            testController.bindAccount(legacyAccount)
+            testController.setAnnounceChannel(9)
+            testScope.advanceUntilIdle()
+            assertTrue(testStore.configFile(legacyAccount).isFile)
+
+            // Queue pending writes for both accounts without advancing the dispatcher.
+            testController.bindAccount(canonicalAccount)
+            testController.setAnnounceChannel(15)
+            testController.bindAccount(legacyAccount)
+            testController.setAnnounceChannel(18)
+
+            // clearGrid must delete disk directories synchronously and cancel both pending writes.
+            testController.clearGrid("agni")
+            assertFalse(testStore.accountDirectory(canonicalAccount).exists())
+            assertFalse(testStore.accountDirectory(legacyAccount).exists())
+
+            // Immediate re-binds must observe defaults.
+            testController.bindAccount(canonicalAccount)
+            assertEquals(
+                PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL,
+                testController.state.value.config.announceChannel,
+            )
+            testController.bindAccount(legacyAccount)
+            assertEquals(
+                PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL,
+                testController.state.value.config.announceChannel,
+            )
+
+            // Advancing the dispatcher must not recreate either account directory.
+            testScope.advanceUntilIdle()
+            assertFalse(testStore.accountDirectory(canonicalAccount).exists())
+            assertFalse(testStore.accountDirectory(legacyAccount).exists())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun rapidConsecutiveUpdateConfigCallsPersistOnlyLatestConfig() {
+        val testDispatcher = StandardTestDispatcher()
+        val testScope = TestScope(testDispatcher)
+        val testStore = PerformanceDeckStore(tempFolder.newFolder("perf_deck_rapid_updates"))
+        val testController = createController(testStore, testScope, testDispatcher)
+        val accountKey = "agni_dj_kael"
+
+        try {
+            testController.bindAccount(accountKey)
+            testController.setAnnounceChannel(3)
+            testController.setCooldownSeconds(45)
+            testController.setAnnounceChannel(11)
+            testController.setCooldownSeconds(90)
+
+            testScope.advanceUntilIdle()
+            val persisted = testStore.load(accountKey)
+            assertEquals(11, persisted.announceChannel)
+            assertEquals(90, persisted.cooldownSeconds)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    private fun createController(
+        targetStore: PerformanceDeckStore,
+        targetScope: CoroutineScope,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+    ): ViewerHostPerformanceDeckController = ViewerHostPerformanceDeckController(
+        store = targetStore,
+        scope = targetScope,
+        sendChatAction = { text, channel ->
+            sentChats.add(channel to text)
+            true
+        },
+        canSendChat = { channel -> channel != 0 || allowChannelZeroChat },
+        canManageParcel = { canManageParcelFlag },
+        pushParcelMusicUrlAction = { url ->
+            pushedParcelUrls.add(url)
+            true
+        },
+        playBookmarkLocallyAction = { bookmark ->
+            playedLocalBookmarks.add(bookmark)
+        },
+        parcelNameProvider = { parcelName },
+        regionNameProvider = { regionName },
+        hideLocationProvider = { hideLocationFlag },
+        onLiveSetNotificationChanged = { summary ->
+            notificationSummaries.add(summary)
+        },
+        ioDispatcher = dispatcher,
+        clockMs = { nowMs },
+    )
 }
