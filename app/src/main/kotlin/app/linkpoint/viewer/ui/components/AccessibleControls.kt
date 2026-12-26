@@ -3248,7 +3248,6 @@ fun ThemedLabeledSlider(
                                     onClick = {
                                         if (allowDirectInput) {
                                             performHaptic(HapticEffect.CHIP_TAP)
-                                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                                             showNumericDialog = true
                                         }
                                     },
@@ -3597,6 +3596,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canDecrease,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3641,6 +3641,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canIncrease,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3888,6 +3889,7 @@ private fun SliderNumericEntryDialog(
                         }
                     }
                 },
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                     .then(confirmTagModifier),

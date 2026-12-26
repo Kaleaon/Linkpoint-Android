@@ -50,6 +50,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -893,5 +895,136 @@ class SoundRadarOverlayComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
         val _ = blipTarget.assertIsFocused()
+    }
+
+    @Test
+    fun quickMutePopoverEmitsSingleSemanticAudioCuePerAction() {
+        val boomboxId = UUID.fromString("aaaaaaaa-0000-4000-8000-0000000000bb")
+        val captured = mutableListOf<UiInteractionSound>()
+        var openMixerCalls = 0
+        var provideOpenMixer by mutableStateOf(true)
+        val overridesFlow = MutableStateFlow(SoundSourceOverrides())
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "sound:boombox_audio",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 3.5f,
+                    intensity = 0.85f,
+                    label = "Audio Boombox",
+                    sourceId = boomboxId,
+                    mixerSourceKey = boomboxId,
+                    looping = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 80.dp,
+                            hudBottomClearance = 120.dp,
+                            sourceOverridesFlow = overridesFlow,
+                            onSetSourceGain = { key, gain ->
+                                overridesFlow.value = overridesFlow.value.copy(
+                                    gains = overridesFlow.value.gains + (key to gain),
+                                    muted = overridesFlow.value.muted - key,
+                                )
+                            },
+                            onToggleSessionMute = { key ->
+                                val nextMuted = if (key in overridesFlow.value.muted) {
+                                    overridesFlow.value.muted - key
+                                } else {
+                                    overridesFlow.value.muted + key
+                                }
+                                overridesFlow.value = overridesFlow.value.copy(muted = nextMuted)
+                            },
+                            onOpenMixer = if (provideOpenMixer) {
+                                { openMixerCalls++ }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val blipTarget = composeRule.onNodeWithTag("sound_radar_blip_hit_$boomboxId")
+
+        // 1. Tapping a radar blip emits only DRAWER_OPEN (no BUTTON_TAP).
+        captured.clear()
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // 2. Tapping Mute Session emits TOGGLE_ON, and tapping Unmute emits TOGGLE_OFF.
+        val muteBtn = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG)
+        captured.clear()
+        val _ = muteBtn.performClick()
+        composeRule.waitForIdle()
+        assertTrue(overridesFlow.value.isMuted(boomboxId))
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+
+        captured.clear()
+        val _ = muteBtn.performClick()
+        composeRule.waitForIdle()
+        assertTrue(!overridesFlow.value.isMuted(boomboxId))
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+
+        // 3. Tapping popover Close emits only DRAWER_CLOSE (no BUTTON_TAP).
+        captured.clear()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_CLOSE_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // 4. Tapping Open Mixer with a non-null callback clears the popover quietly so only the mixer sheet plays DRAWER_OPEN.
+        captured.clear()
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, openMixerCalls)
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // 5. Tapping Open Mixer when onOpenMixer is null falls back to dismissOverlay and emits DRAWER_CLOSE.
+        composeRule.runOnUiThread { provideOpenMixer = false }
+        composeRule.waitForIdle()
+        captured.clear()
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // 6. Tapping backdrop scrim still emits DRAWER_CLOSE.
+        captured.clear()
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG)
+            .performTouchInput { click(Offset(2f, 2f)) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
     }
 }

@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SegmentedMeter
@@ -110,6 +111,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
@@ -1225,6 +1227,7 @@ internal fun SoundRadarOverlayContent(
                                         interactionSource = blipInteractionSource,
                                         indication = null,
                                         role = Role.Button,
+                                        sound = null,
                                     ) {
                                         restoreBlipFocusRequester = blipFocusRequester
                                         selectedBlipSnapshot = blip
@@ -1346,8 +1349,12 @@ internal fun SoundRadarOverlayContent(
                         onSetSourceGain = { gain -> onSetSourceGain?.invoke(sourceKey, gain) },
                         onToggleSessionMute = { onToggleSessionMute?.invoke(sourceKey) },
                         onOpenMixer = {
-                            dismissOverlay()
-                            onOpenMixer?.invoke()
+                            if (onOpenMixer != null) {
+                                selectedBlipSnapshot = null
+                                onOpenMixer()
+                            } else {
+                                dismissOverlay()
+                            }
                         },
                         onDismiss = dismissOverlay,
                         modifier = Modifier
@@ -1380,6 +1387,7 @@ private fun SoundRadarQuickMutePopover(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
     val isMuted = overrides.isMuted(sourceKey)
     val effectiveGain = if (isMuted) 0f else overrides.gainFor(sourceKey).coerceIn(0f, 1f)
     val gainPercent = (effectiveGain * 100f).roundToInt().coerceIn(0, 100)
@@ -1443,6 +1451,7 @@ private fun SoundRadarQuickMutePopover(
                 }
                 ThemedIconButton(
                     onClick = onDismiss,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(48.dp, 48.dp)
                         .testTag(SOUND_RADAR_QUICK_MUTE_CLOSE_TEST_TAG),
@@ -1526,8 +1535,12 @@ private fun SoundRadarQuickMutePopover(
                     },
                 )
                 ThemedButton(
-                    onClick = onToggleSessionMute,
+                    onClick = {
+                        LinkpointUiAudio.performToggle(performUiAudio, checked = !isMuted)
+                        onToggleSessionMute()
+                    },
                     variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1553,6 +1566,7 @@ private fun SoundRadarQuickMutePopover(
                 ThemedButton(
                     onClick = onOpenMixer,
                     variant = ThemedButtonVariant.OUTLINED,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
