@@ -33,6 +33,8 @@ import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LIGHT_FAR_CLIP
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightCandidate
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
@@ -1030,6 +1032,8 @@ internal fun resolveBuildStudioFaceDecision(
     transmissionFactor: Float = 0f,
     allowLitRefraction: Boolean = false,
     isUnlit: Boolean = false,
+    legacyAlphaMode: LegacyAlphaMode? = null,
+    legacyAlphaCutoff: Float = 0f,
 ): BuildStudioFaceDecision {
     val effectiveAlpha = (faceApp.color.getOrElse(3) { 1f } * pbrBaseColorAlpha).coerceIn(0f, 1f)
     val resolvedAlpha = AlphaResolver.resolve(
@@ -1041,6 +1045,8 @@ internal fun resolveBuildStudioFaceDecision(
         textureFullyTransparent = textureFullyTransparent,
         pbrAlphaMode = pbrAlphaMode,
         pbrAlphaCutoff = pbrAlphaCutoff,
+        legacyAlphaMode = legacyAlphaMode,
+        legacyAlphaCutoff = legacyAlphaCutoff,
     )
     val shader = WorldRenderOptimization.selectFilamentFaceShader(
         resolvedAlpha = resolvedAlpha,
@@ -1061,6 +1067,97 @@ internal fun resolveBuildStudioFaceDecision(
 }
 
 private const val BUILD_STUDIO_ALPHA_MASK_CUTOFF = 0.5f
+
+/**
+ * Pure-Kotlin per-face material resolution for [OfflineBuildStudioRenderer], enforcing strict
+ * glTF 2.0 PBR precedence over legacy Blinn-Phong [LegacyMaterial] parameters, textures, UV
+ * transforms, emissive alpha masking, and alpha routing.
+ */
+internal data class BuildStudioFaceMaterialResolution(
+    val baseTextureId: UUID?,
+    val normalTextureId: UUID?,
+    val mrOrSpecTextureId: UUID?,
+    val emissiveTextureId: UUID?,
+    val occlusionTextureId: UUID?,
+    val effectivePbr: ResolvedPbr,
+    val baseKhr: TextureTransform?,
+    val normalKhr: TextureTransform?,
+    val mrKhr: TextureTransform?,
+    val emissiveKhr: TextureTransform?,
+    val occlusionKhr: TextureTransform?,
+    val emissiveMask: Boolean,
+    val legacyNormalUv: Boolean,
+    val legacyAlphaMode: LegacyAlphaMode?,
+    val legacyAlphaCutoff: Float,
+)
+
+internal fun resolveBuildStudioFaceMaterial(
+    faceApp: FaceAppearance,
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+): BuildStudioFaceMaterialResolution {
+    val effectivePbr = resolveEffectiveFacePbr(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        isBom = false,
+        isGpuSkinned = false,
+        hud = false,
+        shininess = faceApp.shininess,
+    )
+    val baseTextureId = pbr?.textures?.get(TextureSlot.BASE_COLOR)?.takeUnless { it == FaceAppearance.NULL_ID }
+        ?: faceApp.textureId.takeIf { it != FaceAppearance.NULL_ID }
+    val normalTextureId = resolveEffectiveNormalTextureId(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+    )?.takeUnless { it == FaceAppearance.NULL_ID }
+    val mrOrSpecTextureId = resolveEffectiveMrOrSpecTextureId(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+    )?.takeUnless { it == FaceAppearance.NULL_ID }
+    val emissiveTextureId = pbr?.textures?.get(TextureSlot.EMISSIVE)?.takeUnless { it == FaceAppearance.NULL_ID }
+    val occlusionTextureId = pbr?.textures?.get(TextureSlot.OCCLUSION)?.takeUnless { it == FaceAppearance.NULL_ID }
+    val baseKhr = pbr?.textures?.get(TextureSlot.BASE_COLOR)
+        ?.let { pbr.transforms[TextureSlot.BASE_COLOR] }
+    val normalKhr = normalTextureId?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
+    val mrKhr = mrOrSpecTextureId?.let {
+        if (pbr != null) {
+            pbr.transforms[TextureSlot.METALLIC_ROUGHNESS]
+        } else {
+            effectivePbr.legacySpecular?.specTransform
+        }
+    }
+    val emissiveKhr = emissiveTextureId?.let { pbr.transforms[TextureSlot.EMISSIVE] }
+    val occlusionKhr = occlusionTextureId?.let { pbr.transforms[TextureSlot.OCCLUSION] }
+    val emissiveMask = resolveDiffuseAlphaEmissiveMask(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+    )
+    val legacyNormalUv = normalTextureId != null && resolveLegacyNormalUv(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+    )
+    return BuildStudioFaceMaterialResolution(
+        baseTextureId = baseTextureId,
+        normalTextureId = normalTextureId,
+        mrOrSpecTextureId = mrOrSpecTextureId,
+        emissiveTextureId = emissiveTextureId,
+        occlusionTextureId = occlusionTextureId,
+        effectivePbr = effectivePbr,
+        baseKhr = baseKhr,
+        normalKhr = normalKhr,
+        mrKhr = mrKhr,
+        emissiveKhr = emissiveKhr,
+        occlusionKhr = occlusionKhr,
+        emissiveMask = emissiveMask,
+        legacyNormalUv = legacyNormalUv,
+        legacyAlphaMode = if (pbr == null) legacyMaterial?.diffuseAlphaMode else null,
+        legacyAlphaCutoff = if (pbr == null) legacyMaterial?.normalizedAlphaCutoff ?: 0f else 0f,
+    )
+}
 
 /**
  * Pure-Kotlin unlit [Materials.face] argument bundle for Offline Build Studio faces.
@@ -2734,12 +2831,18 @@ class OfflineBuildStudioRenderer(
             if (faces.isEmpty()) continue
 
             val entitiesForObj = ArrayList<Int>(faces.size)
+            val legacyMaterials = session.scene.localLegacyMaterialsFor(obj.localId)
             faces.forEachIndexed { idx, meshFace ->
                 val faceIdx = if (meshFace.faceIndex >= 0) meshFace.faceIndex else idx
                 val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
                 val pbr = resolveOfflinePbr(obj, faceIdx)
-                val baseTexId = pbr?.textures?.get(TextureSlot.BASE_COLOR)?.takeUnless { it == FaceAppearance.NULL_ID }
-                    ?: faceApp.textureId.takeIf { it != FaceAppearance.NULL_ID }
+                val legacyMat = legacyMaterials?.get(faceIdx)
+                val resolvedMaterial = resolveBuildStudioFaceMaterial(
+                    faceApp = faceApp,
+                    pbr = pbr,
+                    legacyMaterial = legacyMat,
+                )
+                val baseTexId = resolvedMaterial.baseTextureId
                 val meta = baseTexId?.let { textureBudgetController.metadataFor(it) }
                 val decision = resolveBuildStudioFaceDecision(
                     faceApp = faceApp,
@@ -2754,29 +2857,23 @@ class OfflineBuildStudioRenderer(
                         RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
                         mats.primLitRefract != null,
                     isUnlit = pbr?.unlit == true,
+                    legacyAlphaMode = resolvedMaterial.legacyAlphaMode,
+                    legacyAlphaCutoff = resolvedMaterial.legacyAlphaCutoff,
                 )
                 if (decision.isHidden) return@forEachIndexed
 
                 val gpuFace = Geometry.upload(engine, meshFace)
                 val baseTex = baseTexId?.let { textureBudgetController.colorTexture(it) }
-                val normalTex = pbr?.textures?.get(TextureSlot.NORMAL)
-                    ?.takeUnless { it == FaceAppearance.NULL_ID }
-                    ?.let { textureBudgetController.linearTexture(it) }
-                val mrTex = pbr?.textures?.get(TextureSlot.METALLIC_ROUGHNESS)
-                    ?.takeUnless { it == FaceAppearance.NULL_ID }
-                    ?.let { textureBudgetController.linearTexture(it) }
-                val emissiveTex = pbr?.textures?.get(TextureSlot.EMISSIVE)
-                    ?.takeUnless { it == FaceAppearance.NULL_ID }
-                    ?.let { textureBudgetController.colorTexture(it) }
-                val occlusionTex = pbr?.textures?.get(TextureSlot.OCCLUSION)
-                    ?.takeUnless { it == FaceAppearance.NULL_ID }
-                    ?.let { textureBudgetController.linearTexture(it) }
-                val khr = pbr?.textures?.get(TextureSlot.BASE_COLOR)
-                    ?.let { pbr.transforms[TextureSlot.BASE_COLOR] }
-                val normalKhr = normalTex?.let { pbr.transforms[TextureSlot.NORMAL] }
-                val mrKhr = mrTex?.let { pbr.transforms[TextureSlot.METALLIC_ROUGHNESS] }
-                val emissiveKhr = emissiveTex?.let { pbr.transforms[TextureSlot.EMISSIVE] }
-                val occlusionKhr = occlusionTex?.let { pbr.transforms[TextureSlot.OCCLUSION] }
+                val normalTex = resolvedMaterial.normalTextureId?.let { textureBudgetController.linearTexture(it) }
+                val mrTex = resolvedMaterial.mrOrSpecTextureId?.let { textureBudgetController.linearTexture(it) }
+                val emissiveTex = resolvedMaterial.emissiveTextureId?.let { textureBudgetController.colorTexture(it) }
+                val occlusionTex = resolvedMaterial.occlusionTextureId?.let { textureBudgetController.linearTexture(it) }
+                val khr = resolvedMaterial.baseKhr
+                val normalKhr = normalTex?.let { resolvedMaterial.normalKhr }
+                val mrKhr = mrTex?.let { resolvedMaterial.mrKhr }
+                val emissiveKhr = emissiveTex?.let { resolvedMaterial.emissiveKhr }
+                val occlusionKhr = occlusionTex?.let { resolvedMaterial.occlusionKhr }
+                val legacyNormalUv = normalTex != null && resolvedMaterial.legacyNormalUv
                 val baseNeedsSrgbDecode = baseTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
                 val emissiveNeedsSrgbDecode = emissiveTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
                 val mi = buildMaterialInstance(
@@ -2787,6 +2884,7 @@ class OfflineBuildStudioRenderer(
                     baseNeedsSrgbDecode = baseNeedsSrgbDecode,
                     lighting = lighting,
                     pbr = pbr,
+                    effectivePbr = resolvedMaterial.effectivePbr,
                     khr = khr,
                     normalTex = normalTex,
                     normalKhr = normalKhr,
@@ -2794,6 +2892,8 @@ class OfflineBuildStudioRenderer(
                     mrKhr = mrKhr,
                     emissiveTex = emissiveTex,
                     emissiveKhr = emissiveKhr,
+                    emissiveMask = resolvedMaterial.emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
                     emissiveNeedsSrgbDecode = emissiveNeedsSrgbDecode,
                     occlusionTex = occlusionTex,
                     occlusionKhr = occlusionKhr,
@@ -2911,6 +3011,7 @@ class OfflineBuildStudioRenderer(
         baseNeedsSrgbDecode: Boolean,
         lighting: Lighting,
         pbr: ResolvedPbr? = null,
+        effectivePbr: ResolvedPbr = pbr ?: LitMaterial.LEGACY_PRIM_PBR,
         khr: TextureTransform? = null,
         normalTex: Texture? = null,
         normalKhr: TextureTransform? = null,
@@ -2918,6 +3019,8 @@ class OfflineBuildStudioRenderer(
         mrKhr: TextureTransform? = null,
         emissiveTex: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        emissiveMask: Boolean = false,
+        legacyNormalUv: Boolean = false,
         emissiveNeedsSrgbDecode: Boolean = false,
         occlusionTex: Texture? = null,
         occlusionKhr: TextureTransform? = null,
@@ -2926,7 +3029,7 @@ class OfflineBuildStudioRenderer(
             mats.faceLitMasked(
                 app = faceApp,
                 texture = baseTex,
-                pbr = pbr,
+                pbr = effectivePbr,
                 khr = khr,
                 normalTexture = normalTex,
                 normalKhr = normalKhr,
@@ -2935,6 +3038,8 @@ class OfflineBuildStudioRenderer(
                 emissiveTexture = emissiveTex,
                 emissiveKhr = emissiveKhr,
                 cutoff = decision.resolvedAlpha.alphaCutoff,
+                emissiveMask = emissiveMask,
+                legacyNormalUv = legacyNormalUv,
                 baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                 emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
                 occlusionTexture = occlusionTex,
@@ -2945,7 +3050,7 @@ class OfflineBuildStudioRenderer(
             mats.faceLitBlend(
                 app = faceApp,
                 texture = baseTex,
-                pbr = pbr,
+                pbr = effectivePbr,
                 khr = khr,
                 normalTexture = normalTex,
                 normalKhr = normalKhr,
@@ -2953,6 +3058,8 @@ class OfflineBuildStudioRenderer(
                 mrKhr = mrKhr,
                 emissiveTexture = emissiveTex,
                 emissiveKhr = emissiveKhr,
+                emissiveMask = emissiveMask,
+                legacyNormalUv = legacyNormalUv,
                 baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                 emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
                 occlusionTexture = occlusionTex,
@@ -2963,7 +3070,7 @@ class OfflineBuildStudioRenderer(
             mats.faceLitRefract(
                 app = faceApp,
                 texture = baseTex,
-                pbr = pbr,
+                pbr = effectivePbr,
                 khr = khr,
                 normalTexture = normalTex,
                 normalKhr = normalKhr,
@@ -2971,6 +3078,8 @@ class OfflineBuildStudioRenderer(
                 mrKhr = mrKhr,
                 emissiveTexture = emissiveTex,
                 emissiveKhr = emissiveKhr,
+                emissiveMask = emissiveMask,
+                legacyNormalUv = legacyNormalUv,
                 baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                 emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
                 occlusionTexture = occlusionTex,
@@ -2981,7 +3090,7 @@ class OfflineBuildStudioRenderer(
             mats.faceLit(
                 app = faceApp,
                 texture = baseTex,
-                pbr = pbr,
+                pbr = effectivePbr,
                 khr = khr,
                 normalTexture = normalTex,
                 normalKhr = normalKhr,
@@ -2989,6 +3098,8 @@ class OfflineBuildStudioRenderer(
                 mrKhr = mrKhr,
                 emissiveTexture = emissiveTex,
                 emissiveKhr = emissiveKhr,
+                emissiveMask = emissiveMask,
+                legacyNormalUv = legacyNormalUv,
                 baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                 emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
                 occlusionTexture = occlusionTex,
@@ -3071,6 +3182,7 @@ class OfflineBuildStudioRenderer(
             objects = session.scene.snapshot(),
             overridesForObject = session.scene::overridesFor,
             baseMaterialLookup = ::lookupCachedBaseMaterial,
+            legacyMaterialsForObject = session.scene::localLegacyMaterialsFor,
         )
         activeRequiredColorSpaces = requiredColorSpaces
         val activeTextureIds = LinkedHashSet(requiredColorSpaces.keys)

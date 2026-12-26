@@ -20,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,10 +138,6 @@ fun ReportAbuseDialog(
                 onDismiss()
             }
         }
-    }
-
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
     }
 
     val offenderDisplay = remember(target) {
