@@ -5,6 +5,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
@@ -72,6 +77,7 @@ internal sealed interface DesktopMenuAction {
 
     data object CycleWindowOrPaneForward : DesktopMenuAction
     data object CycleWindowOrPaneBackward : DesktopMenuAction
+    data object FocusMenuBar : DesktopMenuAction
 }
 
 /**
@@ -219,6 +225,8 @@ internal data class DesktopChromeState(
     val isTextInputFocused: () -> Boolean = { false },
     val hasOpenModal: () -> Boolean = { false },
     val hasOpenWorldOverlay: () -> Boolean = { false },
+    val menuBarActivationNonce: Int = 0,
+    val onReleaseMenuFocus: () -> Unit = {},
 )
 
 /**
@@ -490,6 +498,7 @@ internal data class DesktopMenuKeyResult(
     val consumed: Boolean,
     val invokedAction: DesktopMenuAction? = null,
     val sound: UiInteractionSound? = null,
+    val releaseFocus: Boolean = false,
 )
 
 /**
@@ -610,9 +619,10 @@ internal object DesktopMenuNavigationReducer {
         )
 
         Key.Escape -> DesktopMenuKeyResult(
-            state = closeMenu(state, restoreFocus = true),
+            state = closeMenu(state, restoreFocus = false),
             consumed = true,
             sound = null,
+            releaseFocus = true,
         )
 
         else -> DesktopMenuKeyResult(state = state, consumed = false)
@@ -771,14 +781,76 @@ internal fun resolveDesktopShortcutAction(
     isAltPressed: Boolean,
     textInputFocused: Boolean,
     hasOpenModal: Boolean,
+    isDesktopModeEnabled: Boolean = true,
 ): DesktopMenuAction? {
     if (type != KeyEventType.KeyDown || textInputFocused || hasOpenModal) return null
-    return DesktopShortcutCatalog.resolveComposeAction(
+    val action = DesktopShortcutCatalog.resolveComposeAction(
         key = key,
         isCtrlPressed = isCtrlPressed,
         isShiftPressed = isShiftPressed,
         isAltPressed = isAltPressed,
     )
+    if (action == DesktopMenuAction.FocusMenuBar && !isDesktopModeEnabled) return null
+    return action
+}
+
+/**
+ * Pure-Kotlin resolver for bubble-up hardware `Menu` (`KEYCODE_MENU`) key events at the
+ * desktop shell root (`onKeyEvent`, NOT `onPreviewKeyEvent`) so child context and radial menu
+ * handlers keep priority.
+ */
+internal fun shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+    key: Key,
+    type: KeyEventType,
+    isCtrlPressed: Boolean,
+    isShiftPressed: Boolean,
+    isAltPressed: Boolean,
+    gating: DesktopShortcutGatingState,
+    isDesktopModeEnabled: Boolean,
+): Boolean = isDesktopModeEnabled &&
+    type == KeyEventType.KeyDown &&
+    key == Key.Menu &&
+    !isCtrlPressed &&
+    !isShiftPressed &&
+    !isAltPressed &&
+    !gating.textInputFocused &&
+    !gating.hasBlockingOverlay
+
+internal fun KeyEvent.isUnmodifiedF10KeyDown(): Boolean = type == KeyEventType.KeyDown &&
+    key == Key.F10 &&
+    !isCtrlPressed &&
+    !isShiftPressed &&
+    !isAltPressed
+
+internal fun dispatchRootBubbleKeyEvent(
+    keyEvent: KeyEvent,
+    textInputFocused: Boolean,
+    hasOpenShellModal: Boolean,
+    hasOpenWorldOverlay: Boolean,
+    isDesktopModeEnabled: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    onActivateMenuBar: () -> Unit,
+): Boolean {
+    val gating = DesktopShortcutGatingState(
+        textInputFocused = textInputFocused,
+        hasOpenShellModal = hasOpenShellModal,
+        hasOpenWorldOverlay = hasOpenWorldOverlay,
+    )
+    if (!shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+            key = keyEvent.key,
+            type = keyEvent.type,
+            isCtrlPressed = keyEvent.isCtrlPressed,
+            isShiftPressed = keyEvent.isShiftPressed,
+            isAltPressed = keyEvent.isAltPressed,
+            gating = gating,
+            isDesktopModeEnabled = isDesktopModeEnabled,
+        )
+    ) {
+        return false
+    }
+    performUiAudio(UiInteractionSound.SELECTION_TICK)
+    onActivateMenuBar()
+    return true
 }
 
 /**
@@ -794,6 +866,7 @@ internal fun resolveShellPreviewShortcut(
     isAltPressed: Boolean,
     gating: DesktopShortcutGatingState,
     isPersistentRadarMapVisible: Boolean,
+    isDesktopModeEnabled: Boolean = true,
 ): ShellPreviewShortcutOutcome? {
     val hasBlockingOverlay = gating.hasBlockingOverlay
     if (shouldCyclePersistentPaneOnKeyEvent(
@@ -815,6 +888,7 @@ internal fun resolveShellPreviewShortcut(
         isAltPressed = isAltPressed,
         textInputFocused = gating.textInputFocused,
         hasOpenModal = hasBlockingOverlay,
+        isDesktopModeEnabled = isDesktopModeEnabled,
     ) ?: return null
     return ShellPreviewShortcutOutcome.DispatchDesktopAction(action)
 }
@@ -843,6 +917,7 @@ internal fun resolveDesktopChromeFallbackShortcutAction(
         hasOpenShellModal = desktopChrome.hasOpenModal(),
         hasOpenWorldOverlay = desktopChrome.hasOpenWorldOverlay(),
     ),
+    isDesktopModeEnabled = desktopChrome.enabled,
 )
 
 /**

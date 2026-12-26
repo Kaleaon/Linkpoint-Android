@@ -70,6 +70,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ViewerHostSettingsBackupController
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
+import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.stepDesktopFloaterRect
 import app.linkpoint.viewer.world.CustomSnapshotSize
@@ -117,6 +119,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -2959,6 +2962,200 @@ class DesktopFloatersHostTest {
         assertEquals("chat", nextAfterInv2)
         val prevBeforeInv2 = resolveNextDesktopFloaterToFocus(host.layoutState.value, focusedFloaterId = null, reverse = true)
         assertEquals("inventory", prevBeforeInv2)
+    }
+
+    @Test
+    fun shadedFloaterWidthOnlyResizePreservesBottomParkedYWhileHeightResizeClampsFullHeight() {
+        val viewport = LpViewport(1280, 800)
+        val lowerShaded = LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440)
+
+        // Shift+Right (width-only keyboard resize) keeps shaded vertical clamping so yDp stays 700.
+        var keyWiderResult: LpRect? = null
+        val shiftRightEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0, KeyEvent.META_SHIFT_ON),
+        )
+        assertTrue(
+            handleFloaterKeyEvent(
+                event = shiftRightEvent,
+                rect = lowerShaded,
+                viewport = viewport,
+                canClose = true,
+                isCaptured = true,
+                shaded = true,
+                headerHeightDp = 26,
+                onRectChange = { keyWiderResult = it },
+                onClose = {},
+            ),
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 436, heightDp = 440), keyWiderResult)
+
+        // Shift+Left (width-only keyboard resize) also keeps yDp unchanged.
+        var keyNarrowerResult: LpRect? = null
+        val shiftLeftEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, 0, KeyEvent.META_SHIFT_ON),
+        )
+        assertTrue(
+            handleFloaterKeyEvent(
+                event = shiftLeftEvent,
+                rect = lowerShaded,
+                viewport = viewport,
+                canClose = true,
+                isCaptured = true,
+                shaded = true,
+                headerHeightDp = 26,
+                onRectChange = { keyNarrowerResult = it },
+                onClose = {},
+            ),
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 404, heightDp = 440), keyNarrowerResult)
+
+        // stepDesktopFloaterRect width-only resize preserves yDp; height resize clamps full height.
+        val steppedWider = stepDesktopFloaterRect(
+            rect = lowerShaded,
+            viewport = viewport,
+            deltaWidthDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 444, heightDp = 440), steppedWider)
+
+        val steppedTaller = stepDesktopFloaterRect(
+            rect = lowerShaded,
+            viewport = viewport,
+            deltaHeightDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), steppedTaller)
+
+        // TalkBack resize custom actions preserve yDp for width-only resizes and clamp full height on Taller.
+        var customResizeResult: LpRect? = null
+        val resizeActions = buildFloaterResizeCustomActions(
+            widerLabel = "Wider",
+            narrowerLabel = "Narrower",
+            tallerLabel = "Taller",
+            shorterLabel = "Shorter",
+            currentRect = { lowerShaded },
+            currentViewport = { viewport },
+            currentShaded = { true },
+            currentHeaderHeightDp = { 26 },
+            onFocus = {},
+            onRectChange = { customResizeResult = it },
+        )
+        assertTrue(resizeActions.first { it.label == "Wider" }.action())
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 444, heightDp = 440), customResizeResult)
+
+        assertTrue(resizeActions.first { it.label == "Taller" }.action())
+        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), customResizeResult)
+    }
+
+    @Test
+    fun resizeFloaterRectAnchorsOppositeEdgesAtMinimumAndViewportBounds() {
+        val viewport = LpViewport(1280, 800)
+        val start = LpRect(xDp = 200, yDp = 150, widthDp = 300, heightDp = 200)
+
+        // West shrink past MIN_FLOATER_WIDTH_DP keeps right edge at 500.
+        val shrunkLeft = resizeFloaterRect(start, FloaterResizeEdge.LEFT, dxDp = 250, dyDp = 0, viewport = viewport)
+        assertEquals(LayoutPackStateController.MIN_FLOATER_WIDTH_DP, shrunkLeft.widthDp)
+        assertEquals(500, shrunkLeft.xDp + shrunkLeft.widthDp)
+
+        // West expand past left viewport edge keeps right edge at 500.
+        val expandedLeft = resizeFloaterRect(start, FloaterResizeEdge.LEFT, dxDp = -300, dyDp = 0, viewport = viewport)
+        assertEquals(0, expandedLeft.xDp)
+        assertEquals(500, expandedLeft.widthDp)
+
+        // North shrink past MIN_FLOATER_HEIGHT_DP keeps bottom edge at 350.
+        val shrunkTop = resizeFloaterRect(start, FloaterResizeEdge.TOP, dxDp = 0, dyDp = 250, viewport = viewport)
+        assertEquals(LayoutPackStateController.MIN_FLOATER_HEIGHT_DP, shrunkTop.heightDp)
+        assertEquals(350, shrunkTop.yDp + shrunkTop.heightDp)
+
+        // North expand past top viewport edge keeps bottom edge at 350.
+        val expandedTop = resizeFloaterRect(start, FloaterResizeEdge.TOP, dxDp = 0, dyDp = -300, viewport = viewport)
+        assertEquals(0, expandedTop.yDp)
+        assertEquals(350, expandedTop.heightDp)
+
+        // East expand past right viewport edge anchors xDp at 200.
+        val expandedRight = resizeFloaterRect(start, FloaterResizeEdge.RIGHT, dxDp = 2000, dyDp = 0, viewport = viewport)
+        assertEquals(200, expandedRight.xDp)
+        assertEquals(1080, expandedRight.widthDp)
+
+        // South expand past bottom viewport edge anchors yDp at 150.
+        val expandedBottom = resizeFloaterRect(start, FloaterResizeEdge.BOTTOM, dxDp = 0, dyDp = 2000, viewport = viewport)
+        assertEquals(150, expandedBottom.yDp)
+        assertEquals(650, expandedBottom.heightDp)
+    }
+
+    @Test
+    fun setLayoutAndReloadPreferencesFromStoreDisposeSecondaryInventoryPanesWhilePreservingPrimary() {
+        val primaryFolderId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val secondaryFolderId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        val primaryItemId = UUID.fromString("00000000-0000-4000-8000-000000000303")
+        val secondaryItemId = UUID.fromString("00000000-0000-4000-8000-000000000404")
+
+        // Open primary and secondary inventory windows and populate distinct pane states.
+        host.setLayoutPanelVisible(LpLayoutModel.INVENTORY_PANEL_ID, true)
+        assertEquals("inventory#2", host.openNewInventoryWindow())
+
+        val _ = host.inventoryPaneCoordinator.onPaneMounted(InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID, "Inventory")
+        val _ = host.inventoryPaneCoordinator.updatePane(InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID) {
+            it.copy(
+                path = listOf(primaryFolderId),
+                currentFolderId = primaryFolderId,
+                filterQuery = "primary-filter",
+                selectedIds = setOf(primaryItemId),
+            )
+        }
+        val _ = host.inventoryPaneCoordinator.onPaneMounted("inventory#2", "Inventory #2")
+        val _ = host.inventoryPaneCoordinator.updatePane("inventory#2") {
+            it.copy(
+                path = listOf(secondaryFolderId),
+                currentFolderId = secondaryFolderId,
+                filterQuery = "secondary-filter",
+                selectedIds = setOf(secondaryItemId),
+            )
+        }
+
+        // 1. Switching layout packs via ViewerHost.setLayout disposes inventory#2 while keeping primary intact.
+        host.setLayout(LayoutPacks.LCARS.key)
+
+        assertFalse(host.inventoryPaneCoordinator.panes.value.containsKey("inventory#2"))
+        assertFalse(host.inventoryPaneCoordinator.mountedInstances.value.contains("inventory#2"))
+        val resetSecondaryAfterSwitch = host.inventoryPaneCoordinator.paneState("inventory#2")
+        assertTrue(resetSecondaryAfterSwitch.path.isEmpty())
+        assertEquals("", resetSecondaryAfterSwitch.filterQuery)
+        assertTrue(resetSecondaryAfterSwitch.selectedIds.isEmpty())
+
+        val primaryAfterSwitch = host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID)
+        assertEquals(listOf(primaryFolderId), primaryAfterSwitch.path)
+        assertEquals("primary-filter", primaryAfterSwitch.filterQuery)
+        assertEquals(setOf(primaryItemId), primaryAfterSwitch.selectedIds)
+
+        // 2. Re-open inventory#2 with custom state, then restore/reload preferences via ViewerHostSettingsBackupController.
+        host.setLayoutPanelVisible(LpLayoutModel.INVENTORY_PANEL_ID, true)
+        assertEquals("inventory#2", host.openNewInventoryWindow())
+        val _ = host.inventoryPaneCoordinator.onPaneMounted("inventory#2", "Inventory #2")
+        val _ = host.inventoryPaneCoordinator.updatePane("inventory#2") {
+            it.copy(
+                path = listOf(secondaryFolderId),
+                currentFolderId = secondaryFolderId,
+                filterQuery = "backup-filter",
+                selectedIds = setOf(secondaryItemId),
+            )
+        }
+
+        ViewerHostSettingsBackupController(host).reloadPreferencesFromStore()
+
+        assertFalse(host.inventoryPaneCoordinator.panes.value.containsKey("inventory#2"))
+        assertFalse(host.inventoryPaneCoordinator.mountedInstances.value.contains("inventory#2"))
+        val resetSecondaryAfterReload = host.inventoryPaneCoordinator.paneState("inventory#2")
+        assertTrue(resetSecondaryAfterReload.path.isEmpty())
+        assertEquals("", resetSecondaryAfterReload.filterQuery)
+        assertTrue(resetSecondaryAfterReload.selectedIds.isEmpty())
+
+        val primaryAfterReload = host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID)
+        assertEquals(listOf(primaryFolderId), primaryAfterReload.path)
+        assertEquals("primary-filter", primaryAfterReload.filterQuery)
+        assertEquals(setOf(primaryItemId), primaryAfterReload.selectedIds)
     }
 }
 
