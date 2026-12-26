@@ -2712,15 +2712,11 @@ class StudioPlanRezCoordinator(
         }
         prim.textures?.let { rawTe ->
             val resolvedTe = applyPromotedTextures(rawTe, promotedTextureMap)
-            val unpromotedBundledTextureIds = if (bundledTextureIds.isEmpty()) {
-                emptySet()
-            } else {
-                bundledTextureIds.filterNotTo(HashSet()) { it in promotedTextureMap }
-            }
+            val disallowedBundledTextureIds = bundledTextureIds - promotedTextureMap.values.toSet()
             val sanitizedTe = session.localTextures.sanitizeForSimulator(
                 localId = localId,
                 textureEntry = resolvedTe,
-                disallowedIds = unpromotedBundledTextureIds,
+                disallowedIds = disallowedBundledTextureIds,
             )
             session.updateObjectTextureEntry(localId, sanitizedTe)
         }
@@ -3332,7 +3328,9 @@ class StudioPlanRezCoordinator(
         promotedMap: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
     ): UUID {
-        promotedMap[uuid]?.let { return it }
+        promotedMap[uuid]?.let { promoted ->
+            return promoted.takeUnless { LocalTextureRegistry.isLocalTextureId(it) } ?: Llsd.NIL_UUID
+        }
         return if (LocalTextureRegistry.isLocalTextureId(uuid) || uuid in bundledTextureIds) {
             Llsd.NIL_UUID
         } else {

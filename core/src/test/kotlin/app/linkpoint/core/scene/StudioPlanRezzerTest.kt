@@ -4760,6 +4760,57 @@ class StudioPlanRezzerTest {
         assertEquals(0, uploadMaterialCalls)
     }
 
+    @Test
+    fun uploadBundledAssetsFalseSanitizesNewestRichSurfaceTextureRoutesAndBoundFallback() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val blocked = UUID.fromString("31000000-0000-4000-8000-000000000011")
+        val blockedFallback = UUID.fromString("31000000-0000-4000-8000-000000000012")
+        val genuine = UUID.fromString("41000000-0000-4000-8000-000000000011")
+        val (entry, _) = session.localTextures.register(
+            displayName = "Fallback Preview",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0xff.toByte() },
+            hasAlpha = false,
+            pngBytes = byteArrayOf(1),
+        )
+        // Fake rez session allocates the next local ID; a preexisting preview binding can name a
+        // now-disallowed imported ordinary UUID (e.g. during reconciliation without uploads).
+        assertTrue(session.localTextures.bindFace(session.nextLocalId, -1, entry.id, blockedFallback))
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "Bundled rich surfaces",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            textures = TextureEntry(FaceAppearance(blocked, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f), emptyMap()),
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(textures = listOf(blocked, genuine), roughnessFactor = 0.4f)),
+            faceLegacyMaterials = mapOf(1 to LegacyMaterial(normMap = blockedFallback, specMap = genuine, specExp = 70)),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "rich-bundled-no-upload", projectName = "Bundled Rich Surfaces"),
+            prims = listOf(prim),
+            assets = mapOf(
+                blocked to PfsBundledAsset(blocked, "png", byteArrayOf(1), PfsAssetKind.TEXTURE),
+                blockedFallback to PfsBundledAsset(blockedFallback, "png", byteArrayOf(2), PfsAssetKind.TEXTURE),
+            ),
+        )
+        val outcome = StudioPlanRezCoordinator(session).rezOrReconcileProject(project, uploadBundledAssets = false)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        assertEquals(Llsd.NIL_UUID, session.sentTextureEntries.single().second.default.textureId)
+        val pbr = session.committedPbrOverrides.single().third
+        assertNull("Unpromoted bundled PBR override UUID must not reach the simulator", pbr.textures[TextureSlot.BASE_COLOR])
+        assertEquals(genuine, pbr.textures[TextureSlot.NORMAL])
+        assertEquals(0.4f, pbr.roughnessFactor, 0.0001f)
+        val legacy = requireNotNull(session.committedLegacyMaterials.single().third)
+        assertNull("Unpromoted bundled legacy map must not reach the simulator", legacy.normMap)
+        assertEquals(genuine, legacy.specMap)
+        assertEquals(70, legacy.specExp)
+    }
+
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
         assertEquals("x mismatch: expected=$expected actual=$actual", expected.x, actual.x, eps)
         assertEquals("y mismatch: expected=$expected actual=$actual", expected.y, actual.y, eps)
