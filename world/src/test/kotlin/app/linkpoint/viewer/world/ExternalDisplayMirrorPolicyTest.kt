@@ -291,6 +291,34 @@ class ExternalDisplayMirrorPolicyTest {
     }
 
     @Test
+    fun `secondary mirror preserves AR world and HUD order and skips rejected frames`() {
+        val pacer = ExternalDisplayMirrorPacer()
+        val calls = mutableListOf<String>()
+        fun submit(accepted: Boolean) = executeSecondaryExternalMirrorPass(
+            mirrorPacer = pacer,
+            beginFrame = {
+                calls += "begin"
+                accepted
+            },
+            renderPass = {
+                renderSecondaryExternalFramePasses(
+                    arCoreSessionActive = true,
+                    renderArCoreBackground = { calls += "ar" },
+                    renderMainView = { calls += "world" },
+                    shouldRenderHuds = true,
+                    renderHuds = { calls += "hud" },
+                )
+            },
+            endFrame = { calls += "end" },
+        )
+        val _ = submit(true)
+        assertEquals(listOf("begin", "ar", "world", "hud", "end"), calls)
+        calls.clear()
+        assertEquals(0L, submit(false))
+        assertEquals(listOf("begin"), calls)
+    }
+
+    @Test
     fun `secondary swap wall time stays separate from native completion duration and CPU work`() {
         val primarySwapNs = 4_000_000L
         val secondarySwapNs = 3_500_000L

@@ -1685,6 +1685,7 @@
         <item quantity="one">%1$d local texture referenced</item>
         <item quantity="other">%1$d local textures referenced</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Loaded studio plan was cleared to free memory. Select the .pfs file again to continue.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Parcel: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Studio plan file is empty.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
@@ -2033,6 +2034,15 @@
     <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Standing avatar clearance height</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Low clearance: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Avatar</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Measure</string>
+    <string name="world_build_studio_measure_pin_a_hint">Point A pinned — tap Point B</string>
+    <string name="world_build_studio_measure_reset">Reset</string>
+    <string name="world_build_studio_measure_swap">Swap</string>
     <string name="world_build_studio_media_active_title">Active Media · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Active Media · Auto size</string>
     <string name="world_build_studio_media_align_uv">Align UV</string>
@@ -2204,6 +2214,44 @@
     <string name="world_build_studio_position_local_section">Position (Local)</string>
     <string name="world_build_studio_position_pasted">Pasted position</string>
     <string name="world_build_studio_position_reference_section">Position (Reference)</string>
+    <string name="world_build_studio_preflight_badge_c" translatable="false">C</string>
+    <string name="world_build_studio_preflight_badge_m" translatable="false">M</string>
+    <string name="world_build_studio_preflight_badge_t" translatable="false">T</string>
+    <string name="world_build_studio_preflight_collapse_cd">Collapse preflight audit</string>
+    <string name="world_build_studio_preflight_expand_cd">Expand preflight audit</string>
+    <string name="world_build_studio_preflight_fix_all">Fix all eligible</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">Update next-owner permissions on %1$d eligible item in \"%2$s\" to match %3$s?</item>
+        <item quantity="other">Update next-owner permissions on %1$d eligible items in \"%2$s\" to match %3$s?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">Fix eligible item permissions?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Updated next-owner permissions on %1$d item in %2$s</item>
+        <item quantity="other">Updated next-owner permissions on %1$d items in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Fix</string>
+    <string name="world_build_studio_preflight_fix_item_status">Updated next-owner permissions for %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Copy+Transfer leak</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">Preset mismatch</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Read-only</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Copy+Transfer leak detected on %1$d item. Buyers could both copy and resell it.</item>
+        <item quantity="other">Copy+Transfer leaks detected on %1$d items. Buyers could both copy and resell them.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Next owner permissions: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Copy / No-Transfer</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Full Perm</string>
+    <string name="world_build_studio_preflight_preset_label">Creator policy preset</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Mod / Copy / No-Transfer</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Mod / No-Copy / Transfer</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">No-Copy / Transfer</string>
+    <string name="world_build_studio_preflight_status_attention">Needs review</string>
+    <string name="world_build_studio_preflight_status_ready">Ready</string>
+    <string name="world_build_studio_preflight_title">Preflight Permission Audit</string>
+    <string name="world_build_studio_preflight_warning_default_name">Container prim uses a blank or default \"Object\" name.</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">No landmark found in contents.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">No instruction notecard found in contents.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">No unpacker script found in contents.</string>
     <string name="world_build_studio_prev_part">Previous part</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
@@ -3631,6 +3679,8 @@
     <string name="world_one_handed_swap_to_right_cd">Swap thumb arc to right hand</string>
     <string name="world_outfit_lookbook_add">Add</string>
     <string name="world_outfit_lookbook_close_cd">Close Outfits lookbook</string>
+    <string name="world_outfit_lookbook_current">Current</string>
+    <string name="world_outfit_lookbook_current_cd">Current outfit, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">No saved outfits yet.</string>
     <string name="world_outfit_lookbook_empty_pinned">No pinned outfits yet. Tap the pin icon on an outfit card to pin it.</string>
     <string name="world_outfit_lookbook_filter_all">All (%1$d)</string>
@@ -3639,6 +3689,7 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Pin outfit</string>
     <string name="world_outfit_lookbook_remove">Remove</string>
     <string name="world_outfit_lookbook_search_cd">Search outfits</string>
@@ -4427,6 +4478,17 @@
     <string name="world_sound_bookmark_stream">Bookmark Stream</string>
     <string name="world_sound_bookmarks_empty">No bookmarked streams yet. Save the active parcel stream or a custom URL to replay it anytime.</string>
     <string name="world_sound_bookmarks_title">Bookmarked Streams</string>
+    <string name="world_sound_cast_casting_to">Casting to %1$s</string>
+    <string name="world_sound_cast_connected_cd">Cast connected</string>
+    <string name="world_sound_cast_default_device">Cast device</string>
+    <string name="world_sound_cast_disconnect">Disconnect</string>
+    <string name="world_sound_cast_open_routes_cd">Cast to device</string>
+    <string name="world_sound_cast_pause_cd">Pause remote playback</string>
+    <string name="world_sound_cast_play_cd">Resume remote playback</string>
+    <string name="world_sound_cast_stop_cd">Stop remote playback</string>
+    <string name="world_sound_cast_video_button">Cast Video</string>
+    <string name="world_sound_cast_voice_stays_on_phone">Voice stays on phone</string>
+    <string name="world_sound_cast_volume_label">Cast Volume</string>
     <string name="world_sound_clear_sounds">Clear Sounds</string>
     <string name="world_sound_clear_streams">Clear Streams</string>
     <string name="world_sound_close_player">Close Player</string>
