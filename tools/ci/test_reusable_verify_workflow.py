@@ -2335,47 +2335,91 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         action = _load_workflow(action_path)
         self.assertEqual(action.get("runs", {}).get("using"), "composite")
         self.assertIn("dir", action.get("outputs", {}))
-
-        steps = action["runs"]["steps"]
-        locate_steps = [s for s in steps if isinstance(s, dict) and s.get("id") == "locate-android-gmd"]
-        cache_steps = [
-            s for s in steps
-            if isinstance(s, dict)
-            and s.get("id") == "cache-android-gmd"
-            and s.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
-        ]
-        install_steps = [s for s in steps if isinstance(s, dict) and s.get("id") == "install-android-gmd"]
-        self.assertEqual(len(locate_steps), 1)
-        self.assertEqual(len(cache_steps), 1)
-        self.assertEqual(len(install_steps), 1)
-
-        # Never cache ANDROID_HOME system-images directly in-place.
-        cache_path_text = str(cache_steps[0]["with"].get("path") or "")
-        self.assertNotIn("image_dir", cache_path_text)
-        self.assertIn("cache_dir", cache_path_text)
-        self.assertIn("/system-image", cache_path_text)
-        self.assertIn("/licenses", cache_path_text)
-        self.assertIn("avd_dir", cache_path_text)
+        self.assertIn("cache-hit", action.get("outputs", {}))
         self.assertEqual(
-            cache_steps[0]["with"].get("key"),
-            "${{ steps.locate-android-gmd.outputs.cache_key }}",
+            action["outputs"]["cache-hit"].get("value"),
+            "${{ steps.restore-android-gmd.outputs.cache-hit }}",
         )
 
-        locate_run = str(locate_steps[0].get("run") or "")
-        install_run = str(install_steps[0].get("run") or "")
+        steps = action["runs"]["steps"]
+        locate_steps = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict) and s.get("id") == "locate-android-gmd"
+        ]
+        monolithic_cache_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
+        ]
+        restore_steps = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("id") == "restore-android-gmd"
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+        ]
+        install_steps = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict) and s.get("id") == "install-android-gmd"
+        ]
+        save_steps = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("id") == "save-android-gmd"
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(len(locate_steps), 1)
+        self.assertEqual(len(monolithic_cache_steps), 0)
+        self.assertEqual(len(restore_steps), 1)
+        self.assertEqual(len(install_steps), 1)
+        self.assertEqual(len(save_steps), 1)
+
+        locate_idx, locate_step = locate_steps[0]
+        restore_idx, restore_step = restore_steps[0]
+        install_idx, install_step = install_steps[0]
+        save_idx, save_step = save_steps[0]
+        self.assertLess(locate_idx, restore_idx)
+        self.assertLess(restore_idx, install_idx)
+        self.assertEqual(save_idx, install_idx + 1)
+
+        # Never cache ANDROID_HOME system-images directly in-place, and omit avd_dir from cache paths.
+        for cache_step in (restore_step, save_step):
+            cache_path_text = str(cache_step["with"].get("path") or "")
+            self.assertNotIn("image_dir", cache_path_text)
+            self.assertNotIn("avd_dir", cache_path_text)
+            self.assertIn("cache_dir", cache_path_text)
+            self.assertIn("/system-image", cache_path_text)
+            self.assertIn("/licenses", cache_path_text)
+            self.assertEqual(
+                cache_step["with"].get("key"),
+                "${{ steps.locate-android-gmd.outputs.cache_key }}",
+            )
+
+        self.assertIs(save_step.get("continue-on-error"), True)
+        save_if = str(save_step.get("if") or "")
+        self.assertIn("steps.restore-android-gmd.outputs.cache-hit != 'true'", save_if)
+        self.assertIn("steps.install-android-gmd.outputs.validated == 'true'", save_if)
+
+        locate_run = str(locate_step.get("run") or "")
+        install_run = str(install_step.get("run") or "")
         for token in (
             "package.xml",
             "source.properties",
             "system.img",
             "--list_installed",
             "$SDK_DIR/.temp",
+            "validated=true",
         ):
             self.assertIn(token, install_run)
 
         # Execute the actual bash steps against a fake SDK + fake sdkmanager to verify:
-        # 1) Cache key includes runner OS, AGP version, testedAbi, and revision
-        # 2) Cache miss installs via sdkmanager and populates cache
-        # 3) Valid cache hit skips sdkmanager install
+        # 1) Cache key is AGP-independent (android-gmd-v5-*) with runner OS, testedAbi, and revision
+        # 2) Cache miss installs via sdkmanager, populates cache, and emits validated=true
+        # 3) Valid cache hit skips sdkmanager install and cleans stale AVD locks
         # 4) Corrupted cache (missing system.img or unrecognized by --list_installed)
         #    triggers validation gate, wipes $IMAGE_DIR and $SDK_DIR/.temp, and self-heals.
         with tempfile.TemporaryDirectory() as tmp:
@@ -2462,15 +2506,24 @@ fi
                 for line in gh_output.read_text(encoding="utf-8").splitlines()
                 if "=" in line
             )
-            self.assertIn("-Linux-agp-", loc_out["cache_key"])
-            self.assertIn(f"-agp-{loc_out['agp_version']}-", loc_out["cache_key"])
+            self.assertEqual(
+                loc_out["cache_key"],
+                "android-gmd-v5-Linux-api34-aosp-atd-x86_64-rev1",
+            )
+            self.assertNotIn("agp-", loc_out["cache_key"])
+            self.assertNotIn("agp_version", loc_out)
             self.assertEqual(loc_out["tested_abi"], "x86_64")
-            self.assertTrue(loc_out["cache_key"].endswith("-x86_64-rev1"))
+            self.assertTrue(avd_dir.is_dir())
 
-            def run_install(cache_hit: str, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+            def run_install(
+                cache_hit: str, extra_env: dict[str, str] | None = None
+            ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+                install_output = tmp_path / "install_output.txt"
+                install_output.write_text("", encoding="utf-8")
                 env = base_env.copy()
                 env.update(
                     {
+                        "GITHUB_OUTPUT": str(install_output),
                         "GMD_CACHE_HIT": cache_hit,
                         "SDK_DIR": loc_out["dir"],
                         "IMAGE_DIR": loc_out["image_dir"],
@@ -2481,7 +2534,7 @@ fi
                 )
                 if extra_env:
                     env.update(extra_env)
-                return subprocess.run(
+                proc = subprocess.run(
                     ["bash", "-c", install_run],
                     cwd=REPO_ROOT,
                     env=env,
@@ -2489,10 +2542,17 @@ fi
                     text=True,
                     check=False,
                 )
+                parsed_out = dict(
+                    line.split("=", 1)
+                    for line in install_output.read_text(encoding="utf-8").splitlines()
+                    if "=" in line
+                )
+                return proc, parsed_out
 
-            # (a) Cache miss -> installs via sdkmanager and populates cache_dir.
-            miss_proc = run_install("false")
+            # (a) Cache miss -> installs via sdkmanager, populates cache_dir, and emits validated=true.
+            miss_proc, miss_out = run_install("false")
             self.assertEqual(miss_proc.returncode, 0, msg=miss_proc.stderr)
+            self.assertEqual(miss_out.get("validated"), "true")
             self.assertTrue((cache_dir / "system-image" / "system.img").is_file())
             self.assertTrue((cache_dir / "licenses" / "android-sdk-license").is_file())
             self.assertIn("system-images;android-34;aosp_atd;x86_64", sdkmanager_log.read_text(encoding="utf-8"))
@@ -2500,8 +2560,9 @@ fi
             # (b) Valid cache hit -> restores without invoking sdkmanager install.
             sdkmanager_log.write_text("", encoding="utf-8")
             (avd_dir / "stale.lock").write_text("lock", encoding="utf-8")
-            hit_proc = run_install("true")
+            hit_proc, hit_out = run_install("true")
             self.assertEqual(hit_proc.returncode, 0, msg=hit_proc.stderr)
+            self.assertEqual(hit_out.get("validated"), "true")
             self.assertIn("Using validated cached", hit_proc.stdout)
             self.assertFalse((avd_dir / "stale.lock").exists())
             log_on_hit = sdkmanager_log.read_text(encoding="utf-8")
@@ -2513,8 +2574,9 @@ fi
             (cache_dir / "system-image" / "system.img").unlink()
             (sdk_dir / ".temp").mkdir(parents=True, exist_ok=True)
             (sdk_dir / ".temp" / "corrupt.part").write_text("partial", encoding="utf-8")
-            corrupt_proc = run_install("true")
+            corrupt_proc, corrupt_out = run_install("true")
             self.assertEqual(corrupt_proc.returncode, 0, msg=corrupt_proc.stderr)
+            self.assertEqual(corrupt_out.get("validated"), "true")
             self.assertIn("failed validation", corrupt_proc.stderr)
             self.assertFalse((sdk_dir / ".temp").exists())
             self.assertTrue((Path(loc_out["image_dir"]) / "system.img").is_file())
