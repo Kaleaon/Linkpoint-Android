@@ -55,6 +55,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicsLocomotionResolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -3385,12 +3386,14 @@ class ViewerSession(
     }
 
     /**
-     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`).
+     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`,
+     * and `@unsit=n` while seated).
      */
     data class RlvaSitReach(
         val allowed: Boolean,
         val blockedBySitRestriction: Boolean = false,
         val blockedByDistance: Boolean = false,
+        val blockedByUnsitRestriction: Boolean = false,
         val maxDistanceMeters: Float? = null,
         val avatarDistanceMeters: Float? = null,
     ) {
@@ -5557,6 +5560,8 @@ class ViewerSession(
     @Volatile internal var pendingFlyState: Boolean? = null
 
     @Volatile internal var pendingFlyUntilMs = 0L
+
+    internal val localLocomotionHysteresis = PhysicsLocomotionResolver.LocalLocomotionHysteresis()
 
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
