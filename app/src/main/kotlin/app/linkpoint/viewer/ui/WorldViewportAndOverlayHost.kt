@@ -333,6 +333,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
                 val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
+                val measuredTaskbarToggleWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
+                    if (measured > 0.dp) measured else Dp.Unspecified
+                }
                 val chatBarMaxWidth = computeChatBarMaxWidthDp(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -345,6 +348,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         Dp.Unspecified
                     },
                     desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
+                    measuredTaskbarToggleWidthDp = measuredTaskbarToggleWidthDp,
                 )
                 val chatBarFontScale = currentEffectiveFontScale()
                 val chatBarLook = LocalLinkpointLook.current
@@ -1271,7 +1275,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             end = hopItineraryEndPadding,
                         ),
                     ) {
-                        if (showHopItineraryContent && activeHopItinerary != null) {
+                        if (showHopItineraryContent) {
                             HopItineraryHudPill(
                                 itinerary = activeHopItinerary,
                                 paused = hopItineraryState.activePaused,

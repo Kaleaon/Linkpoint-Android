@@ -463,6 +463,7 @@ internal fun computeChatBarMaxWidthDp(
     hasDesktopTaskbar: Boolean = false,
     safePaneWidthDp: Dp = Dp.Unspecified,
     desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    measuredTaskbarToggleWidthDp: Dp = Dp.Unspecified,
 ): Dp {
     val effectiveWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
         minOf(viewportWidthDp, safePaneWidthDp)
@@ -478,9 +479,17 @@ internal fun computeChatBarMaxWidthDp(
         val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
             desktopCameraHudScale = desktopCameraHudScale,
         )
+        val taskbarToggleReserveDp = if (
+            measuredTaskbarToggleWidthDp != Dp.Unspecified &&
+            measuredTaskbarToggleWidthDp > 0.dp
+        ) {
+            maxOf(desktopCameraHudFallback.taskbarToggleReservedWidthDp, measuredTaskbarToggleWidthDp)
+        } else {
+            desktopCameraHudFallback.taskbarToggleReservedWidthDp
+        }
         HUD_BOTTOM_CLUSTER_EDGE_PADDING +
             extraHorizontalInsetDp +
-            desktopCameraHudFallback.taskbarToggleReservedWidthDp +
+            taskbarToggleReserveDp +
             HUD_SLOT_HORIZONTAL_GUTTER
     } else {
         8.dp + extraHorizontalInsetDp

@@ -405,7 +405,7 @@ internal fun GroupDetailView(
         onBack = { onBack() },
         modifier = Modifier.fillMaxSize(),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

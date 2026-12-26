@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -53,6 +54,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
 import org.junit.After
@@ -136,8 +138,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
         assertTrue(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in registry, got ${entries.size}",
-            entries.size == 45,
+            "Expected 47 catalog screens (23 canonical + 22 extended + 2 supplemental route states) in registry, got ${entries.size}",
+            entries.size == 47,
         )
 
         composeRule.mainClock.autoAdvance = false
@@ -2025,6 +2027,136 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpSinglePaneAllCanonicalAndExtendedScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_single_pane",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpSinglePaneAllCanonicalAndExtendedScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_800dp_single_pane",
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun tabletPortrait840dpSinglePaneAllCanonicalAndExtendedScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_840dp_single_pane",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun tablet1280dpSinglePaneAllCanonicalAndExtendedScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1280dp_single_pane",
+                viewportWidthDp = 1280f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpSinglePaneFontScale150PercentAllCanonicalAndExtendedScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_single_pane_font_scale_1.5x",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpSinglePaneFontScale200PercentAllCanonicalAndExtendedScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_single_pane_font_scale_2.0x",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressWideSplitAllCanonicalAndExtendedScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_press_wide_split",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.PRESS,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressSinglePaneAllCanonicalAndExtendedScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_press_single_pane",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.PRESS,
+            ),
+        )
+    }
+
+    @Test
     fun landscapePhone640x360dpAll23CanonicalScreensStaySinglePaneWithoutOverflow() {
         RuntimeEnvironment.setQualifiers("w640dp-h360dp-land")
         runMatrixAcrossAll23CanonicalScreens(
@@ -2241,6 +2373,77 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 "Expected non-zero AreaSearchPanel bounds within 360dp at fontScale=$scale (bounds=$bounds)",
                 bounds.width.value > 0f && bounds.height.value > 0f && bounds.right.value <= 361.5f,
             )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun consolidatedObjectsAreaSearchPanelWrappedInResponsiveContainerAtTabletWidths() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        CatalogScreenRegistry.seedConnectedSessionBaseline(app)
+        CatalogScreenRegistry.seedNearbyFixture(app)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby")
+
+        composeRule.mainClock.autoAdvance = false
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        var activeWidthDp by mutableFloatStateOf(1024f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = activeFontScale),
+                LocalWindowLayoutClass provides classifyWindowLayout(activeWidthDp, 768f, WindowPostureState.FLAT),
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = activeWidthDp.dp, height = 768.dp)
+                            .testTag("tablet_wrapped_area_search_host"),
+                    ) {
+                        ResponsiveScreenContainer(
+                            contentModifier = Modifier.testTag("tablet_wrapped_area_search_container"),
+                        ) {
+                            AreaSearchPanel(host = app.host)
+                        }
+                    }
+                }
+            }
+        }
+
+        val cases = listOf(
+            Triple(1024f, LayoutPacks.DEFAULT, 760f),
+            Triple(1024f, LayoutPacks.PRESS, 520f),
+            Triple(1280f, LayoutPacks.DEFAULT, 760f),
+            Triple(1280f, LayoutPacks.PRESS, 520f),
+        )
+        for ((widthDp, pack, expectedMaxWidthDp) in cases) {
+            for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                composeRule.runOnUiThread {
+                    activeWidthDp = widthDp
+                    activePack = pack
+                    activeFontScale = scale
+                }
+                advanceDeterministicFrames(expectedHostTag = "area_search_panel")
+
+                val panelBounds = composeRule
+                    .onNodeWithTag("area_search_panel", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Expected non-zero wrapped AreaSearchPanel bounds at ${widthDp}dp pack=${pack.key} fontScale=$scale (bounds=$panelBounds)",
+                    panelBounds.width.value > 0f && panelBounds.height.value > 0f,
+                )
+                assertTrue(
+                    "Expected ResponsiveScreenContainer-wrapped AreaSearchPanel width (${panelBounds.width}) <= ${expectedMaxWidthDp}dp " +
+                        "at ${widthDp}dp pack=${pack.key} fontScale=$scale",
+                    panelBounds.width.value <= expectedMaxWidthDp + 1.5f,
+                )
+                assertTrue(
+                    "Expected wrapped AreaSearchPanel right (${panelBounds.right}) <= ${widthDp}dp at pack=${pack.key} fontScale=$scale",
+                    panelBounds.right.value <= widthDp + 1.5f,
+                )
+            }
         }
     }
 
