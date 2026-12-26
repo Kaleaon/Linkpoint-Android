@@ -2554,7 +2554,6 @@ private fun AreaSearchInlineInspectContent(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val resources = context.resources
     val scope = rememberCoroutineScope()
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
@@ -2630,8 +2629,6 @@ private fun AreaSearchInlineInspectContent(
     val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript } }
     val touchLabel = props?.touchName?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.world_area_search_action_touch)
-    val noScriptsMsg = stringResource(R.string.world_inspector_status_no_scripts)
-    val derenderedMsg = stringResource(R.string.world_inspector_status_derendered, inspectDisplayName)
 
     Column(
         modifier = Modifier
@@ -2691,52 +2688,41 @@ private fun AreaSearchInlineInspectContent(
             },
             onPay = {
                 val fid = targetId ?: return@ObjectInspectorHeroCard
-                val paymentTarget = if (inspectHit.isAvatar) {
-                    PaymentTarget.Resident(fid, inspectDisplayName)
-                } else {
-                    PaymentTarget.InWorldObject(
-                        id = fid,
-                        name = inspectDisplayName,
-                        localId = obj.localId,
-                        ownerId = ownerId,
-                    )
-                }
-                host.openPaymentModal(paymentTarget)
+                ObjectInspectorActions.openPaymentModal(
+                    host = host,
+                    targetId = fid,
+                    displayName = inspectDisplayName,
+                    localId = obj.localId,
+                    isAvatar = inspectHit.isAvatar,
+                    ownerId = ownerId,
+                )
             },
             onResetScripts = {
                 val fid = targetId ?: return@ObjectInspectorHeroCard
-                val _ = runConnectedSessionAction(session, disconnectedMsg, onUpdateStatus) {
-                    val scriptList = scripts.orEmpty()
-                    if (scriptList.isEmpty()) {
-                        onUpdateStatus(noScriptsMsg)
-                    } else {
-                        var resetCount = 0
-                        for (script in scriptList) {
-                            session.resetScript(fid, script.itemId)
-                            resetCount++
-                        }
-                        onUpdateStatus(
-                            resources.getQuantityString(
-                                R.plurals.world_inspector_status_scripts_reset,
-                                resetCount,
-                                resetCount,
-                            ),
-                        )
-                    }
-                }
+                val outcome = ObjectInspectorActions.resetScripts(
+                    session = session,
+                    context = context,
+                    targetId = fid,
+                    scripts = scripts.orEmpty(),
+                    disconnectedMsg = disconnectedMsg,
+                )
+                onUpdateStatus(outcome.message)
             },
             onDerenderTemporary = {
                 val fid = targetId ?: return@ObjectInspectorHeroCard
-                val type = if (inspectHit.isAvatar) AssetBlacklistType.AVATAR else AssetBlacklistType.OBJECT
-                if (host.derenderTemporary(fid, inspectDisplayName, type)) {
-                    onUpdateStatus(derenderedMsg)
-                }
+                ObjectInspectorActions.derenderTemporary(
+                    host = host,
+                    context = context,
+                    targetId = fid,
+                    displayName = inspectDisplayName,
+                    isAvatar = inspectHit.isAvatar,
+                )?.let { onUpdateStatus(it.message) }
             },
             onDerenderPermanent = { showDerenderPermConfirm = true },
             onTeleport = { onPerformLocalTeleport(inspectHit.worldPoint) },
             onFocus = {
                 onFocusTarget(
-                    CameraFocusTarget(
+                    ObjectInspectorActions.buildCameraFocusTarget(
                         fallbackPosition = inspectHit.worldPoint,
                         localId = obj.localId,
                         fullId = targetId,
@@ -2745,7 +2731,7 @@ private fun AreaSearchInlineInspectContent(
                 )
             },
             onOwnerProfile = {
-                ownerId?.let { id -> host.openProfile(id, ownerName) }
+                ObjectInspectorActions.openOwnerProfile(host, ownerId, ownerName)
             },
             onBuy = {
                 if (props?.isForSale == true && !inspectHit.isAvatar) {
@@ -2835,10 +2821,13 @@ private fun AreaSearchInlineInspectContent(
             confirmLabel = stringResource(R.string.world_confirm_derender_perm_action),
             onConfirm = {
                 showDerenderPermConfirm = false
-                val type = if (inspectHit.isAvatar) AssetBlacklistType.AVATAR else AssetBlacklistType.OBJECT
-                if (host.derenderPermanent(targetId, inspectDisplayName, type)) {
-                    onUpdateStatus(derenderedMsg)
-                }
+                ObjectInspectorActions.derenderPermanent(
+                    host = host,
+                    context = context,
+                    targetId = targetId,
+                    displayName = inspectDisplayName,
+                    isAvatar = inspectHit.isAvatar,
+                )?.let { onUpdateStatus(it.message) }
             },
             onDismiss = { showDerenderPermConfirm = false },
             confirmTestTag = "area_search_inspect_derender_perm_confirm",

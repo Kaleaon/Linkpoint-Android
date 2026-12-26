@@ -4294,10 +4294,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_object_action_mute").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("detail_object_action_touch").assertIsNotEnabled()
 
-            // Connect session and exercise Touch, Sit, Take, and Mute + Undo
+            // Connect session and exercise Touch, Sit, Take (with ownership + confirmation), and Mute + Undo
             val attached = attachTestCircuit(app.host.session)
             circuitScope = attached.first
             circuit = attached.second
+            app.host.session.scene.updateObjectLocal(144L) { it.copy(ownerId = app.host.session.selfId) }
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("detail_object_action_touch").assertIsEnabled().performClick()
@@ -4309,6 +4310,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
 
             val _ = composeRule.onNodeWithTag("detail_object_action_take").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
 

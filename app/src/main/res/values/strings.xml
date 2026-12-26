@@ -2692,6 +2692,10 @@
     <string name="transactions_receipt_copy">Copy Receipt</string>
     <string name="transactions_receipt_counterparty">Counterparty: %1$s</string>
     <string name="transactions_receipt_details">Details: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">Balance After</string>
+    <string name="transactions_receipt_label_details">Details</string>
+    <string name="transactions_receipt_label_status">Status</string>
+    <string name="transactions_receipt_label_timestamp">Timestamp</string>
     <string name="transactions_receipt_status">Status: %1$s</string>
     <string name="transactions_receipt_timestamp">Timestamp: %1$s</string>
     <string name="transactions_receipt_title">Transaction Receipt</string>

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -15,8 +16,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +45,7 @@ import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -56,14 +61,123 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.sqrt
+
+@Composable
+internal fun rememberResolvedAgentNames(
+    host: ViewerHost,
+    vararg agentIds: UUID?,
+): Map<UUID, String> {
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val validIds = remember(*agentIds) {
+        agentIds.mapNotNull { id ->
+            id?.takeUnless { it == Messages.NULL_UUID }
+        }.distinct()
+    }
+    LaunchedEffect(validIds, isConnected) {
+        if (!isConnected) return@LaunchedEffect
+        val currentNames = host.session.knownNames.value
+        for (id in validIds) {
+            if (currentNames[id].isNullOrBlank()) {
+                host.session.requestAgentName(id)
+            }
+        }
+    }
+    return knownNames
+}
+
+internal fun Map<UUID, String>.resolveAgentName(
+    agentId: UUID?,
+    fallback: String? = null,
+    uuidFallback: Boolean = false,
+): String {
+    val validId = agentId?.takeUnless { it == Messages.NULL_UUID }
+        ?: return fallback?.takeIf { it.isNotBlank() } ?: "—"
+    return this[validId]?.takeIf { it.isNotBlank() }
+        ?: fallback?.takeIf { it.isNotBlank() }
+        ?: if (uuidFallback) validId.toString() else "—"
+}
+
+@Immutable
+internal data class DetailFolderHydrationState(
+    val isLoaded: Boolean,
+    val isLoading: Boolean,
+    val errorMessage: String?,
+    val retry: () -> Unit,
+)
+
+@Composable
+internal fun rememberDetailFolderHydration(
+    host: ViewerHost,
+    folderId: UUID?,
+    fallbackErrorMessage: String,
+): DetailFolderHydrationState {
+    val ctx = LocalContext.current
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val isLoaded = folderId != null && folderId in inv.loaded
+
+    var isLoading by remember(folderId) { mutableStateOf(false) }
+    var errorMessage by remember(folderId) { mutableStateOf<String?>(null) }
+    var attemptNonce by remember(folderId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(folderId, isLoaded, isConnected, attemptNonce) {
+        if (folderId == null || isLoaded) {
+            isLoading = false
+            errorMessage = null
+            return@LaunchedEffect
+        }
+        if (!isConnected) {
+            isLoading = false
+            return@LaunchedEffect
+        }
+        isLoading = true
+        errorMessage = null
+        try {
+            val err = executeInventoryFolderFetch(
+                fallbackError = fallbackErrorMessage,
+                context = ctx,
+            ) {
+                host.session.fetchInventoryFolders(listOf(folderId))
+            }
+            if (err != null && folderId !in host.session.inventory.value.loaded) {
+                errorMessage = err
+            }
+        } finally {
+            isLoading = false
+        }
+    }
+
+    val retry = remember(folderId) {
+        {
+            if (folderId != null && !isLoading) {
+                errorMessage = null
+                attemptNonce++
+            }
+        }
+    }
+
+    return DetailFolderHydrationState(
+        isLoaded = isLoaded,
+        isLoading = isLoading,
+        errorMessage = errorMessage,
+        retry = retry,
+    )
+}
 
 @Composable
 private fun DetailMetadataRow(
@@ -532,9 +646,8 @@ internal fun InventoryDetailInspector(
         val primaryOpenActionLabelRes = remember(primaryTapDecision) {
             inventoryDetailPrimaryActionLabelRes(primaryTapDecision)
         }
-        val creatorName = remember(resolved.creatorId) {
-            if (resolved.creatorId == UUID(0L, 0L)) "—" else host.session.knownName(resolved.creatorId) ?: resolved.creatorId.toString()
-        }
+        val knownNames = rememberResolvedAgentNames(host, resolved.creatorId)
+        val creatorName = knownNames.resolveAgentName(resolved.creatorId, uuidFallback = true)
         val acquiredText = remember(resolved.creationDate) {
             if (resolved.creationDate > 0) {
                 LocaleFormatters.formatLocalizedDateTime(resolved.creationDate.toLong() * 1000L)
@@ -895,6 +1008,11 @@ internal fun OutfitsDetailInspector(
 
     val folderId = selectionState.selectedOutfitFolderId
     val folder = remember(inv, folderId) { folderId?.let { inv.folders[it] } }
+    val folderHydration = rememberDetailFolderHydration(
+        host = host,
+        folderId = folder?.id,
+        fallbackErrorMessage = stringResource(R.string.outfits_load_contents_failed),
+    )
 
     Column(
         modifier = modifier
@@ -926,12 +1044,13 @@ internal fun OutfitsDetailInspector(
         val items = remember(inv, folder.id) {
             inv.items[folder.id].orEmpty().filter { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
         }
-        if (isConnected && folder.id !in inv.loaded && items.isEmpty()) {
-            DetailHydratingSkeleton()
-            return@Column
-        }
         val isPinned = folder.id in pinnedIds
         val tags = outfitTagsByFolder[folder.id].orEmpty()
+        val itemCountText = if (items.isEmpty() && !folderHydration.isLoaded && (folderHydration.isLoading || folderHydration.errorMessage != null)) {
+            "—"
+        } else {
+            LocaleFormatters.formatInteger(items.size)
+        }
 
         Column(
             modifier = Modifier
@@ -954,7 +1073,7 @@ internal fun OutfitsDetailInspector(
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_items),
-                        value = LocaleFormatters.formatInteger(items.size),
+                        value = itemCountText,
                     )
                     if (tags.isNotEmpty()) {
                         FlowRow(
@@ -980,6 +1099,27 @@ internal fun OutfitsDetailInspector(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    } else if (folderHydration.isLoading) {
+                        ThemedHorizontalDivider()
+                        SkeletonDetail(modifier = Modifier.fillMaxWidth())
+                    } else if (folderHydration.errorMessage != null) {
+                        ThemedHorizontalDivider()
+                        Text(
+                            text = folderHydration.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                            modifier = Modifier.testTag("detail_outfit_hydration_error"),
+                        )
+                        ThemedButton(
+                            onClick = folderHydration.retry,
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("detail_outfit_retry"),
+                        ) {
+                            Text(stringResource(R.string.action_retry))
                         }
                     }
                 }
@@ -1103,19 +1243,36 @@ internal fun ObjectsDetailInspector(
     actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
     val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val scope = rememberCoroutineScope()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val sceneRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val propsMap by host.session.objectProperties.collectAsStateWithLifecycle()
-    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val taskInventoryStates by host.session.taskInventoryStates.collectAsStateWithLifecycle()
+    val liveAgentPos by rememberQuantizedAgentPosition(host.session.agentPosition)
     val isConnected = connState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
 
     LaunchedEffect(sceneRevision) {
         selectionState.pruneStaleObject(host.session.scene)
     }
 
     val selected = selectionState.selectedObjectSnapshot
+    var observedSceneVersion by remember { mutableLongStateOf(host.session.scene.version) }
+    var sceneVersionTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(selected?.localId, selected?.fullId) {
+        if (selected == null) return@LaunchedEffect
+        while (true) {
+            delay(AREA_SEARCH_FALLBACK_POLL_MS)
+            val currentVersion = host.session.scene.version
+            if (currentVersion != observedSceneVersion) {
+                observedSceneVersion = currentVersion
+                sceneVersionTick++
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -1139,7 +1296,7 @@ internal fun ObjectsDetailInspector(
         }
 
         val selectedFullId = selected.fullId
-        val selectedSceneObj = remember(sceneRevision, selected.localId, selectedFullId) {
+        val selectedSceneObj = remember(sceneRevision, sceneVersionTick, selected.localId, selectedFullId) {
             selectedFullId?.let { host.session.scene.findByFullId(it) } ?: host.session.scene.get(selected.localId)
         }
         val targetFullId = selectedFullId ?: selectedSceneObj?.fullId
@@ -1148,35 +1305,38 @@ internal fun ObjectsDetailInspector(
         val ownerId = (liveProps?.ownerId ?: selectedSceneObj?.ownerId ?: selected.ownerId)
             ?.takeUnless { it == Messages.NULL_UUID }
         val creatorId = liveProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }
+        val knownNames = rememberResolvedAgentNames(host, ownerId, creatorId)
 
         var fetchedCostData by remember(selected.localId, targetFullId) {
             mutableStateOf<ObjectCostData?>(null)
         }
-
-        LaunchedEffect(ownerId, creatorId, isConnected) {
-            if (!isConnected) return@LaunchedEffect
-            if (ownerId != null && knownNames[ownerId].isNullOrBlank()) {
-                host.session.requestAgentName(ownerId)
-            }
-            if (creatorId != null && knownNames[creatorId].isNullOrBlank()) {
-                host.session.requestAgentName(creatorId)
-            }
+        var derenderMenuExpanded by remember(selected.localId, targetFullId) {
+            mutableStateOf(false)
         }
 
         LaunchedEffect(selected.localId, targetFullId, isConnected) {
             val fullId = targetFullId ?: return@LaunchedEffect
-            if (!isConnected || selected.isAvatar || selectedSceneObj?.costData != null) {
+            if (!isConnected || selected.isAvatar) {
                 return@LaunchedEffect
             }
-            val result = try {
-                host.session.requestObjectCostResult(fullId)
+            if (selectedSceneObj?.costData == null) {
+                val result = try {
+                    host.session.requestObjectCostResult(fullId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (result is CapabilityResourceResult.Available) {
+                    fetchedCostData = result.data
+                }
+            }
+            try {
+                host.session.requestTaskInventory(selected.localId)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                null
-            }
-            if (result is CapabilityResourceResult.Available) {
-                fetchedCostData = result.data
+                // Task inventory may be unavailable for non-modifiable objects.
             }
         }
 
@@ -1184,12 +1344,8 @@ internal fun ObjectsDetailInspector(
             ?: targetFullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
             ?: selected.name.takeIf { it.isNotBlank() }
             ?: "—"
-        val ownerName = ownerId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-            ?: selected.ownerName?.takeIf { it.isNotBlank() }
-            ?: "—"
-        val creatorName = creatorId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-            ?: selected.creatorName?.takeIf { it.isNotBlank() }
-            ?: "—"
+        val ownerName = knownNames.resolveAgentName(ownerId, fallback = selected.ownerName)
+        val creatorName = knownNames.resolveAgentName(creatorId, fallback = selected.creatorName)
         val description = liveProps?.description?.takeIf { it.isNotBlank() }
             ?: selected.description?.takeIf { it.isNotBlank() }
             ?: "—"
@@ -1197,9 +1353,31 @@ internal fun ObjectsDetailInspector(
             ?: fetchedCostData?.landImpact?.takeIf { it > 0 }
         val primOrLandImpact = liveLandImpact ?: selected.landImpact ?: selected.primCount
 
-        val posText = "${LocaleFormatters.formatInteger(selected.worldPos.x.toInt())}, " +
-            "${LocaleFormatters.formatInteger(selected.worldPos.y.toInt())}, " +
-            LocaleFormatters.formatInteger(selected.worldPos.z.toInt())
+        val liveWorldPos = remember(sceneRevision, sceneVersionTick, selectedSceneObj, selected.worldPos) {
+            selectedSceneObj?.let { host.session.scene.worldTransform(it)?.first ?: it.position }
+                ?: selected.worldPos
+        }
+        val liveDistanceMeters = remember(liveWorldPos, liveAgentPos, selected.distanceMeters) {
+            val dx = liveWorldPos.x - liveAgentPos.x
+            val dy = liveWorldPos.y - liveAgentPos.y
+            val dz = liveWorldPos.z - liveAgentPos.z
+            val dist = sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist.isFinite()) dist else selected.distanceMeters
+        }
+        val posText = "${LocaleFormatters.formatInteger(liveWorldPos.x.toInt())}, " +
+            "${LocaleFormatters.formatInteger(liveWorldPos.y.toInt())}, " +
+            LocaleFormatters.formatInteger(liveWorldPos.z.toInt())
+
+        val isAttachment = selected.isAttachment || (selectedSceneObj != null && host.session.scene.isAttached(selectedSceneObj))
+        val isSelfAvatar = selected.isAvatar && targetFullId == host.session.selfId
+        val isOwnerSelf = !selected.isAvatar && !isAttachment &&
+            host.session.selfId != null && ownerId == host.session.selfId
+        val isForSale = !selected.isAvatar && (liveProps?.isForSale ?: selected.isForSale)
+        val salePrice = if (liveProps?.isForSale == true) liveProps.salePrice else selected.salePrice
+        val saleType = if (liveProps?.isForSale == true) liveProps.saleType else selected.saleType
+        val taskInventoryState = targetFullId?.let { taskInventoryStates[it] }
+        val loadedTaskItems = (taskInventoryState as? TaskInventoryLoadState.Loaded)?.items
+        val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript }.orEmpty() }
 
         Column(
             modifier = Modifier
@@ -1230,7 +1408,7 @@ internal fun ObjectsDetailInspector(
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_distance),
-                        value = LocaleFormatters.formatMeters(selected.distanceMeters),
+                        value = LocaleFormatters.formatMeters(liveDistanceMeters),
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_position),
@@ -1247,7 +1425,7 @@ internal fun ObjectsDetailInspector(
                 }
             }
 
-            val canSitSelected = !selected.isAvatar && !selected.isAttachment &&
+            val canSitSelected = !selected.isAvatar && !isAttachment &&
                 (selectedSceneObj == null || host.session.scene.canSitOn(selectedSceneObj))
             val isolatedObjectName = LocaleFormatters.isolateBidi(displayName)
             FlowRow(
@@ -1262,7 +1440,7 @@ internal fun ObjectsDetailInspector(
                                 val touched = host.session.touchObject(
                                     selected.localId,
                                     0,
-                                    selected.worldPos,
+                                    liveWorldPos,
                                     Vec3.ZERO,
                                     Vec3.ZERO,
                                 )
@@ -1351,40 +1529,261 @@ internal fun ObjectsDetailInspector(
                         Text(stringResource(R.string.world_area_search_action_sit))
                     }
                 }
-                ThemedButton(
-                    onClick = {
-                        if (isConnected) {
-                            try {
-                                host.session.takeObject(selected.localId)
-                                actionCoordinator.showStatus(
-                                    message = ctx.getString(
-                                        R.string.split_detail_object_taken_notice,
-                                        isolatedObjectName,
-                                    ),
-                                    tone = DetailInspectorStatusTone.SUCCESS,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                actionCoordinator.showError(
-                                    e.toUserFacingError(
-                                        ctx,
-                                        fallbackMessage = ctx.getString(
-                                            R.string.split_detail_object_take_failed,
-                                            isolatedObjectName,
+                if (isOwnerSelf) {
+                    ThemedButton(
+                        onClick = {
+                            if (isConnected) {
+                                actionCoordinator.requestConfirmation(
+                                    DetailInspectorConfirmation(
+                                        title = ctx.resources.getQuantityString(
+                                            R.plurals.world_area_search_confirm_take_title,
+                                            1,
+                                            1,
                                         ),
+                                        message = ctx.resources.getQuantityString(
+                                            R.plurals.world_area_search_confirm_take_message,
+                                            1,
+                                            1,
+                                        ),
+                                        confirmLabel = ctx.getString(R.string.world_action_take_chip),
+                                        onConfirm = {
+                                            if (host.session.state.value != ConnectionState.CONNECTED) {
+                                                actionCoordinator.showError(disconnectedMsg)
+                                                return@DetailInspectorConfirmation
+                                            }
+                                            try {
+                                                host.session.takeObject(selected.localId)
+                                                actionCoordinator.showStatus(
+                                                    message = ctx.getString(
+                                                        R.string.split_detail_object_take_requested_notice,
+                                                        isolatedObjectName,
+                                                    ),
+                                                    tone = DetailInspectorStatusTone.INFO,
+                                                )
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                actionCoordinator.showError(
+                                                    e.toUserFacingError(
+                                                        ctx,
+                                                        fallbackMessage = ctx.getString(
+                                                            R.string.split_detail_object_take_failed,
+                                                            isolatedObjectName,
+                                                        ),
+                                                    ),
+                                                )
+                                            }
+                                        },
                                     ),
                                 )
                             }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_object_action_take"),
+                    ) {
+                        Text(stringResource(R.string.world_action_take_chip))
+                    }
+                }
+                if (targetFullId != null && !isSelfAvatar) {
+                    ThemedButton(
+                        onClick = {
+                            ObjectInspectorActions.openPaymentModal(
+                                host = host,
+                                targetId = targetFullId,
+                                displayName = displayName,
+                                localId = selected.localId,
+                                isAvatar = selected.isAvatar,
+                                ownerId = ownerId,
+                            )
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_object_action_pay"),
+                    ) {
+                        Text(stringResource(R.string.world_area_search_action_pay))
+                    }
+                }
+                if (isForSale) {
+                    val buyLabel = stringResource(
+                        R.string.commerce_area_search_buy_price,
+                        LocaleFormatters.formatLinden(salePrice),
+                    )
+                    ThemedButton(
+                        onClick = {
+                            if (isConnected) {
+                                actionCoordinator.requestConfirmation(
+                                    DetailInspectorConfirmation(
+                                        title = ctx.getString(
+                                            R.string.commerce_area_search_confirm_buy_title,
+                                            displayName,
+                                        ),
+                                        message = ctx.getString(
+                                            R.string.commerce_area_search_confirm_buy_message,
+                                            displayName,
+                                            ctx.getString(formatSaleTypeLabel(saleType)),
+                                            LocaleFormatters.formatLinden(salePrice),
+                                        ),
+                                        confirmLabel = buyLabel,
+                                        onConfirm = {
+                                            val _ = scope.launch {
+                                                val outcome = ObjectInspectorActions.buyObject(
+                                                    session = host.session,
+                                                    context = ctx,
+                                                    localId = selected.localId,
+                                                    fullId = targetFullId,
+                                                    displayName = displayName,
+                                                    saleType = saleType,
+                                                    salePrice = salePrice,
+                                                    disconnectedMsg = disconnectedMsg,
+                                                )
+                                                actionCoordinator.showOutcome(
+                                                    message = outcome.message,
+                                                    isError = outcome.isError,
+                                                )
+                                            }
+                                        },
+                                    ),
+                                )
+                            }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_object_action_buy"),
+                    ) {
+                        Text(buyLabel)
+                    }
+                }
+                if (targetFullId != null && !selected.isAvatar) {
+                    ThemedButton(
+                        onClick = {
+                            val outcome = ObjectInspectorActions.resetScripts(
+                                session = host.session,
+                                context = ctx,
+                                targetId = targetFullId,
+                                scripts = scripts,
+                                disconnectedMsg = disconnectedMsg,
+                            )
+                            actionCoordinator.showStatus(
+                                message = outcome.message,
+                                tone = if (outcome.isError) DetailInspectorStatusTone.ERROR else DetailInspectorStatusTone.INFO,
+                            )
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_object_action_reset_scripts"),
+                    ) {
+                        Text(stringResource(R.string.world_inspector_action_reset_scripts))
+                    }
+                }
+                if (targetFullId != null && !isSelfAvatar) {
+                    Box {
+                        ThemedButton(
+                            onClick = { derenderMenuExpanded = true },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("detail_object_action_derender"),
+                        ) {
+                            Text(stringResource(R.string.world_inspector_action_derender))
                         }
+                        ThemedDropdownMenu(
+                            expanded = derenderMenuExpanded,
+                            onDismissRequest = { derenderMenuExpanded = false },
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.world_action_derender_temp)) },
+                                onClick = {
+                                    derenderMenuExpanded = false
+                                    ObjectInspectorActions.derenderTemporary(
+                                        host = host,
+                                        context = ctx,
+                                        targetId = targetFullId,
+                                        displayName = displayName,
+                                        isAvatar = selected.isAvatar,
+                                    )?.let { outcome ->
+                                        actionCoordinator.showStatus(
+                                            message = outcome.message,
+                                            tone = DetailInspectorStatusTone.INFO,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("detail_object_action_derender_temp"),
+                            )
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.world_action_derender_perm), color = cs.error) },
+                                onClick = {
+                                    derenderMenuExpanded = false
+                                    actionCoordinator.requestConfirmation(
+                                        DetailInspectorConfirmation(
+                                            title = ctx.getString(R.string.world_confirm_derender_perm_title),
+                                            message = ctx.getString(
+                                                R.string.world_confirm_derender_perm_message,
+                                                displayName,
+                                            ),
+                                            confirmLabel = ctx.getString(R.string.world_confirm_derender_perm_action),
+                                            onConfirm = {
+                                                ObjectInspectorActions.derenderPermanent(
+                                                    host = host,
+                                                    context = ctx,
+                                                    targetId = targetFullId,
+                                                    displayName = displayName,
+                                                    isAvatar = selected.isAvatar,
+                                                )?.let { outcome ->
+                                                    actionCoordinator.showStatus(
+                                                        message = outcome.message,
+                                                        tone = DetailInspectorStatusTone.INFO,
+                                                    )
+                                                }
+                                            },
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("detail_object_action_derender_perm"),
+                            )
+                        }
+                    }
+                }
+                ThemedButton(
+                    onClick = {
+                        ObjectInspectorActions.focusCamera(
+                            host = host,
+                            fallbackPosition = liveWorldPos,
+                            localId = selected.localId,
+                            fullId = targetFullId,
+                            displayName = displayName,
+                        )
                     },
-                    enabled = isConnected,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("detail_object_action_take"),
+                        .testTag("detail_object_action_focus"),
                 ) {
-                    Text(stringResource(R.string.world_action_take_chip))
+                    Text(stringResource(R.string.world_area_search_action_focus))
+                }
+                if (ownerId != null) {
+                    ThemedButton(
+                        onClick = {
+                            ObjectInspectorActions.openOwnerProfile(host, ownerId, ownerName)
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_object_action_owner_profile"),
+                    ) {
+                        Text(stringResource(R.string.world_area_search_action_owner_profile))
+                    }
                 }
                 if (selectedFullId != null) {
                     ThemedButton(
@@ -1456,6 +1855,106 @@ internal fun ObjectsDetailInspector(
                     }
                 }
             }
+
+            if (!selected.isAvatar && targetFullId != null) {
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_object_task_inventory_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.split_detail_object_task_inventory_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            ThemedButton(
+                                onClick = {
+                                    if (isConnected) {
+                                        try {
+                                            host.session.requestTaskInventory(selected.localId)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            actionCoordinator.showError(e.toUserFacingError(ctx))
+                                        }
+                                    }
+                                },
+                                enabled = isConnected,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("detail_object_task_inventory_refresh"),
+                            ) {
+                                Text(stringResource(R.string.split_detail_object_task_inventory_refresh))
+                            }
+                        }
+                        when (taskInventoryState) {
+                            is TaskInventoryLoadState.Loading -> {
+                                Text(
+                                    text = stringResource(R.string.split_detail_object_task_inventory_loading),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+
+                            is TaskInventoryLoadState.Failed -> {
+                                Text(
+                                    text = taskInventoryState.reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.error,
+                                )
+                            }
+
+                            is TaskInventoryLoadState.Loaded -> {
+                                val taskItems = taskInventoryState.items
+                                if (taskItems.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.split_detail_object_task_inventory_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                } else {
+                                    DetailMetadataRow(
+                                        label = stringResource(R.string.split_detail_label_items),
+                                        value = LocaleFormatters.formatInteger(taskItems.size),
+                                    )
+                                    DetailMetadataRow(
+                                        label = stringResource(R.string.world_inspector_script_count_label),
+                                        value = LocaleFormatters.formatInteger(scripts.size),
+                                    )
+                                    ThemedHorizontalDivider()
+                                    taskItems.take(8).forEach { taskItem ->
+                                        Text(
+                                            text = taskItem.name.ifBlank { "—" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+
+                            null -> {
+                                Text(
+                                    text = stringResource(R.string.split_detail_object_task_inventory_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1493,9 +1992,11 @@ internal fun ParcelDetailInspector(
             return@Column
         }
 
-        val ownerText = remember(currentParcel.ownerId) {
-            currentParcel.ownerId?.let { host.session.knownName(it) ?: it.toString() } ?: "—"
+        val selectedOwner = selectionState.selectedParcelObjectOwnerId?.let { ownerId ->
+            objectOwners.firstOrNull { it.ownerId == ownerId }
         }
+        val knownNames = rememberResolvedAgentNames(host, currentParcel.ownerId, selectedOwner?.ownerId)
+        val ownerText = knownNames.resolveAgentName(currentParcel.ownerId, uuidFallback = true)
         val primText = remember(currentParcel.totalPrims, currentParcel.maxPrims) {
             val used = currentParcel.totalPrims?.let { LocaleFormatters.formatInteger(it) } ?: "—"
             val cap = currentParcel.maxPrims?.let { LocaleFormatters.formatInteger(it) } ?: "—"
@@ -1522,9 +2023,6 @@ internal fun ParcelDetailInspector(
             if ((currentParcel.parcelFlags and ParcelFlags.RESTRICT_PUSHOBJECT) != 0L) {
                 add(stringResource(R.string.world_parcel_flag_restrict_pushobject))
             }
-        }
-        val selectedOwner = selectionState.selectedParcelObjectOwnerId?.let { ownerId ->
-            objectOwners.firstOrNull { it.ownerId == ownerId }
         }
 
         Column(
@@ -1572,7 +2070,7 @@ internal fun ParcelDetailInspector(
                         ThemedHorizontalDivider()
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_properties_owner),
-                            value = host.session.knownName(selectedOwner.ownerId) ?: selectedOwner.ownerId.toString(),
+                            value = knownNames.resolveAgentName(selectedOwner.ownerId, uuidFallback = true),
                         )
                         DetailMetadataRow(
                             label = stringResource(R.string.split_detail_label_prims),
@@ -1654,6 +2152,7 @@ internal fun TransactionsDetailInspector(
             return@Column
         }
 
+        val receiptLabels = rememberReceiptLabels()
         val signedAmount = if (selected.direction == PaymentDirection.INCOMING) {
             LocaleFormatters.formatSignedLinden(selected.amount)
         } else {
@@ -1689,19 +2188,19 @@ internal fun TransactionsDetailInspector(
                         modifier = Modifier.testTag("detail_transaction_amount"),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_status, ""),
-                        value = selected.status.name,
+                        label = stringResource(R.string.transactions_receipt_label_status),
+                        value = receiptLabels.statusLabel(selected.status),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_timestamp, ""),
+                        label = stringResource(R.string.transactions_receipt_label_timestamp),
                         value = LocaleFormatters.formatLocalizedDateTime(selected.timestampMs),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_details, ""),
+                        label = stringResource(R.string.transactions_receipt_label_details),
                         value = detailsText,
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_balance_after, ""),
+                        label = stringResource(R.string.transactions_receipt_label_balance_after),
                         value = balanceAfterText,
                     )
                 }
@@ -1813,8 +2312,12 @@ internal fun MuteListDetailInspector(
                     val liveEntry = mutes.firstOrNull {
                         it.id == selected.id && it.name == selected.name && it.type == selected.type
                     }
+                    val muteAgentId = selected.id.takeIf {
+                        selected.type == MuteType.AGENT && (liveEntry?.name ?: selected.name).isBlank()
+                    }
+                    val knownNames = rememberResolvedAgentNames(host, muteAgentId)
                     val displayName = (liveEntry?.name ?: selected.name).ifBlank {
-                        host.session.knownName(selected.id) ?: "—"
+                        knownNames.resolveAgentName(selected.id)
                     }
                     val entryFlags = liveEntry?.flags ?: MuteFlags.DEFAULT
                     ThemedCard(modifier = Modifier.fillMaxWidth()) {
