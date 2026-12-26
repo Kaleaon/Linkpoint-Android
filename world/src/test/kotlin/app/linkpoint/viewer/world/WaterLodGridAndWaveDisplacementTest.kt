@@ -479,7 +479,8 @@ class WaterLodGridAndWaveDisplacementTest {
 
             val samplerCount = samplerRegex.findAll(expanded).count()
             if (name == "underwater.mat") {
-                assertEquals("underwater.mat must remain texture-free (0 samplers)", 0, samplerCount)
+                assertEquals("underwater.mat must declare exactly 3 samplers (uNormalMap, uNormalMap2, uRefractionMap)", 3, samplerCount)
+                assertTrue("underwater.mat must stay within Filament FL1 9-sampler budget", samplerCount <= 9)
                 assertTrue("underwater.mat must declare uTime", raw.contains("{ type : float,  name : uTime, default : 0.0 }"))
                 assertTrue("underwater.mat must declare uDynamicWaves", raw.contains("{ type : float,  name : uDynamicWaves, default : 1.0 }"))
                 assertTrue("underwater.mat must declare uFrequency", raw.contains("{ type : float4, name : uFrequency }"))

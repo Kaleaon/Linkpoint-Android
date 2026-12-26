@@ -1527,14 +1527,13 @@ object FilamentRenderPolicy {
     ): Boolean {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         if (!tierPolicy.allowWaterRefraction) return false
-        if (!showWater || isolatedObject || isUnderwater) return false
-        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction) return false
-        // Low preset (shadowDetail <= 0) always uses fast analytic water, even with custom water prims.
-        if (shadowDetail <= 0) return false
+        if (!showWater || isolatedObject) return false
+        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction || shadowDetail <= 0) return false
         if (!hasWaterPrims) {
-            val altitudeAboveWater = cameraZ - regionWaterHeight
-            if (altitudeAboveWater > REFRACTION_MAX_ALTITUDE_METERS) return false
-            if (altitudeAboveWater > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
+            val deltaZ = if (isUnderwater) regionWaterHeight - cameraZ else cameraZ - regionWaterHeight
+            if (deltaZ > REFRACTION_MAX_ALTITUDE_METERS) return false
+            if (isUnderwater && cameraForwardZ < -0.55f) return false
+            if (!isUnderwater && deltaZ > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
         }
         return true
     }

@@ -2,24 +2,16 @@
 // all-effects audit E-4): the trunk port of the viewer's gUnderWaterProgram
 // (class3/environment/underWaterF.glsl, 87 lines; selected in
 // lldrawpoolwater.cpp renderPostDeferred when cameraUnderWater(), sharing the
-// waterV vertex shader with gWaterProgram). The viewer variant is stripped —
-// no PBR, no atmospherics, no fresnel, no blur, no reflection probes, no
-// depth/shoreline fade — just bump distortion, the exclusion mask, the
-// framebuffer sample (or fog colour) and water fog (main() :60-87).
-//
-// Trunk translation: the trunk has no screenTex framebuffer copy and no
-// exclusionTex, so there is nothing for the bump distortion to distort and
-// no mask — this material has no bump fetch at all. What remains is the
-// refracted fog colour (the same term water.mat uses, the trunk's analogue
-// of the framebuffer sample) plus the WaterFog fog term in-shader
-// (getWaterFogViewNoClip, waterFogF.glsl:40-73, ported from WaterFog.kt;
-// the eye is always below the plane while this material is bound, so only
-// that branch is implemented). No reflection, no glint, no fresnel.
-// The viewer's water pass runs with blending DISABLED (it overwrites the
-// framebuffer with its own screen sample); the trunk keeps its transparent
-// blending (it has no screen sample to overwrite with) and reuses
-// water.mat's fog-density opacity — recorded deviation. Bound by
-// EnvironmentRenderer, which swaps the water entity's material instance to
+// waterV vertex shader with gWaterProgram). No PBR, no atmospherics, no
+// fresnel, no blur, no reflection probes, no depth/shoreline fade — just dual
+// scrolling wave normal distortion, Snell's window with optional screen-space
+// refraction (falling back cleanly to normal-perturbed uSkyZenithColor on
+// constrained devices), and in-shader WaterFog (getWaterFogViewNoClip,
+// waterFogF.glsl:40-73, ported from WaterFog.kt; the eye is always below the
+// plane while this material is bound, so only that branch is implemented).
+// Uses 3 samplers total (uNormalMap, uNormalMap2, uRefractionMap), well within
+// Filament's 9-sampler Feature Level 1 budget. Bound by EnvironmentRenderer /
+// WaterMaterialDriver, which swaps the water entity's material instance to
 // this one when the eye crosses the plane.
 material {
     name : underwater,
@@ -47,11 +39,27 @@ material {
         // as before.
         { type : float3, name : uLightDir },
         { type : float,  name : uVolumetric, default : 0.0 },
-        // Analytic Snell's window (critical cone ~48.6 deg) and smooth waterline meniscus band.
-        // Zero texture fetches: uSkyZenithColor is supplied from EEP sky evaluation on CPU.
+        // Snell's window (critical cone ~48.6 deg) and smooth waterline meniscus band.
+        // uSkyZenithColor is supplied from EEP sky evaluation on CPU and serves as both
+        // zenith tint and the constrained-tier fallback when uUseRefraction == 0.
         { type : float,  name : uSnellStrength, default : 0.0 },
         { type : float,  name : uMeniscusFactor, default : 0.0 },
         { type : float3, name : uSkyZenithColor },
+        // Dual scrolling EEP wave normal maps (matching water.mat scroll uniforms)
+        // for organic Snell's window edge rippling, shimmering TIR, and overhead
+        // refraction distortion. Stays at 3 samplers total (<= 9 FL1 limit).
+        { type : sampler2d, name : uNormalMap },
+        { type : sampler2d, name : uNormalMap2 },
+        { type : float,  name : uWaterBlend, default : 0.0 },
+        { type : float,  name : uUseNormalMap, default : 0.0 },
+        { type : float2, name : uWaveDir1 },
+        { type : float2, name : uWaveDir2 },
+        { type : float3, name : uNormalScaleMap },
+        // Screen-space overhead refraction target (tier-gated on Standard/High).
+        // uUseRefraction stays 0 on Constrained devices or when refraction is disabled.
+        { type : sampler2d, name : uRefractionMap },
+        { type : float,  name : uUseRefraction, default : 0.0 },
+        { type : float,  name : uRefractionDistortion, default : 0.0 },
         // Shared four-wave analytic vertex displacement matching water.mat / water_lit.mat
         // so the waterline silhouette stays continuous when swapping above/below water.
         { type : float,  name : uTime, default : 0.0 },
@@ -83,6 +91,33 @@ fragment {
         vec3 toCamera = eyePos - vWorld;
         float distanceToCamera = length(toCamera);
         vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
+
+        // Compute perturbed water surface normal from dual scrolling EEP normal maps
+        // (matching water.mat's three-layer viewer scroll recipe). Falls back to flat +Z
+        // when uUseNormalMap == 0.
+        vec3 surfaceNormal = vec3(0.0, 0.0, 1.0);
+        if (materialParams.uUseNormalMap > 0.5) {
+            float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;
+            vec2 bigWave = vWorld.xy * vec2(0.04, 0.04) + materialParams.uWaveDir1 * t * 0.055;
+            vec2 littleA = vWorld.xy * vec2(0.45, 0.9) + materialParams.uWaveDir2 * t * 0.13;
+            vec2 littleB = vWorld.xy * vec2(0.1, 0.2) + materialParams.uWaveDir1 * t * 0.1;
+            vec3 wave1 = texture(materialParams_uNormalMap, bigWave).rgb * 2.0 - 1.0;
+            vec3 wave2 = texture(materialParams_uNormalMap, littleA).rgb * 2.0 - 1.0;
+            vec3 wave3 = texture(materialParams_uNormalMap, littleB).rgb * 2.0 - 1.0;
+            if (materialParams.uWaterBlend > 0.001) {
+                wave1 = mix(wave1, texture(materialParams_uNormalMap2, bigWave).rgb * 2.0 - 1.0, materialParams.uWaterBlend);
+                wave2 = mix(wave2, texture(materialParams_uNormalMap2, littleA).rgb * 2.0 - 1.0, materialParams.uWaterBlend);
+                wave3 = mix(wave3, texture(materialParams_uNormalMap2, littleB).rgb * 2.0 - 1.0, materialParams.uWaterBlend);
+            }
+            vec3 wavef = (wave1 + wave2 * 0.4 + wave3 * 0.6) * 0.5;
+            vec3 scaledWave = vec3(
+                wavef.xy * materialParams.uNormalScaleMap.xy,
+                max(wavef.z * materialParams.uNormalScaleMap.z, 0.001)
+            );
+            surfaceNormal = normalize(scaledWave);
+        }
+        // Downward-facing water surface normal N (points into the water volume, -Z on flat water).
+        vec3 downwardNormal = -surfaceNormal;
 
         // Linearise uFogColor once so surface tint and fogLinear combine in linear
         // scene-referred space before premultiplied alpha output.
@@ -136,19 +171,37 @@ fragment {
         // clamps to 0.12 toward grazing angles (opaque).
         float facing = max(-viewDir.z, 0.12);
         float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);
-        // Analytic Snell's window & total internal reflection (air/water IOR = 1.333, critical cos ~= 0.661):
-        // Looking upward within the critical cone transmits depth-attenuated zenith sky light;
-        // outside the critical cone total internal reflection tints toward deep water fog.
+        // Snell's window & total internal reflection (air/water IOR = 1.333, critical cos ~= 0.661):
+        // Uses perturbed downward-facing water normal N via dot(-viewDir, -N) so wave facets create
+        // organic rippling edges around Snell's window and shimmering TIR outside the cone.
+        // Inside Snell's window, samples uRefractionMap with clamped normal-perturbed screen UVs
+        // when enabled, falling back smoothly to normal-perturbed uSkyZenithColor on constrained devices.
         if (materialParams.uSnellStrength > 0.001) {
             float snellWeight = clamp(materialParams.uSnellStrength, 0.0, 1.0);
-            float upCos = clamp(-viewDir.z, 0.0, 1.0);
+            float upCos = clamp(dot(-viewDir, -downwardNormal), 0.0, 1.0);
             float snellWindow = smoothstep(0.58, 0.74, upCos);
             vec3 depthTrans = exp(-e0 * kd * 0.12) * fogD;
             vec3 skyTransmit = materialParams.uSkyZenithColor * depthTrans;
+            bool refractionActive = materialParams.uUseRefraction > 0.5;
+            if (refractionActive && snellWindow > 0.001) {
+                vec2 screenUv = getNormalizedViewportCoord().xy;
+                vec2 offsetDir = (mat3(getViewFromWorldMatrix()) * vec3(surfaceNormal.xy, 0.0)).xy;
+                vec2 distortedUv = clamp(
+                    screenUv + offsetDir * materialParams.uRefractionDistortion,
+                    vec2(0.002),
+                    vec2(0.998)
+                );
+                vec2 rtUv = uvToRenderTargetUV(distortedUv);
+                vec3 refractedScene = texture(materialParams_uRefractionMap, rtUv).rgb / max(getExposure(), 1e-4);
+                vec3 overheadTransmit = refractedScene * depthTrans;
+                skyTransmit = mix(skyTransmit, overheadTransmit, 0.85);
+            }
             vec3 tirColor = color * 0.68 + fogLinear * 0.18;
-            vec3 snellColor = mix(tirColor, mix(color, skyTransmit, 0.55), snellWindow);
+            float windowMix = refractionActive ? 0.80 : 0.55;
+            vec3 snellColor = mix(tirColor, mix(color, skyTransmit, windowMix), snellWindow);
             color = mix(color, snellColor, snellWeight);
-            opacity = mix(opacity, mix(min(opacity + 0.18, 0.98), max(opacity * 0.72, 0.28), snellWindow), snellWeight);
+            float windowOpacity = refractionActive ? 1.0 : max(opacity * 0.72, 0.28);
+            opacity = mix(opacity, mix(min(opacity + 0.18, 0.98), windowOpacity, snellWindow), snellWeight);
         }
         // Smooth waterline meniscus transition band as the camera crosses uWaterHeight.
         if (materialParams.uMeniscusFactor > 0.001) {
