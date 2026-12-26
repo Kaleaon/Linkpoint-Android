@@ -120,6 +120,120 @@ class RlvaSafetyHubTest {
     }
 
     @Test
+    fun furnitureSafeToCustomClearsNonOwnerSafeCategories() {
+        val updated = RlvaTrustPolicy.forPreset(RlvaTrustPreset.FURNITURE_SAFE)
+            .withCategoryAllowed(RlvaCommandCategory.OUTFIT_AND_INVENTORY, true)
+
+        assertEquals(RlvaTrustPreset.CUSTOM, updated.preset)
+        assertFalse(updated.allowNonOwnerSafeCategories)
+        assertTrue(updated.isCategoryAllowed(RlvaCommandCategory.MOVEMENT_AND_SIT))
+        assertTrue(updated.isCategoryAllowed(RlvaCommandCategory.OUTFIT_AND_INVENTORY))
+        assertFalse(updated.isCategoryAllowed(RlvaCommandCategory.MOVEMENT_AND_SIT, ownerAuthorized = false))
+        assertFalse(updated.isCategoryAllowed(RlvaCommandCategory.OUTFIT_AND_INVENTORY, ownerAuthorized = false))
+    }
+
+    @Test
+    fun nonOwnerProcessCommandClampsToFurnitureSafeCategoriesEvenWhenAllCategoriesEnabled() {
+        val rlva = RlvaEngine(enabled = true)
+        val chairId = UUID.randomUUID()
+        val strangerOwnerId = UUID.randomUUID()
+
+        rlva.trustPolicy = RlvaTrustPolicy(
+            preset = RlvaTrustPreset.CUSTOM,
+            allowedCategories = RlvaCommandCategory.entries.toSet(),
+            allowNonOwnerSafeCategories = true,
+        )
+
+        val effects = rlva.processCommand(
+            objectId = chairId,
+            objectName = "Public Chair",
+            rawMessage = "@unsit=n,tpto:100/200/30=force,detach=force,remoutfit=force,sendchat=n",
+            ownerId = strangerOwnerId,
+            timestampMs = 1_000L,
+            ownerAuthorized = false,
+        )
+
+        assertTrue("Expected non-furniture effects to be blocked for non-owner", effects.isEmpty())
+        assertFalse("Expected @unsit=n to apply for non-owner under safe category clamp", rlva.canUnsit())
+        assertTrue("Expected @sendchat=n to be blocked for non-owner", rlva.canSendChat())
+
+        val log = rlva.auditLog()
+        assertEquals(5, log.size)
+        assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, log[0].outcome)
+        assertEquals("@sendchat=n", log[0].rawCommand)
+        assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, log[1].outcome)
+        assertEquals("@remoutfit=force", log[1].rawCommand)
+        assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, log[2].outcome)
+        assertEquals("@detach=force", log[2].rawCommand)
+        assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, log[3].outcome)
+        assertEquals("@tpto:100/200/30=force", log[3].rawCommand)
+        assertEquals(RlvaAuditOutcome.APPLIED, log[4].outcome)
+        assertEquals("@unsit=n", log[4].rawCommand)
+    }
+
+    @Test
+    fun nonOwnerGetStatusAllIsBlockedWhileAuthorizedOwnerReceivesAllLocksAndGetStatusIsSelfScoped() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.randomUUID()
+        val chairId = UUID.randomUUID()
+        val selfOwnerId = UUID.randomUUID()
+        val strangerOwnerId = UUID.randomUUID()
+
+        rlva.trustPolicy = RlvaTrustPolicy.forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY)
+        val _ = rlva.processCommand(
+            objectId = collarId,
+            objectName = "Owner Collar",
+            rawMessage = "@tplure=n",
+            ownerId = selfOwnerId,
+            timestampMs = 1_000L,
+            ownerAuthorized = true,
+        )
+
+        rlva.trustPolicy = RlvaTrustPolicy.forPreset(RlvaTrustPreset.FURNITURE_SAFE)
+        val _ = rlva.processCommand(
+            objectId = chairId,
+            objectName = "Public Chair",
+            rawMessage = "@unsit=n",
+            ownerId = strangerOwnerId,
+            timestampMs = 2_000L,
+            ownerAuthorized = false,
+        )
+
+        val nonOwnerAllEffects = rlva.processCommand(
+            objectId = chairId,
+            objectName = "Public Chair",
+            rawMessage = "@getstatusall=4444",
+            ownerId = strangerOwnerId,
+            timestampMs = 3_000L,
+            ownerAuthorized = false,
+        )
+        assertTrue("Expected non-owner @getstatusall to return no reply effects", nonOwnerAllEffects.isEmpty())
+        val blockedEntry = rlva.auditLog().first()
+        assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, blockedEntry.outcome)
+        assertEquals("@getstatusall=4444", blockedEntry.rawCommand)
+
+        val nonOwnerSelfEffects = rlva.processCommand(
+            objectId = chairId,
+            objectName = "Public Chair",
+            rawMessage = "@getstatus=4444",
+            ownerId = strangerOwnerId,
+            timestampMs = 4_000L,
+            ownerAuthorized = false,
+        )
+        assertEquals(listOf(RlvaEffect.ReplyOnChannel(4444, "/unsit")), nonOwnerSelfEffects)
+
+        val ownerAllEffects = rlva.processCommand(
+            objectId = collarId,
+            objectName = "Owner Collar",
+            rawMessage = "@getstatusall=4445",
+            ownerId = selfOwnerId,
+            timestampMs = 5_000L,
+            ownerAuthorized = true,
+        )
+        assertEquals(listOf(RlvaEffect.ReplyOnChannel(4445, "/tplure/unsit")), ownerAllEffects)
+    }
+
+    @Test
     fun auditLogRingBufferEvictsOldestAt100EntriesAndClears() {
         val rlva = RlvaEngine(enabled = true)
         val objId = UUID.randomUUID()
