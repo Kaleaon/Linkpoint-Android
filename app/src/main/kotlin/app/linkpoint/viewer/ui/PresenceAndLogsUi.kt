@@ -42,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -458,10 +457,6 @@ fun PresenceSettingsDialog(
         } else {
             onDismiss()
         }
-    }
-
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
     }
 
     ThemedDialog(
@@ -921,10 +916,6 @@ fun ChatLogHistorySheet(
                     )
             }
         }
-
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,

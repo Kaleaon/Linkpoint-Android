@@ -105,9 +105,9 @@ class DesktopMousePipelineTest {
         assertFalse(input.dispatchMouseScrollDirect(Float.POSITIVE_INFINITY))
 
         // Text input focused
-        input.textInputFocused = true
+        val focusLease = input.acquireTextInputFocus()
         assertFalse(input.dispatchMouseScrollDirect(1.0f))
-        input.textInputFocused = false
+        focusLease.release()
 
         // Modal overlay open
         input.overlayOpen = true
@@ -2314,11 +2314,11 @@ class DesktopMousePipelineTest {
         input.setPointerCaptured(true)
 
         // 3. Focusing chat/IME preserves MOUSELOOK.
-        input.textInputFocused = true
+        val focusLease = input.acquireTextInputFocus()
         tracker.onPolicyUpdated(shouldCaptureNow())
         input.setPointerCaptured(false)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
-        input.textInputFocused = false
+        focusLease.release()
         tracker.onPolicyUpdated(shouldCaptureNow())
         input.setPointerCaptured(true)
 

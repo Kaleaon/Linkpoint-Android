@@ -1041,12 +1041,6 @@ fun SharedMediaSheet(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose {
-            host.worldInput.textInputFocused = false
-        }
-    }
-
     // Stop playback cleanly whenever the sheet leaves composition.
     DisposableEffect(targetId, activeFaceIndex) {
         onDispose {
