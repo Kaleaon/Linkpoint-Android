@@ -1723,11 +1723,15 @@ class HudOverlayContrastAndSafeAreaTest {
 
     @Test
     fun hudOverlaySurfaceRequiresResolvedLookWithNoParameterlessOverload() {
-        val themeKt = Class.forName("app.linkpoint.viewer.theme.ThemeKt")
+        // hudOverlaySurface lives in HudOverlayThemeColors.kt (moved out of Theme.kt).
+        val themeKt = Class.forName("app.linkpoint.viewer.theme.HudOverlayThemeColorsKt")
         val methods = themeKt.declaredMethods.filter { it.name.startsWith("hudOverlaySurface") }
         assertTrue(
-            "Expected ThemeKt to declare look-aware ColorScheme.hudOverlaySurface(ResolvedLook)",
-            methods.any { it.parameterCount == 2 },
+            "Expected HudOverlayThemeColorsKt to declare look-aware ColorScheme.hudOverlaySurface(ResolvedLook)",
+            methods.any {
+                it.parameterCount == 2 &&
+                    it.parameterTypes[1].name == "app.linkpoint.viewer.theme.ResolvedLook"
+            },
         )
         assertTrue(
             "Parameterless ColorScheme.hudOverlaySurface() must not exist; all overlays must pass ResolvedLook",

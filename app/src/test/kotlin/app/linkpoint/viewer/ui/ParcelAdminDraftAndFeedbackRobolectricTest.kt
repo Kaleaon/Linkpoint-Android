@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -779,6 +780,9 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes().isNotEmpty()
+        }
         val undoBtn = composeRule.onNodeWithTag("parcel_terraform_undo")
         val _ = undoBtn.performScrollTo().assertIsDisplayed().assertIsEnabled()
         assertTrue("Undo terrain button must be >= 48dp", undoBtn.getUnclippedBoundsInRoot().height >= 48.dp)
@@ -844,6 +848,9 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         circuitField.isAccessible = true
         circuitField.set(app.host.session, null)
 
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().performClick()
         composeRule.waitForIdle()
 

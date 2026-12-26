@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.chat.EmojiCategory
 import app.linkpoint.core.chat.EmojiDictionary
 import app.linkpoint.core.chat.EmojiEntry
@@ -370,8 +369,9 @@ private fun EmojiGridCell(
     ) {
         Text(
             text = entry.glyph,
-            fontSize = 22.sp,
+            style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
