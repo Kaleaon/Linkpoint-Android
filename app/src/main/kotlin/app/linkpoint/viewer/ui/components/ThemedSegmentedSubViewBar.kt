@@ -1606,6 +1606,7 @@ internal fun ThemedHairlineChipTab(
         Box(
             modifier = modifier
                 .then(semanticsModifier)
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .minimumInteractiveComponentSize()
                 .defaultMinSize(minHeight = minTouchTarget)
                 .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)

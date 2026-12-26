@@ -1108,7 +1108,7 @@ private fun PipBoyLinkGaugeCell(
 }
 
 /**
- * Exhaustive 7-sector SGC chevron mapping for all 12 [NavDestination] entries in [StargateCommandShell].
+ * Exhaustive 7-sector SGC chevron mapping for all 13 [NavDestination] entries in [StargateCommandShell].
  */
 internal enum class StargateChevronSector(
     val chevronIndex: Int,
@@ -1131,7 +1131,7 @@ internal enum class StargateChevronSector(
 
         fun forDestination(destination: NavDestination): StargateChevronSector = when (destination) {
             NavDestination.CHAT -> COMMS
-            NavDestination.FRIENDS, NavDestination.RADAR -> CONTACTS
+            NavDestination.FRIENDS, NavDestination.RADAR, NavDestination.GROUPS -> CONTACTS
             NavDestination.MAP, NavDestination.PARCEL -> CARTOGRAPHY
             NavDestination.WORLD -> GATE_ROOM
             NavDestination.INVENTORY, NavDestination.OUTFITS -> ARMORY
@@ -1286,6 +1286,15 @@ internal fun StargateCommandShell(
                     letterSpacing = 2.sp,
                     color = stargateColors.labelColor,
                 )
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    StargateChevronStrip(
+                        activeSector = activeSector,
+                        destinationLabel = destinationLabel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(STARGATE_RAIL_CHEVRON_STRIP_HEIGHT),
+                    )
+                }
                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 val railTabChromeColors = resolveStargateTabChromeColors(

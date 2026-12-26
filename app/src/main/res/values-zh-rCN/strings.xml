@@ -2619,6 +2619,10 @@
     <string name="transactions_receipt_copy">复制收据</string>
     <string name="transactions_receipt_counterparty">对方：%1$s</string>
     <string name="transactions_receipt_details">详情：%1$s</string>
+    <string name="transactions_receipt_label_balance_after">交易后余额</string>
+    <string name="transactions_receipt_label_details">明细</string>
+    <string name="transactions_receipt_label_status">状态</string>
+    <string name="transactions_receipt_label_timestamp">时间戳</string>
     <string name="transactions_receipt_status">状态：%1$s</string>
     <string name="transactions_receipt_timestamp">时间戳：%1$s</string>
     <string name="transactions_receipt_title">交易收据</string>
