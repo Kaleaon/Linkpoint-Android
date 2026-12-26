@@ -554,6 +554,13 @@ class RlvaConventionTest {
         assertTrue("Unrelated @clear=FLY must preserve objectA's vision sphere", engine.visionSphereState().active)
         assertEquals(5f, engine.visionSphereState().distMaxMeters, 0.001f)
 
+        // A nonmatching filter must not relax the still-active vision sphere's limits or tint.
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear=nonexistent_sphere").isEmpty())
+        assertTrue(engine.visionSphereState().active)
+        assertEquals(5f, engine.visionSphereState().distMaxMeters, 0.001f)
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear:setsphere_distmax").isEmpty())
+        assertEquals(5f, engine.visionSphereState().distMaxMeters, 0.001f)
+
         // Substring @clear=tp removes tplm and tploc on objectA, preserving objectB's tplm and objectA's other locks
         assertTrue(engine.processCommand(objectA, "CollarA", "@clear=tp").isEmpty())
         assertTrue("objectA's @tploc=n should be cleared by @clear=tp", engine.canTeleportLocation())
