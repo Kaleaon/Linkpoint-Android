@@ -274,7 +274,7 @@ class AvatarHealthCoordinator(
     }
 
     /**
-     * Request fresh full object updates (`RequestMultipleObjects`) for all worn attachments
+     * Request fresh full object updates (`RequestMultipleObjects`) for every known member of each worn attachment linkset
      * parented to the self avatar and resync worn attachment tracking.
      */
     fun refreshAttachments(): AvatarHealthActionResult {
@@ -288,10 +288,11 @@ class AvatarHealthCoordinator(
         val selfId = agentIdProvider()
         val sessionId = sessionIdProvider()
         val selfObj = scene.findByFullId(selfId)
-        val attachmentLocalIds = if (selfObj != null) {
+        val attachmentLocalIds = if (selfObj?.isAvatar == true) {
             scene.snapshot()
                 .asSequence()
-                .filter { it.parentId == selfObj.localId }
+                .filter { !it.isAvatar && it.parentId == selfObj.localId }
+                .flatMap { scene.linksetMembers(it).asSequence() }
                 .map { it.localId }
                 .distinct()
                 .toList()
