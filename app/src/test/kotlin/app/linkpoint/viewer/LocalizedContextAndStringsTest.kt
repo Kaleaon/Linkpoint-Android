@@ -635,7 +635,14 @@ class LocalizedContextAndStringsTest {
                 message = stringResource(
                     if (activeTab == "online") R.string.people_empty_online else R.string.people_empty_offline,
                 ),
+                primaryActionTestTag = "people_empty_primary_cta",
+                messageTestTag = "people_empty_message",
                 modifier = Modifier.testTag("people_empty_state"),
+            )
+            OverflowMenuAction(
+                label = stringResource(R.string.shell_notification_center_notifications),
+                testTag = groupIdTestTag("group_thread_overflow", groupId),
+                onClick = {},
             )
             RlvaLockedScreenPlaceholder(
                 title = stringResource(R.string.world_minimap_world_map),
@@ -761,8 +768,10 @@ class LocalizedContextAndStringsTest {
                 }
             }
         }
-        // Remove testTag = "...", Modifier.testTag("..."), and equality/inequality comparison operands (e.g. tab == "online")
+        // Remove testTag = "...", *TestTag params/defaults, *TestTag helper literals,
+        // Modifier.testTag("..."), and equality/inequality comparison operands (e.g. tab == "online")
         result = TEST_TAG_ARG_PATTERN.matcher(result).replaceAll("")
+        result = TEST_TAG_HELPER_PATTERN.matcher(result).replaceAll("")
         result = DOT_TEST_TAG_PATTERN.matcher(result).replaceAll("")
         result = COMPARISON_LITERAL_PATTERN.matcher(result).replaceAll("")
         return result
@@ -1073,7 +1082,10 @@ class LocalizedContextAndStringsTest {
         private val LOCALIZED_LOOKUP_PATTERN = Pattern.compile(
             """\b(?:stringResource|pluralStringResource|getString|getQuantityString)\s*\(""",
         )
-        private val TEST_TAG_ARG_PATTERN = Pattern.compile("""\btestTag\s*=\s*"(?:\\.|[^"\\])*"""")
+        private val TEST_TAG_ARG_PATTERN =
+            Pattern.compile("""\b\w*[Tt]estTag\s*(?::\s*String\??)?\s*=\s*"(?:\\.|[^"\\])*"""")
+        private val TEST_TAG_HELPER_PATTERN =
+            Pattern.compile("""\b\w*[Tt]estTag\w*\s*\(\s*"(?:\\.|[^"\\])*"""")
         private val DOT_TEST_TAG_PATTERN = Pattern.compile("""\.testTag\s*\(\s*"(?:\\.|[^"\\])*"\s*\)""")
         private val COMPARISON_LITERAL_PATTERN = Pattern.compile("""(?:==|!=)\s*"(?:\\.|[^"\\])*"""")
         private val DOUBLE_QUOTED_LITERAL_PATTERN = Pattern.compile(""""((?:\\.|[^"\\])*)"""")
