@@ -276,7 +276,10 @@ class SafeListItemLayoutTest {
             .joinToString("\n") { resolveAppFile(it).readText() }
         assertFalse("ChatScreen.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(chatSrc))
         assertTrue("ChatScreen.kt must use SafeListItem", chatSrc.contains("SafeListItem("))
-        assertTrue("ChatScreen.kt must preserve group_chat_item_ tag", chatSrc.contains("group_chat_item_"))
+        assertTrue(
+            "Group conversations must preserve the UUID-scoped group_chat_item_ tag via the nil-safe helper",
+            chatSrc.contains(".testTagForGroupId(\"group_chat_item\", g.id)"),
+        )
 
         val moreSrc = listOf(
             "MoreScreens.kt",

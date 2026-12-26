@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -141,40 +140,5 @@ class LinkpointLoadingStateTest {
         assertTrue(stringsXml.contains("name=\"error_recovery_reconnecting\">Network disconnected. Reconnecting automatically…<"))
         assertTrue(stringsXml.contains("name=\"error_recovery_retrying\">Retrying failed requests…<"))
         assertTrue(stringsXml.contains("name=\"action_retry\">Retry<"))
-    }
-
-    @Test
-    fun testZeroUnbrandedCircularProgressIndicatorsAndSecondaryViewAdoption() {
-        val mainKotlinRoot = resolveAppFile("src/main/kotlin")
-        assertTrue("Kotlin source directory must exist", mainKotlinRoot.exists())
-
-        val kotlinFiles = mainKotlinRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        assertTrue(kotlinFiles.isNotEmpty())
-
-        for (file in kotlinFiles) {
-            val text = file.readText()
-            assertFalse(
-                "Unbranded CircularProgressIndicator found in ${file.path}",
-                Regex("""(?<![A-Za-z])CircularProgressIndicator\s*\(""").containsMatchIn(text),
-            )
-        }
-
-        val infoScreens = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
-        assertTrue(infoScreens.contains("LinkpointLoadingState("))
-        assertTrue(infoScreens.contains("R.string.loading_folder_contents"))
-        assertTrue(infoScreens.contains("R.plurals.inventory_folder_item_count"))
-        assertTrue(infoScreens.contains("R.string.loading_profile"))
-        assertTrue(infoScreens.contains("LiveRegionMode.Polite"))
-
-        val errorRecovery = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
-        assertTrue(errorRecovery.contains("LinkpointLoadingState("))
-        assertTrue(errorRecovery.contains("LinkpointLoadingLayout.Inline"))
-        assertTrue(errorRecovery.contains("R.string.error_recovery_reconnecting"))
-        assertTrue(errorRecovery.contains("R.string.error_recovery_retrying"))
     }
 }

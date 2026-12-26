@@ -676,7 +676,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                     if (localGrid != null) {
                         markStage("await-assets")
                         val minTextureRequests = TELEPORT_COUNT * soakPrimTexturesPerRegion
-                        val minMeshRequests = TELEPORT_COUNT * SOAK_MESHES_PER_REGION
+                        val minMeshRequests = localGrid.regions
+                            .take(TELEPORT_COUNT)
+                            .sumOf { it.meshAssetIds.size }
                         val assetsRequested = awaitCondition(timeoutMs = 5_000L) {
                             localGrid.textureRequests.size >= minTextureRequests &&
                                 localGrid.meshRequests.size >= minMeshRequests
