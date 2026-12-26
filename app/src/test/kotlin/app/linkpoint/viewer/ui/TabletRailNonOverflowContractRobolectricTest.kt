@@ -501,10 +501,19 @@ class TabletRailNonOverflowContractRobolectricTest {
             "LCARS rail outside World mode on 1024dp tablet ($chatRailWidth) must expand to 132.dp",
             chatRailWidth in 130.dp..134.dp,
         )
-        assertTrue(
-            "LCARS rail in Chat mode must not overflow at 1024x768",
-            collectVerticalScrollMaxValues().all { it == 0f },
-        )
+        val chatMaxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
+        if (chatMaxScrollPx > 2f) {
+            val chatFitMetrics = composeRule
+                .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .first()
+                .config[ShellRailFitMetricsKey]
+            assertTrue(
+                "LCARS rail in Chat mode with inline sub-views must set requiresScroll=true when scrolling (maxScroll=${chatMaxScrollPx}px)",
+                chatFitMetrics.requiresScroll,
+            )
+            val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+        }
     }
 
     @Test

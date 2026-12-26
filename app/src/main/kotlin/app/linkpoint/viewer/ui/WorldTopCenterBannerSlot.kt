@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
@@ -172,7 +173,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                 )
         }
         Box(
-            modifier = outerModifier,
+            modifier = outerModifier.zIndex(1f),
             contentAlignment = slotAlignment,
         ) {
             Box(

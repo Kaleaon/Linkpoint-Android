@@ -7425,7 +7425,11 @@ private fun OrbitalHudShell(
                             Spacer(Modifier.height(2.dp))
                         }
                         Text(
-                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                            text = localizedTabLabel(
+                                dest,
+                                ShellTabLabelCasing.UPPERCASE,
+                                useRailLabel = !isCompressed || hasAbbreviatedRailLabel(dest),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onPrimaryContainer else inactiveTabColor,
                             maxLines = if (isCompressed) 1 else 2,
