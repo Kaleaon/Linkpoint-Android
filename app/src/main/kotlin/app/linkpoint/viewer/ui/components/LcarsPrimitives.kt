@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlin.math.ceil
@@ -300,7 +299,7 @@ fun LcarsCodeBadge(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = tokens.labelLetterSpacing,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -441,7 +440,7 @@ fun LcarsElbowHeader(
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val elbowLabelStyle = MaterialTheme.typography.labelSmall.copy(
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
+        letterSpacing = LocalLinkpointLook.current.lcars.labelLetterSpacing,
     )
     val textMeasurer = rememberTextMeasurer()
     val measuredLabelWidthDp = if (!elbowLabel.isNullOrBlank()) {

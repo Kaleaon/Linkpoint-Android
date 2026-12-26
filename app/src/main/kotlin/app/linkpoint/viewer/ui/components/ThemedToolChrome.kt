@@ -447,7 +447,7 @@ internal fun panelChromeStyle(
     }
     val titleStyle = when (look.head) {
         HeadStyle.SWEEP -> typography.labelLarge.copy(
-            letterSpacing = if (look.card == CardStyle.CAP) 1.6.sp else pack.headerLetterSpacing.sp,
+            letterSpacing = if (look.card == CardStyle.CAP) resolved.lcars.sweepTitleLetterSpacing else pack.headerLetterSpacing.sp,
             fontWeight = FontWeight.Bold,
         )
 
@@ -646,7 +646,10 @@ internal fun panelChromeStyle(
 
             pack.navChrome == NavChrome.COMPACT_DOCK -> PaddingValues(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
 
-            look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            look.card == CardStyle.CAP -> PaddingValues(
+                horizontal = resolved.lcars.toolHeaderHorizontalPadding,
+                vertical = resolved.lcars.toolHeaderVerticalPadding,
+            )
 
             look.card in setOf(
                 CardStyle.SOFT,
@@ -666,7 +669,7 @@ internal fun panelChromeStyle(
         subtitlePlacement = subtitlePlacement,
         subtitleStyle = when {
             look.head == HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadSubtitleStyle(pack, typography)
-            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = 1.2.sp)
+            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = resolved.lcars.headerTitleLetterSpacing)
             else -> typography.labelSmall
         },
         subtitleColor = subtitleColor,
