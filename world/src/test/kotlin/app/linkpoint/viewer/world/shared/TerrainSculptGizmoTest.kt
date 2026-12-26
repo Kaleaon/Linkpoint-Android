@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.viewer.world.ViewportTouchController
+import app.linkpoint.viewer.world.WorldGizmoHaptic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -237,5 +238,150 @@ class TerrainSculptGizmoTest {
             }
         }
         assertTrue("Two-finger spread should zoom camera closer", rig.distance < beforeDistance)
+    }
+
+    @Test
+    fun reticleTriggerSculptsAtViewportCenterAndRespectsThrottleAndBlocked() {
+        val hm = buildSlopedHeightmap()
+        var nowMs = 3_000L
+        val strokes = mutableListOf<Triple<Vec3, Float, Float?>>()
+        val hovered = mutableListOf<Vec3?>()
+        val haptics = mutableListOf<WorldGizmoHaptic>()
+        val controller = ViewportGizmoController(
+            scene = SceneStore(),
+            ownLocalIdProvider = { null },
+            heightmapProvider = { hm },
+            clockMs = { nowMs },
+            terrainStrokeThrottleMs = 125L,
+        )
+        controller.setCallbacks(
+            ViewportGizmoCallbacks(
+                onTerrainSculptStroke = { target, seconds, pressure ->
+                    strokes += Triple(target, seconds, pressure)
+                },
+                onTerrainHoverUpdate = { target, _ -> hovered += target },
+                onHapticEvent = { haptics += it },
+            ),
+        )
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.TERRAIN_SCULPT,
+                terrainActionLabel = "Raise",
+                terrainRadiusMeters = 5f,
+                terrainBaseSeconds = 0.60f,
+                terrainCameraMode = false,
+                terrainSampleMode = false,
+                terrainBlocked = false,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        assertTrue(controller.triggerTerrainReticleAction())
+        assertEquals(1, strokes.size)
+        val (hitPoint, seconds, pressure) = strokes.first()
+        assertEquals(32f, hitPoint.x, 0.5f)
+        assertEquals(32f, hitPoint.y, 0.5f)
+        assertEquals(20f, hitPoint.z, 0.5f)
+        assertEquals(0.60f, seconds, 0.01f)
+        assertEquals(null, pressure)
+        assertEquals(hitPoint, hovered.lastOrNull())
+        assertNotNull(controller.gizmoState.value.terrainBrush)
+        assertTrue(haptics.lastOrNull() is WorldGizmoHaptic.AxisSelect)
+
+        // Immediate repeat within 125ms throttle window must be suppressed.
+        nowMs += 40L
+        assertFalse(controller.triggerTerrainReticleAction())
+        assertEquals(1, strokes.size)
+
+        // After throttle window passes, next reticle trigger succeeds.
+        nowMs += 130L
+        assertTrue(controller.triggerTerrainReticleAction())
+        assertEquals(2, strokes.size)
+
+        // Blocked parcel/region suppresses sculpt strokes even after throttle window.
+        nowMs += 200L
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.TERRAIN_SCULPT,
+                terrainActionLabel = "Raise",
+                terrainRadiusMeters = 5f,
+                terrainBaseSeconds = 0.60f,
+                terrainCameraMode = false,
+                terrainSampleMode = false,
+                terrainBlocked = true,
+            ),
+        )
+        assertFalse(controller.triggerTerrainReticleAction())
+        assertEquals(2, strokes.size)
+
+        // Camera mode suppresses default reticle trigger unless explicit sampleOverride is supplied.
+        nowMs += 200L
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.TERRAIN_SCULPT,
+                terrainActionLabel = "Raise",
+                terrainRadiusMeters = 5f,
+                terrainBaseSeconds = 0.60f,
+                terrainCameraMode = true,
+                terrainSampleMode = false,
+                terrainBlocked = false,
+            ),
+        )
+        assertFalse(controller.triggerTerrainReticleAction())
+        assertEquals(2, strokes.size)
+        assertTrue(controller.triggerTerrainReticleAction(sampleOverride = false))
+        assertEquals(3, strokes.size)
+    }
+
+    @Test
+    fun reticleTriggerSamplesElevationInSampleModeOrWithSampleOverride() {
+        val hm = buildSlopedHeightmap()
+        val strokes = mutableListOf<Vec3>()
+        val sampledHeights = mutableListOf<Float>()
+        val controller = ViewportGizmoController(
+            scene = SceneStore(),
+            ownLocalIdProvider = { null },
+            heightmapProvider = { hm },
+            clockMs = { 5_000L },
+        )
+        controller.setCallbacks(
+            ViewportGizmoCallbacks(
+                onTerrainSculptStroke = { target, _, _ -> strokes += target },
+                onTerrainSampleHeight = { z -> sampledHeights += z },
+            ),
+        )
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.TERRAIN_SCULPT,
+                terrainActionLabel = "Flatten",
+                terrainRadiusMeters = 4f,
+                terrainBaseSeconds = 0.35f,
+                terrainCameraMode = false,
+                terrainSampleMode = true,
+                terrainBlocked = false,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        assertTrue(controller.triggerTerrainReticleAction())
+        assertEquals(1, sampledHeights.size)
+        assertEquals(20f, sampledHeights.first(), 0.5f)
+        assertEquals("Sample mode must not emit sculpt stroke", 0, strokes.size)
+
+        // Explicit sampleOverride = true samples even when terrainSampleMode is false and terrainBlocked is true.
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.TERRAIN_SCULPT,
+                terrainActionLabel = "Raise",
+                terrainRadiusMeters = 4f,
+                terrainBaseSeconds = 0.35f,
+                terrainCameraMode = true,
+                terrainSampleMode = false,
+                terrainBlocked = true,
+            ),
+        )
+        assertTrue(controller.triggerTerrainReticleAction(sampleOverride = true))
+        assertEquals(2, sampledHeights.size)
+        assertEquals(0, strokes.size)
     }
 }

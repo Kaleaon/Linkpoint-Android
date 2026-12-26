@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -66,7 +65,6 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossWeights
-import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -618,7 +616,7 @@ internal fun Win95ClassicShell(
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = cs.onSurface,
                             softWrap = true,
-                            maxLines = 2,
+                            maxLines = if (isCompressed) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -1471,7 +1469,7 @@ internal fun FrutigerAeroShell(
                     modifier = Modifier
                         .padding(
                             horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                            vertical = if (compactPolicy.collapseHeaderToSingleLine || !state.isWide) 0.dp else 2.dp,
                         )
                         .testTag("shell_frutiger_aero_topbar"),
                 ) {
@@ -1480,6 +1478,7 @@ internal fun FrutigerAeroShell(
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleFontWeight = FontWeight.SemiBold,
                         titleColor = aeroColors.headerTitleColor,
+                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine || !state.isWide,
                         leadingContent = {
                             Icon(
                                 imageVector = state.selectedDestination.icon,
@@ -1502,8 +1501,8 @@ internal fun FrutigerAeroShell(
                             .padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
                                 end = LocalLinkpointDensity.current.compactSpacing,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 1.dp,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 1.dp,
+                                top = if (compactPolicy.collapseHeaderToSingleLine || !state.isWide) 0.dp else 1.dp,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine || !state.isWide) 0.dp else 1.dp,
                             ),
                     )
                 }
@@ -1812,7 +1811,7 @@ internal fun PspXmbShell(
                                     color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
-                                    maxLines = 2,
+                                    maxLines = if (isCompressed) 1 else 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
@@ -2049,52 +2048,6 @@ internal fun PspXmbShell(
             )
         }
     }
-}
-
-internal data class MacAquaTabGelStyle(
-    val base: Color,
-    val highlight: Color,
-    val contentColor: Color,
-    val cornerRadius: Dp,
-    val activeDotColor: Color,
-)
-
-internal fun resolveMacAquaTabGelStyle(
-    layout: LayoutPack,
-    primaryContainer: Color,
-    primary: Color,
-    specularHighlight: Color,
-    onPrimaryContainer: Color,
-    onPrimary: Color = ColorContrast.WHITE,
-    scrim: Color = ColorContrast.BLACK,
-    baseAlpha: Float = 1f,
-): MacAquaTabGelStyle {
-    val containerWithAlpha = if (baseAlpha < 1f) {
-        primaryContainer.copy(alpha = baseAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-    } else {
-        primaryContainer
-    }
-    val gel = resolveMacAquaGelStyle(
-        containerColor = containerWithAlpha,
-        primary = primary,
-        scrim = scrim,
-        specularHighlight = specularHighlight,
-        foreground = onPrimaryContainer,
-        alternateForeground = onPrimary,
-        cornerRadius = layout.navIndicatorRadius.topStart,
-    )
-    val activeDotColor = ColorContrast.ensureMinContrast(
-        fg = primary,
-        bg = gel.base.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    return MacAquaTabGelStyle(
-        base = gel.base,
-        highlight = gel.highlight,
-        contentColor = requireNotNull(gel.contentColor),
-        cornerRadius = gel.cornerRadius,
-        activeDotColor = activeDotColor,
-    )
 }
 
 /**
