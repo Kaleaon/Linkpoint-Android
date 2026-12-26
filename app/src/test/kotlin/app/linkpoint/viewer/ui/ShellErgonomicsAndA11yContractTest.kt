@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -531,7 +532,7 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun shellChromePrimitives_enforcesThemeTokensSemanticsAndScrollability() {
         val primitivesSrc = uiFile("ShellChromePrimitives.kt")
-        val stringsShellXml = File(repoRoot(), "app/src/main/res/values/strings_shell.xml").readText()
+        val stringsShellXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml").readText()
 
         val requiredPrimitivesTokens =
             listOf(
@@ -1058,6 +1059,13 @@ class ShellErgonomicsAndA11yContractTest {
             "val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius" in decoratedChromeBody &&
                 "cornerRadius = resolvedCornerRadius" in decoratedChromeBody &&
                 "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody,
+        )
+        val audioBarAeroGlossCall =
+            Regex("""Modifier\.frutigerAeroGloss\s*\([^)]*\)""").find(audioBarSrc)?.value.orEmpty()
+        assertTrue(
+            "ParcelAudioBar.kt must pass cornerRadius = 0.dp and drawRim = false to Modifier.frutigerAeroGloss",
+            "cornerRadius = 0.dp" in audioBarAeroGlossCall &&
+                "drawRim = false" in audioBarAeroGlossCall,
         )
         assertTrue(
             "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",
