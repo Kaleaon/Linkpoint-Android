@@ -19,8 +19,8 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -30,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
@@ -1431,7 +1432,8 @@ class AgentUpdateCoordinatorTest {
     fun viewerSessionFlushesThrottledFinalCameraPoseOnTrailingEdgeAndReturnsToIdleCadence() = runBlocking {
         FakeSim("TrailingPoseSim", 1000, 1001).use { sim ->
             val caps = ScriptedCaps()
-            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             val s =
                 ViewerSession(
                     http = caps.http(),
@@ -1439,7 +1441,6 @@ class AgentUpdateCoordinatorTest {
                     foregroundIdleUpdateIntervalMs = 30_000L,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-
             try {
                 // While disconnected, throttled camera poses must not wake agentUpdateLoop
                 s.updateCameraPose(Vec3(10f, 10f, 25f), Vec3(11f, 10f, 25f))
@@ -1492,11 +1493,9 @@ class AgentUpdateCoordinatorTest {
                 assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
                 assertEquals(30_000L, s.agentUpdateDelayMs())
             } finally {
-                try {
-                    s.logout()
-                } finally {
-                    scope.cancel()
-                }
+                s.logout()
+                scope.cancel()
+                dispatcher.close()
             }
         }
     }

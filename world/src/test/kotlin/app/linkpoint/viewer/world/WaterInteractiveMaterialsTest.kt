@@ -145,21 +145,31 @@ class WaterInteractiveMaterialsTest {
     }
 
     @Test
-    fun allSixteenNonTerrainLitMaterialsInheritCausticsWithinSamplerAndVariantFilterBudgets() {
+    fun allWaterFogMaterialsSatisfyLitCausticsAndUnlitGuardContracts() {
         val dir = materialsDir()
         val waterFogMaterials = dir.listFiles { f -> f.isFile && f.extension == "mat" }
             .orEmpty()
             .filter { it.readText().contains("//!include pbr_water_fog.glsl") }
             .sortedBy { it.name }
 
+        val unlitShadingModelRegex = Regex("""shadingModel\s*:\s*unlit\b""")
+        val (unlitMaterials, litOrSubsurfaceMaterials) = waterFogMaterials.partition {
+            unlitShadingModelRegex.containsMatchIn(it.readText())
+        }
+
         assertEquals(
-            "Expected all 16 non-terrain lit materials to include pbr_water_fog.glsl",
-            16,
-            waterFogMaterials.size,
+            "Expected all 22 non-terrain lit/subsurface materials to include pbr_water_fog.glsl",
+            22,
+            litOrSubsurfaceMaterials.size,
+        )
+        assertEquals(
+            "Expected all 12 unlit particle/prim materials to include pbr_water_fog.glsl",
+            12,
+            unlitMaterials.size,
         )
 
         val variantFilterRegex = Regex("""variantFilter\s*:\s*\[([^\]]*)\]""")
-        for (file in waterFogMaterials) {
+        for (file in litOrSubsurfaceMaterials) {
             val expanded = expandedMat(file.name)
             val samplerCount = Regex("\\{\\s*type\\s*:\\s*sampler").findAll(expanded).count()
             assertTrue(
@@ -182,6 +192,29 @@ class WaterInteractiveMaterialsTest {
                 .orEmpty()
             assertFalse("${file.name} must keep ssr out of variantFilter", "ssr" in filteredTokens)
             assertFalse("${file.name} must keep vsm out of variantFilter", "vsm" in filteredTokens)
+        }
+
+        for (file in unlitMaterials) {
+            val raw = file.readText()
+            assertTrue(
+                "${file.name} must define PBR_WATER_FOG_UNLIT before including pbr_water_fog.glsl",
+                raw.contains("//!define PBR_WATER_FOG_UNLIT"),
+            )
+            val expanded = expandedMat(file.name)
+            val samplerCount = Regex("\\{\\s*type\\s*:\\s*sampler").findAll(expanded).count()
+            assertTrue(
+                "${file.name} must stay within <= 9 user samplers, found $samplerCount",
+                samplerCount <= 9,
+            )
+            assertTrue(
+                "${file.name} must inherit Beer-Lambert RGB transmittance and baseColor tint",
+                expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));") &&
+                    expanded.contains("material.baseColor.rgb *= spectralTint;"),
+            )
+            assertFalse("${file.name} must omit uAmblitLightDir after include expansion", expanded.contains("uAmblitLightDir"))
+            assertFalse("${file.name} must omit getWorldNormalVector() after include expansion", expanded.contains("getWorldNormalVector()"))
+            assertFalse("${file.name} must omit postAdd after include expansion", expanded.contains("postAdd"))
+            assertFalse("${file.name} must omit material.emissive after include expansion", expanded.contains("material.emissive"))
         }
 
         // Verify prim_lit_blend.mat preserves premultiplied alpha attenuation.

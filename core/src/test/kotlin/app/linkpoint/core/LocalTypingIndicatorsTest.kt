@@ -12,8 +12,8 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
@@ -25,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -306,7 +307,8 @@ class LocalTypingIndicatorsTest {
     fun enterSimulatorClearsLocalTypingPeersWithoutClearingImTypingPeers() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
-                val sc = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+                val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+                val sc = CoroutineScope(SupervisorJob() + dispatcher)
                 val session = createTestViewerSession(http = noHttp, scope = sc)
                 try {
                     val login = LoginResult(
@@ -361,11 +363,9 @@ class LocalTypingIndicatorsTest {
                         session.typingPeers.value,
                     )
                 } finally {
-                    try {
-                        session.logout()
-                    } finally {
-                        sc.cancel()
-                    }
+                    session.logout()
+                    sc.cancel()
+                    dispatcher.close()
                 }
             }
         }
@@ -407,40 +407,33 @@ class LocalTypingIndicatorsTest {
 
         // Verify localTypingLock serializes expiry and concurrent refresh across real threads.
         val now = AtomicLong(1_000L)
-        // The timer remains on the test scheduler; the explicit refresh thread
-        // below still races the lock against a real second thread.
-        val threadedScope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job]))
-        val threadedSession = createTestViewerSession(http = noHttp, scope = threadedScope, clock = { now.get() })
+        val threadedSession = createTestViewerSession(http = noHttp, scope = backgroundScope, clock = { now.get() })
         setSelfId(threadedSession, selfId)
-        try {
-            val refreshStarted = CountDownLatch(1)
-            val refreshDone = CountDownLatch(1)
-            threadedSession.noteLocalTypingPeer(peerId, "Aria Vance", typing = true)
+        val refreshStarted = CountDownLatch(1)
+        val refreshDone = CountDownLatch(1)
+        threadedSession.noteLocalTypingPeer(peerId, "Aria Vance", typing = true)
 
-            // Hold localTypingLock while advancing clock past the original deadline and spawning a refresh;
-            // the refresh must wait until the lock is released and then leave the peer active.
-            val refreshThread = Thread {
-                refreshStarted.countDown()
-                threadedSession.noteLocalTypingPeer(peerId, "Aria Vance", typing = true)
-                refreshDone.countDown()
-            }
-            synchronized(threadedSession.localTypingLock) {
-                now.set(1_000L + TypingPeerTracker.TYPING_PEER_TIMEOUT_MS)
-                refreshThread.start()
-                assertTrue(refreshStarted.await(5, TimeUnit.SECONDS))
-                val expired = threadedSession.localTypingPeerTracker.expireDue(now.get())
-                if (expired.isNotEmpty()) {
-                    threadedSession._localTypingPeers.value = threadedSession._localTypingPeers.value - expired
-                }
-            }
-            assertTrue(refreshDone.await(5, TimeUnit.SECONDS))
-            assertEquals(
-                "Concurrent refresh serialized by localTypingLock must survive expiry",
-                mapOf(peerId to "Aria Vance"),
-                threadedSession.localTypingPeers.value,
-            )
-        } finally {
-            threadedScope.cancel()
+        // Hold localTypingLock while advancing clock past the original deadline and spawning a refresh;
+        // the refresh must wait until the lock is released and then leave the peer active.
+        val refreshThread = Thread {
+            refreshStarted.countDown()
+            threadedSession.noteLocalTypingPeer(peerId, "Aria Vance", typing = true)
+            refreshDone.countDown()
         }
+        synchronized(threadedSession.localTypingLock) {
+            now.set(1_000L + TypingPeerTracker.TYPING_PEER_TIMEOUT_MS)
+            refreshThread.start()
+            assertTrue(refreshStarted.await(5, TimeUnit.SECONDS))
+            val expired = threadedSession.localTypingPeerTracker.expireDue(now.get())
+            if (expired.isNotEmpty()) {
+                threadedSession._localTypingPeers.value = threadedSession._localTypingPeers.value - expired
+            }
+        }
+        assertTrue(refreshDone.await(5, TimeUnit.SECONDS))
+        assertEquals(
+            "Concurrent refresh serialized by localTypingLock must survive expiry",
+            mapOf(peerId to "Aria Vance"),
+            threadedSession.localTypingPeers.value,
+        )
     }
 }

@@ -20,8 +20,8 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -35,6 +35,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -203,7 +204,8 @@ class MaterialAuthoringSessionTest {
     @Test
     fun createMaterialAsyncSendsCreateInventoryItemAndUploadsBinaryLlsdWithCrc32Update() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val cacheDir = File.createTempFile("material-create-cache", "").apply {
             val _ = delete()
             val _ = mkdirs()
@@ -379,12 +381,10 @@ class MaterialAuthoringSessionTest {
             assertNotEquals(prevCrc, invItem.crc32)
             assertEquals(AlphaMode.BLEND, GltfMaterial.parseAsset(uploadedPayloads[1]).alphaMode)
         } finally {
-            try {
-                session.logout()
-            } finally {
-                scope.cancel()
-                sim.close()
-            }
+            session.logout()
+            scope.cancel()
+            dispatcher.close()
+            sim.close()
             val _ = cacheDir.deleteRecursively()
         }
     }
@@ -392,7 +392,8 @@ class MaterialAuthoringSessionTest {
     @Test
     fun materialAuthoringRejectsLibraryTrashNoModifyAndMissingCapability() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val hasCap = AtomicReference(true)
         val noModItemId = UUID.randomUUID()
         val trashItemId = UUID.randomUUID()
@@ -529,12 +530,10 @@ class MaterialAuthoringSessionTest {
                 assertEquals(MaterialAuthoringError.CAPABILITY_UNAVAILABLE, e.error)
             }
         } finally {
-            try {
-                session.logout()
-            } finally {
-                scope.cancel()
-                sim.close()
-            }
+            session.logout()
+            scope.cancel()
+            dispatcher.close()
+            sim.close()
         }
     }
 }

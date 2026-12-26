@@ -489,7 +489,7 @@
     <string name="notif_dialog_message_fallback">Skriptmenü wartet auf Antwort</string>
     <string name="notif_direct_reply_blocked_text">Antwort nicht gesendet — durch Privacy Shield oder RLVa blockiert.</string>
     <string name="notif_direct_reply_disconnected_action">Erneut verbinden</string>
-    <string name="notif_direct_reply_disconnected_text">Antwortet nicht gesendet — getrennt; Tippen Sie auf Wiederverbindung.</string>
+    <string name="notif_direct_reply_disconnected_text">Antwort nicht gesendet — getrennt. Zum erneuten Verbinden tippen.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">In Warteschlange · wird nach Wiederverbindung gesendet</string>
     <string name="notif_direct_reply_session_changed_text">Antwort nicht gesendet — aktives Grid oder Konto geändert.</string>
@@ -1277,7 +1277,7 @@
     <string name="social_presence_and_logs_chat_im_logs">Chat- &amp; IM-Protokolle</string>
     <string name="social_presence_and_logs_clear">klar</string>
     <string name="social_presence_and_logs_clear_chat_logs">Chat Logs löschen?</string>
-    <string name="social_presence_and_logs_delete_all_stored_local_chat">Löschen Sie alle gespeicherten lokalen Chat-, IM- und Gruppentranskripte für %1$s?</string>
+    <string name="social_presence_and_logs_delete_all_stored_local_chat">Alle gespeicherten lokalen Chat-, IM- und Gruppentranskripte für %1$s löschen? Dies kann nicht rückgängig gemacht werden.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtern nach Resident, Channel oder Keyword…</string>
     <string name="social_presence_and_logs_monitor">Überwachen</string>
     <string name="social_presence_and_logs_monitoring">Aktiv</string>
@@ -1838,7 +1838,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT bereit</string>
     <string name="social_voice_chat_bar_mode_speaking">Spricht</string>
     <string name="social_voice_hardware_ptt_headset_hook">Headset-Taste</string>
-    <string name="social_voice_hardware_ptt_hint">Aktiv bei Raumklang-Sprache, wenn Zum-Sprechen-drücken aktiviert ist. Die andere Lautstärketaste steuert weiterhin die normale Systemlautstärke.</string>
+    <string name="social_voice_hardware_ptt_hint">Aktiv bei Raumklang-Sprache, wenn Zum-Sprechen-drücken aktiviert ist. Die Headset-Taste funktioniert im Hintergrund; Leiser und Lauter funktionieren nur im Vordergrund, und die andere Lautstärketaste steuert weiterhin die normale Systemlautstärke.</string>
     <string name="social_voice_hardware_ptt_off">Aus</string>
     <string name="social_voice_hardware_ptt_title">Hardware-PTT-Taste</string>
     <string name="social_voice_hardware_ptt_volume_down">Leiser</string>

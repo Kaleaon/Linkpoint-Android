@@ -85,7 +85,7 @@
     <string name="autopilot_following_status">%1$s を追従中 · %2$s</string>
     <string name="autopilot_walking_status">%1$s へ移動中 · %2$s</string>
     <string name="camera_mode_follow">フォロー</string>
-    <string name="camera_mode_free_orbit">無料の軌道</string>
+    <string name="camera_mode_free_orbit">フリーオービット</string>
     <string name="camera_mode_mouselook">マウスルック</string>
     <string name="camera_mode_pan_only">パンのみ</string>
     <string name="camera_snap_my_angle">私の角度</string>
@@ -2213,6 +2213,12 @@
     <string name="render_fallback_dismiss_cd">レンダリングのフォールバックの通知を却下</string>
     <string name="render_fallback_settings_action">グラフィック設定</string>
     <string name="render_fallback_title">OpenGL ES に転換される</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">マクロ「%1$s」が完了しました（%2$d ステップ）。</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">マクロ記録中: %1$d / %2$d ステップ</item>
+    </plurals>
     <string name="service_action_disconnect">切断</string>
     <string name="service_action_mute_readout">読み上げをミュート</string>
     <string name="service_action_return">戻る</string>
