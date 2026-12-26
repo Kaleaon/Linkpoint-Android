@@ -2755,6 +2755,24 @@ class GitHubClient:
             raise GitHubGraphQLError(result["errors"])
         return result.get("data") or {}
 
+    def verify_repository_access(self) -> dict[str, Any]:
+        """Verify token authentication against the target repository without mutating state."""
+        result = self._request_json(
+            "GET",
+            f"{self.api_base}/repos/{self.owner}/{self.name}",
+        )
+        if not isinstance(result, dict) or not result.get("full_name"):
+            raise RuntimeError(
+                f"GitHub API GET {self.api_base}/repos/{self.owner}/{self.name} "
+                "returned an unexpected response payload."
+            )
+        permissions = result.get("permissions")
+        if isinstance(permissions, dict) and permissions.get("push") is False:
+            raise RuntimeError(
+                f"Refresh credential lacks push/write permission on {self.repo}."
+            )
+        return result
+
     def _paginate_pr_connection(
         self,
         pr_id: str,
@@ -4451,6 +4469,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Exit with status 1 after completing the audit if no non-GITHUB_TOKEN refresh credential is configured.",
     )
     parser.add_argument(
+        "--verify-refresh-token",
+        action="store_true",
+        help=(
+            "Verify that the resolved non-GITHUB_TOKEN branch-update credential authenticates "
+            "against the target repository without mutating pull requests, then exit."
+        ),
+    )
+    parser.add_argument(
         "--no-close-superseded",
         action="store_false",
         dest="close_superseded",
@@ -4515,6 +4541,37 @@ def resolve_branch_update_token(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.verify_refresh_token:
+        gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+        branch_update_token, branch_update_token_source = resolve_branch_update_token(
+            os.environ,
+            gh_token=gh_token,
+            explicit_source=args.branch_update_token_source,
+        )
+        if not branch_update_token:
+            print(
+                "audit_open_prs error: --verify-refresh-token found no valid non-GITHUB_TOKEN "
+                "refresh credential (configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY, "
+                "BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN).",
+                file=sys.stderr,
+            )
+            return 1
+        verify_client = GitHubClient(repo=args.repo, token=branch_update_token)
+        try:
+            verify_client.verify_repository_access()
+        except Exception as exc:
+            print(
+                f"audit_open_prs error: failed to verify refresh credential "
+                f"(source={branch_update_token_source}) against {args.repo}: {exc}",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"[audit_open_prs] Verified refresh credential "
+            f"(source={branch_update_token_source}) against {args.repo}."
+        )
+        return 0
+
     raw_sensitive_paths = (
         Path(args.sensitive_paths)
         if args.sensitive_paths
@@ -4648,7 +4705,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.require_branch_update_token and branch_update_client is None:
         print(
             "audit_open_prs error: --require-branch-update-token is enabled, "
-            "but no non-GITHUB_TOKEN branch-update credential is configured.",
+            "but no non-GITHUB_TOKEN branch-update credential is configured. "
+            "Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY (recommended), "
+            "BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN, or set repository variable "
+            "PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false to temporarily opt out "
+            "(see docs/AUTO-PUBLISH.md).",
             file=sys.stderr,
         )
         return 1

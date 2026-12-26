@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -636,7 +637,7 @@ fun WorldMinimapOverlay(
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
     mapTileLoader: MapTileLoader? = null,
-    terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
+    terrainTileBitmapFlow: StateFlow<Bitmap?>? = null,
     parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
     showPropertyLines: Boolean = false,
     showLandOwners: Boolean = false,
@@ -762,7 +763,7 @@ fun WorldMinimapOverlay(
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
     mapTileLoader: MapTileLoader? = null,
-    terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
+    terrainTileBitmapFlow: StateFlow<Bitmap?>? = null,
     parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
     showPropertyLines: Boolean = false,
     showLandOwners: Boolean = false,
@@ -974,10 +975,13 @@ fun WorldMinimapOverlay(
         return
     }
 
-    val terrainBitmap: ImageBitmap? = if (backdropUrl == null && terrainTileBitmapFlow != null) {
+    val terrainRawBitmap: Bitmap? = if (backdropUrl == null && terrainTileBitmapFlow != null) {
         terrainTileBitmapFlow.collectAsStateWithLifecycle().value
     } else {
         null
+    }
+    val terrainBitmap: ImageBitmap? = remember(terrainRawBitmap) {
+        terrainRawBitmap?.asImageBitmap()
     }
 
     val stackExpandedHeader = shouldStackMinimapHeader(
