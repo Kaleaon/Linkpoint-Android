@@ -382,6 +382,7 @@ internal fun TranscriptList(
                         isHistorical = msg.isHistorical,
                         isOutgoing = msg.outgoing,
                         isCommandPromptChrome = true,
+                        highContrast = look.highContrast,
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -398,6 +399,7 @@ internal fun TranscriptList(
                             isActiveSearchMessage = isActiveSearchMessage,
                             containerColor = rowSurfaceStyle.containerColor,
                             borderColor = terminalBorderColor,
+                            border = rowSurfaceStyle.border,
                             keywordAlertStateA11y = keywordAlertStateA11y,
                             messageActionLabel = messageActionLabel,
                             rowTestTag = "$rowTestTagPrefix${msg.id}",

@@ -1162,6 +1162,10 @@ internal data class ShellCompactHeightPolicy(
  * - Separating tabletop foldables (`posture.isTabletop = true`) always suppress start rails and
  *   header-into-rail merging so vertical chrome never crosses the horizontal hinge, keeping bottom
  *   navigation visible while still collapsing the top header in compact height.
+ * - Separating narrow book foldables (`posture.isBook = true && windowWidthDp < 840.dp`) suppress
+ *   start rails and header-into-rail merging (matching [shouldUseWideNavChrome]) so the leading
+ *   split pane keeps the full left half beside the physical vertical hinge, keeping bottom
+ *   navigation visible while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
@@ -1170,7 +1174,9 @@ internal fun resolveShellCompactHeightPolicy(
     keypadActive: Boolean = false,
     posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
-    val suppressStartRail = keypadActive || posture.isTabletop
+    val suppressStartRail = keypadActive ||
+        posture.isTabletop ||
+        (posture.isBook && windowWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP.dp)
     val compactLandscapeRail = !suppressStartRail && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
     val useStartRail = !suppressStartRail && (isWide || compactLandscapeRail)
     val mergeHeaderIntoRail = !suppressStartRail && isWide && isCompactHeight
@@ -2234,8 +2240,11 @@ private fun DecoratedChromeSurface(
         contentColor = contentColor,
         shape = shape,
         border = border,
+        useDefaultBorder = false,
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
+        applySurfaceTreatment = false,
+        allowSurfaceTreatment = false,
         modifier = decoratedModifier,
     ) {
         FrostedBackdropScope(
@@ -3674,6 +3683,7 @@ internal fun ShellTopBarFrame(
     contentModifier: Modifier = Modifier,
     applyStatusBarsPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
+    bannerOutsideSurface: Boolean = false,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     shape: Shape = RectangleShape,
@@ -3707,6 +3717,37 @@ internal fun ShellTopBarFrame(
     val cs = MaterialTheme.colorScheme
     val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
+    if (bannerOutsideSurface) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+        ) {
+            ErrorRecoveryBanner(host)
+            DecoratedChromeSurface(
+                color = fallbackColor,
+                contentColor = resolvedContentColor,
+                shape = shape,
+                border = border,
+                tonalElevation = tonalElevation,
+                shadowElevation = shadowElevation,
+                applySurfaceTreatment = true,
+                glassAlpha = glassAlpha,
+                cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(containerModifier),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
+        }
+        return
+    }
     DecoratedChromeSurface(
         color = fallbackColor,
         contentColor = resolvedContentColor,

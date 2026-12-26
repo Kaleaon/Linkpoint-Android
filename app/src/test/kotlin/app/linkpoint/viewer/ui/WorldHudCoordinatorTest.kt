@@ -14,7 +14,9 @@ import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -2755,6 +2757,198 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun shouldShowHudMacroStripDecouplesLiveContentFromEditModePlaceholder() {
+        // Live macro strip stays hidden when toggled off or when no macros/record mode exist,
+        // even during 2D layout editing.
+        assertFalse(
+            shouldShowHudMacroStrip(
+                zenMode = false,
+                anyOverlayOpen = false,
+                hudLoupeActive = false,
+                hudMacroStripVisible = false,
+                hasMacros = true,
+                recordModeEnabled = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStrip(
+                zenMode = false,
+                anyOverlayOpen = false,
+                hudLoupeActive = false,
+                hudMacroStripVisible = true,
+                hasMacros = false,
+                recordModeEnabled = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+
+        // Placeholder mounts in edit mode when suppression guards allow it.
+        assertTrue(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = false,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = true,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = true,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.LEFT_THUMB,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+                activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
+            ),
+        )
+    }
+
+    @Test
+    fun isSecondary2dClusterActiveForLayoutRespectsEditModeEligibilityAndSuppression() {
+        // Inactive secondary clusters stay active during edit mode when eligible.
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                desktopCameraHudEditEligible = true,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                desktopCameraHudEditEligible = false,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.MACRO_STRIP,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.MACRO_STRIP,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                imeVisible = true,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                voiceCaptionsSupported = true,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                voiceCaptionsSupported = false,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                camControlsExpanded = true,
+                voiceCaptionsSupported = true,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+            ),
+        )
+
+        // DOCKED_VIEWPORT suppresses all secondary placeholders in edit mode.
+        for (clusterId in listOf(
+            Hud2dClusterId.DESKTOP_CAMERA_HUD,
+            Hud2dClusterId.MACRO_STRIP,
+            Hud2dClusterId.VOICE_CAPTIONS,
+            Hud2dClusterId.HOP_ITINERARY,
+        )) {
+            assertFalse(
+                "Expected $clusterId placeholder suppressed under DOCKED_VIEWPORT",
+                isSecondary2dClusterActiveForLayout(
+                    clusterId = clusterId,
+                    liveActive = false,
+                    hud2dEditLayoutMode = true,
+                    activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
+                    desktopCameraHudEditEligible = true,
+                    voiceCaptionsSupported = true,
+                ),
+            )
+            assertFalse(
+                "Expected $clusterId inactive outside edit mode",
+                isSecondary2dClusterActiveForLayout(
+                    clusterId = clusterId,
+                    liveActive = false,
+                    hud2dEditLayoutMode = false,
+                    activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                    desktopCameraHudEditEligible = true,
+                    voiceCaptionsSupported = true,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun resolveDockedBottomCenterBandBottomPaddingElevatesMacroStripAcrossCompactLandscapeAndTrailingDrawer() {
         val hudBottomClearance = 78.dp
 
@@ -4624,6 +4818,333 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun compactPhoneMinimapShiftsBelowDefaultHopItineraryAndActiveTopBanner() {
+        val hudTopClearance = 70.dp
+        val measuredBannerHeight = 64.dp
+        val measuredHopHeight = 82.dp
+
+        val hopOnlyClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 360.dp,
+            viewportMaxHeightDp = 740.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = 72.dp,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 120.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 96.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            hopItineraryInDefaultSlot = true,
+            measuredHopItineraryHeight = measuredHopHeight,
+        )
+        assertEquals(
+            (hudTopClearance + measuredHopHeight + HUD_SLOT_VERTICAL_GUTTER).value,
+            hopOnlyClearance.minimapTopClearance.value,
+            0.01f,
+        )
+
+        val bannerAndHopClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 360.dp,
+            viewportMaxHeightDp = 740.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = 72.dp,
+            measuredBannerHeight = measuredBannerHeight,
+            isCompactPhone = true,
+            bannerActive = true,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 120.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 96.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            hopItineraryInDefaultSlot = true,
+            measuredHopItineraryHeight = measuredHopHeight,
+        )
+        val expectedStackedMinimapTop = hudTopClearance +
+            measuredBannerHeight +
+            HUD_SLOT_VERTICAL_GUTTER +
+            measuredHopHeight +
+            HUD_SLOT_VERTICAL_GUTTER
+        assertEquals(
+            expectedStackedMinimapTop.value,
+            bannerAndHopClearance.minimapTopClearance.value,
+            0.01f,
+        )
+
+        // Custom-positioned HOP_ITINERARY (hopItineraryInDefaultSlot = false) must not shift minimap.
+        val customPositionClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 360.dp,
+            viewportMaxHeightDp = 740.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = 72.dp,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 120.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 96.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            hopItineraryInDefaultSlot = false,
+            measuredHopItineraryHeight = measuredHopHeight,
+        )
+        assertEquals(hudTopClearance.value, customPositionClearance.minimapTopClearance.value, 0.01f)
+    }
+
+    @Test
+    fun wideViewportHopItineraryClampsWidthAtMaxScaleAndAvoidsMinimapAndDrawerOverlap() {
+        val viewports = listOf(
+            Triple(640.dp, 360.dp, 0.dp),
+            Triple(840.dp, 600.dp, 0.dp),
+            Triple(1024.dp, 720.dp, 352.dp),
+        )
+        for ((widthDp, heightDp, trailingDrawerDp) in viewports) {
+            val hudTopClearance = 66.dp
+            val clearance = computeMinimapAndBannerClearance(
+                viewportWidthDp = widthDp,
+                viewportMaxHeightDp = heightDp,
+                hudTopClearance = hudTopClearance,
+                hudBottomClearance = 72.dp,
+                measuredBannerHeight = 0.dp,
+                isCompactPhone = false,
+                bannerActive = false,
+                camFlyOnTrailingEdge = true,
+                measuredActionClusterHeight = 96.dp,
+                measuredMovementPadHeight = 120.dp,
+                isNarrowActionStack = false,
+                useDpad = false,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameterDp = 136.dp,
+                zenMode = false,
+                imeVisible = false,
+                minimapScale = 1f,
+                extraHorizontalInsetDp = 0.dp,
+                minimapVisible = trailingDrawerDp == 0.dp,
+                minimapPanned = false,
+                anyBottomSheetExpanded = false,
+                trailingDrawerClearance = trailingDrawerDp,
+                hopItineraryInDefaultSlot = true,
+                measuredHopItineraryHeight = 76.dp,
+            )
+            // Wide viewport must not shift minimap vertically for default HOP_ITINERARY.
+            assertEquals(hudTopClearance.value, clearance.minimapTopClearance.value, 0.01f)
+
+            val clampedMaxScaleWidth = computeHopItineraryPillMaxWidth(
+                maxWidth = clearance.topBannerLayout.maxWidthDp,
+                scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            )
+            assertEquals(
+                "1.40x scale must clamp pill width to topBannerLayout.maxWidthDp on ${widthDp}x$heightDp",
+                clearance.topBannerLayout.maxWidthDp.value,
+                clampedMaxScaleWidth.value,
+                0.01f,
+            )
+            val scaledDownWidth = computeHopItineraryPillMaxWidth(
+                maxWidth = clearance.topBannerLayout.maxWidthDp,
+                scale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            )
+            assertEquals(
+                clearance.topBannerLayout.maxWidthDp.value * HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+                scaledDownWidth.value,
+                0.01f,
+            )
+
+            val hopBounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
+                viewportWidthDp = widthDp.value,
+                viewportHeightDp = heightDp.value,
+                clusterWidthDp = clampedMaxScaleWidth.value,
+                clusterHeightDp = 76f,
+                hudTopClearanceDp = hudTopClearance.value,
+                activeTopBanner = false,
+                topBannerLayout = clearance.topBannerLayout,
+                trailingDrawerClearanceDp = trailingDrawerDp.value,
+            )
+            if (trailingDrawerDp == 0.dp) {
+                val minimapBounds = computeDefaultMinimapBounds(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = heightDp,
+                    minimapTopClearance = clearance.minimapTopClearance,
+                    minimapBudget = clearance.minimapBudget,
+                    extraHorizontalInsetDp = 0.dp,
+                )
+                assertFalse(
+                    "Scaled HOP_ITINERARY ($hopBounds) must not overlap minimap ($minimapBounds) on ${widthDp}x$heightDp",
+                    hopBounds.overlaps(minimapBounds),
+                )
+            } else {
+                assertTrue(
+                    "Scaled HOP_ITINERARY right (${hopBounds.right}) must stay left of docked drawer (${widthDp.value - trailingDrawerDp.value})",
+                    hopBounds.right <= widthDp.value - trailingDrawerDp.value + 0.01f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun hopItineraryActiveBannerStackingAndSingleExtraTopPadding() {
+        val extraHudPadTop = 14.dp
+        val hudTopClearance = computeHudTopClearance(measuredTopHudHeight = 56.dp + extraHudPadTop)
+
+        // Without an active top banner, top offset equals hudTopClearance directly (no double extraHudPadTop).
+        assertEquals(
+            hudTopClearance.value,
+            computeHopItineraryTopClearance(
+                hudTopClearance = hudTopClearance,
+                bannerActive = false,
+                measuredBannerHeight = 0.dp,
+            ).value,
+            0.01f,
+        )
+
+        // With an active top banner before first measurement, floors banner height to HUD_MIN_TOP_BANNER_HEIGHT.
+        assertEquals(
+            (hudTopClearance + HUD_MIN_TOP_BANNER_HEIGHT + HUD_SLOT_VERTICAL_GUTTER).value,
+            computeHopItineraryTopClearance(
+                hudTopClearance = hudTopClearance,
+                bannerActive = true,
+                measuredBannerHeight = 0.dp,
+            ).value,
+            0.01f,
+        )
+
+        // With a measured active top banner, stacks cleanly below with an 8dp gutter and zero overlap.
+        val measuredBannerHeight = 72.dp
+        val topBannerLayout = TopBannerSlotLayout(maxWidthDp = 336.dp, endPaddingDp = 12.dp)
+        val bannerBounds = WorldHudSlotLayout.computeTopBannerBounds(
+            viewportWidthDp = 360f,
+            viewportHeightDp = 740f,
+            hudTopClearanceDp = hudTopClearance.value,
+            topBannerLayout = topBannerLayout,
+            measuredBannerHeightDp = measuredBannerHeight.value,
+        )
+        val hopBounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+            clusterId = Hud2dClusterId.HOP_ITINERARY,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 740f,
+            clusterWidthDp = 320f,
+            clusterHeightDp = 80f,
+            hudTopClearanceDp = hudTopClearance.value,
+            activeTopBanner = true,
+            measuredBannerHeightDp = measuredBannerHeight.value,
+            topBannerLayout = topBannerLayout,
+        )
+        assertFalse(bannerBounds.overlaps(hopBounds))
+        assertEquals(HUD_SLOT_VERTICAL_GUTTER.value, bannerBounds.verticalGapTo(hopBounds), 0.01f)
+    }
+
+    @Test
+    fun computeDefaultClusterBoundsMatchesLiveHopItineraryPlacementAcrossViewports() {
+        val cases = listOf(
+            // Compact phone with active top banner and extra horizontal padding
+            Triple(360f to 740f, true, 6f),
+            // Wide tablet with minimap clear-span occlusion and no top banner
+            Triple(900f to 640f, false, 4f),
+        )
+        for ((viewport, bannerActive, extraH) in cases) {
+            val (w, h) = viewport
+            val isCompact = w < HUD_COMPACT_PHONE_MAX_WIDTH.value
+            val hudTop = 68f
+            val measuredBannerH = if (bannerActive) 60f else 0f
+            val pillW = 300f
+            val pillH = 74f
+            val clearance = computeMinimapAndBannerClearance(
+                viewportWidthDp = w.dp,
+                viewportMaxHeightDp = h.dp,
+                hudTopClearance = hudTop.dp,
+                hudBottomClearance = 72.dp,
+                measuredBannerHeight = measuredBannerH.dp,
+                isCompactPhone = isCompact,
+                bannerActive = bannerActive,
+                camFlyOnTrailingEdge = true,
+                measuredActionClusterHeight = 96.dp,
+                measuredMovementPadHeight = 120.dp,
+                isNarrowActionStack = isCompact,
+                useDpad = false,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameterDp = if (isCompact) 96.dp else 136.dp,
+                zenMode = false,
+                imeVisible = false,
+                minimapScale = 1f,
+                extraHorizontalInsetDp = extraH.dp,
+                minimapVisible = true,
+                minimapPanned = false,
+                anyBottomSheetExpanded = false,
+                trailingDrawerClearance = 0.dp,
+                hopItineraryInDefaultSlot = true,
+                measuredHopItineraryHeight = pillH.dp,
+            )
+
+            val bounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusterWidthDp = pillW,
+                clusterHeightDp = pillH,
+                minimapTopClearanceDp = clearance.minimapTopClearance.value,
+                hudBottomClearanceDp = 72f,
+                extraHudPadHDp = extraH,
+                hudTopClearanceDp = hudTop,
+                activeTopBanner = bannerActive,
+                measuredBannerHeightDp = measuredBannerH,
+                topBannerLayout = clearance.topBannerLayout,
+            )
+
+            val expectedTop = computeHopItineraryTopClearance(
+                hudTopClearance = hudTop.dp,
+                bannerActive = bannerActive,
+                measuredBannerHeight = measuredBannerH.dp,
+            ).value
+            val expectedStartPad = HUD_BOTTOM_CLUSTER_EDGE_PADDING.value + extraH
+            val expectedEndPad = maxOf(expectedStartPad, clearance.topBannerLayout.endPaddingDp.value)
+            val expectedAvailW = (w - expectedStartPad - expectedEndPad).coerceAtLeast(0f)
+            val expectedW = pillW.coerceIn(0f, minOf(expectedAvailW, clearance.topBannerLayout.maxWidthDp.value))
+            val expectedLeft = expectedStartPad + ((expectedAvailW - expectedW) * 0.5f)
+
+            assertEquals(expectedTop, bounds.top, 0.01f)
+            assertEquals(expectedTop + pillH, bounds.bottom, 0.01f)
+            assertEquals(expectedLeft, bounds.left, 0.01f)
+            assertEquals(expectedLeft + expectedW, bounds.right, 0.01f)
+        }
+    }
+
+    @Test
     fun resolveTopBannerFixedObstacleExcludesHud2dLayoutEditWhileReservingRuntimeBanners() {
         val viewportWidth = 412f
         val viewportHeight = 915f
@@ -5094,6 +5615,300 @@ class WorldHudCoordinatorTest {
         assertTrue(
             "hasDesktopTaskbar=true must not double-count scaled taskbar toggle height in minimap clearance",
             clearanceWithTaskbar140.minimapBudget.totalHeightDp > clearanceWithoutTaskbar140.minimapBudget.totalHeightDp,
+        )
+    }
+
+    @Test
+    fun minimapChromeModelAccountsForStackedHeadersDensityTokensPannedAndCollapsedPills() {
+        val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
+        val compact = LookResolver.densityTokensFor(DensityProfile.COMPACT)
+        val comfortable = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
+
+        // Unstacked standard tablet width (196dp) at 1.0x: 124dp without hint, 146dp with hint, 48dp pill.
+        val unstacked10 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+        )
+        assertFalse(unstacked10.stackExpandedHeader)
+        assertFalse(unstacked10.stackCollapsedHeader)
+        assertEquals(48.dp, unstacked10.expandedHeaderHeightDp)
+        assertEquals(124.dp, unstacked10.expandedChromeWithoutHintDp)
+        assertEquals(22.dp, unstacked10.hintLineHeightWithGapDp)
+        assertEquals(146.dp, unstacked10.expandedChromeWithHintDp)
+        assertEquals(48.dp, unstacked10.collapsedPillHeightDp)
+
+        // Tablet 196dp stacks expanded header at 1.1x (remaining 84dp < 88dp) and 1.5x (remaining 84dp < 120dp).
+        val stacked11 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.1f,
+            densityTokens = standard,
+        )
+        assertTrue(stacked11.stackExpandedHeader)
+        assertFalse(stacked11.stackCollapsedHeader)
+        assertEquals(70.dp, stacked11.expandedHeaderHeightDp)
+        assertEquals(146.dp, stacked11.expandedChromeWithoutHintDp)
+        assertEquals(170.dp, stacked11.expandedChromeWithHintDp)
+
+        val stacked15 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.5f,
+            densityTokens = standard,
+        )
+        assertTrue(stacked15.stackExpandedHeader)
+        assertFalse(stacked15.stackCollapsedHeader)
+        assertEquals(76.dp, stacked15.expandedHeaderHeightDp)
+        assertEquals(152.dp, stacked15.expandedChromeWithoutHintDp)
+        assertEquals(182.dp, stacked15.expandedChromeWithHintDp)
+
+        // Compact phone 0.75x width (126dp) stacks collapsed pill at 1.0x (76dp), 1.1x (78dp), and 1.5x (84dp).
+        val pill10 = computeMinimapChromeMetrics(overlayWidthDp = 126.dp, fontScale = 1.0f, densityTokens = standard)
+        val pill11 = computeMinimapChromeMetrics(overlayWidthDp = 126.dp, fontScale = 1.1f, densityTokens = standard)
+        val pill15 = computeMinimapChromeMetrics(overlayWidthDp = 126.dp, fontScale = 1.5f, densityTokens = standard)
+        assertTrue(pill10.stackCollapsedHeader && pill11.stackCollapsedHeader && pill15.stackCollapsedHeader)
+        assertEquals(76.dp, pill10.collapsedPillHeightDp)
+        assertEquals(78.dp, pill11.collapsedPillHeightDp)
+        assertEquals(84.dp, pill15.collapsedPillHeightDp)
+
+        // Density tiers scale expanded chrome monotonically (COMPACT < STANDARD < COMFORTABLE).
+        val compactChrome = computeMinimapChromeMetrics(overlayWidthDp = 196.dp, fontScale = 1.0f, densityTokens = compact)
+        val comfortableChrome = computeMinimapChromeMetrics(overlayWidthDp = 196.dp, fontScale = 1.0f, densityTokens = comfortable)
+        assertTrue(compactChrome.expandedChromeWithHintDp < unstacked10.expandedChromeWithHintDp)
+        assertTrue(unstacked10.expandedChromeWithHintDp < comfortableChrome.expandedChromeWithHintDp)
+
+        // Panned state adds recenter chip + compactSpacing gap (48 + 6 = 54dp at STANDARD).
+        val panned10 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            isPanned = true,
+        )
+        assertEquals(unstacked10.expandedChromeWithoutHintDp + 54.dp, panned10.expandedChromeWithoutHintDp)
+
+        // largeTypeEnabled triggers header stacking and uses 22dp labelSmall line height even at 1.0x system fontScale.
+        val largeType = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            largeTypeEnabled = true,
+            densityTokens = standard,
+        )
+        assertTrue(largeType.stackExpandedHeader)
+        assertEquals(74.dp, largeType.expandedHeaderHeightDp)
+
+        // Hint line is omitted BEFORE shrinking the 160dp canvas: at 290dp (< 160 + 146 = 306dp, >= 160 + 124 = 284dp),
+        // computeMinimapBudget keeps full 160dp canvas and sets showHintLine = false.
+        val hintOmittedFullCanvas = computeMinimapBudget(
+            viewportWidthDp = 840.dp,
+            availableHeightDp = 290.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+        )
+        assertFalse(hintOmittedFullCanvas.collapsedToPill)
+        assertFalse("Hint line must be hidden before shrinking canvas", hintOmittedFullCanvas.showHintLine)
+        assertEquals(160.dp, hintOmittedFullCanvas.canvasSizeDp)
+        assertEquals(284.dp, hintOmittedFullCanvas.totalHeightDp)
+
+        // With plenty of room (>= 306dp), hint line stays visible.
+        val hintShown = computeMinimapBudget(
+            viewportWidthDp = 840.dp,
+            availableHeightDp = 320.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+        )
+        assertFalse(hintShown.collapsedToPill)
+        assertTrue(hintShown.showHintLine)
+        assertEquals(160.dp, hintShown.canvasSizeDp)
+        assertEquals(306.dp, hintShown.totalHeightDp)
+    }
+
+    @Test
+    fun minimapBudgetNeverOverflowsAvailableHeightAcrossViewportScaleAndFontScaleMatrix() {
+        val viewports = listOf(
+            360.dp to 800.dp,
+            412.dp to 915.dp,
+            720.dp to 360.dp,
+            840.dp to 480.dp,
+            1280.dp to 800.dp,
+        )
+        val scales = listOf(0.75f, 1.0f, 1.40f)
+        val fontScales = listOf(1.0f, 1.1f, 1.5f)
+        val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
+
+        for ((width, height) in viewports) {
+            for (scale in scales) {
+                for (fontScale in fontScales) {
+                    val clearance = computeMinimapAndBannerClearance(
+                        viewportWidthDp = width,
+                        viewportMaxHeightDp = height,
+                        hudTopClearance = computeHudTopClearance(0.dp),
+                        hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+                        measuredBannerHeight = 0.dp,
+                        isCompactPhone = width < HUD_COMPACT_PHONE_MAX_WIDTH,
+                        bannerActive = false,
+                        camFlyOnTrailingEdge = true,
+                        measuredActionClusterHeight = 48.dp,
+                        measuredMovementPadHeight = 160.dp,
+                        isNarrowActionStack = width < HUD_NARROW_ACTION_STACK_MAX_WIDTH,
+                        useDpad = false,
+                        autoHideWhenIdle = false,
+                        movementPadRevealed = true,
+                        joystickDiameterDp = computeJoystickDiameter(width, height),
+                        zenMode = false,
+                        imeVisible = false,
+                        minimapScale = scale,
+                        extraHorizontalInsetDp = 0.dp,
+                        minimapVisible = true,
+                        minimapPanned = false,
+                        anyBottomSheetExpanded = false,
+                        trailingDrawerClearance = 0.dp,
+                        fontScale = fontScale,
+                        densityTokens = standard,
+                    )
+                    val availableHeightDp = (height - clearance.minimapTopClearance - clearance.bottomReservedForMinimap)
+                        .coerceAtLeast(0.dp)
+                    val budget = clearance.minimapBudget
+                    val chrome = computeMinimapChromeMetrics(
+                        overlayWidthDp = budget.widthDp,
+                        fontScale = fontScale,
+                        densityTokens = standard,
+                    )
+                    val label = "${width.value.toInt()}x${height.value.toInt()} scale=$scale font=$fontScale"
+                    if (!budget.collapsedToPill) {
+                        val expectedChrome = if (budget.showHintLine) {
+                            chrome.expandedChromeWithHintDp
+                        } else {
+                            chrome.expandedChromeWithoutHintDp
+                        }
+                        assertEquals("Expanded totalHeightDp must match canvas + chrome ($label)", budget.canvasSizeDp + expectedChrome, budget.totalHeightDp)
+                        assertTrue(
+                            "Expanded minimap ($label) must not overflow availableHeightDp=$availableHeightDp: total=${budget.totalHeightDp}",
+                            budget.totalHeightDp <= availableHeightDp,
+                        )
+                    } else {
+                        assertFalse("Collapsed pill must omit hint line ($label)", budget.showHintLine)
+                        assertEquals("Collapsed pill height must match chrome model ($label)", chrome.collapsedPillHeightDp, budget.totalHeightDp)
+                    }
+
+                    // Verify solveTopSlots threads fontScale cleanly on 840x480dp tablet.
+                    if (width == 840.dp && height == 480.dp) {
+                        val top = WorldHudSlotLayout.solveTopSlots(
+                            viewportWidthDp = width.value,
+                            viewportHeightDp = height.value,
+                            minimapVisible = true,
+                            layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(minimapScale = scale),
+                            fontScale = fontScale,
+                        )
+                        val minimapBounds = requireNotNull(top.minimapBounds)
+                        val bottom = WorldHudSlotLayout.solveBottomSlots(
+                            viewportWidthDp = width.value,
+                            viewportHeightDp = height.value,
+                            layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(minimapScale = scale),
+                        )
+                        assertFalse(
+                            "840x480dp minimap must not overlap action cluster ($label): minimap=$minimapBounds action=${bottom.actionClusterBounds}",
+                            minimapBounds.overlaps(bottom.actionClusterBounds),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun soundRadarAndDesktopCameraHudObstaclesReflectUpdatedMinimapBudgetInExpandedAndStackedPillModes() {
+        val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
+
+        // Expanded mode at 1.5x font scale on 840x480dp: stacked header (76dp) increases totalHeightDp.
+        val expandedClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 840.dp,
+            viewportMaxHeightDp = 480.dp,
+            hudTopClearance = computeHudTopClearance(0.dp),
+            hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = false,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 48.dp,
+            measuredMovementPadHeight = 192.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 136.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            fontScale = 1.5f,
+            densityTokens = standard,
+        )
+        val expandedBounds = computeDefaultMinimapBounds(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            minimapTopClearance = expandedClearance.minimapTopClearance,
+            minimapBudget = expandedClearance.minimapBudget,
+        )
+        assertEquals(expandedClearance.minimapBudget.totalHeightDp.value, expandedBounds.height, 0.01f)
+        val expandedRadarObstacles = collectSoundRadarHudObstacles(
+            viewportWidthDp = 840f,
+            viewportHeightDp = 480f,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            effectiveOneHandedMode = OneHandedHudMode.OFF,
+            resolved2dClusterPlacements = emptyMap(),
+            topBannerBounds = null,
+            minimapBounds = expandedBounds,
+            movementPadVisible = true,
+            movementPadSizeDp = 160f to 160f,
+            actionClusterVisible = true,
+            actionClusterSizeDp = 174f to 48f,
+            perfLagVisible = false,
+            perfLagSizeDp = 0f to 0f,
+            oneHandedGeometry = null,
+        )
+        assertTrue(
+            "SoundRadar obstacles must include full expanded minimap rect",
+            expandedRadarObstacles.any {
+                it.top == expandedBounds.top && it.bottom == expandedBounds.bottom && it.left == expandedBounds.left
+            },
+        )
+
+        // Stacked collapsed pill mode (360dp compact phone, 0.75x scale -> 126dp width, 1.5x fontScale -> 84dp pill).
+        val stackedPillBudget = computeMinimapBudget(
+            viewportWidthDp = 360.dp,
+            availableHeightDp = 160.dp,
+            scale = 0.75f,
+            fontScale = 1.5f,
+            densityTokens = standard,
+        )
+        assertTrue(stackedPillBudget.collapsedToPill)
+        assertEquals(84.dp, stackedPillBudget.totalHeightDp)
+        val stackedPillBounds = computeDefaultMinimapBounds(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            minimapTopClearance = 66.dp,
+            minimapBudget = stackedPillBudget,
+        )
+        assertEquals(84f, stackedPillBounds.height, 0.01f)
+
+        val desktopPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            hudTopClearance = computeHudTopClearance(0.dp),
+            hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+            measuredBottomEndClusterHeight = 48.dp,
+            fallbackBottomEndClusterHeight = 48.dp,
+            measuredBottomEndClusterWidth = 174.dp,
+            fallbackBottomEndClusterWidth = 174.dp,
+            minimapBounds = stackedPillBounds,
+        )
+        val desktopPanelRect = desktopPlacement.panelBounds(viewportWidthDp = 840.dp, viewportHeightDp = 480.dp)
+        assertFalse(
+            "DesktopCameraHud must clear full 84dp stacked collapsed pill bounds: panel=$desktopPanelRect pill=$stackedPillBounds",
+            desktopPanelRect.overlaps(stackedPillBounds),
         )
     }
 }

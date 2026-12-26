@@ -201,9 +201,11 @@ import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.core.scene.PoseTimelineKeyframe
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
@@ -707,6 +709,15 @@ data class BuildTransformClipboard(
     val size: Vec3? = null,
     val rotationDegrees: Vec3? = null,
 )
+
+/** Session-scoped clipboard for Build Studio prim shape and sculpt copy/paste across selections. */
+data class BuildShapeClipboard(
+    val params: PrimParams? = null,
+    val sculpt: SculptInfo? = null,
+) {
+    val hasShape: Boolean
+        get() = params != null
+}
 
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
@@ -5773,6 +5784,7 @@ class ViewerHost(
     }
     val subViews = ScreenSubViewRegistry()
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
+    val buildShapeClipboard = MutableStateFlow(BuildShapeClipboard())
     val buildGridSettings = MutableStateFlow(prefs.loadBuildGridSettings())
 
     fun updateBuildGridSettings(transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings) {
@@ -8906,10 +8918,8 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = scope.launch {
             val cleanToken = LoginClient.sanitizeMfaToken(mfaToken)
-            val heldBackgroundWakeLock = !appInForeground.value
-            if (heldBackgroundWakeLock) {
-                powerAndWifiLocks.acquireHandshakeWakeLock("login_handshake")
-            }
+            val heldBackgroundWakeLock =
+                !appInForeground.value && powerAndWifiLocks.acquireHandshakeWakeLock("login_handshake")
             connectivityObserver?.start()
             try {
                 var effectiveGrid = grid
@@ -10971,6 +10981,7 @@ class ViewerHost(
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
+        buildShapeClipboard.value = BuildShapeClipboard()
         inventoryClipboard.value = emptyList()
         inventoryNavigation.reset()
         inventoryUndoCoordinator.clear()
@@ -16709,6 +16720,30 @@ class ViewerHost(
 
     fun setHighlightTransparent(enabled: Boolean) {
         renderDebugFilter.value = renderDebugFilter.value.copy(highlightTransparent = enabled)
+    }
+
+    fun setShowWireframe(enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.copy(showWireframe = enabled)
+    }
+
+    fun setShowPhysicsShapes(enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.copy(showPhysicsShapes = enabled)
+    }
+
+    fun setPhysicsOverlayRangeMeters(rangeMeters: Float) {
+        val clamped = rangeMeters.coerceIn(
+            RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS,
+            RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(physicsOverlayRangeMeters = clamped)
+    }
+
+    fun setPhysicsOverlayOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(
+            RenderDebugFilter.MIN_PHYSICS_OVERLAY_OPACITY,
+            RenderDebugFilter.MAX_PHYSICS_OVERLAY_OPACITY,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(physicsOverlayOpacity = clamped)
     }
 
     fun setBeaconRangeMeters(rangeMeters: Float) {
