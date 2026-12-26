@@ -18,6 +18,7 @@ import prune_actions_caches
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+PRUNE_ACTIONS_CACHES_YML = REPO_ROOT / ".github" / "workflows" / "prune-actions-caches.yml"
 OPENSIM_LIVE_YML = REPO_ROOT / ".github" / "workflows" / "opensim-live.yml"
 REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml"
 BENCHMARK_BASELINE_REFRESH_YML = (
@@ -832,25 +833,36 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertEqual(
             ci_concurrency.get("cancel-in-progress"),
-            "${{ github.event_name == 'pull_request' }}",
+            "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}",
+        )
+        self.assertNotIn(
+            "prune-superseded-caches",
+            ci_wf["jobs"],
+            "ci.yml must not run prune-superseded-caches (extracted to prune-actions-caches.yml)",
         )
         for job_id, job in ci_wf["jobs"].items():
-            if job_id != "prune-superseded-caches":
-                self.assertNotIn(
-                    "actions",
-                    job.get("permissions") or {},
-                    f"{job_id}: only prune-superseded-caches may request actions: write",
-                )
-        prune_job = ci_wf["jobs"]["prune-superseded-caches"]
-        self.assertEqual(prune_job.get("needs"), ["verify"])
+            self.assertNotIn(
+                "actions",
+                job.get("permissions") or {},
+                f"{job_id}: ci.yml must hold only contents: read",
+            )
+
+        prune_wf = _load_workflow(PRUNE_ACTIONS_CACHES_YML)
+        prune_on = prune_wf.get("on") or prune_wf.get("true") or {}
+        self.assertIn("schedule", prune_on, "prune-actions-caches.yml must run on schedule")
+        self.assertIn("workflow_dispatch", prune_on, "prune-actions-caches.yml must allow workflow_dispatch")
+        self.assertEqual(prune_wf.get("permissions"), {"contents": "read"})
+        prune_concurrency = prune_wf.get("concurrency") or {}
+        self.assertTrue(str(prune_concurrency.get("group") or "").strip())
+        self.assertIs(
+            prune_concurrency.get("cancel-in-progress"),
+            False,
+            "prune-actions-caches.yml must use non-cancelling concurrency",
+        )
+        prune_job = prune_wf["jobs"]["prune-superseded-caches"]
         self.assertEqual(
             prune_job.get("permissions"),
             {"contents": "read", "actions": "write"},
-        )
-        prune_if = str(prune_job.get("if") or "")
-        self.assertEqual(
-            prune_if,
-            "always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'",
         )
         steps = prune_job.get("steps", [])
         checkout_steps = [
@@ -862,8 +874,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_script = "\n".join(
             str(s.get("run") or "") for s in steps if isinstance(s, dict)
         )
-        self.assertIn("python3 tools/ci/prune_actions_caches.py", run_script)
-        self.assertIn('--repo "${GITHUB_REPOSITORY}"', run_script)
+        self.assertIn('python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}"', run_script)
         for prefix, _ in CANONICAL_BUILD_CACHE_WRITERS.values():
             expected_key_prefix = f"gradle-build-cache-v2-Linux-{prefix}-"
             self.assertEqual(
@@ -1462,11 +1473,32 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         lint_release_job = self._jobs["app-lint-release"]
         self.assertEqual(
             lint_release_job.get("needs"),
-            ["detect-changes", "repo-guardrails", "app-build"],
+            [
+                "detect-changes",
+                "repo-guardrails",
+                "ci-helper-tests",
+                "app-compile-debug",
+                "app-checks",
+                "app-unit-tests",
+                "app-roborazzi",
+                "app-lint-debug",
+                "app-build",
+            ],
         )
         self.assertEqual(
             lint_release_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
+            (
+                "${{ !cancelled() && needs.detect-changes.result == 'success' && "
+                "needs.repo-guardrails.result == 'success' && "
+                "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
+                "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
+                "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
+                "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
+                "(needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && "
+                "github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}"
+            ),
         )
         lint_release_gradle_steps = [
             s
@@ -1490,19 +1522,27 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--no-daemon", lint_release_run)
         self.assertIn("--stacktrace", lint_release_run)
 
+        fast_wave_jobs = [
+            "ci-helper-tests",
+            "app-compile-debug",
+            "app-checks",
+            "app-unit-tests",
+            "app-roborazzi",
+            "app-lint-debug",
+        ]
         for job_id in ("app-build", "app-instrumentation", "import-build-compile"):
-            with self.subTest(unblocked_compile_debug_job=job_id):
+            with self.subTest(fail_fast_gated_late_wave_job=job_id):
                 job = self._jobs[job_id]
                 self.assertEqual(
                     job.get("needs"),
-                    ["detect-changes", "repo-guardrails", "app-compile-debug"],
+                    ["detect-changes", "repo-guardrails", *fast_wave_jobs],
                 )
                 job_if = str(job.get("if") or "")
-                self.assertIn(
-                    "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')",
-                    job_if,
-                )
-                self.assertNotIn("needs.app-checks.result", job_if)
+                for fast_job_id in fast_wave_jobs:
+                    self.assertIn(
+                        f"(needs.{fast_job_id}.result == 'success' || needs.{fast_job_id}.result == 'skipped')",
+                        job_if,
+                    )
 
         for downstream_id in (
             "app-checks",
@@ -1978,8 +2018,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "app-macrobenchmark",
                 "app-macrobenchmark-tests",
                 "macrobenchmark-report",
-                90,
-                80,
+                70,
+                60,
                 "Warn that macrobenchmark failure was overridden for this manual Publish",
                 "${{ inputs.instrumentation_non_blocking && "
                 "(steps.app-macrobenchmark-tests.outcome == 'failure' || "
@@ -2141,11 +2181,32 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         benchmarks_job = self._jobs["benchmarks"]
         self.assertEqual(
             benchmarks_job.get("needs"),
-            ["detect-changes", "repo-guardrails", "core-and-mockgrid", "app-compile-debug"],
+            [
+                "detect-changes",
+                "repo-guardrails",
+                "ci-helper-tests",
+                "core-and-mockgrid",
+                "app-compile-debug",
+                "app-checks",
+                "app-unit-tests",
+                "app-roborazzi",
+                "app-lint-debug",
+            ],
         )
         self.assertEqual(
             benchmarks_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
+            (
+                "${{ !cancelled() && needs.detect-changes.result == 'success' && "
+                "needs.repo-guardrails.result == 'success' && "
+                "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
+                "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
+                "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
+                "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
+                "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
+                "needs.detect-changes.outputs.benchmarks == 'true' }}"
+            ),
         )
 
         bench_steps = benchmarks_job["steps"]
@@ -2218,10 +2279,33 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIn("app-macrobenchmark", self._jobs)
         macro_job = self._jobs["app-macrobenchmark"]
-        self.assertEqual(macro_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug", "app-build"])
+        self.assertEqual(
+            macro_job.get("needs"),
+            [
+                "detect-changes",
+                "repo-guardrails",
+                "ci-helper-tests",
+                "app-compile-debug",
+                "app-checks",
+                "app-unit-tests",
+                "app-roborazzi",
+                "app-lint-debug",
+            ],
+        )
         self.assertEqual(
             macro_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
+            (
+                "${{ !cancelled() && needs.detect-changes.result == 'success' && "
+                "needs.repo-guardrails.result == 'success' && "
+                "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
+                "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
+                "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
+                "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
+                "(needs.detect-changes.outputs.app_instrumentation == 'true' || "
+                "(github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}"
+            ),
         )
         self.assertGreaterEqual(int(macro_job.get("timeout-minutes", 0)), 60)
 
@@ -4118,6 +4202,164 @@ fi
         core_run = str(core_step.get("run") or "")
         self.assertIn('GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")', core_run)
         self.assertIn("GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)", core_run)
+
+    def test_late_wave_fail_fast_gating_skips_on_early_failure_and_allows_skipped_pr_jobs(self) -> None:
+        def _eval_gh_bool_expr(
+            raw_expr: str,
+            *,
+            cancelled: bool = False,
+            event_name: str = "push",
+            ref: str = "refs/heads/main",
+            assemble_apks: bool = True,
+            needs_results: dict[str, str] | None = None,
+            detect_outputs: dict[str, str] | None = None,
+        ) -> bool:
+            expr = raw_expr.strip()
+            if expr.startswith("${{") and expr.endswith("}}"):
+                expr = expr[3:-2].strip()
+            needs_results = needs_results or {}
+            detect_outputs = detect_outputs or {}
+
+            def _replace_token(match: re.Match[str]) -> str:
+                token = match.group(0)
+                if token == "cancelled()":
+                    return "True" if cancelled else "False"
+                if token == "github.event_name":
+                    return repr(event_name)
+                if token == "github.ref":
+                    return repr(ref)
+                if token == "inputs.assemble_apks":
+                    return "True" if assemble_apks else "False"
+                m_res = re.fullmatch(r"needs\.([A-Za-z0-9_-]+)\.result", token)
+                if m_res:
+                    return repr(needs_results[m_res.group(1)])
+                m_out = re.fullmatch(r"needs\.detect-changes\.outputs\.([A-Za-z0-9_]+)", token)
+                if m_out:
+                    return repr(detect_outputs.get(m_out.group(1), "false"))
+                raise AssertionError(f"Unexpected token in expression: {token}")
+
+            py_expr = re.sub(
+                r"cancelled\(\)|github\.event_name|github\.ref|inputs\.assemble_apks|"
+                r"needs\.[A-Za-z0-9_-]+\.result|needs\.detect-changes\.outputs\.[A-Za-z0-9_]+",
+                _replace_token,
+                expr,
+            )
+            py_expr = py_expr.replace("&&", " and ").replace("||", " or ")
+            py_expr = re.sub(r"!(?!=)", " not ", py_expr)
+            return bool(eval(py_expr, {"__builtins__": {}}, {}))
+
+        fast_wave_jobs = (
+            "ci-helper-tests",
+            "app-checks",
+            "app-unit-tests",
+            "app-roborazzi",
+            "app-lint-debug",
+        )
+        late_wave_jobs = (
+            "app-build",
+            "app-lint-release",
+            "app-instrumentation",
+            "app-macrobenchmark",
+            "import-build-compile",
+            "benchmarks",
+        )
+        all_true_outputs = {
+            "app": "true",
+            "app_build": "true",
+            "app_instrumentation": "true",
+            "import_build": "true",
+            "benchmarks": "true",
+        }
+        all_success = {
+            "detect-changes": "success",
+            "repo-guardrails": "success",
+            "ci-helper-tests": "success",
+            "core-and-mockgrid": "success",
+            "app-compile-debug": "success",
+            "app-checks": "success",
+            "app-unit-tests": "success",
+            "app-roborazzi": "success",
+            "app-lint-debug": "success",
+            "app-build": "success",
+        }
+
+        # 1. Green main push runs all 6 late-wave jobs.
+        for late_job_id in late_wave_jobs:
+            self.assertTrue(
+                _eval_gh_bool_expr(
+                    str(self._jobs[late_job_id]["if"]),
+                    event_name="push",
+                    needs_results=all_success,
+                    detect_outputs=all_true_outputs,
+                ),
+                f"{late_job_id}: expected to run when all fast-wave jobs succeed",
+            )
+
+        # 2. Any single fast-wave failure skips all 6 late-wave jobs, while verify-gate still runs.
+        for failed_fast_job in fast_wave_jobs:
+            failed_results = dict(all_success)
+            failed_results[failed_fast_job] = "failure"
+            failed_results["app-build"] = "skipped"
+            for late_job_id in late_wave_jobs:
+                with self.subTest(failed_fast_job=failed_fast_job, late_job=late_job_id):
+                    self.assertFalse(
+                        _eval_gh_bool_expr(
+                            str(self._jobs[late_job_id]["if"]),
+                            event_name="push",
+                            needs_results=failed_results,
+                            detect_outputs=all_true_outputs,
+                        ),
+                        f"{late_job_id}: must be skipped when {failed_fast_job} fails",
+                    )
+            self.assertTrue(
+                _eval_gh_bool_expr(
+                    str(self._jobs["verify-gate"]["if"]),
+                    cancelled=False,
+                ),
+                "verify-gate must still run on non-cancelled failure",
+            )
+
+        # 3. Selective PR with unrelated fast-wave jobs skipped does not block path-filtered downstream jobs.
+        pr_skipped_results = {
+            "detect-changes": "success",
+            "repo-guardrails": "success",
+            "ci-helper-tests": "skipped",
+            "core-and-mockgrid": "success",
+            "app-compile-debug": "skipped",
+            "app-checks": "skipped",
+            "app-unit-tests": "skipped",
+            "app-roborazzi": "skipped",
+            "app-lint-debug": "skipped",
+            "app-build": "skipped",
+        }
+        self.assertTrue(
+            _eval_gh_bool_expr(
+                str(self._jobs["benchmarks"]["if"]),
+                event_name="pull_request",
+                assemble_apks=False,
+                needs_results=pr_skipped_results,
+                detect_outputs={"benchmarks": "true"},
+            ),
+            "benchmarks must still run on a core-only PR where Android fast-wave jobs are skipped",
+        )
+        self.assertTrue(
+            _eval_gh_bool_expr(
+                str(self._jobs["import-build-compile"]["if"]),
+                event_name="pull_request",
+                assemble_apks=False,
+                needs_results=pr_skipped_results,
+                detect_outputs={"import_build": "true"},
+            ),
+            "import-build-compile must still run when unrelated fast-wave jobs are skipped",
+        )
+
+        # 4. ci.yml cancel-in-progress cancels PR and main push, but keeps merge_group and workflow_dispatch non-cancelling.
+        ci_wf = _load_workflow(CI_YML)
+        ci_cancel_expr = str((ci_wf.get("concurrency") or {}).get("cancel-in-progress") or "")
+        self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="pull_request", ref="refs/pull/42/merge"))
+        self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
+        self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
+        self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="workflow_dispatch", ref="refs/heads/main"))
 
 
 if __name__ == "__main__":

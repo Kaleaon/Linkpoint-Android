@@ -55,7 +55,6 @@ data class InventoryPasteLinkBatchResult(
     val failedCount: Int get() = failedPayloads.size
     val totalCount: Int get() = succeededCount + failedCount
     val hasFailures: Boolean get() = failedPayloads.isNotEmpty()
-    val allFailed: Boolean get() = succeededPayloads.isEmpty() && failedPayloads.isNotEmpty()
 }
 
 /**
@@ -105,7 +104,6 @@ data class InventoryClipboardProjection(
     val copyCount: Int get() = copyEntries.size
     val linkCount: Int get() = linkPayloads.size
     val canReceivePaste: Boolean get() = destinationState == InventoryClipboardDestinationState.WRITABLE_FOLDER
-    val showReadOnlyHint: Boolean get() = destinationState == InventoryClipboardDestinationState.READ_ONLY_FOLDER
     val canPaste: Boolean get() = canReceivePaste && copyEntries.isNotEmpty()
     val canPasteAsLink: Boolean get() = canReceivePaste && linkPayloads.isNotEmpty()
 }
@@ -314,16 +312,6 @@ object InventoryClipboardPolicy {
     }
 
     /**
-     * True when deleting [deletedItemId] must clear the clipboard: either the
-     * copied entry itself is gone or it is a link whose target item was deleted.
-     */
-    fun shouldClearOnItemDeleted(
-        clipboard: InventoryClipboardItem?,
-        deletedItemId: UUID,
-    ): Boolean = clipboard != null &&
-        (clipboard.itemId == deletedItemId || (clipboard.isLink && clipboard.assetId == deletedItemId))
-
-    /**
      * True when deleting [deletedFolderId] must clear the clipboard: either the
      * copied item itself or (for a copied link) its target item/folder lived in
      * that folder's subtree (checked against the pre-delete [state]).
@@ -383,21 +371,6 @@ object InventoryClipboardPolicy {
         .distinctBy { it.id }
         .map { InventoryClipboardItem.from(it, gridCacheKey = gridCacheKey, agentId = agentId) }
 
-    /** True when at least one clipboard entry may paste-copy into [folderId]. */
-    fun canPasteAny(
-        state: InventoryState,
-        folderId: UUID,
-        clipboard: List<InventoryClipboardItem>,
-        activeGridCacheKey: String? = null,
-        activeAgentId: UUID? = null,
-    ): Boolean = pasteCopyEntries(
-        state = state,
-        folderId = folderId,
-        clipboard = clipboard,
-        activeGridCacheKey = activeGridCacheKey,
-        activeAgentId = activeAgentId,
-    ).isNotEmpty()
-
     /**
      * The entries a Paste into [folderId] would copy: owner-copyable
      * non-links matching the active grid and account scope that still exist
@@ -420,21 +393,6 @@ object InventoryClipboardPolicy {
         }
     }
 
-    /** True when at least one clipboard entry may paste as a link into [folderId]. */
-    fun canPasteAsLinkAny(
-        state: InventoryState,
-        folderId: UUID,
-        clipboard: List<InventoryClipboardItem>,
-        activeGridCacheKey: String? = null,
-        activeAgentId: UUID? = null,
-    ): Boolean = pasteLinkPayloads(
-        state = state,
-        folderId = folderId,
-        clipboard = clipboard,
-        activeGridCacheKey = activeGridCacheKey,
-        activeAgentId = activeAgentId,
-    ).isNotEmpty()
-
     /**
      * The link payloads a Paste as Link into [folderId] would create, in
      * clipboard order. Entries that fail session-scope validation or cannot
@@ -454,32 +412,6 @@ object InventoryClipboardPolicy {
         clipboard
             .mapNotNull { resolvePasteLinkTarget(state, it, activeGridCacheKey, activeAgentId) }
             .distinctBy { it.targetId }
-    }
-
-    /**
-     * Executes [createLink] for each payload in [payloads], isolating non-cancellation failures
-     * per payload so one failed link never cancels the remaining entries in a bulk paste.
-     */
-    suspend fun executePasteLinkBatch(
-        payloads: List<InventoryPasteLinkPayload>,
-        createLink: suspend (InventoryPasteLinkPayload) -> UUID,
-    ): InventoryPasteLinkBatchResult {
-        val succeeded = mutableListOf<InventoryPasteLinkPayload>()
-        val failed = mutableListOf<Pair<InventoryPasteLinkPayload, Exception>>()
-        for (payload in payloads) {
-            try {
-                val _ = createLink(payload)
-                succeeded += payload
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed += payload to e
-            }
-        }
-        return InventoryPasteLinkBatchResult(
-            succeededPayloads = succeeded,
-            failedPayloads = failed,
-        )
     }
 
     /**
@@ -563,57 +495,6 @@ object InventoryClipboardPolicy {
         return succeededFolderIds.fold(afterItems) { entries, folderId ->
             pruneOnFolderDeleted(preDeleteState, entries, folderId)
         }
-    }
-
-    /**
-     * Executes a batch clipboard paste or paste-as-link loop with per-item
-     * error isolation: a failure on one item never aborts remaining items,
-     * [CancellationException] is always rethrown, and any item that is
-     * missing or no longer copyable in [inventoryState] (or reported as
-     * not found) is pruned from [clipboard].
-     */
-    suspend fun <T> executeBatchPaste(
-        items: List<T>,
-        itemIdOf: (T) -> UUID,
-        clipboard: () -> List<InventoryClipboardItem>,
-        inventoryState: () -> InventoryState,
-        action: suspend (T) -> Unit,
-    ): InventoryClipboardBatchResult<T> {
-        val succeeded = mutableListOf<T>()
-        val failures = mutableListOf<Pair<T, Exception>>()
-        val staleIds = mutableSetOf<UUID>()
-        for (item in items) {
-            try {
-                action(item)
-                succeeded.add(item)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failures.add(item to e)
-                val targetId = itemIdOf(item)
-                val latestInv = inventoryState()
-                val latestItem = latestInv.findItem(targetId)
-                val isMissingOrIneligible = latestItem == null ||
-                    !canCopyToClipboard(latestInv, latestItem) ||
-                    (e is IllegalArgumentException && e.message?.contains("not found", ignoreCase = true) == true)
-                if (isMissingOrIneligible) {
-                    staleIds.add(targetId)
-                }
-            }
-        }
-        val currentClipboard = clipboard()
-        val prunedClipboard = if (staleIds.isEmpty()) {
-            currentClipboard
-        } else {
-            currentClipboard.filterNot { entry ->
-                entry.itemId in staleIds || (entry.isLink && entry.assetId in staleIds)
-            }
-        }
-        return InventoryClipboardBatchResult(
-            succeeded = succeeded,
-            failures = failures,
-            prunedClipboard = prunedClipboard,
-        )
     }
 
     /**
