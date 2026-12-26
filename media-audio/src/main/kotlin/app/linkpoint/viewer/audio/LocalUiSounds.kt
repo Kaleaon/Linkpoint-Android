@@ -175,12 +175,19 @@ class LocalUiSounds constructor(
         val streamId: Int,
         val endTimeMs: Long,
         val bypassDnd: Boolean = false,
+        val isInteraction: Boolean = false,
     )
 
     private class InFlightToken(
         val bypassDnd: Boolean,
+        val isInteraction: Boolean = false,
         var active: Boolean = true,
     )
+
+    private sealed interface AlertSlotReservation {
+        data object Denied : AlertSlotReservation
+        data class Reserved(val evictedStreamId: Int? = null) : AlertSlotReservation
+    }
 
     private data class PlayDispatch(
         val pool: UiSoundPoolHandle,
@@ -195,6 +202,7 @@ class LocalUiSounds constructor(
         val backgroundGeneration: Long,
         val nonBypassGeneration: Long,
         val inFlightToken: InFlightToken,
+        val evictedStreamId: Int? = null,
     )
 
     private data class PendingEffectPlay(
@@ -385,7 +393,8 @@ class LocalUiSounds constructor(
             val existingSample = sampleIds[effect]
             val activePool = pool
             if (existingSample != null && existingSample in readySamples && activePool != null) {
-                if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return false
+                val reservation = reserveAlertStreamSlotLocked() as? AlertSlotReservation.Reserved
+                    ?: return false
                 val prevLastPlayedMs = lastPlayedMs[cooldownBucket]
                 lastPlayedMs[cooldownBucket] = nowMs
                 val token = registerInFlightTokenLocked(bypassDnd = bypassDnd)
@@ -402,6 +411,7 @@ class LocalUiSounds constructor(
                     backgroundGeneration = backgroundGeneration,
                     nonBypassGeneration = nonBypassGeneration,
                     inFlightToken = token,
+                    evictedStreamId = reservation.evictedStreamId,
                 )
             } else {
                 val prevPending = pendingEffects[effect]
@@ -809,10 +819,10 @@ class LocalUiSounds constructor(
             val existingSample = interactionSampleIds[key]
             val activePool = pool
             if (existingSample != null && existingSample in readySamples && activePool != null) {
-                if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) {
+                if (!hasInteractionStreamCapacityLocked()) {
                     // Still unload evicted samples outside lock below.
                 } else {
-                    val token = registerInFlightTokenLocked(bypassDnd = false)
+                    val token = registerInFlightTokenLocked(bypassDnd = false, isInteraction = true)
                     playDispatch = InteractionPlayDispatch(
                         pool = activePool,
                         key = key,
@@ -1667,7 +1677,8 @@ class LocalUiSounds constructor(
         val prev = lastPlayedMs[cooldownBucket]
         if (prev != null && nowMs - prev < cooldownMsFor(effect)) return null
         pruneExpiredStreamsLocked(nowMs)
-        if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return null
+        val reservation = reserveAlertStreamSlotLocked() as? AlertSlotReservation.Reserved
+            ?: return null
         val prevLastPlayedMs = lastPlayedMs[cooldownBucket]
         lastPlayedMs[cooldownBucket] = nowMs
         val token = registerInFlightTokenLocked(bypassDnd = bypassDnd)
@@ -1684,6 +1695,7 @@ class LocalUiSounds constructor(
             backgroundGeneration = backgroundGeneration,
             nonBypassGeneration = nonBypassGeneration,
             inFlightToken = token,
+            evictedStreamId = reservation.evictedStreamId,
         )
     }
 
@@ -1697,8 +1709,8 @@ class LocalUiSounds constructor(
         if (vol <= MIN_AUDIBLE_VOLUME) return null
         val nowMs = clockMs()
         pruneExpiredStreamsLocked(nowMs)
-        if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return null
-        val token = registerInFlightTokenLocked(bypassDnd = false)
+        if (!hasInteractionStreamCapacityLocked()) return null
+        val token = registerInFlightTokenLocked(bypassDnd = false, isInteraction = true)
         return InteractionPlayDispatch(
             pool = activePool,
             key = key,
@@ -1712,8 +1724,35 @@ class LocalUiSounds constructor(
         )
     }
 
-    private fun registerInFlightTokenLocked(bypassDnd: Boolean): InFlightToken {
-        val token = InFlightToken(bypassDnd = bypassDnd)
+    private fun activeInteractionStreamCountLocked(): Int = activeStreams.count { it.isInteraction } + inFlightTokens.count { it.active && it.isInteraction }
+
+    private fun hasInteractionStreamCapacityLocked(): Boolean = activeStreams.size + inFlightPlays < MAX_UI_STREAMS &&
+        activeInteractionStreamCountLocked() < MAX_INTERACTION_STREAMS
+
+    private fun reserveAlertStreamSlotLocked(): AlertSlotReservation {
+        if (activeStreams.size + inFlightPlays < MAX_UI_STREAMS) {
+            return AlertSlotReservation.Reserved()
+        }
+        val activeInteractionIndex = activeStreams.indexOfFirst { it.isInteraction }
+        if (activeInteractionIndex >= 0) {
+            val evicted = activeStreams.removeAt(activeInteractionIndex)
+            return AlertSlotReservation.Reserved(evictedStreamId = evicted.streamId)
+        }
+        val inFlightInteractionIndex = inFlightTokens.indexOfFirst { it.active && it.isInteraction }
+        if (inFlightInteractionIndex >= 0) {
+            val token = inFlightTokens.removeAt(inFlightInteractionIndex)
+            token.active = false
+            inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+            return AlertSlotReservation.Reserved()
+        }
+        return AlertSlotReservation.Denied
+    }
+
+    private fun registerInFlightTokenLocked(
+        bypassDnd: Boolean,
+        isInteraction: Boolean = false,
+    ): InFlightToken {
+        val token = InFlightToken(bypassDnd = bypassDnd, isInteraction = isInteraction)
         val _ = inFlightTokens.add(token)
         inFlightPlays++
         return token
@@ -1804,6 +1843,10 @@ class LocalUiSounds constructor(
             return false
         }
 
+        dispatch.evictedStreamId?.let { evictedStreamId ->
+            val _ = runCatching { dispatch.pool.stop(evictedStreamId) }
+        }
+
         val streamId = runCatching {
             dispatch.pool.play(dispatch.sampleId, dispatch.volume, dispatch.volume)
         }.getOrElse { err ->
@@ -1856,6 +1899,7 @@ class LocalUiSounds constructor(
     private fun executeInteractionPlayUnlocked(dispatch: InteractionPlayDispatch) {
         val staleBeforePlay = synchronized(lock) {
             if (
+                !dispatch.inFlightToken.active ||
                 released ||
                 dispatch.backgroundGeneration != backgroundGeneration ||
                 dispatch.nonBypassGeneration != nonBypassGeneration
@@ -1887,9 +1931,11 @@ class LocalUiSounds constructor(
 
         var stopOrphanStream = false
         synchronized(lock) {
+            val tokenWasActive = dispatch.inFlightToken.active
             releaseInFlightTokenLocked(dispatch.inFlightToken)
             if (streamId > 0) {
                 if (
+                    !tokenWasActive ||
                     released ||
                     dispatch.backgroundGeneration != backgroundGeneration ||
                     dispatch.nonBypassGeneration != nonBypassGeneration
@@ -1900,6 +1946,7 @@ class LocalUiSounds constructor(
                         ActiveStream(
                             streamId = streamId,
                             endTimeMs = dispatch.nowMs + interactionDurationMsFor(dispatch.key.sound),
+                            isInteraction = true,
                         ),
                     )
                 }
@@ -2109,6 +2156,7 @@ class LocalUiSounds constructor(
         const val BITS_PER_SAMPLE = 16
         const val WAV_HEADER_BYTES = 44
         const val MAX_UI_STREAMS = 3
+        const val MAX_INTERACTION_STREAMS = 2
         const val MIN_AUDIBLE_VOLUME = 0.001f
         const val TAIL_PADDING_MS = 80L
         const val MAX_CUSTOM_TONE_DURATION_MS = 4_000L
