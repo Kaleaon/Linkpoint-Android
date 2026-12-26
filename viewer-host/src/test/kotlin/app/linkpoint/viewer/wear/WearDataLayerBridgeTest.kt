@@ -1354,4 +1354,292 @@ class WearDataLayerBridgeTest {
         assertEquals(listOf(folderId to true), handledOutfits)
         assertEquals(3, companionSyncCount)
     }
+
+    @Test
+    fun `snapshot mapper redacts unread IMs and nearby radar under Privacy Shield and RLVa shownames`() {
+        val peer1 = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val peer2 = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val sessionId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val chat = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.IM,
+                fromId = peer1,
+                fromName = "Alice Resident",
+                text = "Secret meeting at Ahern",
+                sessionId = sessionId,
+                outgoing = false,
+                timestampMs = 5_000L,
+                peerName = "Alice Resident",
+            ),
+        )
+        val nearby = listOf(
+            NearbyAvatar(peer1, "Alice Resident", 10, 10, 20, 8.0),
+            NearbyAvatar(peer2, null, 12, 12, 20, 15.0),
+        )
+
+        val shieldPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = true,
+            canShowNames = true,
+            canShowLocation = true,
+        )
+        val shieldIms = WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = chat,
+            unreadImCounts = mapOf(sessionId to 3),
+            privacyPolicy = shieldPolicy,
+        )
+        assertTrue(shieldIms.connected)
+        assertTrue(shieldIms.threads.isEmpty())
+
+        val shieldRadar = WearCompanionSnapshotMapper.mapNearbyRadar(
+            connectionState = ConnectionState.CONNECTED,
+            nearby = nearby,
+            knownNameLookup = { id -> if (id == peer2) "Bob Resident" else null },
+            privacyPolicy = shieldPolicy,
+        )
+        assertTrue(shieldRadar.connected)
+        assertTrue(shieldRadar.avatars.isEmpty())
+        assertEquals(0, shieldRadar.totalCount)
+
+        val rlvaHideNamesPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canShowNames = false,
+            canShowLocation = true,
+        )
+        val rlvaIms = WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = chat,
+            unreadImCounts = mapOf(sessionId to 3),
+            privacyPolicy = rlvaHideNamesPolicy,
+        )
+        assertTrue(rlvaIms.connected)
+        assertEquals(1, rlvaIms.threads.size)
+        assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, rlvaIms.threads.single().peerName)
+        assertEquals("Secret meeting at Ahern", rlvaIms.threads.single().lastMessagePreview)
+        assertEquals(3, rlvaIms.threads.single().unreadCount)
+
+        val rlvaRadar = WearCompanionSnapshotMapper.mapNearbyRadar(
+            connectionState = ConnectionState.CONNECTED,
+            nearby = nearby,
+            knownNameLookup = { id -> if (id == peer2) "Bob Resident" else null },
+            privacyPolicy = rlvaHideNamesPolicy,
+        )
+        assertTrue(rlvaRadar.connected)
+        assertEquals(2, rlvaRadar.totalCount)
+        assertEquals(
+            listOf(
+                WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL,
+                WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL,
+            ),
+            rlvaRadar.avatars.map { it.displayName },
+        )
+    }
+
+    @Test
+    fun `snapshot mapper redacts all six PendingOffer variants under Privacy Shield, RLVa shownames, and RLVa showloc`() {
+        val lureId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val friendId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val invId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val groupOfferId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val tpReqId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+        val confId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val senderId = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        val groupId = UUID.fromString("88888888-8888-8888-8888-888888888888")
+
+        val allOffers = listOf(
+            PendingOffer.Lure(id = lureId, fromName = "Alice", text = "Join me at Secret Island (128, 128, 25)"),
+            PendingOffer.Friend(id = friendId, fromName = "Bob", text = "Be friends?"),
+            PendingOffer.InventoryOffer(
+                id = invId,
+                fromName = "Carol",
+                text = "Gift Box",
+                fromId = senderId,
+                assetType = 6,
+                isTaskOffer = false,
+            ),
+            PendingOffer.GroupInvitation(
+                id = groupOfferId,
+                fromName = "Dave",
+                text = "Join Builders VIP",
+                groupId = groupId,
+                groupName = "Builders VIP",
+                membershipFee = 150,
+            ),
+            PendingOffer.TeleportRequest(
+                id = tpReqId,
+                fromName = "Eve",
+                text = "Teleport me to Morris (42, 99, 22)",
+                fromId = senderId,
+            ),
+            PendingOffer.ConferenceInvitation(
+                id = confId,
+                fromName = "Frank",
+                text = "Join squad conference",
+                sessionId = confId,
+                sessionName = "Squad Chat",
+            ),
+        )
+
+        // Privacy Shield suppresses all offers while keeping connected = true.
+        val shieldSnap = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = ConnectionState.CONNECTED,
+            offers = allOffers,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(privacyShieldActive = true),
+        )
+        assertTrue(shieldSnap.connected)
+        assertTrue(shieldSnap.offers.isEmpty())
+        assertEquals(0, shieldSnap.totalCount)
+
+        // RLVa @shownames redacts resident names in fromName and detailLabel without leaking sender names.
+        val hideNamesSnap = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = ConnectionState.CONNECTED,
+            offers = allOffers,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = false,
+                canShowNames = false,
+                canShowLocation = true,
+            ),
+        )
+        assertTrue(hideNamesSnap.connected)
+        assertEquals(6, hideNamesSnap.totalCount)
+        assertEquals("Resident", hideNamesSnap.offers[0].fromName)
+        assertEquals("Join me at Secret Island (128, 128, 25)", hideNamesSnap.offers[0].messagePreview)
+        assertEquals("Resident", hideNamesSnap.offers[1].fromName)
+        assertEquals("Be friends?", hideNamesSnap.offers[1].messagePreview)
+        assertEquals("Resident", hideNamesSnap.offers[2].fromName)
+        assertEquals("Object", hideNamesSnap.offers[2].detailLabel)
+        assertEquals("Builders VIP", hideNamesSnap.offers[3].fromName)
+        assertEquals("Resident", hideNamesSnap.offers[3].detailLabel)
+        assertEquals("Resident", hideNamesSnap.offers[4].fromName)
+        assertEquals("Teleport me to Morris (42, 99, 22)", hideNamesSnap.offers[4].messagePreview)
+        assertEquals("Squad Chat", hideNamesSnap.offers[5].fromName)
+        assertEquals("Resident", hideNamesSnap.offers[5].detailLabel)
+
+        // RLVa @showloc redacts location details in lure and teleport request previews.
+        val hideLocSnap = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = ConnectionState.CONNECTED,
+            offers = allOffers,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = false,
+                canShowNames = true,
+                canShowLocation = false,
+            ),
+        )
+        assertEquals("Alice", hideLocSnap.offers[0].fromName)
+        assertEquals("", hideLocSnap.offers[0].messagePreview)
+        assertEquals("Bob", hideLocSnap.offers[1].fromName)
+        assertEquals("Be friends?", hideLocSnap.offers[1].messagePreview)
+        assertEquals("Eve", hideLocSnap.offers[4].fromName)
+        assertEquals("", hideLocSnap.offers[4].messagePreview)
+        assertEquals("Frank", hideLocSnap.offers[5].detailLabel)
+
+        // Both @shownames and @showloc active (Privacy Shield off) keeps offers but redacts names and locations.
+        val bothRlvaSnap = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = ConnectionState.CONNECTED,
+            offers = allOffers,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = false,
+                canShowNames = false,
+                canShowLocation = false,
+            ),
+        )
+        assertEquals(6, bothRlvaSnap.totalCount)
+        assertEquals("Resident", bothRlvaSnap.offers[0].fromName)
+        assertEquals("", bothRlvaSnap.offers[0].messagePreview)
+        assertEquals("Resident", bothRlvaSnap.offers[4].fromName)
+        assertEquals("", bothRlvaSnap.offers[4].messagePreview)
+        val serializedJson = bothRlvaSnap.toJsonString()
+        for (secret in listOf("Alice", "Bob", "Carol", "Dave", "Eve", "Frank", "Secret Island", "Morris")) {
+            assertFalse("Redacted offers JSON must not contain $secret", serializedJson.contains(secret))
+        }
+    }
+
+    @Test
+    fun `companion publisher forceImmediate replaces cached snapshots and publishAllLatest replays redacted payloads`() {
+        var now = 40_000L
+        val dispatched = mutableListOf<Triple<String, DataMap, Boolean>>()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, urgent ->
+            dispatched += Triple(path, dataMap, urgent)
+        }
+
+        val plaintextIms = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "11111111-2222-3333-4444-555555555555",
+                    peerName = "Alice",
+                    lastMessagePreview = "Top secret IM",
+                    unreadCount = 1,
+                    timestampMs = 1_000L,
+                ),
+            ),
+        )
+        val plaintextRadar = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(WearNearbyAvatar("av-1", "Bob", 5.0)),
+            totalCount = 1,
+        )
+        val plaintextOffers = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = "22222222-2222-2222-2222-222222222222",
+                    kind = WearOfferKind.LURE,
+                    fromName = "Carol",
+                    messagePreview = "Come to Secret Island",
+                ),
+            ),
+            totalCount = 1,
+        )
+
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, plaintextIms))
+        assertTrue(WearCompanionPublisher.publishNearbyRadar(context, plaintextRadar))
+        assertTrue(WearCompanionPublisher.publishPendingOffers(context, plaintextOffers))
+        dispatched.clear()
+
+        // Within all throttle windows (+100ms), privacy transition with forceImmediate = true publishes immediately as urgent.
+        now += 100L
+        val redactedIms = WearImUnreadSnapshot(connected = true, threads = emptyList())
+        val redactedRadar = WearRadarSnapshot(connected = true, avatars = emptyList(), totalCount = 0)
+        val redactedOffers = WearOffersSnapshot(connected = true, offers = emptyList(), totalCount = 0)
+
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, redactedIms, forceImmediate = true))
+        assertTrue(WearCompanionPublisher.publishNearbyRadar(context, redactedRadar, forceImmediate = true))
+        assertTrue(WearCompanionPublisher.publishPendingOffers(context, redactedOffers, forceImmediate = true))
+        assertEquals(3, dispatched.size)
+        assertTrue(dispatched.all { it.third })
+
+        // Replaying via publishAllLatest emits only the redacted cached snapshots.
+        dispatched.clear()
+        now += 100L
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertEquals(3, dispatched.size)
+        val replayedIms = WearCompanionDataMapCodec.unreadImsFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.IM_UNREAD_DATA_PATH }.second,
+        )
+        val replayedRadar = WearCompanionDataMapCodec.radarFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+        )
+        val replayedOffers = WearCompanionDataMapCodec.offersFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }.second,
+        )
+        assertTrue(replayedIms.connected && replayedIms.threads.isEmpty())
+        assertTrue(replayedRadar.connected && replayedRadar.avatars.isEmpty() && replayedRadar.totalCount == 0)
+        assertTrue(replayedOffers.connected && replayedOffers.offers.isEmpty() && replayedOffers.totalCount == 0)
+    }
+
+    @Test
+    fun `canSendWearImReply blocks replies under Privacy Shield or RLVa sendim restriction`() {
+        assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = false, canSendIm = true))
+        assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = false, canSendIm = false))
+        assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = true, canSendIm = true))
+        assertFalse(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = true, canSendIm = false))
+        assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = false, canSendIm = true))
+        assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = true, canSendIm = true))
+    }
 }
