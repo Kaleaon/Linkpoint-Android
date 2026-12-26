@@ -207,6 +207,7 @@ class PreTeleportReadinessCoordinator(
     private val probeByRegionName: suspend (regionName: String, timeoutMs: Long) -> MapBlockInfo?,
     private val onArmSafeArrival: (regionName: String?) -> Unit,
     private val onDeferHopStop: (stopId: String?) -> Unit,
+    private val onBeforeSafeArrivalTeleport: suspend (enableCrowdDiet: Boolean) -> Unit = {},
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val probeTimeoutMs: Long = PreTeleportCrowdAdvisor.PROBE_TIMEOUT_MS,
 ) {
@@ -230,13 +231,17 @@ class PreTeleportReadinessCoordinator(
     }
 
     /**
-     * Arms [SafeArrivalOverrideController] *before* starting the destination teleport.
+     * Arms [SafeArrivalOverrideController] and optionally runs reversible Crowd Diet attachment
+     * shedding *before* starting the destination teleport.
      */
-    fun confirmSafeArrival() {
+    fun confirmSafeArrival(enableCrowdDiet: Boolean = false) {
         val prompt = _pendingPrompt.value ?: return
         _pendingPrompt.value = null
         onArmSafeArrival(prompt.regionName)
         scope.launch {
+            if (enableCrowdDiet) {
+                val _ = runCatching { onBeforeSafeArrivalTeleport(true) }
+            }
             val _ = runCatching { prompt.request.executeTeleport() }
         }
     }

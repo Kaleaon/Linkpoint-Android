@@ -646,6 +646,114 @@ class UiEffectsPolicyTest {
     }
 
     @Test
+    fun winampEqResolveBandLevelModulatesLiveTelemetryWhenAnimatedAndPreservesStaticAndZeros() {
+        val telemetry = floatArrayOf(
+            0.80f,
+            0f,
+            -0.5f,
+            Float.NaN,
+            Float.NEGATIVE_INFINITY,
+            1.75f,
+            Float.POSITIVE_INFINITY,
+        )
+        val ticks = listOf(0f, 0.4f, 1.1f, 2.3f, 3.7f, 5.1f)
+
+        // Static mode (animate = false and 3-arg default) must stay constant across all ticks
+        for (tick in ticks) {
+            assertEquals(0.80f, WinampEqMath.resolveBandLevel(0, tick, telemetry), 1e-6f)
+            assertEquals(0.80f, WinampEqMath.resolveBandLevel(0, tick, telemetry, animate = false), 1e-6f)
+            assertEquals(1f, WinampEqMath.resolveBandLevel(5, tick, telemetry, animate = false), 1e-6f)
+        }
+
+        // Animated mode modulates positive levels within [base * 0.22f, base]
+        val band0Samples = (0 until 24).map { step ->
+            val tick = (2.0 * PI * step / 24.0).toFloat()
+            WinampEqMath.resolveBandLevel(bandIndex = 0, tick = tick, levels = telemetry, animate = true)
+        }
+        val minSample = band0Samples.min()
+        val maxSample = band0Samples.max()
+        assertTrue(
+            "Animated live band must stay bounded in [0.80 * 0.22, 0.80], got [$minSample, $maxSample]",
+            minSample >= 0.80f * 0.22f - 1e-5f && maxSample <= 0.80f + 1e-5f,
+        )
+        assertTrue(
+            "Animated live band must vary across animation phase (range=${maxSample - minSample})",
+            maxSample - minSample > 0.40f,
+        )
+
+        // Values above 1f clamp to 1f before modulation so animated output stays in [0.22f, 1f]
+        val unityBand = floatArrayOf(1f)
+        val highBand = floatArrayOf(1.75f)
+        val infBand = floatArrayOf(Float.POSITIVE_INFINITY)
+        for (tick in ticks) {
+            val expectedUnity = WinampEqMath.resolveBandLevel(0, tick, unityBand, animate = true)
+            val clampedHigh = WinampEqMath.resolveBandLevel(0, tick, highBand, animate = true)
+            val clampedInf = WinampEqMath.resolveBandLevel(0, tick, infBand, animate = true)
+            assertTrue("Clamped >1f level must stay in [0.22f, 1f], got $clampedHigh", clampedHigh in 0.22f..1f)
+            assertEquals(expectedUnity, clampedHigh, 1e-6f)
+            assertEquals(expectedUnity, clampedInf, 1e-6f)
+        }
+
+        // Zero, negative, NaN, -Infinity, and out-of-range bands must remain 0f even when animated
+        for (tick in ticks) {
+            assertEquals(0f, WinampEqMath.resolveBandLevel(1, tick, telemetry, animate = true), 1e-6f)
+            assertEquals(0f, WinampEqMath.resolveBandLevel(2, tick, telemetry, animate = true), 1e-6f)
+            assertEquals(0f, WinampEqMath.resolveBandLevel(3, tick, telemetry, animate = true), 1e-6f)
+            assertEquals(0f, WinampEqMath.resolveBandLevel(4, tick, telemetry, animate = true), 1e-6f)
+            assertEquals(0f, WinampEqMath.resolveBandLevel(7, tick, telemetry, animate = true), 1e-6f)
+            assertEquals(0f, WinampEqMath.resolveBandLevel(-1, tick, telemetry, animate = true), 1e-6f)
+        }
+    }
+
+    @Test
+    fun winampEqAnimatedLiveTelemetryWrapsSeamlesslyAndDrivesPeakHoldDecay() {
+        val twoPi = (2.0 * PI).toFloat()
+        val liveLevels = FloatArray(WinampEqMath.MAX_BANDS) { band -> 0.5f + 0.03f * band }
+
+        for (band in 0 until WinampEqMath.MAX_BANDS) {
+            val atStart = WinampEqMath.resolveBandLevel(band, 0f, liveLevels, animate = true)
+            val atWrap = WinampEqMath.resolveBandLevel(band, twoPi, liveLevels, animate = true)
+            assertEquals(
+                "Animated live band $band must match across 0 and 2*PI loop boundary",
+                atStart,
+                atWrap,
+                1e-4f,
+            )
+
+            val justBeforeWrap = WinampEqMath.resolveBandLevel(band, twoPi - 0.001f, liveLevels, animate = true)
+            assertTrue(
+                "Animated live band $band must transition continuously into 0 without a jump",
+                abs(justBeforeWrap - atStart) < 0.01f,
+            )
+        }
+
+        // Stepping through a full cycle with animated live telemetry must drive peak hold above the falling bar and decay it
+        val peaks = FloatArray(liveLevels.size)
+        var sawPeakAboveBar = false
+        var sawPeakDecay = false
+        var previousPeak = 0f
+        for (step in 0 until 60) {
+            val tick = (2.0 * PI * step / 60.0).toFloat()
+            val level = WinampEqMath.resolveBandLevel(bandIndex = 0, tick = tick, levels = liveLevels, animate = true)
+            val peak = WinampEqMath.updatePeakHold(
+                peaks = peaks,
+                bandIndex = 0,
+                currentLevel = level,
+                animate = true,
+            )
+            if (peak > level + 1e-3f) {
+                sawPeakAboveBar = true
+            }
+            if (step > 0 && peak < previousPeak - 1e-4f) {
+                sawPeakDecay = true
+            }
+            previousPeak = peak
+        }
+        assertTrue("Animated live telemetry must let peak hold linger above falling bars", sawPeakAboveBar)
+        assertTrue("Animated live telemetry must cause peak hold to decay across frames", sawPeakDecay)
+    }
+
+    @Test
     fun winampEqClampBandCountRetainsFourteenAndBoundsThreeToSixteen() {
         assertEquals(3, WinampEqMath.clampBandCount(0))
         assertEquals(3, WinampEqMath.clampBandCount(2))

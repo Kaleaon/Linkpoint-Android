@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
@@ -308,6 +309,54 @@ class ArSpatialInspectorModelsTest {
         assertFalse(noPostFx.shadowsEnabled)
         assertFalse(noPostFx.antiAliasingEnabled)
         assertEquals(FilamentDithering.NONE, noPostFx.dithering)
+        assertEquals(FilamentQualityLevel.LOW, noPostFx.hdrColorBufferQuality)
+    }
+
+    @Test
+    fun resolveArSpatialInspectorRenderProfileEnforcesSharedHdrBufferAndDitheringPolicy() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = resolveArSpatialInspectorRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, normal.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, normal.dithering)
+        }
+
+        val cappedProfiles = listOf(
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                batterySaverEnabled = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                gameMode = AndroidGameMode.BATTERY,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+            ),
+        )
+        for (profile in cappedProfiles) {
+            assertEquals(FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, profile.dithering)
+        }
+
+        for (tier in DeviceTier.entries) {
+            val noPostFx = resolveArSpatialInspectorRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = false,
+            )
+            assertEquals(FilamentQualityLevel.LOW, noPostFx.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, noPostFx.dithering)
+        }
     }
 
     @Test
