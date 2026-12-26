@@ -1487,11 +1487,9 @@ internal fun SoundRadarQuickMutePopover(
         SoundRadarBlipKind.OBJECT_SOUND -> stringResource(R.string.world_sound_explorer_category_object)
         SoundRadarBlipKind.VOICE -> stringResource(R.string.world_sound_explorer_category_avatar)
     }
-    val modeLabel = if (blip.looping) {
-        stringResource(R.string.world_sound_explorer_looping)
-    } else {
-        stringResource(R.string.world_sound_explorer_one_shot)
-    }
+    val modeLabel = stringResource(
+        if (blip.looping) R.string.world_sound_explorer_looping else R.string.world_sound_explorer_one_shot,
+    )
     val distanceLabel = LocaleFormatters.formatMeters(blip.distanceMeters.coerceAtLeast(0f))
     val activityLabel = when {
         isMuted -> stringResource(R.string.world_sound_live_mixer_activity_muted)
@@ -1501,11 +1499,8 @@ internal fun SoundRadarQuickMutePopover(
     }
     val loudnessLabel = stringResource(R.string.world_sound_live_mixer_loudness_label)
     val sliderContentDesc = stringResource(R.string.world_sound_live_mixer_source_volume_cd, blip.label)
-    val sliderStateDesc = if (isMuted) {
-        stringResource(R.string.world_sound_live_mixer_muted_badge)
-    } else {
-        "$gainPercent%"
-    }
+    val sliderStateDesc =
+        if (isMuted) stringResource(R.string.world_sound_live_mixer_muted_badge) else "$gainPercent%"
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
