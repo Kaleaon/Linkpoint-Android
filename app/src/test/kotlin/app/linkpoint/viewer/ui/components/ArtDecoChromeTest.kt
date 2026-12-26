@@ -30,11 +30,13 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -63,12 +65,14 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.Composer
+import app.linkpoint.viewer.ui.MoreScreen
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.ShellBottomBarContainer
 import app.linkpoint.viewer.ui.WorldChatBar
 import app.linkpoint.viewer.ui.WorldStatsAndPerformanceOverlay
 import app.linkpoint.viewer.ui.WorldTouchCockpit
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
+import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveTouchCockpitHeaderFrameStyle
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
@@ -1252,5 +1256,68 @@ class ArtDecoChromeTest {
 
         composeRule.waitForIdle()
         assertFalse("rememberHighContrastEnabled must default to false outside LinkpointTheme", observedHighContrast)
+    }
+
+    @Test
+    fun moreHubSuppressesProfileAndTileBorderWhilePreservingSectionBorderAndTouchTargetsUnderRuleRail() {
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        val decoPalette = Palettes.byKey("deco")
+        val artDecoLook = LookResolver.resolve(
+            artDecoPack,
+            buildLinkpointColorScheme(decoPalette, artDecoPack),
+            buildLinkpointExtraColors(decoPalette, artDecoPack),
+        )
+        for (glassEnabled in listOf(true, false)) {
+            val config = resolveMoreHubChromeConfig(
+                layout = artDecoPack,
+                look = artDecoLook,
+                glassEnabled = glassEnabled,
+            )
+            assertNull(
+                "RULE_RAIL MoreHub must suppress profileAndTileBorder so artDecoSteppedFrame owns outer perimeter (glass=$glassEnabled)",
+                config.profileAndTileBorder,
+            )
+            assertNotNull(
+                "RULE_RAIL MoreHub must keep sectionCardBorder intact (glass=$glassEnabled)",
+                config.sectionCardBorder,
+            )
+        }
+
+        val cyberpunkPack = LayoutPacks.CYBERPUNK
+        val cyberpunkLook = LookResolver.resolve(
+            cyberpunkPack,
+            buildLinkpointColorScheme(decoPalette, cyberpunkPack),
+            buildLinkpointExtraColors(decoPalette, cyberpunkPack),
+        )
+        val cyberpunkConfig = resolveMoreHubChromeConfig(
+            layout = cyberpunkPack,
+            look = cyberpunkLook,
+            glassEnabled = false,
+        )
+        assertNotNull(
+            "CYBERPUNK MoreHub must preserve profileAndTileBorder",
+            cyberpunkConfig.profileAndTileBorder,
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = decoPalette, layout = artDecoPack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MoreScreen(host = app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_item_settings"))
+        val _ = composeRule.onNodeWithTag("more_item_settings")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
     }
 }

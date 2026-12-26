@@ -2265,7 +2265,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sentándose en «%1$s»</string>
     <string name="split_detail_object_sit_failed">No se pudo sentar en «%1$s»</string>
     <string name="split_detail_object_take_failed">No se pudo tomar «%1$s»</string>
+    <string name="split_detail_object_take_requested_notice">Se solicitó tomar \"%1$s\" al inventario</string>
     <string name="split_detail_object_taken_notice">Tomado «%1$s» al inventario</string>
+    <string name="split_detail_object_task_inventory_empty">No hay contenido en este objeto.</string>
+    <string name="split_detail_object_task_inventory_loading">Cargando contenido del objeto…</string>
+    <string name="split_detail_object_task_inventory_refresh">Actualizar</string>
+    <string name="split_detail_object_task_inventory_title">Inventario del objeto</string>
     <string name="split_detail_object_touch_failed">No se pudo tocar «%1$s»</string>
     <string name="split_detail_object_touched_notice">Tocado «%1$s»</string>
     <string name="split_detail_object_unmute_failed">No se pudo dejar de silenciar «%1$s»</string>
@@ -2288,6 +2293,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amigos</string>
+    <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventario</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Mapa</string>

@@ -2115,7 +2115,12 @@
     <string name="split_detail_object_sat_notice">「%1$s」に座りました</string>
     <string name="split_detail_object_sit_failed">「%1$s」に座れませんでした</string>
     <string name="split_detail_object_take_failed">「%1$s」を取得できませんでした</string>
+    <string name="split_detail_object_take_requested_notice">「%1$s」をインベントリに取得するよう要求しました</string>
     <string name="split_detail_object_taken_notice">「%1$s」をインベントリに取得しました</string>
+    <string name="split_detail_object_task_inventory_empty">このオブジェクトにコンテンツはありません。</string>
+    <string name="split_detail_object_task_inventory_loading">オブジェクトのコンテンツを読み込み中…</string>
+    <string name="split_detail_object_task_inventory_refresh">更新</string>
+    <string name="split_detail_object_task_inventory_title">オブジェクトインベントリ</string>
     <string name="split_detail_object_touch_failed">「%1$s」に触れませんでした</string>
     <string name="split_detail_object_touched_notice">「%1$s」に触りました</string>
     <string name="split_detail_object_unmute_failed">「%1$s」のミュートを解除できませんでした</string>
@@ -2138,6 +2143,7 @@
     <string name="tab_chat">チャット</string>
     <string name="tab_chat_compact">チャット</string>
     <string name="tab_friends">フレンド</string>
+    <string name="tab_groups">グループ</string>
     <string name="tab_inventory">インベントリ</string>
     <string name="tab_inventory_rail">所持品</string>
     <string name="tab_map">マップ</string>

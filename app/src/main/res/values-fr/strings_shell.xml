@@ -2265,7 +2265,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_object_sat_notice">Assis sur « %1$s »</string>
     <string name="split_detail_object_sit_failed">Impossible de s’asseoir sur « %1$s »</string>
     <string name="split_detail_object_take_failed">Impossible de prendre « %1$s »</string>
+    <string name="split_detail_object_take_requested_notice">Demande envoyée pour prendre \"%1$s\" dans l\'inventaire</string>
     <string name="split_detail_object_taken_notice">« %1$s » pris dans l’inventaire</string>
+    <string name="split_detail_object_task_inventory_empty">Aucun contenu dans cet objet.</string>
+    <string name="split_detail_object_task_inventory_loading">Chargement du contenu de l\'objet…</string>
+    <string name="split_detail_object_task_inventory_refresh">Actualiser</string>
+    <string name="split_detail_object_task_inventory_title">Inventaire de l\'objet</string>
     <string name="split_detail_object_touch_failed">Impossible de toucher « %1$s »</string>
     <string name="split_detail_object_touched_notice">« %1$s » touché</string>
     <string name="split_detail_object_unmute_failed">Impossible de réactiver le son de « %1$s »</string>
@@ -2288,6 +2293,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_chat">Discussion</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amis</string>
+    <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Carte</string>

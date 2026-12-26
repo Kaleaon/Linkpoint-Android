@@ -2619,6 +2619,10 @@
     <string name="transactions_receipt_copy">明細をコピー</string>
     <string name="transactions_receipt_counterparty">相手: %1$s</string>
     <string name="transactions_receipt_details">詳細: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">取引後残高</string>
+    <string name="transactions_receipt_label_details">詳細</string>
+    <string name="transactions_receipt_label_status">ステータス</string>
+    <string name="transactions_receipt_label_timestamp">タイムスタンプ</string>
     <string name="transactions_receipt_status">ステータス: %1$s</string>
     <string name="transactions_receipt_timestamp">タイムスタンプ: %1$s</string>
     <string name="transactions_receipt_title">取引明細</string>

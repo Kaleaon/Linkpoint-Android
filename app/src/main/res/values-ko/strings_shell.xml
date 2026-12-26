@@ -2115,7 +2115,12 @@
     <string name="split_detail_object_sat_notice">“%1$s”에 앉았습니다</string>
     <string name="split_detail_object_sit_failed">“%1$s”에 앉지 못했습니다</string>
     <string name="split_detail_object_take_failed">“%1$s”을(를) 가져오지 못했습니다</string>
+    <string name="split_detail_object_take_requested_notice">\"%1$s\"을(를) 인벤토리로 가져오기 요청함</string>
     <string name="split_detail_object_taken_notice">“%1$s”을(를) 인벤토리로 가져왔습니다</string>
+    <string name="split_detail_object_task_inventory_empty">이 오브젝트에 콘텐츠가 없습니다.</string>
+    <string name="split_detail_object_task_inventory_loading">오브젝트 콘텐츠 불러오는 중…</string>
+    <string name="split_detail_object_task_inventory_refresh">새로고침</string>
+    <string name="split_detail_object_task_inventory_title">오브젝트 인벤토리</string>
     <string name="split_detail_object_touch_failed">“%1$s”을(를) 터치하지 못했습니다</string>
     <string name="split_detail_object_touched_notice">“%1$s”을(를) 터치했습니다</string>
     <string name="split_detail_object_unmute_failed">“%1$s” 음소거를 해제하지 못했습니다</string>
@@ -2138,6 +2143,7 @@
     <string name="tab_chat">채팅</string>
     <string name="tab_chat_compact">채팅</string>
     <string name="tab_friends">친구</string>
+    <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
     <string name="tab_inventory_rail">보관함</string>
     <string name="tab_map">지도</string>

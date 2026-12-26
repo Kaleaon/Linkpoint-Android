@@ -2190,7 +2190,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sitzt auf „%1$s“</string>
     <string name="split_detail_object_sit_failed">Konnte nicht auf „%1$s“ sitzen</string>
     <string name="split_detail_object_take_failed">„%1$s“ konnte nicht genommen werden</string>
+    <string name="split_detail_object_take_requested_notice">Anfrage gesendet, \"%1$s\" ins Inventar aufzunehmen</string>
     <string name="split_detail_object_taken_notice">„%1$s“ ins Inventar genommen</string>
+    <string name="split_detail_object_task_inventory_empty">Keine Inhalte in diesem Objekt.</string>
+    <string name="split_detail_object_task_inventory_loading">Objektinhalte werden geladen…</string>
+    <string name="split_detail_object_task_inventory_refresh">Aktualisieren</string>
+    <string name="split_detail_object_task_inventory_title">Objektinventar</string>
     <string name="split_detail_object_touch_failed">„%1$s“ konnte nicht berührt werden</string>
     <string name="split_detail_object_touched_notice">„%1$s“ berührt</string>
     <string name="split_detail_object_unmute_failed">Stummschaltung für „%1$s“ konnte nicht aufgehoben werden</string>
@@ -2213,6 +2218,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Freunde</string>
+    <string name="tab_groups">Gruppen</string>
     <string name="tab_inventory">Inventar</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Karte</string>

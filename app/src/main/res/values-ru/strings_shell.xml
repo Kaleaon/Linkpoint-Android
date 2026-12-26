@@ -2340,7 +2340,12 @@
     <string name="split_detail_object_sat_notice">Посадка на «%1$s»</string>
     <string name="split_detail_object_sit_failed">Не удалось сесть на «%1$s»</string>
     <string name="split_detail_object_take_failed">Не удалось забрать «%1$s»</string>
+    <string name="split_detail_object_take_requested_notice">Отправлен запрос на перенос «%1$s» в инвентарь</string>
     <string name="split_detail_object_taken_notice">«%1$s» взято в инвентарь</string>
+    <string name="split_detail_object_task_inventory_empty">В этом объекте нет содержимого.</string>
+    <string name="split_detail_object_task_inventory_loading">Загрузка содержимого объекта…</string>
+    <string name="split_detail_object_task_inventory_refresh">Обновить</string>
+    <string name="split_detail_object_task_inventory_title">Инвентарь объекта</string>
     <string name="split_detail_object_touch_failed">Не удалось коснуться «%1$s»</string>
     <string name="split_detail_object_touched_notice">Касание «%1$s»</string>
     <string name="split_detail_object_unmute_failed">Не удалось снять заглушение с «%1$s»</string>
@@ -2363,6 +2368,7 @@
     <string name="tab_chat">Чат</string>
     <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
+    <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
     <string name="tab_map">Карта</string>

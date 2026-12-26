@@ -53,6 +53,35 @@ DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "percent": 0.5,
 }
 SCHEMA_VERSION = 1
+EXECUTION_MODE_HEADLESS_JVM_PROTOCOL = "headless-jvm-protocol"
+EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING = "android-device-frame-timing"
+_CANONICAL_WORKLOADS_PATH = os.path.join(_CI_DIR, "canonical_workloads.json")
+_MACROBENCHMARK_TIER_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("sparsebaseline", "sparse-baseline"),
+    ("densepbr", "dense-pbr"),
+    ("crowdedavatars", "crowded-avatars"),
+    ("teleportchurn", "teleport-churn"),
+)
+
+
+def _load_canonical_manifest_version() -> int:
+    try:
+        with open(_CANONICAL_WORKLOADS_PATH, encoding="utf-8") as fh:
+            data = json.load(fh)
+        version = data.get("schemaVersion")
+        if isinstance(version, int) and not isinstance(version, bool) and version >= 1:
+            return version
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    return SCHEMA_VERSION
+
+
+def _infer_macrobenchmark_tier_id(test_name: str) -> str | None:
+    lowered = str(test_name or "").lower()
+    for token, tier_id in _MACROBENCHMARK_TIER_PATTERNS:
+        if token in lowered:
+            return tier_id
+    return None
 
 STATUS_OK = "OK"
 STATUS_IMPROVED = "IMPROVED"
@@ -267,20 +296,24 @@ def _aggregate_opensim_workload_samples(
         bucket = grouped[key]
         values: list[float] = bucket["values"]
         commit = bucket["commit"] or _default_env_commit()
+        case_payload: dict[str, Any] = {
+            "suite": bucket["suite"],
+            "metric": bucket["metric"],
+            "unit": bucket["unit"],
+            "direction": bucket["direction"],
+            "sampleCount": len(values),
+            "median": _percentile(values, 50.0),
+            "p05": _percentile(values, 5.0),
+            "p95": _percentile(values, 95.0),
+            "min": min(values),
+            "max": max(values),
+            "manifestVersion": bucket.get("manifestVersion", _load_canonical_manifest_version()),
+            "tierId": bucket.get("tierId") or bucket["suite"],
+            "executionMode": bucket.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+        }
         cases.append(
             _normalize_case(
-                {
-                    "suite": bucket["suite"],
-                    "metric": bucket["metric"],
-                    "unit": bucket["unit"],
-                    "direction": bucket["direction"],
-                    "sampleCount": len(values),
-                    "median": _percentile(values, 50.0),
-                    "p05": _percentile(values, 5.0),
-                    "p95": _percentile(values, 95.0),
-                    "min": min(values),
-                    "max": max(values),
-                },
+                case_payload,
                 fallback_suite=bucket["suite"],
                 fallback_commit=commit,
             )
@@ -403,6 +436,12 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
     }
     if p05 is not None:
         normalized["p05"] = p05
+    if isinstance(raw.get("manifestVersion"), int) and not isinstance(raw.get("manifestVersion"), bool):
+        normalized["manifestVersion"] = int(raw["manifestVersion"])
+    if isinstance(raw.get("tierId"), str) and raw["tierId"].strip():
+        normalized["tierId"] = raw["tierId"].strip()
+    if isinstance(raw.get("executionMode"), str) and raw["executionMode"].strip():
+        normalized["executionMode"] = raw["executionMode"].strip()
     return normalized
 
 
@@ -481,6 +520,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
         "ref": os.environ.get("GITHUB_REF_NAME", "unknown") or "unknown",
         "timestampUtc": "",
     }
+    manifest_version = _load_canonical_manifest_version()
     records: list[dict[str, Any]] = []
 
     for idx, entry in enumerate(raw_benchmarks):
@@ -566,7 +606,8 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                 p95_val = _percentile(runs, 95.0) if runs else max_val
                 sample_count = len(runs) if runs else fallback_samples
                 full_metric = f"{test_name}.{metric_name}"
-                records.append({
+                tier_id = _infer_macrobenchmark_tier_id(test_name)
+                timing_record: dict[str, Any] = {
                     "key": f"{suite}::{full_metric}",
                     "suite": suite,
                     "metric": full_metric,
@@ -578,7 +619,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                     "min": min_val,
                     "max": max_val,
                     "commit": dict(commit_meta),
-                })
+                    "manifestVersion": manifest_version,
+                    "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
+                }
+                if tier_id is not None:
+                    timing_record["tierId"] = tier_id
+                records.append(timing_record)
 
         sampled_map = entry.get("sampledMetrics")
         if isinstance(sampled_map, dict):
@@ -611,6 +657,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
+                    tier_id = _infer_macrobenchmark_tier_id(test_name)
                     record: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
@@ -623,7 +670,11 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
+                        "manifestVersion": manifest_version,
+                        "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
                     }
+                    if tier_id is not None:
+                        record["tierId"] = tier_id
                     if timing_mode is not None:
                         record["timingMode"] = timing_mode
                     if timing_source is not None:
@@ -670,6 +721,14 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
                 is_opensim = True
+                raw_manifest_ver = payload.get("manifestVersion")
+                report_manifest_ver = (
+                    int(raw_manifest_ver)
+                    if isinstance(raw_manifest_ver, int) and not isinstance(raw_manifest_ver, bool) and raw_manifest_ver >= 1
+                    else _load_canonical_manifest_version()
+                )
+                report_tier_id = str(payload.get("tierId") or payload.get("profile") or "").strip()
+                report_exec_mode = str(payload.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL).strip()
                 for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
                     key = f"{profile}::{metric_name}"
                     bucket = opensim_grouped.get(key)
@@ -681,6 +740,9 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                             "direction": direction,
                             "values": [val],
                             "commit": commit,
+                            "manifestVersion": report_manifest_ver,
+                            "tierId": report_tier_id or profile,
+                            "executionMode": report_exec_mode or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                         }
                     else:
                         bucket["values"].append(val)

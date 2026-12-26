@@ -2490,7 +2490,12 @@
     <string name="split_detail_object_sat_notice">الجلوس على \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">تعذر الجلوس على \"%1$s\"</string>
     <string name="split_detail_object_take_failed">تعذر أخذ \"%1$s\"</string>
+    <string name="split_detail_object_take_requested_notice">تم طلب أخذ \"%1$s\" إلى المخزون</string>
     <string name="split_detail_object_taken_notice">تم أخذ \"%1$s\" إلى المخزون</string>
+    <string name="split_detail_object_task_inventory_empty">لا توجد محتويات في هذا الكائن.</string>
+    <string name="split_detail_object_task_inventory_loading">جارٍ تحميل محتويات الكائن…</string>
+    <string name="split_detail_object_task_inventory_refresh">تحديث</string>
+    <string name="split_detail_object_task_inventory_title">مخزون الكائن</string>
     <string name="split_detail_object_touch_failed">تعذر لمس \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">تم لمس \"%1$s\"</string>
     <string name="split_detail_object_unmute_failed">تعذر إلغاء كتم \"%1$s\"</string>
@@ -2513,6 +2518,7 @@
     <string name="tab_chat">الدردشة</string>
     <string name="tab_chat_compact">دردشة</string>
     <string name="tab_friends">الأصدقاء</string>
+    <string name="tab_groups">المجموعات</string>
     <string name="tab_inventory">المخزون</string>
     <string name="tab_inventory_rail">المخزون</string>
     <string name="tab_map">الخريطة</string>
