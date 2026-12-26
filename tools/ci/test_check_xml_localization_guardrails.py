@@ -275,6 +275,62 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_rejects_direct_split_catalog_open_in_app_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            bad_test = root / "app/src/test/kotlin/app/linkpoint/viewer/ui/BadCatalogTest.kt"
+            bad_test.parent.mkdir(parents=True, exist_ok=True)
+            bad_test.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import java.io.File\n"
+                "class BadCatalogTest {\n"
+                '    fun load() = File(File("app/src/main/res/values"), "strings_shell.xml").readText()\n'
+                '    fun load2() = resolveAppFile("src/main/res/values/strings_world.xml").readText()\n'
+                "}\n",
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[direct-split-catalog-open]", result.stderr)
+            self.assertIn(
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/BadCatalogTest.kt:4",
+                result.stderr,
+            )
+            self.assertIn(
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/BadCatalogTest.kt:5",
+                result.stderr,
+            )
+
+    def test_allows_shared_helper_comments_and_synthetic_writes_in_app_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            good_test = root / "app/src/test/kotlin/app/linkpoint/viewer/ui/GoodCatalogTest.kt"
+            good_test.parent.mkdir(parents=True, exist_ok=True)
+            good_test.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "class GoodCatalogTest {\n"
+                "    // Loaded from values-de/strings_shell.xml\n"
+                '    fun ok1(resDir: File) = resolveLocaleCatalogFile(resDir, "values", "strings_shell.xml").readText()\n'
+                '    fun ok2() = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()\n'
+                '    fun ok3() = readAppLocaleCatalogText("src/main/res/values/strings_settings.xml")\n'
+                '    fun ok4(tmpDir: File) = File(tmpDir, "strings_example.xml").writeText("<resources/>")\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            helper_file = root / guard.SHARED_LOCALE_CATALOG_HELPER_REL_PATH
+            helper_file.parent.mkdir(parents=True, exist_ok=True)
+            helper_file.write_text(
+                "package app.linkpoint.viewer\n"
+                'fun helperTest(dir: File) = File(dir, "strings_shell.xml")\n',
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
         self.assertEqual(result.returncode, 0, msg=result.stderr)

@@ -50,7 +50,6 @@ dependencies {
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.lifecycle.common)
-    implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     // api: public LinkpointAudioProcessingFactory extends org.webrtc.AudioProcessingFactory,
@@ -60,6 +59,8 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.session)
+    implementation(libs.media3.cast)
+    implementation(libs.androidx.mediarouter)
     if (hasAnyMediaAudioUnitTestSources) {
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
