@@ -27,6 +27,9 @@ captures/
 .navigation/
 *.keystore
 google-services.json
+!/app/google-services.json
+service-account.json
+*-service-account.json
 *.jks
 freeline.py
 freeline/

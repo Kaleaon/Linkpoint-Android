@@ -75,6 +75,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "gradlew": ("#!/usr/bin/env sh\necho gradlew\n", True),
             "gradlew.bat": ("@echo off\n", False),
             "app/build.gradle.kts": ("// app build\n", False),
+            "app/google-services.json": ('{"project_info": {"project_id": "demo"}}\n', False),
             "viewer-contracts/build.gradle.kts": ("// viewer-contracts build\n", False),
             "world/build.gradle.kts": ("// world build\n", False),
             "viewer-data/build.gradle.kts": ("// viewer-data build\n", False),
@@ -122,6 +123,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/j2k/make-fixtures.sh": ("#!/usr/bin/env sh\n", True),
             # non-build tooling/docs excluded from both
             "README.md": ("# Demo\n", False),
+            "app/service-account.json": ("{}\n", False),
+            ".env": ("# test fixture, no secrets\n", False),
             "docs/guide.md": ("# Guide\n", False),
             "tools/ci/helper.py": ("print('hi')\n", False),
             ".github/workflows/ci.yml": ("name: CI\n", False),
@@ -170,7 +173,11 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 28)
+        self.assertEqual(len(import_files), 29)
+        self.assertIn("app/google-services.json", import_files)
+        self.assertEqual((import_dir / "app/google-services.json").read_bytes(), (work / "app/google-services.json").read_bytes())
+        self.assertNotIn("app/service-account.json", import_files)
+        self.assertNotIn(".env", import_files)
         self.assertIn("compose_stability.conf", import_files)
         self.assertIn("app/src/main/kotlin/App.kt", import_files)
         self.assertIn("app/src/debug/AndroidManifest.xml", import_files)
@@ -251,7 +258,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 28)
+        self.assertEqual(manifest["import_build_file_count"], 29)
         self.assertEqual(manifest["tests_only_file_count"], 20)
         self.assertEqual(manifest["tests_only_total_files"], 21)
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
@@ -284,7 +291,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 28)
+        self.assertEqual(len(remote_import_files), 29)
         self.assertIn("compose_stability.conf", remote_import_files)
         self.assertIn("core/src/mcpSchema/kotlin/McpSchema.kt", remote_import_files)
         self.assertIn("gradlew", remote_import_files)
@@ -822,6 +829,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
     def test_missing_required_build_file_fails_export(self) -> None:
         for req_file in (
             "app/build.gradle.kts",
+            "app/google-services.json",
             "compose_stability.conf",
             "tools/compile_materials.sh",
             "tools/ci/filament_matc.sha256",
@@ -2013,7 +2021,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
 
         # Ensure import-build file set stays untouched by CI tests and baselines.
-        self.assertEqual(result.import_build_count, 28)
+        self.assertEqual(result.import_build_count, 29)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)

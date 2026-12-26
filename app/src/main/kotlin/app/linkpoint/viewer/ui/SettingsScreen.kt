@@ -111,6 +111,7 @@ internal const val SETTINGS_LOVENSE_PANEL_KEY = "settings_lovense_panel"
 internal const val SETTINGS_ADVANCED_PANEL_KEY = "settings_advanced_panel"
 internal const val SETTINGS_LOCAL_REGION_PANEL_KEY = "settings_local_region_panel"
 internal const val SETTINGS_SECURITY_PANEL_KEY = "settings_security_panel"
+internal const val SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY = "settings_firebase_account_panel"
 internal const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_restore_reset_panel"
 internal const val SETTINGS_DIAGNOSTICS_PANEL_KEY = "settings_diagnostics_panel"
 
@@ -306,6 +307,14 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
+        titleRes = R.string.firebase_account_title,
+        keywordsRes = R.string.settings_search_keywords_firebase_account,
+        keywords = listOf("firebase", "account", "google", "email", "cloud"),
+        category = SettingsPanelCategory.ACCOUNT_SAFETY,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
         titleRes = R.string.settings_backup_panel_title,
         keywordsRes = R.string.settings_search_keywords_backup_restore_reset,
@@ -466,6 +475,8 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_security_subtitle_saved_accounts),
             stringResource(R.string.settings_security_subtitle_off),
         ).joinToString(" "),
+        SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY to
+            stringResource(R.string.firebase_account_subtitle),
         SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to
             stringResource(R.string.settings_backup_panel_subtitle),
         SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
@@ -1808,6 +1819,16 @@ internal fun SettingsScreen(
                                     host = host,
                                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                                     buttonShape = buttonShape,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY -> item(key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY) {
+                                FirebaseAccountSettingsPanel(
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,

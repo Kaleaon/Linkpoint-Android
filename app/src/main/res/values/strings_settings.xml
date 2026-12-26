@@ -406,6 +406,20 @@
     <string name="filament_api_section_title">Filament Graphics API</string>
     <string name="filament_api_vulkan_name" translatable="false">Vulkan</string>
     <string name="filament_api_vulkan_subtitle">Explicit Vulkan backend with automatic OpenGL ES fallback if initialization fails</string>
+    <string name="firebase_account_create_action">Create account</string>
+    <string name="firebase_account_email_label">Email</string>
+    <string name="firebase_account_error_cancelled">Sign-in cancelled.</string>
+    <string name="firebase_account_error_generic">Firebase sign-in failed. Try again.</string>
+    <string name="firebase_account_error_invalid_email">Enter a valid email address.</string>
+    <string name="firebase_account_error_weak_password">Password must be at least 6 characters.</string>
+    <string name="firebase_account_google_action">Continue with Google</string>
+    <string name="firebase_account_not_configured">Firebase is not configured in this build.</string>
+    <string name="firebase_account_password_label">Password</string>
+    <string name="firebase_account_sign_in_action">Sign in</string>
+    <string name="firebase_account_sign_out_action">Sign out</string>
+    <string name="firebase_account_signed_in_as">Signed in as %1$s</string>
+    <string name="firebase_account_subtitle">Email, Google, and cloud profile</string>
+    <string name="firebase_account_title">Linkpoint account</string>
     <string name="outfits_choose_starter_avatar">Choose a Starter Avatar</string>
     <string name="outfits_open_docked_switcher">3D Switcher</string>
     <string name="outfits_open_docked_switcher_cd">Open docked outfit lookbook over 3D viewport</string>
@@ -2395,6 +2409,7 @@
     <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration reduce motion large type dictation typing animation indicator</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
     <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
+    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore</string>
     <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing</string>
     <string name="settings_search_keywords_hud_overlay_layout">hud overlay layout scale padding safe area margin</string>
     <string name="settings_search_keywords_keyword_alerts">keyword alerts chat highlight mention tone watch trigger</string>
