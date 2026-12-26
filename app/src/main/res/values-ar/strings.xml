@@ -1224,6 +1224,15 @@
         <item quantity="many">نقل %1$d عنصرًا</item>
         <item quantity="other">نقل %1$d عنصر</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="zero">داخل %1$s · %2$d عنصر محدد</item>
+        <item quantity="one">داخل %1$s · عنصر واحد محدد (%2$d)</item>
+        <item quantity="two">داخل %1$s · عنصران محددان (%2$d)</item>
+        <item quantity="few">داخل %1$s · %2$d عناصر محددة</item>
+        <item quantity="many">داخل %1$s · %2$d عنصرًا محددًا</item>
+        <item quantity="other">داخل %1$s · %2$d عنصر محدد</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">مجلد جديد من التحديد</string>
     <string name="inventory_bulk_past_copied">تم النسخ</string>
     <string name="inventory_bulk_past_deleted">تم الحذف نهائياً</string>
     <string name="inventory_bulk_past_detached">تم الفصل</string>
@@ -1725,6 +1734,12 @@
     <string name="inventory_undo_renamed">تمت إعادة التسمية إلى %1$s</string>
     <string name="inventory_undo_target_missing">تعذر التراجع: العنصر أو المجلد لم يعد موجودا.</string>
     <string name="inventory_undo_trashed">تم نقل %1$s إلى المهملات</string>
+    <string name="inventory_ungroup_folder">فك تجميع المجلد</string>
+    <string name="inventory_ungroup_folder_body">نقل المحتويات المباشرة للمجلد %1$s إلى %2$s ونقل %1$s إلى المهملات؟</string>
+    <string name="inventory_ungroup_folder_confirm">فك التجميع</string>
+    <string name="inventory_ungroup_folder_empty_notice">المجلد %1$s فارغ ولا يوجد شيء لفك تجميعه.</string>
+    <string name="inventory_ungroup_folder_past">تم فك التجميع</string>
+    <string name="inventory_ungroup_folder_verb">فك التجميع</string>
     <string name="inventory_unprotect_folder">إلغاء حماية المجلد</string>
     <string name="inventory_window_numbered_title">المخزون #%1$d</string>
     <string name="link_manager_action_clean_up">تنظيف</string>

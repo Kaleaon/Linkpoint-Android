@@ -1113,6 +1113,11 @@
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Inside %1$s · %2$d selected item</item>
+        <item quantity="other">Inside %1$s · %2$d selected items</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">New Folder from Selection</string>
     <string name="inventory_bulk_past_copied">Copied</string>
     <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_detached">Detached</string>
@@ -1510,6 +1515,12 @@
     <string name="inventory_undo_renamed">Renamed to %1$s</string>
     <string name="inventory_undo_target_missing">Cannot undo: item or folder no longer exists.</string>
     <string name="inventory_undo_trashed">Moved %1$s to Trash</string>
+    <string name="inventory_ungroup_folder">Ungroup Folder</string>
+    <string name="inventory_ungroup_folder_body">Move direct contents of %1$s into %2$s and move %1$s to Trash?</string>
+    <string name="inventory_ungroup_folder_confirm">Ungroup</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s is empty and has nothing to ungroup.</string>
+    <string name="inventory_ungroup_folder_past">Ungrouped</string>
+    <string name="inventory_ungroup_folder_verb">ungrouping</string>
     <string name="inventory_unprotect_folder">Unprotect folder</string>
     <string name="inventory_window_numbered_title">Inventory #%1$d</string>
     <string name="link_manager_action_clean_up">Clean Up</string>

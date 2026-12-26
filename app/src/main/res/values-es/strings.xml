@@ -1137,6 +1137,12 @@
         <item quantity="many">Mover elementos %1$d</item>
         <item quantity="other">Mover elementos %1$d</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Dentro de %1$s · %2$d elemento seleccionado</item>
+        <item quantity="many">Dentro de %1$s · %2$d elementos seleccionados</item>
+        <item quantity="other">Dentro de %1$s · %2$d elementos seleccionados</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nueva carpeta desde la selección</string>
     <string name="inventory_bulk_past_copied">Copiado</string>
     <string name="inventory_bulk_past_deleted">Eliminados permanentemente</string>
     <string name="inventory_bulk_past_detached">Separados</string>
@@ -1560,6 +1566,12 @@
     <string name="inventory_undo_renamed">Renombrado a %1$s</string>
     <string name="inventory_undo_target_missing">No se puede deshacer: el elemento o la carpeta ya no existe.</string>
     <string name="inventory_undo_trashed">Se movió %1$s a la Papelera</string>
+    <string name="inventory_ungroup_folder">Desagrupar carpeta</string>
+    <string name="inventory_ungroup_folder_body">¿Mover el contenido directo de %1$s a %2$s y enviar %1$s a la Papelera?</string>
+    <string name="inventory_ungroup_folder_confirm">Desagrupar</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s está vacía y no tiene nada que desagrupar.</string>
+    <string name="inventory_ungroup_folder_past">Desagrupado</string>
+    <string name="inventory_ungroup_folder_verb">desagrupando</string>
     <string name="inventory_unprotect_folder">Desproteger carpeta</string>
     <string name="inventory_window_numbered_title">Inventario #%1$d</string>
     <string name="link_manager_action_clean_up">Limpiar</string>
