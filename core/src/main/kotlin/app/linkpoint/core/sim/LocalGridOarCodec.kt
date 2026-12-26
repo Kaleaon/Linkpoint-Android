@@ -348,7 +348,7 @@ object LocalGridOarCodec {
             input = input,
             maxEntries = limits.maxEntries,
             maxTotalDecompressedBytes = limits.maxTotalDecompressedBytes,
-            strictEof = false,
+            strictEof = true,
             archiveLabel = "OAR",
             onMaxEntriesExceeded = { maxEntries ->
                 OarLimitExceededException(
@@ -431,7 +431,7 @@ object LocalGridOarCodec {
                 )
             }
 
-            val data = entry.readBytes(requireFull = false)
+            val data = entry.readBytes()
 
             when {
                 isSettingsXml && data.isNotEmpty() -> {
