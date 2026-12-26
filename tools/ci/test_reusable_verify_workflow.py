@@ -79,7 +79,7 @@ EXPECTED_BUILD_CACHE_SPECS = {
     ),
     "app-lint-release": (
         "app-build",
-        ["app-build-", "core-"],
+        ["app-build-", "app-debug-", "core-"],
     ),
     "app-instrumentation": (
         "app-debug",
@@ -87,7 +87,7 @@ EXPECTED_BUILD_CACHE_SPECS = {
     ),
     "app-macrobenchmark": (
         "app-build",
-        ["app-build-", "core-"],
+        ["app-build-", "app-debug-", "core-"],
     ),
     "import-build-compile": (
         "app-debug",
@@ -101,7 +101,7 @@ EXPECTED_BUILD_CACHE_SPECS = {
 
 EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
-    "'build-logic/settings.gradle.kts', 'build-logic/src/**', "
+    "'build-logic/settings.gradle.kts', 'build-logic/src/main/**', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
     "'gradle/signing.gradle.kts', 'tools/ci/gradle-cache-retention.init.gradle.kts')"
 )
@@ -736,12 +736,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_or_dispatch(self) -> None:
         ci_wf = _load_workflow(CI_YML)
         self.assertEqual(ci_wf.get("permissions"), {"contents": "read"})
+        ci_concurrency = ci_wf.get("concurrency") or {}
         self.assertEqual(
-            ci_wf.get("concurrency"),
-            {
-                "group": "ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
-                "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
-            },
+            " ".join(str(ci_concurrency.get("group") or "").split()),
+            (
+                "${{ (github.event_name == 'pull_request' && "
+                "(github.event.action == 'labeled' || github.event.action == 'unlabeled') && "
+                "github.event.label.name != 'duplicate-pr') && format('ci-noop-{0}', github.run_id) || "
+                "format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
+            ),
+        )
+        self.assertEqual(
+            ci_concurrency.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' }}",
         )
         for job_id, job in ci_wf["jobs"].items():
             if job_id != "prune-superseded-caches":
@@ -1413,9 +1420,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
                 self.assertNotIn("needs.app-checks.result", job_if)
 
-        for downstream_id in ("app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug"):
+        for downstream_id in (
+            "app-checks",
+            "app-unit-tests",
+            "app-roborazzi",
+            "app-lint-debug",
+            "app-instrumentation",
+            "app-macrobenchmark",
+            "import-build-compile",
+            "benchmarks",
+        ):
             with self.subTest(pr_delta_download_job=downstream_id):
-                downstream_steps = self._jobs[downstream_id]["steps"]
+                downstream_job = self._jobs[downstream_id]
+                self.assertIn(
+                    "app-compile-debug",
+                    downstream_job.get("needs") or [],
+                    f"{downstream_id}: must include app-compile-debug in needs so has_build_cache_delta resolves",
+                )
+                downstream_steps = downstream_job["steps"]
                 downloads = [
                     (idx, s)
                     for idx, s in enumerate(downstream_steps)
@@ -1429,12 +1451,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
                 self.assertIn("github.event_name == 'pull_request'", str(dl_step.get("if") or ""))
                 self.assertIn("needs.app-compile-debug.outputs.has_build_cache_delta == 'true'", str(dl_step.get("if") or ""))
+                merges = [
+                    (idx, s)
+                    for idx, s in enumerate(downstream_steps)
+                    if isinstance(s, dict)
+                    and "${RUNNER_TEMP}/build-cache-delta" in str(s.get("run") or "")
+                    and "${HOME}/.gradle/caches/build-cache-1" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(merges), 1, f"{downstream_id}: expected 1 PR build-cache delta merge step")
+                merge_idx, merge_step = merges[0]
+                self.assertIn("github.event_name == 'pull_request'", str(merge_step.get("if") or ""))
+                self.assertIn("needs.app-compile-debug.outputs.has_build_cache_delta == 'true'", str(merge_step.get("if") or ""))
                 gradle_idx = next(
                     idx
                     for idx, s in enumerate(downstream_steps)
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 )
-                self.assertLess(dl_idx, gradle_idx, f"{downstream_id}: PR delta download must precede ./gradlew")
+                self.assertLess(dl_idx, merge_idx, f"{downstream_id}: PR delta download must precede merge")
+                self.assertLess(merge_idx, gradle_idx, f"{downstream_id}: PR delta merge must precede ./gradlew")
 
         upload_steps = [
             s for s in lint_steps
@@ -1983,10 +2017,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIn("app-macrobenchmark", self._jobs)
         macro_job = self._jobs["app-macrobenchmark"]
-        self.assertEqual(macro_job.get("needs"), ["detect-changes", "repo-guardrails", "app-build"])
+        self.assertEqual(macro_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug", "app-build"])
         self.assertEqual(
             macro_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertGreaterEqual(int(macro_job.get("timeout-minutes", 0)), 60)
 
@@ -2128,7 +2162,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         compute_env = compute_step.get("env", {})
         base_hash_expr = str(compute_env.get("BASE_CONFIG_HASH") or "")
         self.assertIn(EXPECTED_CONFIG_CACHE_HASH, base_hash_expr)
-        self.assertIn("'build-logic/src/**'", base_hash_expr)
+        self.assertIn("'build-logic/src/main/**'", base_hash_expr)
+        self.assertNotIn("'build-logic/src/**'", base_hash_expr)
         self.assertIn("'tools/ci/gradle-cache-retention.init.gradle.kts'", base_hash_expr)
         import_hash_expr = str(compute_env.get("IMPORT_BUILD_SCRIPTS_HASH") or "")
         self.assertIn(EXPECTED_IMPORT_BUILD_SCRIPTS_HASH, import_hash_expr)
@@ -2335,47 +2370,91 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         action = _load_workflow(action_path)
         self.assertEqual(action.get("runs", {}).get("using"), "composite")
         self.assertIn("dir", action.get("outputs", {}))
-
-        steps = action["runs"]["steps"]
-        locate_steps = [s for s in steps if isinstance(s, dict) and s.get("id") == "locate-android-gmd"]
-        cache_steps = [
-            s for s in steps
-            if isinstance(s, dict)
-            and s.get("id") == "cache-android-gmd"
-            and s.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
-        ]
-        install_steps = [s for s in steps if isinstance(s, dict) and s.get("id") == "install-android-gmd"]
-        self.assertEqual(len(locate_steps), 1)
-        self.assertEqual(len(cache_steps), 1)
-        self.assertEqual(len(install_steps), 1)
-
-        # Never cache ANDROID_HOME system-images directly in-place.
-        cache_path_text = str(cache_steps[0]["with"].get("path") or "")
-        self.assertNotIn("image_dir", cache_path_text)
-        self.assertIn("cache_dir", cache_path_text)
-        self.assertIn("/system-image", cache_path_text)
-        self.assertIn("/licenses", cache_path_text)
-        self.assertIn("avd_dir", cache_path_text)
+        self.assertIn("cache-hit", action.get("outputs", {}))
         self.assertEqual(
-            cache_steps[0]["with"].get("key"),
-            "${{ steps.locate-android-gmd.outputs.cache_key }}",
+            action["outputs"]["cache-hit"].get("value"),
+            "${{ steps.restore-android-gmd.outputs.cache-hit }}",
         )
 
-        locate_run = str(locate_steps[0].get("run") or "")
-        install_run = str(install_steps[0].get("run") or "")
+        steps = action["runs"]["steps"]
+        locate_steps = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict) and s.get("id") == "locate-android-gmd"
+        ]
+        monolithic_cache_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
+        ]
+        restore_steps = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("id") == "restore-android-gmd"
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+        ]
+        install_steps = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict) and s.get("id") == "install-android-gmd"
+        ]
+        save_steps = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("id") == "save-android-gmd"
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(len(locate_steps), 1)
+        self.assertEqual(len(monolithic_cache_steps), 0)
+        self.assertEqual(len(restore_steps), 1)
+        self.assertEqual(len(install_steps), 1)
+        self.assertEqual(len(save_steps), 1)
+
+        locate_idx, locate_step = locate_steps[0]
+        restore_idx, restore_step = restore_steps[0]
+        install_idx, install_step = install_steps[0]
+        save_idx, save_step = save_steps[0]
+        self.assertLess(locate_idx, restore_idx)
+        self.assertLess(restore_idx, install_idx)
+        self.assertEqual(save_idx, install_idx + 1)
+
+        # Never cache ANDROID_HOME system-images directly in-place, and omit avd_dir from cache paths.
+        for cache_step in (restore_step, save_step):
+            cache_path_text = str(cache_step["with"].get("path") or "")
+            self.assertNotIn("image_dir", cache_path_text)
+            self.assertNotIn("avd_dir", cache_path_text)
+            self.assertIn("cache_dir", cache_path_text)
+            self.assertIn("/system-image", cache_path_text)
+            self.assertIn("/licenses", cache_path_text)
+            self.assertEqual(
+                cache_step["with"].get("key"),
+                "${{ steps.locate-android-gmd.outputs.cache_key }}",
+            )
+
+        self.assertIs(save_step.get("continue-on-error"), True)
+        save_if = str(save_step.get("if") or "")
+        self.assertIn("steps.restore-android-gmd.outputs.cache-hit != 'true'", save_if)
+        self.assertIn("steps.install-android-gmd.outputs.validated == 'true'", save_if)
+
+        locate_run = str(locate_step.get("run") or "")
+        install_run = str(install_step.get("run") or "")
         for token in (
             "package.xml",
             "source.properties",
             "system.img",
             "--list_installed",
             "$SDK_DIR/.temp",
+            "validated=true",
         ):
             self.assertIn(token, install_run)
 
         # Execute the actual bash steps against a fake SDK + fake sdkmanager to verify:
-        # 1) Cache key includes runner OS, AGP version, testedAbi, and revision
-        # 2) Cache miss installs via sdkmanager and populates cache
-        # 3) Valid cache hit skips sdkmanager install
+        # 1) Cache key is AGP-independent (android-gmd-v5-*) with runner OS, testedAbi, and revision
+        # 2) Cache miss installs via sdkmanager, populates cache, and emits validated=true
+        # 3) Valid cache hit skips sdkmanager install and cleans stale AVD locks
         # 4) Corrupted cache (missing system.img or unrecognized by --list_installed)
         #    triggers validation gate, wipes $IMAGE_DIR and $SDK_DIR/.temp, and self-heals.
         with tempfile.TemporaryDirectory() as tmp:
@@ -2462,15 +2541,24 @@ fi
                 for line in gh_output.read_text(encoding="utf-8").splitlines()
                 if "=" in line
             )
-            self.assertIn("-Linux-agp-", loc_out["cache_key"])
-            self.assertIn(f"-agp-{loc_out['agp_version']}-", loc_out["cache_key"])
+            self.assertEqual(
+                loc_out["cache_key"],
+                "android-gmd-v5-Linux-api34-aosp-atd-x86_64-rev1",
+            )
+            self.assertNotIn("agp-", loc_out["cache_key"])
+            self.assertNotIn("agp_version", loc_out)
             self.assertEqual(loc_out["tested_abi"], "x86_64")
-            self.assertTrue(loc_out["cache_key"].endswith("-x86_64-rev1"))
+            self.assertTrue(avd_dir.is_dir())
 
-            def run_install(cache_hit: str, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+            def run_install(
+                cache_hit: str, extra_env: dict[str, str] | None = None
+            ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+                install_output = tmp_path / "install_output.txt"
+                install_output.write_text("", encoding="utf-8")
                 env = base_env.copy()
                 env.update(
                     {
+                        "GITHUB_OUTPUT": str(install_output),
                         "GMD_CACHE_HIT": cache_hit,
                         "SDK_DIR": loc_out["dir"],
                         "IMAGE_DIR": loc_out["image_dir"],
@@ -2481,7 +2569,7 @@ fi
                 )
                 if extra_env:
                     env.update(extra_env)
-                return subprocess.run(
+                proc = subprocess.run(
                     ["bash", "-c", install_run],
                     cwd=REPO_ROOT,
                     env=env,
@@ -2489,10 +2577,17 @@ fi
                     text=True,
                     check=False,
                 )
+                parsed_out = dict(
+                    line.split("=", 1)
+                    for line in install_output.read_text(encoding="utf-8").splitlines()
+                    if "=" in line
+                )
+                return proc, parsed_out
 
-            # (a) Cache miss -> installs via sdkmanager and populates cache_dir.
-            miss_proc = run_install("false")
+            # (a) Cache miss -> installs via sdkmanager, populates cache_dir, and emits validated=true.
+            miss_proc, miss_out = run_install("false")
             self.assertEqual(miss_proc.returncode, 0, msg=miss_proc.stderr)
+            self.assertEqual(miss_out.get("validated"), "true")
             self.assertTrue((cache_dir / "system-image" / "system.img").is_file())
             self.assertTrue((cache_dir / "licenses" / "android-sdk-license").is_file())
             self.assertIn("system-images;android-34;aosp_atd;x86_64", sdkmanager_log.read_text(encoding="utf-8"))
@@ -2500,8 +2595,9 @@ fi
             # (b) Valid cache hit -> restores without invoking sdkmanager install.
             sdkmanager_log.write_text("", encoding="utf-8")
             (avd_dir / "stale.lock").write_text("lock", encoding="utf-8")
-            hit_proc = run_install("true")
+            hit_proc, hit_out = run_install("true")
             self.assertEqual(hit_proc.returncode, 0, msg=hit_proc.stderr)
+            self.assertEqual(hit_out.get("validated"), "true")
             self.assertIn("Using validated cached", hit_proc.stdout)
             self.assertFalse((avd_dir / "stale.lock").exists())
             log_on_hit = sdkmanager_log.read_text(encoding="utf-8")
@@ -2513,8 +2609,9 @@ fi
             (cache_dir / "system-image" / "system.img").unlink()
             (sdk_dir / ".temp").mkdir(parents=True, exist_ok=True)
             (sdk_dir / ".temp" / "corrupt.part").write_text("partial", encoding="utf-8")
-            corrupt_proc = run_install("true")
+            corrupt_proc, corrupt_out = run_install("true")
             self.assertEqual(corrupt_proc.returncode, 0, msg=corrupt_proc.stderr)
+            self.assertEqual(corrupt_out.get("validated"), "true")
             self.assertIn("failed validation", corrupt_proc.stderr)
             self.assertFalse((sdk_dir / ".temp").exists())
             self.assertTrue((Path(loc_out["image_dir"]) / "system.img").is_file())
@@ -2919,11 +3016,13 @@ fi
             for s in steps
             if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
         )
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
         self.assertIn("tee build/reports/pss-soak-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         report_run = next(
@@ -3020,11 +3119,13 @@ fi
             for s in steps
             if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
         )
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("app.linkpoint.viewer.ThermalStabilityInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
         self.assertIn("tee build/reports/thermal-stability-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         report_run = next(
@@ -3299,7 +3400,7 @@ fi
         self.assertIn("--write-p95-rerun-suites", raw)
         self.assertIn("needs_confirm == 'true'", raw)
         self.assertIn("--tests \"*${suite}\"", raw)
-        self.assertIn("--rerun-tasks", raw)
+        self.assertNotIn("--rerun-tasks", raw)
         self.assertIn("--confirm-results-dir build/reports/benchmarks-confirm", raw)
         self.assertIn('check_job "benchmarks" "${RUN_BENCHMARKS}" "${BENCHMARKS_RESULT}" || FAILED=1', raw)
 
@@ -3310,10 +3411,22 @@ fi
         )
         confirm_step = next(
             s for s in bench_steps
-            if isinstance(s, dict) and s.get("name") == "Confirm p95-only benchmark failures"
+            if isinstance(s, dict) and s.get("name") == "Confirm regressed benchmark suites"
         )
+        confirm_run = str(confirm_step.get("run") or "")
         self.assertIn("--fail-on-new", str(compare_step.get("run") or ""))
-        self.assertIn("--fail-on-new", str(confirm_step.get("run") or ""))
+        self.assertIn("--fail-on-new", confirm_run)
+        self.assertNotIn("--rerun-tasks", confirm_run)
+        self.assertIn("--max-workers=1", confirm_run)
+        for expected_fragment in (
+            'GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}" --rerun)',
+            'GRADLE_ARGS+=(:world:benchmarkTest "${WORLD_TESTS[@]}" --rerun)',
+            'GRADLE_ARGS+=(:viewer-data:benchmarkTest "${VIEWER_DATA_TESTS[@]}" --rerun)',
+            'GRADLE_ARGS+=(:media-audio:benchmarkTest "${MEDIA_AUDIO_TESTS[@]}" --rerun)',
+            'GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}" --rerun)',
+            'GRADLE_ARGS+=("${native_task}" --rerun)',
+        ):
+            self.assertIn(expected_fragment, confirm_run)
 
     def test_benchmark_baseline_refresh_validates_jvm_candidate_and_owns_opensim_refresh(self) -> None:
         refresh_wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
@@ -3511,6 +3624,11 @@ fi
                     cache_ro = setup_gradle_with.get("cache-read-only")
                     location = f"{wf_path.name}:{job_id}[step {step_idx}]"
                     with self.subTest(location=location):
+                        self.assertEqual(
+                            setup_gradle_with.get("gradle-home-cache-excludes"),
+                            "caches/build-cache-1",
+                            f"{location}: every setup-gradle step must set gradle-home-cache-excludes: caches/build-cache-1",
+                        )
                         if (wf_path.name, job_id) in canonical_writers:
                             seen_canonical_writers.add((wf_path.name, job_id))
                             self.assertEqual(

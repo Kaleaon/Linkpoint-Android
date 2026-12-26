@@ -527,4 +527,91 @@ class StreamLibraryStoreTest {
         assertFalse(store.accountDirectory(newestScope).exists())
         assertEquals(0L, store.totalBytesOnDisk())
     }
+
+    @Test
+    fun trackJournalStoreReclaimBytesInvokesCallbackOutsideLockAndFencesStaleSaves() {
+        val rootDir = File(tempFolder.root, "track_journal_reclaim_fence")
+        val store = TrackJournalStore(rootDir)
+
+        val oldestScope = "agni_${"a".repeat(64)}"
+        val newestScope = "agni_${"b".repeat(64)}"
+        val oldestEntries = listOf(
+            TrackJournalEntry(
+                id = "old-track",
+                title = "Old Track",
+                streamUrl = "https://radio.example/old.mp3",
+                recordedAtMs = 1_700_000_100_000L,
+            ),
+        )
+        val newestEntries = listOf(
+            TrackJournalEntry(
+                id = "new-track",
+                title = "New Track",
+                streamUrl = "https://radio.example/new.mp3",
+                recordedAtMs = 1_700_000_200_000L,
+            ),
+        )
+
+        assertTrue(store.save(oldestScope, oldestEntries))
+        assertTrue(store.save(newestScope, newestEntries))
+        val oldestFile = store.journalFile(oldestScope)
+        val newestFile = store.journalFile(newestScope)
+        val _ = oldestFile.setLastModified(1_000L)
+        val _ = newestFile.setLastModified(2_000L)
+        val oldestSize = oldestFile.length()
+
+        val epochBeforeOldest = store.reclamationEpoch(oldestScope)
+        val epochBeforeNewest = store.reclamationEpoch(newestScope)
+        assertEquals(0L, epochBeforeOldest)
+        assertEquals(0L, epochBeforeNewest)
+
+        val reclaimedScopes = ArrayList<String>()
+        var lockReleasedDuringCallback = false
+        val res = store.reclaimBytes(oldestSize) { reclaimedScope ->
+            val _ = reclaimedScopes.add(reclaimedScope)
+            // Verify TrackJournalStore.lock is NOT held by acquiring it on a worker thread.
+            var workerObservedEpoch = -1L
+            val worker = Thread {
+                workerObservedEpoch = store.reclamationEpoch(reclaimedScope)
+            }
+            worker.start()
+            worker.join(2_000L)
+            lockReleasedDuringCallback = !worker.isAlive && workerObservedEpoch == epochBeforeOldest + 1L
+        }
+
+        assertEquals(1, res.filesRemoved)
+        assertEquals(listOf(TrackJournalStore.sanitizeScope(oldestScope)), reclaimedScopes)
+        assertTrue("onAccountReclaimed must execute after TrackJournalStore.lock is released", lockReleasedDuringCallback)
+        assertEquals(epochBeforeOldest + 1L, store.reclamationEpoch(oldestScope))
+        assertEquals(epochBeforeNewest, store.reclamationEpoch(newestScope))
+
+        // A stale save carrying the pre-reclamation epoch must be rejected and leave disk deleted.
+        assertFalse(
+            store.save(
+                accountScope = oldestScope,
+                entries = oldestEntries,
+                expectedReclamationEpoch = epochBeforeOldest,
+            ),
+        )
+        assertFalse("Stale save must not resurrect reclaimed journal.json", oldestFile.exists())
+
+        // A fresh save carrying the post-reclamation epoch succeeds cleanly.
+        assertTrue(
+            store.save(
+                accountScope = oldestScope,
+                entries = oldestEntries,
+                expectedReclamationEpoch = store.reclamationEpoch(oldestScope),
+            ),
+        )
+        assertTrue(oldestFile.isFile)
+
+        // Unreclaimed account's epoch was not disturbed, so its in-flight save still succeeds.
+        assertTrue(
+            store.save(
+                accountScope = newestScope,
+                entries = newestEntries,
+                expectedReclamationEpoch = epochBeforeNewest,
+            ),
+        )
+    }
 }
