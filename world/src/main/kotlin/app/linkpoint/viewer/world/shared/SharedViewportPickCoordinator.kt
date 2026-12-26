@@ -56,6 +56,7 @@ class SharedViewportPickCoordinator(
     private val pickExecutor: Executor,
     private val heightmapProvider: () -> Heightmap? = { null },
     private val onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
+    private val onWorldTerrainTapProvider: () -> ((Vec3) -> Unit)? = { null },
     private val onEmptyWorldTap: () -> Unit = {},
     private val mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
     private val mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
@@ -87,6 +88,7 @@ class SharedViewportPickCoordinator(
         onWorldSecondaryPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onDiagnosticPickProvider: () -> ((List<DiagnosticPickHit>) -> Unit)?,
         onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
+        onWorldTerrainTapProvider: () -> ((Vec3) -> Unit)? = { null },
         mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
         mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
@@ -120,6 +122,7 @@ class SharedViewportPickCoordinator(
         },
         heightmapProvider = { session.heightmap },
         onWorldDoubleTapProvider = onWorldDoubleTapProvider,
+        onWorldTerrainTapProvider = onWorldTerrainTapProvider,
         onEmptyWorldTap = session::clearObjectMediaFocus,
         mouselookSelfVisibilityProvider = mouselookSelfVisibilityProvider,
         mouselookSelfVisibilitySnapshotProvider = mouselookSelfVisibilitySnapshotProvider,
@@ -277,8 +280,18 @@ class SharedViewportPickCoordinator(
                             if (!isDestroyed()) onBuildPickFilteredOutProvider()?.invoke(anchoredFiltered)
                         }
                     } else {
+                        val terrainPoint = if (onWorldTerrainTapProvider() != null) {
+                            heightmapProvider()?.raycast(ray)?.worldPoint
+                        } else {
+                            null
+                        }
                         postToMainThread {
-                            if (!isDestroyed()) onEmptyWorldTap()
+                            if (!isDestroyed()) {
+                                if (terrainPoint != null) {
+                                    onWorldTerrainTapProvider()?.invoke(terrainPoint)
+                                }
+                                onEmptyWorldTap()
+                            }
                         }
                     }
                 }

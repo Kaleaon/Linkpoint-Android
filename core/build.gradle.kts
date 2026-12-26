@@ -211,6 +211,7 @@ tasks.withType<JavaCompile> { options.release.set(17) }
 
 dependencies {
     "mcpSchemaImplementation"(libs.kotlinx.serialization.json)
+    api(project(":wear-contract"))
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     if (hasUnitTestSources) {

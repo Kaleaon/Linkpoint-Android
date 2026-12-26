@@ -1534,7 +1534,8 @@ class OfflineDressingRoomRenderer(
             RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
     private val stagingBufferPool = DressingRoomStagingBufferPool()
     private val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
-    private val trimCoordinator = DressingRoomTrimCoordinator(uploadedTextures)
+    private val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+    private val trimCoordinator = DressingRoomTrimCoordinator(uploadedTextures, textureBudgetController)
     private val drawnEntities = ArrayList<Int>()
     private val drawnFaces = ArrayList<GpuFace>()
 
@@ -1712,6 +1713,7 @@ class OfflineDressingRoomRenderer(
     private fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
+        val previousTier = deviceTier
         deviceTier = nextTier
         val previousCoreLitGeneration = materials?.coreLitMaterialGeneration
         materials?.updateDeviceTier(nextTier)
@@ -1722,9 +1724,42 @@ class OfflineDressingRoomRenderer(
         val _ = pacingCoordinator.resetLoadState()
         viewQualityDirty = true
         vsyncDirty = true
+        val evictedTextures = textureBudgetController.enforceTierCap(
+            deviceTier = nextTier,
+            flushAndWait = {
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room tier-cap eviction ($nextTier); deferring texture teardown",
+                        )
+                    },
+                )
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+        )
+        if (evictedTextures > 0 || coreLitSwapped) {
+            reclaimUnusedRetiredMaterials()
+        }
+        val upgraded = maxOfflineGpuTexturesForTier(nextTier) > maxOfflineGpuTexturesForTier(previousTier) ||
+            DressingRoomTextureBudget.forDeviceTier(nextTier).maxDecodedBytes >
+            DressingRoomTextureBudget.forDeviceTier(previousTier).maxDecodedBytes
+        if (upgraded) {
+            textureBudgetController.clearUnresidentAttempts()
+        }
         frameScheduler.markViewQualityDirty()
-        if (coreLitSwapped) {
+        if (evictedTextures > 0 || coreLitSwapped) {
             frameScheduler.markSceneDirty()
+        }
+        if (upgraded && swapChainCoordinator.windowSwapChain != null && loadJob?.isActive != true) {
+            startOfflineAssetLoad()
         }
     }
 
@@ -1938,13 +1973,29 @@ class OfflineDressingRoomRenderer(
     override fun attach(surfaceView: SurfaceView) {
         if (destroyed) return
         if (attachedSurface === surfaceView) return
-        attachedHolder?.removeCallback(this)
-        attachedSurface = surfaceView
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = surfaceView,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
+                val _ = pacingCoordinator.resetOnLifecycleTransition(
+                    resetRenderedTimestamp = false,
+                    resetLoadState = true,
+                )
+                frameScheduler.onSurfaceDestroyed()
+                swapChainCoordinator.onSurfaceDestroyed()
+            },
+            onAttachSurface = { nextSurfaceView ->
+                attachedSurface = nextSurfaceView
+                attachedHolder = nextSurfaceView.holder
+                displayPowerMonitor.start(nextSurfaceView.display)
+                vsyncDirty = true
+            },
+        )
         val holder = surfaceView.holder
-        attachedHolder = holder
-        holder.addCallback(this)
-        displayPowerMonitor.start(surfaceView.display)
-        vsyncDirty = true
         val surface = holder.surface
         if (surface != null && surface.isValid) {
             width = surfaceView.width.coerceAtLeast(1)
@@ -2025,7 +2076,7 @@ class OfflineDressingRoomRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.start(attachedSurface?.display)
         surfaceFrameRateApplier.reset()
         vsyncDirty = true
@@ -2033,7 +2084,7 @@ class OfflineDressingRoomRenderer(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
         view?.viewport = Viewport(0, 0, this.width, this.height)
@@ -2044,6 +2095,7 @@ class OfflineDressingRoomRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
         val _ = pacingCoordinator.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
@@ -2225,20 +2277,24 @@ class OfflineDressingRoomRenderer(
     }
 
     private fun uploadCachedTextures(loaded: OfflineDecodedOutfitAssets) {
-        val maxGpuTextures = maxOfflineGpuTexturesForTier(deviceTier)
-        val remainingGpuTextures = (maxGpuTextures - uploadedTextures.size).coerceAtLeast(0)
-        if (remainingGpuTextures == 0) return
-        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials)
-            .asSequence()
-            .filterNot { uploadedTextures.contains(it) }
-            .take(remainingGpuTextures)
-            .toList()
-        if (keys.isEmpty()) return
-        uploadedTextures.uploadMissing(
-            keys = keys,
-            decoded = loaded.textures,
+        val requiredColorSpaces = LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>>()
+        for (key in collectDressingRoomTextureKeys(snapshot, loaded.materials)) {
+            val spaces = requiredColorSpaces.getOrPut(key.id) { LinkedHashSet() }
+            val _ = spaces.add(key.colorSpace)
+        }
+        if (requiredColorSpaces.isEmpty()) return
+        val orderedDecoded = LinkedHashMap<UUID, TextureData>(requiredColorSpaces.size)
+        for (id in requiredColorSpaces.keys) {
+            val texData = loaded.textures[id] ?: continue
+            orderedDecoded[id] = texData
+        }
+        if (orderedDecoded.isEmpty()) return
+        val _ = textureBudgetController.commitDecodedTextures(
+            decoded = orderedDecoded,
+            deviceTier = deviceTier,
+            requiredColorSpaces = requiredColorSpaces,
         ) { texData, internalFormat ->
-            val rgba = texData.levels.firstOrNull() ?: return@uploadMissing null
+            val rgba = texData.levels.firstOrNull() ?: return@commitDecodedTextures null
             runCatching {
                 val formatMipmappable = runCatching {
                     Texture.isTextureFormatMipmappable(engine, internalFormat)
@@ -2746,9 +2802,10 @@ class OfflineDressingRoomRenderer(
                 colorGrading = null
                 materials?.destroy()
                 materials = null
-                uploadedTextures.destroyAll { tex ->
-                    engine.destroyTexture(tex)
-                }
+                val _ = textureBudgetController.evictAll(
+                    onBeforeDestroyTexture = {},
+                    destroyTexture = { tex -> engine.destroyTexture(tex) },
+                )
                 true
             },
             abandonResourcesCpuOnly = {
@@ -2793,7 +2850,7 @@ class OfflineDressingRoomRenderer(
         stagingBufferPool.close()
         drawnEntities.clear()
         drawnFaces.clear()
-        uploadedTextures.clear()
+        textureBudgetController.clearCpuOnly()
         decodedAssets = null
         avatarRenderer.clear()
         shadowCatcherFloor.abandonCpuOnly()

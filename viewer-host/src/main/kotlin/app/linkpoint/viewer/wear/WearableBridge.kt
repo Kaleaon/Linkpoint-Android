@@ -749,7 +749,7 @@ object WearCompanionPublisher {
             context = appContext,
             path = WearDataLayerPaths.RADAR_NEARBY_DATA_PATH,
             dataMap = dataMap,
-            urgent = false,
+            urgent = forceImmediate && !constrained,
         )
         return true
     }
