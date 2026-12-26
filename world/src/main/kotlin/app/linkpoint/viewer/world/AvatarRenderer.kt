@@ -154,6 +154,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion: Long = -1L,
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
         triangleLookup: ((SimObject) -> Int)? = null,
         meshDecodeVersion: Long = -1L,
         frustumCuller: FrustumCuller? = null,
@@ -163,6 +164,7 @@ internal class AvatarRenderer(
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
@@ -180,6 +182,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion = readyAttachmentsVersion,
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
+        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
         triangleLookup = triangleLookup,
         meshDecodeVersion = meshDecodeVersion,
         frustumCuller = frustumCuller,
@@ -189,6 +192,7 @@ internal class AvatarRenderer(
         nameLookup = nameLookup,
         effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
         faceCountLookup = faceCountLookup,
+        isRiggedLookup = isRiggedLookup,
         maxNonImpostorAvatars = maxNonImpostorAvatars,
         maxActiveWorldAnimesh = maxActiveWorldAnimesh,
         exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
@@ -209,6 +213,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion: Long = -1L,
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
         triangleLookup: ((SimObject) -> Int)? = null,
         meshDecodeVersion: Long = -1L,
         frustumCuller: FrustumCuller? = null,
@@ -218,6 +223,7 @@ internal class AvatarRenderer(
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
@@ -236,6 +242,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion = readyAttachmentsVersion,
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
+        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
         triangleLookup = triangleLookup,
         meshDecodeVersion = meshDecodeVersion,
         frustumCuller = frustumCuller,
@@ -245,6 +252,7 @@ internal class AvatarRenderer(
         nameLookup = nameLookup,
         effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
         faceCountLookup = faceCountLookup,
+        isRiggedLookup = isRiggedLookup,
         maxNonImpostorAvatars = maxNonImpostorAvatars,
         maxActiveWorldAnimesh = maxActiveWorldAnimesh,
         exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
@@ -279,6 +287,8 @@ internal class AvatarRenderer(
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Set<Long> = coordinator.refreshHiddenClassicSlots(
         scene = scene,
         readyAttachmentIds = readyAttachmentIds,
@@ -287,6 +297,8 @@ internal class AvatarRenderer(
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
         faceCountLookup = faceCountLookup,
+        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+        isRiggedLookup = isRiggedLookup,
     )
 
     fun refreshHiddenClassicSlots(
@@ -298,6 +310,8 @@ internal class AvatarRenderer(
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Set<Long> = coordinator.refreshHiddenClassicSlots(
         all = all,
         scene = scene,
@@ -307,6 +321,8 @@ internal class AvatarRenderer(
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
         faceCountLookup = faceCountLookup,
+        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+        isRiggedLookup = isRiggedLookup,
     )
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */

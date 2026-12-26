@@ -885,6 +885,7 @@ internal class WorldRendererSceneSyncDelegate(
                     readyAttachmentsVersion = readyAttachmentsVersion,
                     materialVersion = materialVersionBeforeSync,
                     baseColorResolver = ::resolveBaseColorNoFetch,
+                    pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
                     triangleLookup = attachmentTriangleLookup,
                     meshDecodeVersion = meshes.decodeCompletionVersion,
                     frustumCuller = frustumCuller,
@@ -894,6 +895,7 @@ internal class WorldRendererSceneSyncDelegate(
                     nameLookup = attachmentNameLookup,
                     effectiveMaxAvatarComplexity = effectiveMaxArc,
                     faceCountLookup = attachmentFaceCountLookup,
+                    isRiggedLookup = attachmentIsRiggedLookup,
                     maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                     maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
                     exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
@@ -1653,6 +1655,8 @@ internal class WorldRendererSceneSyncDelegate(
                     materialVersion = currentMaterialVersion,
                     baseColorResolver = ::resolveBaseColorNoFetch,
                     faceCountLookup = attachmentFaceCountLookup,
+                    pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
+                    isRiggedLookup = attachmentIsRiggedLookup,
                 )
                 for (avId in hiddenChangedAvatars) {
                     val avDrawn = drawn[avId] ?: continue
@@ -3189,6 +3193,17 @@ internal class WorldRendererSceneSyncDelegate(
             override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
             val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
             return materialFetcher.peek(id)?.textures?.get(TextureSlot.BASE_COLOR)
+        }
+    }
+
+    fun isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean {
+        with(host) {
+            if (!pbrMaterialsEnabled) return true
+            val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+            val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+            if (matOverride == null && id == null) return true
+            val base = id?.let { materialFetcher.peek(it) }
+            return AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
         }
     }
 

@@ -2815,6 +2815,7 @@ class GlesWorldRenderer(
                 readyAttachmentsVersion = readyAttachmentsVersion,
                 materialVersion = materialFetcher?.completionVersion ?: 0L,
                 baseColorResolver = ::resolveBaseColorNoFetch,
+                pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
                 triangleLookup = attachmentTriangleLookup,
                 meshDecodeVersion = meshes.decodeCompletionVersion,
                 frustumCuller = frustumCuller,
@@ -2826,6 +2827,7 @@ class GlesWorldRenderer(
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
                 faceCountLookup = attachmentFaceCountLookup,
+                isRiggedLookup = attachmentIsRiggedLookup,
                 maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                 maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
                 exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
@@ -3469,6 +3471,8 @@ class GlesWorldRenderer(
                 baseColorResolver = ::resolveBaseColorNoFetch,
                 faceCountLookup = attachmentFaceCountLookup,
                 materialVersionChanged = materialVersionChanged,
+                pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
+                isRiggedLookup = attachmentIsRiggedLookup,
             )
         ) {
             retainedDrawCache.invalidate()
@@ -3536,6 +3540,11 @@ class GlesWorldRenderer(
             ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
     }
 
+    private val attachmentIsRiggedLookup: (SimObject) -> Boolean = { obj ->
+        drawn[obj.localId]?.isRiggedAttachment == true ||
+            (obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekIsRigged(it.assetId) } == true)
+    }
+
     private val attachmentNameLookup: (SimObject) -> String? = { obj ->
         session.objectPropertiesFor(obj.localId, obj.fullId)?.name
     }
@@ -3546,6 +3555,15 @@ class GlesWorldRenderer(
         matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
         val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
         return materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
+    }
+
+    private fun isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean {
+        if (!pbrMaterialsEnabled) return true
+        val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        if (matOverride == null && matId == null) return true
+        val base = matId?.let { materialFetcher?.peek(it) }
+        return AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
     }
 
     private fun buildDrawnObject(
@@ -4912,6 +4930,8 @@ class GlesWorldRenderer(
                 materialVersion = matVersion,
                 baseColorResolver = ::resolveBaseColorNoFetch,
                 faceCountLookup = attachmentFaceCountLookup,
+                pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
+                isRiggedLookup = attachmentIsRiggedLookup,
             ).isNotEmpty()
             lastBomMaterialVersion = matVersion
             if (bomHiddenChanged) {
