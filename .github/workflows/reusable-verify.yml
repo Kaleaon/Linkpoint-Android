@@ -139,7 +139,7 @@ jobs:
     needs: [detect-changes]
     if: needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,7 +160,9 @@ jobs:
           printf '::stop-commands::%s\n' "${stop_token}"
 
           status=0
-          python3 tools/ci/run_helper_tests.py >"${log_file}" 2>&1 || status=$?
+          # Guardrail fixtures can take slightly over ten minutes on four-core runners.
+          # Keep both the subprocess and enclosing job bounded, with time to report failures.
+          python3 tools/ci/run_helper_tests.py --timeout 900 >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
