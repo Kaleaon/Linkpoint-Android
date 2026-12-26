@@ -627,7 +627,7 @@ class LocalizedContextAndStringsTest {
             val actions = listOf(
                 OverflowMenuAction(
                     label = stringResource(R.string.shell_notification_center_notifications),
-                    testTag = groupIdTestTag("group_thread_overflow", groupId),
+                    testTag = "top_bar_notifications",
                     onClick = { doSomething("internal_tag") },
                 ),
             )
@@ -635,13 +635,15 @@ class LocalizedContextAndStringsTest {
                 message = stringResource(
                     if (activeTab == "online") R.string.people_empty_online else R.string.people_empty_offline,
                 ),
-                primaryActionTestTag = "grid_console_clear_filter_button",
-                messageTestTag = "grid_console_empty",
+                primaryActionTestTag = "people_empty_primary_cta",
+                messageTestTag = "people_empty_message",
                 modifier = Modifier.testTag("people_empty_state"),
             )
-            fun LinkpointStateBlock(
-                primaryActionTestTag: String = "linkpoint_state_block_primary_cta",
-            ) {}
+            OverflowMenuAction(
+                label = stringResource(R.string.shell_notification_center_notifications),
+                testTag = groupIdTestTag("group_thread_overflow", groupId),
+                onClick = {},
+            )
             RlvaLockedScreenPlaceholder(
                 title = stringResource(R.string.world_minimap_world_map),
                 message = stringResource(R.string.world_map_rlva_locked_map_message, "@showworldmap"),
@@ -766,22 +768,10 @@ class LocalizedContextAndStringsTest {
                 }
             }
         }
-        // Remove testTag/*TestTag = helper(...) calls (e.g. testTag = groupIdTestTag("group_thread_overflow", g.id))
-        var tagCallChanged = true
-        while (tagCallChanged) {
-            tagCallChanged = false
-            val m = TEST_TAG_HELPER_CALL_PATTERN.matcher(result)
-            if (m.find()) {
-                val openIdx = m.end() - 1
-                val closeIdx = findMatchingClose(result, openIdx, '(', ')')
-                if (closeIdx != null) {
-                    result = result.removeRange(m.start(), closeIdx + 1)
-                    tagCallChanged = true
-                }
-            }
-        }
-        // Remove testTag/*TestTag = "...", Modifier.testTag("..."), and equality/inequality comparison operands (e.g. tab == "online")
+        // Remove testTag = "...", *TestTag params/defaults, *TestTag helper literals,
+        // Modifier.testTag("..."), and equality/inequality comparison operands (e.g. tab == "online")
         result = TEST_TAG_ARG_PATTERN.matcher(result).replaceAll("")
+        result = TEST_TAG_HELPER_PATTERN.matcher(result).replaceAll("")
         result = DOT_TEST_TAG_PATTERN.matcher(result).replaceAll("")
         result = COMPARISON_LITERAL_PATTERN.matcher(result).replaceAll("")
         return result
@@ -1093,9 +1083,9 @@ class LocalizedContextAndStringsTest {
             """\b(?:stringResource|pluralStringResource|getString|getQuantityString)\s*\(""",
         )
         private val TEST_TAG_ARG_PATTERN =
-            Pattern.compile("""\b[a-zA-Z0-9_]*[tT]estTag\b(?:\s*:\s*String\??)?\s*=\s*"(?:\\.|[^"\\])*"""")
-        private val TEST_TAG_HELPER_CALL_PATTERN =
-            Pattern.compile("""\b[a-zA-Z0-9_]*[tT]estTag\b\s*=\s*[a-zA-Z0-9_.]+\s*\(""")
+            Pattern.compile("""\b\w*[Tt]estTag\s*(?::\s*String\??)?\s*=\s*"(?:\\.|[^"\\])*"""")
+        private val TEST_TAG_HELPER_PATTERN =
+            Pattern.compile("""\b\w*[Tt]estTag\w*\s*\(\s*"(?:\\.|[^"\\])*"""")
         private val DOT_TEST_TAG_PATTERN = Pattern.compile("""\.testTag\s*\(\s*"(?:\\.|[^"\\])*"\s*\)""")
         private val COMPARISON_LITERAL_PATTERN = Pattern.compile("""(?:==|!=)\s*"(?:\\.|[^"\\])*"""")
         private val DOUBLE_QUOTED_LITERAL_PATTERN = Pattern.compile(""""((?:\\.|[^"\\])*)"""")
