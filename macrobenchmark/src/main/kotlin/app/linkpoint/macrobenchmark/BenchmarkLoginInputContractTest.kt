@@ -81,11 +81,14 @@ class BenchmarkLoginInputContractTest {
     }
 
     @Test
-    fun buildBenchmarkTeleportCommandPercentEncodesSpacedRegionsWithoutWhitespace() {
+    fun buildBenchmarkTeleportCommandUsesOnlyShellSafePercentEncodedTokens() {
         val regions = listOf(
             "Bench teleport-churn 01",
             "Bench teleport-churn 02",
             "Bench + #1/Alpha",
+            "O'Brien (North)*!",
+            "Bench | & ; \u0024 = ? \u0060 \\ \"",
+            "Région 雪 🏡 100%",
         )
         for (regionName in regions) {
             val command = BenchmarkConfig.buildBenchmarkTeleportCommand(regionName)
@@ -96,7 +99,7 @@ class BenchmarkLoginInputContractTest {
             assertEquals(BenchmarkConfig.EXTRA_BENCHMARK_TELEPORT_REGION_ENCODED, tokens[extraFlagIndex + 1])
             val encodedArg = tokens[extraFlagIndex + 2]
             assertEquals("Expected encoded region to be the final token", tokens.size - 1, extraFlagIndex + 2)
-            assertFalse("Encoded region token must not contain whitespace", encodedArg.any { it.isWhitespace() })
+            assertTrue("Encoded region must be a shell-safe URI component", encodedArg.matches(Regex("(?:[a-zA-Z0-9._~-]|%[0-9A-F]{2})+")))
             assertEquals(regionName, Uri.decode(encodedArg))
         }
     }
