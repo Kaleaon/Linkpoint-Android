@@ -221,8 +221,12 @@ class SpotProjectorMaterialTest {
         // is uploaded as hardware sRGB so the sampler decodes sRGB→linear without
         // a second software srgbToLinear call.
         assertTrue(
-            "diffuse fetch at the ramped lod",
-            term.contains("projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);"),
+            "diffuse fetch at the ramped lod using clamped atlas UV sub-rect",
+            term.contains("projPlcol = textureLod(materialParams_uProjMap, projSampleTc, projLod);"),
+        )
+        assertTrue(
+            "UV sub-rect remap and clamp",
+            term.contains("clamp(mix(projUvRect.xy, projUvRect.zw, projTc), projUvRect.xy, projUvRect.zw)"),
         )
         assertTrue(
             "diffuse software sRGB decode is strictly guarded by useProjector > 1.5",
@@ -327,8 +331,8 @@ class SpotProjectorMaterialTest {
         // focus ramp; radial falloff (getTexture2DLodAmbient, :355-380);
         // amb_da = ambiance × (1 + nl²·0.5+0.5), attenuated, capped at 1 − lit.
         assertTrue(
-            "ambiance sampled at full lod",
-            term.contains("projAmbTex = textureLod(materialParams_uProjMap, projTc, projMaxLod);"),
+            "ambiance sampled at full lod using clamped atlas UV sub-rect",
+            term.contains("projAmbTex = textureLod(materialParams_uProjMap, projSampleTc, projMaxLod);"),
         )
         assertTrue(
             "ambiance software sRGB decode is strictly guarded by useProjector > 1.5",
