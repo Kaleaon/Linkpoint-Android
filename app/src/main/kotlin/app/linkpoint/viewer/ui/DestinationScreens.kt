@@ -72,7 +72,6 @@ import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.OarImportResult
-import app.linkpoint.core.sim.OarLimitExceededException
 import app.linkpoint.core.sim.OarLimitType
 import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.viewer.CacheOperationState
@@ -2777,7 +2776,7 @@ fun GridConsoleScreen(
                         val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp)
                         val messageBody = "${log.message}${log.details?.let { " $it" } ?: ""}"
                         val monoLabelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFontFamily)
-                        val rowHorizontalPadding = LocalLinkpointDensity.current.listSpacing
+                        val rowDensity = LocalLinkpointDensity.current
                         val stackMessageBelow = currentEffectiveFontScale() >= 1.5f
 
                         Column(
@@ -2788,17 +2787,17 @@ fun GridConsoleScreen(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = rowHorizontalPadding, vertical = 6.dp),
+                                    .padding(horizontal = rowDensity.listSpacing, vertical = 6.dp),
                             ) {
                                 val useStackedLayout = stackMessageBelow || maxWidth < 300.dp
                                 if (useStackedLayout) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(rowDensity.microSpacing),
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             if (formattedTime.isNotEmpty()) {
@@ -2839,7 +2838,7 @@ fun GridConsoleScreen(
                                 } else {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
                                         verticalAlignment = Alignment.Top,
                                     ) {
                                         if (formattedTime.isNotEmpty()) {
@@ -2985,16 +2984,4 @@ internal fun formatOarImportError(context: Context, error: Throwable): String {
         )
     }
     return context.getString(R.string.shell_dest_oar_import_failed, detail)
-}
-
-private fun findOarLimitExceededException(error: Throwable): OarLimitExceededException? {
-    val visited = HashSet<Throwable>()
-    var current: Throwable? = error
-    var depth = 0
-    while (current != null && depth < 6 && visited.add(current)) {
-        if (current is OarLimitExceededException) return current
-        current = current.cause
-        depth++
-    }
-    return null
 }

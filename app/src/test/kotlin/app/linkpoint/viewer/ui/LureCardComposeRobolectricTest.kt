@@ -258,7 +258,12 @@ class LureCardComposeRobolectricTest {
         // Thread chips live in a wrapping flow row, not a scrollable parent.
         val _ = composeRule.onNodeWithTag("im_thread_chip_$peerB").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
+        // The switch must actually land on peerB's thread (not close it or
+        // stay on peerA) before the lure absence means anything.
+        val _ = composeRule.onNodeWithTag("im_thread_chip_$peerB").assertIsDisplayed()
+        composeRule.onNodeWithTag("im_thread_close_chip_$peerB").assertExists()
         composeRule.onNodeWithTag("chat_lure_card_${acceptedLure.id}").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_lure_card_${pendingLure.id}").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("im_thread_chip_$peerA").assertIsDisplayed().performClick()
         composeRule.waitForIdle()

@@ -1395,7 +1395,11 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("command_palette_feedback_banner").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("bridge offline", substring = true).assertIsDisplayed()
+        // Tool exceptions are mapped through toUserFacingError, which never
+        // leaks raw exception text: the banner shows the localized
+        // "Failed to run <tool>." message instead of "bridge offline".
+        val _ = composeRule.onNodeWithText("Failed to run", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("bridge offline", substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag("command_palette_undo_button").assertDoesNotExist()
         val _ = runBtn.assertIsEnabled()
 

@@ -343,10 +343,10 @@ internal fun EstatePathfindingTabContent(
                         .testTag("pathfinding_terrain_walkability_bar"),
                 ) {
                     AdaptiveCompactEntityHeader(
-                        horizontalSpacing = 8.dp,
+                        horizontalSpacing = density.itemSpacing,
                         modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         title = {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
                                 Text(
                                     text = stringResource(R.string.settings_estate_pathfinding_terrain_walkability),
                                     style = MaterialTheme.typography.titleSmall,
@@ -557,10 +557,11 @@ private fun PathfindingNavMeshStatusBanner(
     onRebake: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
     val isDirty = state.isDirty
     val borderColor = when {
-        isDirty -> cs.tertiary.copy(alpha = 0.6f)
-        state == NavMeshStatusState.BUILDING || rebaking -> cs.primary.copy(alpha = 0.6f)
+        isDirty -> cs.tertiary
+        state == NavMeshStatusState.BUILDING || rebaking -> cs.primary
         else -> cs.outlineVariant
     }
     val titleColor = when {
@@ -590,13 +591,13 @@ private fun PathfindingNavMeshStatusBanner(
             .testTag("pathfinding_navmesh_banner"),
     ) {
         AdaptiveCompactEntityHeader(
-            horizontalSpacing = 8.dp,
+            horizontalSpacing = density.itemSpacing,
             modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             title = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
                         if (isDirty) {
                             Icon(
@@ -664,9 +665,9 @@ private fun PathfindingLinksetCard(
                 .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
         ) {
             AdaptiveCompactEntityHeader(
-                horizontalSpacing = 8.dp,
+                horizontalSpacing = density.itemSpacing,
                 title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
@@ -697,7 +698,7 @@ private fun PathfindingLinksetCard(
                             .testTag("pathfinding_linkset_edit_${linkset.objectId}"),
                     ) {
                         Text(typeLabel)
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(density.microSpacing))
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = null,
@@ -774,7 +775,7 @@ private fun PathfindingCharacterCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(density.itemSpacing))
                 Text(
                     text = stringResource(R.string.settings_estate_pathfinding_character_cpu, cpuFormatted),
                     style = MaterialTheme.typography.labelMedium,
@@ -899,8 +900,8 @@ internal fun PathfindingLinksetEditDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 for (useType in PathfindingLinksetUseType.EDITABLE_ENTRIES) {
                     val isSelected = selectedType == useType
