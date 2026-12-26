@@ -572,7 +572,7 @@ class SharedReportJunitTest(unittest.TestCase):
                     '  "schemaVersion": 1,\n'
                     '  "defaults": {"softThresholdPct": 50, "hardThresholdPct": 150, "minDeltaMs": 0},\n'
                     '  "metrics": {\n'
-                    '    "Suite.test::op_a": {"elapsedMs": 0},\n'
+                    '    "Suite.test::op_a": {"elapsedMs": 0, "allowZeroElapsedMs": true},\n'
                     '    "Suite.test::op_b": {"elapsedMs": 125.5, "softThresholdPct": 25.0, "hardThresholdPct": 75.0, "minDeltaMs": 20.0}\n'
                     '  }\n'
                     '}\n'
@@ -740,6 +740,7 @@ class SharedReportJunitTest(unittest.TestCase):
                 },
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
                     "elapsedMs": 0.0,
+                    "allowZeroElapsedMs": True,
                     "minDeltaMs": 250.0,
                     "allowUncappedNoiseFloor": True,
                 },
@@ -940,13 +941,14 @@ class SharedReportJunitTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "blinding effective noise floor"):
             report_junit.validate_latency_baseline_document(blinding_effective_small)
 
-        # Oversized minDeltaMs on zero-elapsed metric must fail validation
+        # Oversized minDeltaMs on zero-elapsed metric (with explicit allowZeroElapsedMs opt-out) must fail validation
         oversized_zero = {
             "schemaVersion": 1,
             "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},
             "metrics": {
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
                     "elapsedMs": 0.0,
+                    "allowZeroElapsedMs": True,
                     "minDeltaMs": 1000.0,
                 }
             },
@@ -1073,6 +1075,12 @@ class SharedReportJunitTest(unittest.TestCase):
         assert baseline is not None
         self.assertIn("minDeltaRelCap", baseline["defaults"])
         self.assertIn("telemetry", baseline)
+        for key, entry in baseline["metrics"].items():
+            self.assertGreater(
+                float(entry["elapsedMs"]),
+                0.0,
+                f"Committed latency baseline entry {key!r} must have strictly positive elapsedMs",
+            )
 
         login_base = baseline["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["elapsedMs"]
         chat_base = baseline["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["elapsedMs"]
@@ -1666,7 +1674,7 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertEqual(rc, 0, err.getvalue())
             self.assertIn("[report_junit] OK: validated", out.getvalue())
 
-    def test_validate_latency_baseline_require_run_provenance_rejects_non_positive_elapsed_ms(self):
+    def test_validate_latency_baseline_rejects_non_positive_elapsed_ms_by_default_and_under_provenance(self):
         base_doc = {
             "schemaVersion": 1,
             "commit": {
@@ -1685,28 +1693,59 @@ class SharedReportJunitTest(unittest.TestCase):
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {"elapsedMs": 0.0},
             },
         }
-        # Legacy mode without --require-run-provenance still accepts 0.0.
-        report_junit.validate_latency_baseline_document(base_doc, require_run_provenance=False)
+        # Zero elapsedMs is rejected by default even without --require-run-provenance.
+        with self.assertRaisesRegex(ValueError, "elapsedMs must be > 0.0"):
+            report_junit.validate_latency_baseline_document(base_doc, require_run_provenance=False)
+
+        # Explicit allowZeroElapsedMs: true permits 0.0 only when provenance is not required.
+        opted_in_doc = {
+            **base_doc,
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                    "elapsedMs": 0.0,
+                    "allowZeroElapsedMs": True,
+                },
+            },
+        }
+        report_junit.validate_latency_baseline_document(opted_in_doc, require_run_provenance=False)
+
+        # Under --require-run-provenance, 0.0 is rejected even if allowZeroElapsedMs: true is set.
+        with self.assertRaisesRegex(ValueError, "elapsedMs must be > 0.0"):
+            report_junit.validate_latency_baseline_document(opted_in_doc, require_run_provenance=True)
+
+        # Non-boolean allowZeroElapsedMs is rejected.
+        bad_opt_in_doc = {
+            **base_doc,
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                    "elapsedMs": 10.0,
+                    "allowZeroElapsedMs": "yes",
+                },
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "allowZeroElapsedMs must be a boolean"):
+            report_junit.validate_latency_baseline_document(bad_opt_in_doc, require_run_provenance=False)
 
         with tempfile.TemporaryDirectory() as tmp:
             for label, elapsed_val in (("zero", 0.0), ("negative", -0.5)):
-                with self.subTest(case=label, elapsed_ms=elapsed_val):
-                    doc = {
-                        **base_doc,
-                        "metrics": {
-                            "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
-                                "elapsedMs": elapsed_val,
+                for extra_flags in ([], ["--require-run-provenance"]):
+                    with self.subTest(case=label, elapsed_ms=elapsed_val, extra_flags=extra_flags):
+                        doc = {
+                            **base_doc,
+                            "metrics": {
+                                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                                    "elapsedMs": elapsed_val,
+                                },
                             },
-                        },
-                    }
-                    path = os.path.join(tmp, f"{label}.json")
-                    with open(path, "w", encoding="utf-8") as f:
-                        report_junit.json.dump(doc, f)
-                    err = io.StringIO()
-                    with contextlib.redirect_stderr(err):
-                        rc = report_junit.main(["--validate-latency-baseline", path, "--require-run-provenance"])
-                    self.assertEqual(rc, 1)
-                    self.assertIn("elapsedMs", err.getvalue())
+                        }
+                        path = os.path.join(tmp, f"{label}_{len(extra_flags)}.json")
+                        with open(path, "w", encoding="utf-8") as f:
+                            report_junit.json.dump(doc, f)
+                        err = io.StringIO()
+                        with contextlib.redirect_stderr(err):
+                            rc = report_junit.main(["--validate-latency-baseline", path, *extra_flags])
+                        self.assertEqual(rc, 1)
+                        self.assertIn("elapsedMs", err.getvalue())
 
             positive_doc = {
                 **base_doc,
@@ -1979,7 +2018,7 @@ class SharedReportJunitTest(unittest.TestCase):
                     '    "OpenSimLiveTest.streamsAndDecodesRegionContent": {"packetLossRatio": 0.0}\n'
                     '  },\n'
                     '  "metrics": {\n'
-                    '    "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities": {"elapsedMs": 0.0}\n'
+                    '    "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities": {"elapsedMs": 0.0, "allowZeroElapsedMs": true}\n'
                     '  }\n'
                     '}\n'
                 )

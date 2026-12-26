@@ -13,13 +13,13 @@
   },
   "defaults": {
     "softThresholdPct": 35.0,
-    "hardThresholdPct": 100.0,
+    "hardThresholdPct": 75.0,
     "p95SoftThresholdPct": 50.0,
-    "p95HardThresholdPct": 125.0,
-    "minDeltaAbs": 150.0,
+    "p95HardThresholdPct": 100.0,
+    "minDeltaAbs": 50.0,
     "minDeltaRelCap": 0.25,
     "minDeltaAbsByUnit": {
-      "ms": 150.0,
+      "ms": 50.0,
       "MiB": 2.0
     },
     "minSamples": 5,
