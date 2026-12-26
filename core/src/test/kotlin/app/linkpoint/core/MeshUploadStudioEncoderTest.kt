@@ -609,7 +609,7 @@ class MeshUploadStudioEncoderTest {
         assertEquals(4, decodedHigh.faces.size)
         assertEquals(12, decodedHigh.faces.sumOf { it.indices.size / 3 })
 
-        val textures = listOf(byteArrayOf(1), byteArrayOf(2), byteArrayOf(3))
+        val textures = listOf(j2cTexture(1), j2cTexture(2), j2cTexture(3))
         val resources = MeshUploadEncoder.buildAssetResources(
             model = model,
             llMeshBytes = pkg.llMeshBytes,
@@ -794,7 +794,7 @@ class MeshUploadStudioEncoderTest {
             model = baseModel,
             llMeshBytes = pkg.llMeshBytes,
             boundsSize = pkg.boundsSize,
-            embeddedTextures = listOf(byteArrayOf(1), byteArrayOf(2)),
+            embeddedTextures = listOf(j2cTexture(1), j2cTexture(2)),
             options = options,
             resolvedFaces = pkg.resolvedFaces,
         )
@@ -808,5 +808,15 @@ class MeshUploadStudioEncoderTest {
 
         val face1 = faceList[1].asLlsdMap()!!
         assertEquals(-1, (face1["image"] as Number).toInt())
+    }
+
+    /** Real JPEG 2000 codestream texture; buildAssetResources rejects non-.j2c bytes. */
+    private fun j2cTexture(seed: Byte): ByteArray {
+        return app.linkpoint.core.image.J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 3,
+            pixels = ByteArray(4 * 4 * 3) { seed },
+        ).bytes
     }
 }
