@@ -1997,6 +1997,9 @@ internal class InventoryUiState(
     var propertiesFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
     var createFolderParentId by mutableStateOf<UUID?>(null)
     var newFolderName by mutableStateOf("")
+    var showBulkCreateFolderDialog by mutableStateOf(false)
+    var bulkCreateFolderName by mutableStateOf("")
+    var confirmUngroupFolder by mutableStateOf<InventoryFolder?>(null)
     var renamingTarget by mutableStateOf<InventoryTarget?>(null)
     var renameText by mutableStateOf("")
     var movingTarget by mutableStateOf<InventoryTarget?>(null)
@@ -2096,6 +2099,17 @@ internal fun PipBoyInventoryTerminalBody(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    onSelectSubView: (String, Boolean) -> Unit = { key, recordHistory ->
+        host.inventoryNavigation.selectTab(key, recordHistory = recordHistory)
+    },
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit = { target ->
+        host.inventoryNavigation.navigateToLocation(target)
+        when (target.tab) {
+            InventoryTab.LIBRARY -> onLibraryPathChange(target.path)
+            InventoryTab.ALL -> onPathChange(target.path)
+            else -> Unit
+        }
+    },
     canGoBack: Boolean = false,
     canGoForward: Boolean = false,
     onNavigateBack: () -> Unit = {},
@@ -2157,7 +2171,7 @@ internal fun PipBoyInventoryTerminalBody(
         }
         LaunchedEffect(hideMarketplaceTab, activeSubView) {
             if (hideMarketplaceTab && activeSubView == "marketplace") {
-                host.inventoryNavigation.selectTab("all", recordHistory = false)
+                onSelectSubView("all", false)
             }
         }
         val effectiveActiveSubId = if (hideMarketplaceTab && activeSubView == "marketplace") {
@@ -2254,10 +2268,9 @@ internal fun PipBoyInventoryTerminalBody(
                 }
             } else if (filterState.tab != InventoryTab.ALL) {
                 val targetPath = inv.navigationPathTo(folder.id)
-                host.inventoryNavigation.navigateToLocation(
+                onNavigateToLocation(
                     InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
                 )
-                onPathChange(targetPath)
                 clearSearchAndFilters()
             } else if (visible.isGlobalSearch) {
                 onPathChange(inv.navigationPathTo(folder.id))
@@ -2270,8 +2283,6 @@ internal fun PipBoyInventoryTerminalBody(
         val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val splitSelection = LocalNonWorldSplitSelection.current
         val isSplitHostActive = splitSelection?.isSplitDetailPaneActive == true
-        val isSplitSecondaryPaneVisible =
-            splitSelection?.isSplitSecondaryPaneVisible == true || isSplitHostActive
         val dockInventoryThumbTabsAtBottom = shouldDockInventoryThumbTabsAtBottom(
             useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
             inSplitPane = LocalInSplitCockpitPane.current,
@@ -2281,7 +2292,7 @@ internal fun PipBoyInventoryTerminalBody(
                 .fillMaxSize()
                 .testTag("inventory_screen_content"),
         ) {
-            val isWidePipBoy = !isSplitSecondaryPaneVisible && maxWidth >= PIPBOY_TERMINAL_WIDE_MIN_WIDTH
+            val isWidePipBoy = LocalWindowLayoutClass.current.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
             LaunchedEffect(imeOpen, isWidePipBoy) {
                 if (imeOpen && !isWidePipBoy) {
                     pipBoyInspectorExpanded = false
@@ -2299,7 +2310,7 @@ internal fun PipBoyInventoryTerminalBody(
                         activeSubId = effectiveActiveSubId,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
-                            host.inventoryNavigation.selectTab(selectedSubId)
+                            onSelectSubView(selectedSubId, true)
                         },
                         dockedAtTop = true,
                     )
@@ -2546,6 +2557,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     libraryPath = libraryPath,
                                     onPathChange = onPathChange,
                                     onLibraryPathChange = onLibraryPathChange,
+                                    onNavigateToLocation = onNavigateToLocation,
                                     filterQuery = filterQuery,
                                     onFilterQueryChange = onFilterQueryChange,
                                     nowEpochSec = nowEpochSec,
@@ -2621,6 +2633,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     libraryPath = libraryPath,
                                     onPathChange = onPathChange,
                                     onLibraryPathChange = onLibraryPathChange,
+                                    onNavigateToLocation = onNavigateToLocation,
                                     filterQuery = filterQuery,
                                     onFilterQueryChange = onFilterQueryChange,
                                     nowEpochSec = nowEpochSec,
@@ -2683,7 +2696,7 @@ internal fun PipBoyInventoryTerminalBody(
                         activeSubId = effectiveActiveSubId,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
-                            host.inventoryNavigation.selectTab(selectedSubId)
+                            onSelectSubView(selectedSubId, true)
                         },
                     )
                 }

@@ -750,13 +750,15 @@ class LocalGridServer(
 
     /**
      * Replaces the local region's scene prims, unseats peers whose seated prim was removed or
-     * replaced, clears stale pending sit targets, sends `KillObject` for removed local IDs, and
-     * broadcasts updated `ObjectUpdate` packets to peers.
+     * replaced, syncs seated peers whose occupied prim moved, rotated, or scaled, clears stale
+     * pending sit targets, sends `KillObject` for removed local IDs, and broadcasts updated
+     * `ObjectUpdate` packets to peers.
      */
     fun replaceSceneObjects(prims: List<LocalScenePrim>) {
         val nextPrims = prims.toList()
         val newByLocalId = nextPrims.associateBy { it.localId }
         val newColliders = nextPrims.map { toPrimCollider(it, newByLocalId) }
+        val newCollidersByLocalId = newColliders.associateBy { it.localId }
         val previousPrims = synchronized(sceneLock) {
             val prev = sceneObjects
             sceneObjects = nextPrims
@@ -779,9 +781,9 @@ class LocalGridServer(
             .toHashSet()
 
         val peers = peerByAgent.values.toList()
-        val unseatedUpdates = ArrayList<Pair<Outgoing, Outgoing?>>()
+        val avatarUpdates = ArrayList<Pair<Outgoing, Outgoing?>>()
         for (peer in peers) {
-            val unseated = synchronized(peer) {
+            val updated = synchronized(peer) {
                 val pending = peer.pendingSitTargetId
                 if (pending != null && pending !in newFullIds) {
                     peer.pendingSitTargetId = null
@@ -803,20 +805,29 @@ class LocalGridServer(
                     val nextAnims = animationsFor(next)
                     val animsChanged = if (nextAnims != prevAnims) nextAnims else null
                     next to animsChanged
+                } else if (seatedId != 0L) {
+                    val seatCollider = newCollidersByLocalId[seatedId]
+                    val next = seatCollider?.let { LocalSimPhysics.syncSeatedPrim(prev, it) }
+                    if (next != null && next != prev) {
+                        peer.physics = next
+                        next to null
+                    } else {
+                        null
+                    }
                 } else {
                     null
                 }
             }
-            if (unseated != null) {
-                val (state, animsChanged) = unseated
-                unseatedUpdates += avatarUpdate(peer, state) to animsChanged?.let { avatarAnimation(peer.account.id, it) }
+            if (updated != null) {
+                val (state, animsChanged) = updated
+                avatarUpdates += avatarUpdate(peer, state) to animsChanged?.let { avatarAnimation(peer.account.id, it) }
             }
         }
 
         val killPackets = killObjects(removedLocalIds)
         val primUpdates = nextPrims.map(::primitiveUpdate)
         for (peer in peers) {
-            for ((avatarMsg, animMsg) in unseatedUpdates) {
+            for ((avatarMsg, animMsg) in avatarUpdates) {
                 send(peer, avatarMsg)
                 if (animMsg != null) {
                     send(peer, animMsg)
@@ -1695,7 +1706,7 @@ class LocalGridServer(
                     )
                     peer.physics = next
                     peer.yawDirty = false
-                    peer.input = peer.input.copy(controlFlags = 0L)
+                    peer.input = peer.input.copy(controlFlags = 0L, clientDrivenYaw = false)
                     next
                 } ?: return
                 val update = avatarUpdate(peer, seatedState)
@@ -2003,7 +2014,12 @@ class LocalGridServer(
         val turning = (controls and (AgentControl.TURN_LEFT or AgentControl.TURN_RIGHT or AgentControl.YAW_POS or AgentControl.YAW_NEG)) != 0L
 
         synchronized(peer) {
-            if (!turning && (!peer.hasPacketYaw || abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f)) {
+            val packetYawChanged = if (peer.hasPacketYaw) {
+                abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f
+            } else {
+                abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f
+            }
+            if (!peer.hasPacketYaw || packetYawChanged) {
                 if (!peer.physics.isSeated) {
                     if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
                         peer.yawDirty = true
@@ -2013,9 +2029,17 @@ class LocalGridServer(
                 peer.lastPacketYaw = packetYaw
                 peer.hasPacketYaw = true
             }
+            val clientDrivenYaw = when {
+                !turning -> false
+                packetYawChanged && !peer.physics.isSeated -> true
+                else -> peer.input.clientDrivenYaw
+            }
             // Preserve one-shot SIT_ON_GROUND / STAND_UP bits until the next physics tick consumes them.
             val pendingOneShots = peer.input.controlFlags and (AgentControl.STAND_UP or AgentControl.SIT_ON_GROUND)
-            peer.input = peer.input.copy(controlFlags = controls or pendingOneShots)
+            peer.input = peer.input.copy(
+                controlFlags = controls or pendingOneShots,
+                clientDrivenYaw = clientDrivenYaw,
+            )
         }
     }
 
@@ -2536,7 +2560,7 @@ class LocalGridServer(
                 supportHeight = supportHeight,
             )
             peer.physics = next
-            peer.input = peer.input.copy(controlFlags = 0L)
+            peer.input = peer.input.copy(controlFlags = 0L, clientDrivenYaw = false)
             peer.pendingSitTargetId = null
             peer.yawDirty = false
             peer.lastPacketYaw = targetYaw
