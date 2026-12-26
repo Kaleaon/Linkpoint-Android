@@ -119,14 +119,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -200,34 +198,6 @@ enum class ThemedButtonVariant {
     TONAL,
     OUTLINED,
     TEXT,
-}
-
-internal fun buildThemedButtonStateSemantics(
-    checked: Boolean? = null,
-    selected: Boolean? = null,
-    stateDescription: String? = null,
-    semanticsRole: Role? = null,
-): (SemanticsPropertyReceiver.() -> Unit)? {
-    require(checked == null || selected == null) {
-        "ThemedButton cannot specify both checked and selected state semantics."
-    }
-    if (checked == null && selected == null && stateDescription == null && semanticsRole == null) {
-        return null
-    }
-    return {
-        if (checked != null) {
-            toggleableState = ToggleableState(checked)
-        }
-        if (selected != null) {
-            this.selected = selected
-        }
-        if (semanticsRole != null) {
-            role = semanticsRole
-        }
-        if (stateDescription != null) {
-            this.stateDescription = stateDescription
-        }
-    }
 }
 
 @Immutable
@@ -428,6 +398,7 @@ fun ThemedButton(
     } else {
         null
     }
+    val applySkeuomorphBevel = !applyRetroBevel && isBevelButton
     val applySurfaceTreatment = !applyRetroBevel && variant != ThemedButtonVariant.TEXT && enabled
     val frostedOutlinedSurface = if (
         applySurfaceTreatment &&
@@ -447,19 +418,20 @@ fun ThemedButton(
     } else {
         null
     }
-    val treatmentModifier = if (!applySurfaceTreatment) {
-        Modifier
-    } else {
-        when (look.surfaceTreatment) {
-            SurfaceTreatment.BEVEL ->
-                Modifier
-                    .clip(resolvedShape)
-                    .roundedTactileBevel(
-                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !isPressed,
-                        drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
-                    )
+    val treatmentModifier = when {
+        applySkeuomorphBevel ->
+            Modifier
+                .clip(resolvedShape)
+                .roundedTactileBevel(
+                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    raised = !isPressed,
+                    drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+                    enabled = enabled,
+                )
 
+        !applySurfaceTreatment -> Modifier
+
+        else -> when (look.surfaceTreatment) {
             SurfaceTreatment.GLOSS -> {
                 val glossBase = when {
                     resolvedColors.containerColor.alpha > 0f -> resolvedColors.containerColor
@@ -550,7 +522,9 @@ fun ThemedButton(
                 Modifier
             }
 
-            SurfaceTreatment.STANDARD -> Modifier
+            SurfaceTreatment.BEVEL,
+            SurfaceTreatment.STANDARD,
+            -> Modifier
         }
     }
     val retroBevelContainerColor = if (applyRetroBevel) {
@@ -2288,6 +2262,7 @@ fun ThemedChip(
                             cornerRadius = chipCornerRadius,
                             raised = selected != true && !isPressed,
                             drawRim = false,
+                            enabled = enabled,
                         )
                 }
 
@@ -3319,6 +3294,7 @@ fun ThemedTab(
                                     bottomCornerRadius = layout.navIndicatorRadius.bottomStart,
                                     raised = !selected && !isTabPressed,
                                     drawRim = true,
+                                    enabled = enabled,
                                 )
 
                         aquaGelStyle != null ->
@@ -4872,6 +4848,7 @@ fun ThemedIconButton(
                         cornerRadius = if (buttonShape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
                         raised = !(checked == true || activeContainer || isSkeuomorphPressed),
                         drawRim = containerStyle.borderColor == null,
+                        enabled = enabled,
                     )
             } else {
                 Modifier
@@ -5845,6 +5822,11 @@ fun ThemedClickableSurface(
     val inFrostedHost = LocalFrostedBackdropHost.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isPressed = if (look.usesSkeuomorphTactileBevel()) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     val (style, surfacePolicy) = resolveThemedSurfacePolicy(
         look = look,
         colorScheme = cs,
@@ -5992,6 +5974,8 @@ fun ThemedClickableSurface(
                         drawRim = resolvedSurfaceColors.border == null,
                         cornerRadii = cornerGeometry.asymmetricCornerRadii,
                         doubleBevel = look.retroControlBevel.doubleBevel,
+                        bevelRaised = !isPressed,
+                        enabled = enabled,
                     )
                 } else {
                     Modifier
