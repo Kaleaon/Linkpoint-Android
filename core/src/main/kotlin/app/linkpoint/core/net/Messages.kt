@@ -8,6 +8,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.LandStatRequestFlags
 import app.linkpoint.core.model.ParcelAccessEntry
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.PhysicalMaterial
@@ -1368,6 +1369,19 @@ object Messages {
         item: InventoryItem,
         key: Int = 0,
     ): Outgoing = updateTaskInventoryImpl(agentId, sessionId, localId, item, key)
+
+    /**
+     * Update an existing in-world prim task inventory item's metadata or next-owner permissions
+     * (`UpdateTaskInventory`, Low 286), preserving provenance and sale fields for valid CRC32.
+     */
+    fun updateTaskInventory(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        item: TaskInventoryItem,
+        nextOwnerMask: Long = item.nextOwnerMask,
+        key: Int = 0,
+    ): Outgoing = updateTaskInventoryImpl(agentId, sessionId, localId, item, nextOwnerMask, key)
 
     fun removeTaskInventory(agentId: UUID, sessionId: UUID, localId: Long, itemId: UUID): Outgoing = removeTaskInventoryImpl(agentId, sessionId, localId, itemId)
 

@@ -79,6 +79,65 @@ class WaterFogStateCache {
 }
 
 /**
+ * Pure-Kotlin dirty cache for the procedural underwater caustics uniforms
+ * (`uUnderwaterCausticsStrength`, `uUnderwaterCausticsTime`, `uUnderwaterCausticsColor`).
+ *
+ * When disabled (`strength <= 0.001f`), transitions strength to `0f` once and returns `false`
+ * on all subsequent frames so low-end / battery-saver tiers incur zero per-frame JNI calls.
+ */
+class UnderwaterCausticsStateCache {
+    var ready: Boolean = false
+        private set
+    var strength: Float = 0f
+        private set
+    var timeSeconds: Float = 0f
+        private set
+    val color = FloatArray(3)
+
+    /**
+     * Updates cached state and returns `true` when material instances need a uniform broadcast.
+     * Returns `false` when already disabled and remaining disabled, or when all uniforms are
+     * unchanged within epsilon.
+     */
+    fun updateIfChanged(
+        strength: Float,
+        timeSeconds: Float,
+        colorR: Float,
+        colorG: Float,
+        colorB: Float,
+    ): Boolean {
+        if (strength <= 0.001f) {
+            if (this.strength <= 0f) {
+                return false
+            }
+            ready = true
+            this.strength = 0f
+            this.timeSeconds = 0f
+            color[0] = 0f
+            color[1] = 0f
+            color[2] = 0f
+            return true
+        }
+        if (ready &&
+            kotlin.math.abs(this.strength - strength) < 1e-4f &&
+            kotlin.math.abs(this.timeSeconds - timeSeconds) < 1e-4f &&
+            kotlin.math.abs(color[0] - colorR) < 1e-4f &&
+            kotlin.math.abs(color[1] - colorG) < 1e-4f &&
+            kotlin.math.abs(color[2] - colorB) < 1e-4f
+        ) {
+            return false
+        }
+        ready = true
+        this.strength = strength
+        this.timeSeconds = timeSeconds
+        color[0] = colorR
+        color[1] = colorG
+        color[2] = colorB
+        return true
+    }
+}
+
+/**
  * Pure-Kotlin dirty cache for the Z-up above-water aerial perspective uniforms
  * (`uAerialFogParams`, `uAerialFogColor`, `uAerialFogInscatterColor`, `uAerialFogLightDirPower`).
  * Eye position is read directly in-shader via Filament's `getWorldCameraPosition()`,

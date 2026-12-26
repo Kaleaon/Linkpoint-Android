@@ -39,6 +39,8 @@
         <item quantity="other">%1$d 条未读</item>
     </plurals>
     <string name="alt_monitor_you_label">你</string>
+    <string name="camera_permission_recovery_ar_inspector_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在 AR 中放置并检查对象。</string>
+    <string name="camera_permission_recovery_ar_inspector_title">用于 AR 空间检查器的相机权限</string>
     <string name="camera_permission_recovery_color_eyedropper_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而使用相机吸管实时取色。</string>
     <string name="camera_permission_recovery_color_eyedropper_title">用于颜色吸管的相机权限</string>
     <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>

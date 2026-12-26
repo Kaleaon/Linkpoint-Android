@@ -254,6 +254,8 @@ class GlesWorldRenderer(
     internal val attachmentTransformScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
     internal val scratchTx = FloatArray(16)
     internal val posedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+    internal val animeshCullRadii = HashMap<Long, Float>()
+    internal val animeshCullRadiusLookup: (Long) -> Float? = { animeshCullRadii[it] }
     internal var initialPaletteScratch: FloatArray? = null
     internal var flexiFrameCounter = 0L
     internal val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
@@ -594,6 +596,8 @@ class GlesWorldRenderer(
     @Volatile override var doubleTapLandEnabled: Boolean = false
 
     @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
+
+    @Volatile override var onWorldTerrainTap: ((Vec3) -> Unit)? = null
     internal var activeTouchController: ViewportTouchController? = null
 
     @Volatile
@@ -1088,6 +1092,7 @@ class GlesWorldRenderer(
         onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
+        onWorldTerrainTapProvider = { onWorldTerrainTap },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
@@ -1606,6 +1611,11 @@ class GlesWorldRenderer(
     internal val attachmentFaceCountLookup: (SimObject) -> Int? = { obj ->
         drawn[obj.localId]?.faces?.size?.takeIf { it > 0 }
             ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
+    }
+
+    internal val attachmentIsRiggedLookup: (SimObject) -> Boolean = { obj ->
+        drawn[obj.localId]?.isRiggedAttachment == true ||
+            (obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekIsRigged(it.assetId) } == true)
     }
 
     internal val attachmentNameLookup: (SimObject) -> String? = { obj ->

@@ -329,101 +329,22 @@ class Materials(
      * Attach a background-prepared optional or tier-deferred material on the Filament main thread.
      * Returns true when a new non-null [Material] was built and bound.
      */
-    fun attachOptionalMaterial(name: String, payload: PreparedMaterialPayload): Boolean {
-        if (destroyed) return false
-        if (!RenderTierPolicy.forTier(activeDeviceTier).isMaterialEnabled(name)) return false
-        val alreadyLoaded = when (name) {
-            "beacon" -> beacon != null
-            RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky != null
-            RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays != null
-            "weather_precip" -> weatherPrecip != null
-            RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter != null
-            "avatar_silhouette" -> avatarSilhouette != null
-            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror != null
-            RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit != null
-            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> primLitBlend != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend != null
-            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract != null
-            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss != null
-            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask != null
-            else -> return false
-        }
-        if (alreadyLoaded) return false
-        val mat = MobileMaterialCompiler.buildPreparedMaterial(engine, payload) ?: return false
-        when (name) {
-            "beacon" -> beacon = mat
-            RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky = mat
-            RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays = mat
-            "weather_precip" -> weatherPrecip = mat
-            RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter = mat
-            "avatar_silhouette" -> avatarSilhouette = mat
-            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror = mat
-            RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit = mat
-            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> primLitBlend = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend = mat
-            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract = mat
-            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss = mat
-            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask = mat
-        }
-        return true
-    }
+    fun attachOptionalMaterial(name: String, payload: PreparedMaterialPayload): Boolean = attachOptionalMaterialImpl(name, payload)
 
     /**
      * Returns the ordered list of optional and tier-deferred materials enabled for [tier] that
      * have not yet been loaded on this [Materials] instance.
      */
-    fun missingMaterialsForTier(tier: DeviceTier): List<String> {
-        if (destroyed) return emptyList()
-        val loaded = buildSet {
-            if (beacon != null) add("beacon")
-            if (auroraSky != null) add(RenderTierPolicy.MATERIAL_AURORA_SKY)
-            if (godRays != null) add(RenderTierPolicy.MATERIAL_GOD_RAYS)
-            if (weatherPrecip != null) add("weather_precip")
-            if (probeGgxPrefilter != null) add(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)
-            if (avatarSilhouette != null) add("avatar_silhouette")
-            if (primMirror != null) add(RenderTierPolicy.MATERIAL_PRIM_MIRROR)
-            if (waterLit != null) add(RenderTierPolicy.MATERIAL_WATER_LIT)
-            if (primBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS)
-            if (primLitBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND)
-            if (primLitBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS)
-            if (primLitExt != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)
-            if (primLitExtMask != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)
-            if (primLitExtBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND)
-            if (primLitExtProbe != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE)
-            if (primLitExtProbeMask != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK)
-            if (primLitExtProbeBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND)
-            if (primLitRefract != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT)
-            if (avatarSkinSss != null) add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS)
-            if (avatarSkinSssMask != null) add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)
-        }
-        return RenderTierPolicy.forTier(tier).missingEnabledMaterials(
-            candidateNames = TIER_STAGEABLE_MATERIAL_NAMES,
-            loadedNames = loaded,
-        )
-    }
+    fun missingMaterialsForTier(tier: DeviceTier): List<String> = missingMaterialsForTierImpl(tier)
 
     /**
-     * Pre-compile the most common core Filament shader variants (`primLit`, `primLitMask`,
-     * `primLitBlend`, `prim`, `primMask`, `primBlend`, `terrain`, `sky`, `water`, `clouds`, and
-     * `primMirror` / two-pass blend variants when permitted by [RenderTierPolicy] and
-     * [allowTwoPassBlend]) in the background with [Material.CompilerPriorityQueue.HIGH] using
-     * each material's active variant mask so Vulkan PSOs are ready before the first draw call.
+     * Pre-compile the active-tier Phase 1 core Filament shader variants immediately on
+     * [Material.CompilerPriorityQueue.HIGH], and enqueue loaded Phase 2 secondary variants
+     * (`prim_lit_refract`, `underwater`, `god_rays`, `prim_lit_ext_probe*`) for rate-limited
+     * idle-frame compilation on [Material.CompilerPriorityQueue.LOW].
      *
-     * Returns the number of materials scheduled for background variant compilation.
+     * Returns the number of Phase 1 core materials scheduled immediately for background variant
+     * compilation.
      */
     fun warmCoreVariants(
         handler: Handler? = null,
@@ -433,34 +354,21 @@ class Materials(
         allowShadows: Boolean = true,
         allowSkinning: Boolean = true,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
+    ): Int = warmCoreVariantsImpl(handler, ssrEnabled, vsmEnabled, allowTwoPassBlend, allowShadows, allowSkinning, onVariantWarmed)
+
+    /** Whether Phase 2 secondary warmup entries are queued for idle-frame dispatch. */
+    val hasPendingSecondaryWarmups: Boolean
+        get() = !destroyed && warmupCoordinator.hasPendingPhase2Work
+
+    /**
+     * Drain up to [maxDispatches] queued Phase 2 secondary shader warmups on an idle frame once
+     * Phase 1 finishes. Returns the number of Phase 2 compiles dispatched.
+     */
+    fun drainSecondaryWarmups(
+        maxDispatches: Int = MaterialVariantWarmupCoordinator.DEFAULT_PHASE2_DISPATCHES_PER_IDLE_FRAME,
     ): Int {
         if (destroyed) return 0
-        val targetNames = selectCoreWarmupMaterialNames(
-            deviceTier = activeDeviceTier,
-            allowTwoPassBlend = allowTwoPassBlend,
-            hasPrimMirror = primMirror != null,
-            hasWaterLit = waterLit != null,
-        )
-        val effectiveSsrEnabled = ssrEnabled && !usesLowTierLitMaterials
-        var scheduled = 0
-        for (name in targetNames) {
-            val material = coreWarmupMaterialForName(name) ?: continue
-            if (
-                scheduleMaterialWarmup(
-                    name = name,
-                    material = material,
-                    ssrEnabled = effectiveSsrEnabled,
-                    vsmEnabled = vsmEnabled,
-                    allowShadows = allowShadows,
-                    allowSkinning = allowSkinning,
-                    handler = handler,
-                    onVariantWarmed = onVariantWarmed,
-                )
-            ) {
-                scheduled++
-            }
-        }
-        return scheduled
+        return warmupCoordinator.drainPhase2(maxDispatches)
     }
 
     /**
@@ -541,12 +449,30 @@ class Materials(
         TextureSampler.WrapMode.CLAMP_TO_EDGE,
     )
 
-    internal enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND, LIT_REFRACT, AVATAR_SKIN_SSS, AVATAR_SKIN_SSS_MASK, MIRROR }
+    internal enum class CacheKind {
+        UNLIT,
+        LIT,
+        LIT_MASKED,
+        LIT_BLEND,
+        LIT_REFRACT,
+        AVATAR_SKIN_SSS,
+        AVATAR_SKIN_SSS_MASK,
+        MIRROR,
+        STATIC_BATCH_LIT,
+        STATIC_BATCH_UNLIT,
+        ;
+
+        val isStaticBatch: Boolean
+            get() = this == STATIC_BATCH_LIT || this == STATIC_BATCH_UNLIT
+
+        val isLitMaterial: Boolean
+            get() = this != UNLIT && this != STATIC_BATCH_UNLIT
+    }
 
     internal data class BoundTextureSlot(
         val instance: MaterialInstance,
         val cacheKind: CacheKind,
-        val cacheKey: MaterialCacheKey,
+        val cacheKey: MaterialCacheKey?,
         val textureParam: String,
         val useFlagParam: String?,
     )
@@ -634,6 +560,7 @@ class Materials(
     // Cached environment fog state so unchanged fog skips uniform broadcasts across all blend/masked instances.
     internal val fogStateCache = WaterFogStateCache()
     internal val aerialFogStateCache = AerialFogStateCache()
+    internal val underwaterCausticsStateCache = UnderwaterCausticsStateCache()
     internal var lastLighting: Lighting = Lighting()
 
     // Cached amblit state applied automatically to newly created lit/masked instances.
@@ -826,12 +753,26 @@ class Materials(
     }
 
     /**
+     * Duplicate [template] for static hardware instancing with per-instance tinting enabled,
+     * copying all active texture sampler bindings (and any per-probe local box probe bucket
+     * membership for lit clones) and registering the clone in [Materials]'s static batch lifecycle
+     * registries in one atomic step.
+     *
+     * Callers own the returned [MaterialInstance] and must call [unregisterStaticBatchInstance]
+     * before destroying it.
+     */
+    fun duplicateStaticBatchInstance(
+        template: MaterialInstance,
+        isLit: Boolean,
+    ): MaterialInstance = duplicateStaticBatchInstanceImpl(template, isLit)
+
+    /**
      * Register a batch-owned lit [MaterialInstance] duplicated for static hardware instancing so
      * global fog, aerial fog, amblit, local probe, diffuse SH, and projector updates stay in sync.
      */
-    fun registerStaticBatchLitInstance(mi: MaterialInstance) {
+    fun registerStaticBatchLitInstance(mi: MaterialInstance, localProbeId: Long = 0L) {
         val _ = staticBatchLitInstances.add(mi)
-        applyCachedLitGlobals(mi, includeFog = true)
+        applyCachedLitGlobals(mi, includeFog = true, localProbeId = localProbeId)
     }
 
     /**
@@ -841,11 +782,20 @@ class Materials(
     fun registerStaticBatchUnlitInstance(mi: MaterialInstance) = registerStaticBatchUnlitInstanceImpl(mi)
 
     /** Unregister a batch-owned static instancing [MaterialInstance] prior to destroying it. */
-    fun unregisterStaticBatchInstance(mi: MaterialInstance) {
-        val _ = staticBatchLitInstances.remove(mi)
-        val _ = staticBatchUnlitInstances.remove(mi)
-        projectorShadowScope.onInstanceRetired(mi)
-    }
+    fun unregisterStaticBatchInstance(mi: MaterialInstance) = unregisterStaticBatchInstanceImpl(mi)
+
+    /**
+     * Broadcast tier-gated procedural underwater caustics uniforms to all active and retired
+     * lit prim, masked, blended, refractive, avatar-skin, static-batch, and mirror material
+     * instances. Skips all JNI calls when disabled (`strength <= 0.001f`) after zeroing once.
+     */
+    fun updateUnderwaterCaustics(
+        strength: Float,
+        timeSeconds: Float,
+        colorR: Float,
+        colorG: Float,
+        colorB: Float,
+    ) = updateUnderwaterCausticsImpl(strength, timeSeconds, colorR, colorG, colorB)
 
     /** Register an active particle [MaterialInstance] so [refog] and [reaerialFog] keep it in sync. */
     fun registerParticleInstance(mi: MaterialInstance) {
@@ -1739,24 +1689,71 @@ class Materials(
         /** Returns whether `water_lit` should be loaded eagerly during [Materials] construction. */
         fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
 
+        /** Returns whether an optional/tier-gated material should be loaded eagerly during [Materials] construction. */
+        fun shouldLoadOptionalMaterialAtStartup(
+            deviceTier: DeviceTier,
+            materialName: String,
+            deferOptionalMaterials: Boolean = false,
+        ): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(materialName)
+
         /**
-         * Resolve the ordered list of core shader warmup targets for [deviceTier],
-         * [allowTwoPassBlend], [hasPrimMirror], and [hasWaterLit], filtering through
-         * [RenderTierPolicy.filterWarmupMaterialNames] and resolving `*_low` bundle names on
-         * constrained devices.
+         * Resolve the ordered list of Phase 1 core shader warmup targets for [deviceTier],
+         * filtering through [RenderTierPolicy.filterWarmupMaterialNames], gating optional
+         * materials on their loaded state, and resolving `*_low` bundle names on constrained
+         * devices.
          */
         fun selectCoreWarmupMaterialNames(
             deviceTier: DeviceTier,
             allowTwoPassBlend: Boolean = true,
             hasPrimMirror: Boolean = shouldLoadPrimMirrorAtStartup(deviceTier),
             hasWaterLit: Boolean = shouldLoadWaterLitAtStartup(deviceTier),
+            hasAvatarSkinSss: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS),
+            hasAvatarSkinSssMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK),
+            hasPrimLitExt: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT),
+            hasPrimLitExtMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK),
+            hasPrimLitExtBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND),
         ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
             materialNames = MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
             allowTwoPassBlend = allowTwoPassBlend,
         ).filter { name ->
-            (name != RenderTierPolicy.MATERIAL_PRIM_MIRROR || hasPrimMirror) &&
-                (name != RenderTierPolicy.MATERIAL_WATER_LIT || hasWaterLit)
+            when (name) {
+                RenderTierPolicy.MATERIAL_PRIM_MIRROR -> hasPrimMirror
+                RenderTierPolicy.MATERIAL_WATER_LIT -> hasWaterLit
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> hasAvatarSkinSss
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> hasAvatarSkinSssMask
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> hasPrimLitExt
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> hasPrimLitExtMask
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> hasPrimLitExtBlend
+                else -> true
+            }
         }.map { resolveCoreMaterialAssetName(it, deviceTier) }
+
+        /**
+         * Resolve the ordered list of Phase 2 secondary shader warmup targets for [deviceTier],
+         * filtering through [RenderTierPolicy.filterWarmupMaterialNames] and gating each material
+         * on its loaded state.
+         */
+        fun selectSecondaryWarmupMaterialNames(
+            deviceTier: DeviceTier,
+            hasPrimLitRefract: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT),
+            hasUnderwater: Boolean = true,
+            hasGodRays: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_GOD_RAYS),
+            hasPrimLitExtProbe: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE),
+            hasPrimLitExtProbeMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK),
+            hasPrimLitExtProbeBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND),
+        ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
+            materialNames = MaterialVariantWarmupCoordinator.SECONDARY_WARMUP_MATERIAL_NAMES,
+        ).filter { name ->
+            when (name) {
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> hasPrimLitRefract
+                "underwater" -> hasUnderwater
+                RenderTierPolicy.MATERIAL_GOD_RAYS -> hasGodRays
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> hasPrimLitExtProbe
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> hasPrimLitExtProbeMask
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> hasPrimLitExtProbeBlend
+                else -> true
+            }
+        }
 
         /** Optional/tier-gated shaders that are disabled on [DeviceTier.CONSTRAINED] and unloaded on downgrade. */
         val TIER_DISABLEABLE_MATERIAL_NAMES: List<String> = listOf(

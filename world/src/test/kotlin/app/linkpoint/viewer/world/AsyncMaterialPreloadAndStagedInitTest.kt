@@ -623,6 +623,11 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "water_lit",
                 "clouds",
                 "prim_mirror",
+                "avatar_skin_sss",
+                "avatar_skin_sss_mask",
+                "prim_lit_ext",
+                "prim_lit_ext_mask",
+                "prim_lit_ext_blend",
             ),
             MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
         )
@@ -978,8 +983,8 @@ class AsyncMaterialPreloadAndStagedInitTest {
             materialsSrc.contains("fun warmCoreVariants("),
         )
         assertTrue(
-            "Materials must call Material.compile with CompilerPriorityQueue.HIGH",
-            materialsSrc.contains("material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)"),
+            "Materials must call Material.compile with the selected CompilerPriorityQueue",
+            materialsSrc.contains("material.compile(priorityQueue, mask, handler, callback)"),
         )
         assertTrue(
             "Materials.destroy must cancel pending warmup callbacks",

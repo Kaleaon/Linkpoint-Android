@@ -51,6 +51,8 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             materialVersion = matVersion,
             baseColorResolver = ::resolveBaseColorNoFetch,
             faceCountLookup = attachmentFaceCountLookup,
+            pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
+            isRiggedLookup = attachmentIsRiggedLookup,
         ).isNotEmpty()
         lastBomMaterialVersion = matVersion
         if (bomHiddenChanged) {

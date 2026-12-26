@@ -56,9 +56,25 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit
 
+    "underwater" -> underwater
+
     "clouds" -> clouds
 
+    RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays
+
     RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
 
@@ -109,12 +125,47 @@ internal fun Materials.warmOptionalVariantImpl(
         vsmEnabled = vsmEnabled,
         allowShadows = allowShadows,
         allowSkinning = allowSkinning,
+        priorityQueue = MaterialVariantWarmupCoordinator.priorityQueueFor(name),
         handler = handler,
         onVariantWarmed = onVariantWarmed,
     )
 }
 
 internal fun Materials.scheduleMaterialWarmup(
+    name: String,
+    material: Material,
+    ssrEnabled: Boolean,
+    vsmEnabled: Boolean = false,
+    allowShadows: Boolean = true,
+    allowSkinning: Boolean = true,
+    priorityQueue: Material.CompilerPriorityQueue = Material.CompilerPriorityQueue.HIGH,
+    handler: Handler?,
+    onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
+): Boolean {
+    if (destroyed) return false
+    val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(
+        name = name,
+        ssrEnabled = ssrEnabled,
+        vsmEnabled = vsmEnabled,
+        allowShadows = allowShadows,
+        allowSkinning = allowSkinning,
+    )
+    return warmupCoordinator.schedule(
+        name = name,
+        variantMask = variantMask,
+        phase = MaterialVariantWarmupCoordinator.WarmupPhase.forPriorityQueue(priorityQueue),
+        cancelAction = { runnable -> handler?.removeCallbacks(runnable) },
+        enqueueCompile = { mask, callback ->
+            material.compile(priorityQueue, mask, handler, callback)
+        },
+        onCompleted = onVariantWarmed,
+        onError = { matName, err ->
+            android.util.Log.w("LinkpointMaterials", "Skipping shader variant warmup for $matName: material unavailable", err)
+        },
+    )
+}
+
+internal fun Materials.enqueueSecondaryMaterialWarmup(
     name: String,
     material: Material,
     ssrEnabled: Boolean,
@@ -132,16 +183,16 @@ internal fun Materials.scheduleMaterialWarmup(
         allowShadows = allowShadows,
         allowSkinning = allowSkinning,
     )
-    return warmupCoordinator.schedule(
+    return warmupCoordinator.enqueuePhase2(
         name = name,
         variantMask = variantMask,
         cancelAction = { runnable -> handler?.removeCallbacks(runnable) },
         enqueueCompile = { mask, callback ->
-            material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)
+            material.compile(Material.CompilerPriorityQueue.LOW, mask, handler, callback)
         },
         onCompleted = onVariantWarmed,
         onError = { matName, err ->
-            android.util.Log.w("LinkpointMaterials", "Skipping shader variant warmup for $matName: material unavailable", err)
+            android.util.Log.w("LinkpointMaterials", "Skipping secondary shader variant warmup for $matName: material unavailable", err)
         },
     )
 }
@@ -178,7 +229,7 @@ internal fun Materials.trackTextureBinding(
     texture: Texture?,
     mi: MaterialInstance,
     cacheKind: CacheKind,
-    cacheKey: MaterialCacheKey,
+    cacheKey: MaterialCacheKey?,
     textureParam: String,
     useFlagParam: String?,
 ) {
@@ -194,10 +245,11 @@ internal fun Materials.trackTextureBinding(
 
 internal fun Materials.retireFromCache(
     kind: CacheKind,
-    key: MaterialCacheKey,
+    key: MaterialCacheKey?,
     mi: MaterialInstance,
     alreadyRemoved: Boolean = false,
 ) {
+    if (kind.isStaticBatch || key == null) return
     if (kind == CacheKind.MIRROR) {
         val mirrorKey = key as? MirrorMaterialKey ?: return
         val removed = if (alreadyRemoved) {
@@ -221,7 +273,7 @@ internal fun Materials.retireFromCache(
             CacheKind.LIT_REFRACT -> key is LitMaterialKey && litRefractInstances.removeIfSame(key, mi)
             CacheKind.AVATAR_SKIN_SSS -> key is LitMaterialKey && avatarSkinSssInstances.removeIfSame(key, mi)
             CacheKind.AVATAR_SKIN_SSS_MASK -> key is LitMaterialKey && avatarSkinSssMaskInstances.removeIfSame(key, mi)
-            CacheKind.MIRROR -> false
+            CacheKind.MIRROR, CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> false
         }
     }
     if (removed) {
@@ -270,6 +322,8 @@ internal fun Materials.retireFromCache(
             }
 
             CacheKind.MIRROR -> retiredMirrorInstances.add(mi)
+
+            CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> Unit
         }
     }
 }
@@ -543,6 +597,8 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 avatarSkinSssMaskInstances.size +
                 mirrorInstances.size +
                 retiredInstances.size +
+                staticBatchLitInstances.size +
+                staticBatchUnlitInstances.size +
                 2,
         )
         allKnownInstances.addAll(instances.values)
@@ -554,6 +610,8 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
         allKnownInstances.addAll(avatarSkinSssMaskInstances.values)
         allKnownInstances.addAll(mirrorInstances.values)
         allKnownInstances.addAll(retiredInstances)
+        allKnownInstances.addAll(staticBatchLitInstances)
+        allKnownInstances.addAll(staticBatchUnlitInstances)
         terrainInstance?.let { allKnownInstances.add(it) }
         unlitTerrainInstance?.let { allKnownInstances.add(it) }
         val _ = MaterialRetirementLogic.reclaimUnusedMaterials(
@@ -632,7 +690,7 @@ internal fun Materials.onBeforeDestroyTextureImpl(
             slot.instance.setParameter(slot.textureParam, target, sampler)
             val updatedUseFlag = TextureRebindLogic.resolveRebindUseFlag(
                 hasReplacement = validReplacement != null,
-                isLitMaterial = slot.cacheKind != CacheKind.UNLIT,
+                isLitMaterial = slot.cacheKind.isLitMaterial,
                 useFlagParam = slot.useFlagParam,
                 replacementRequiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
                 replacementIsRg8 = replacementIsRg8,
@@ -645,8 +703,10 @@ internal fun Materials.onBeforeDestroyTextureImpl(
             trackTextureBinding(validReplacement, slot.instance, slot.cacheKind, slot.cacheKey, slot.textureParam, slot.useFlagParam)
         },
         retireSlot = { slot ->
-            // Evict stale key embedding oldTexture.nativeObject to prevent ABA collisions on address reuse.
-            retireFromCache(slot.cacheKind, slot.cacheKey, slot.instance)
+            if (!slot.cacheKind.isStaticBatch) {
+                // Evict stale key embedding oldTexture.nativeObject to prevent ABA collisions on address reuse.
+                retireFromCache(slot.cacheKind, slot.cacheKey, slot.instance)
+            }
         },
     )
     if (projectorState.currentProjectorTexture === oldTexture) {
@@ -847,6 +907,9 @@ internal fun Materials.applyCachedLitGlobals(
     if (includeFog && aerialFogStateCache.ready) {
         applyAerialFogParams(mi)
     }
+    if (includeFog && underwaterCausticsStateCache.strength > 0f) {
+        applyUnderwaterCausticsParams(mi)
+    }
     if (localProbeId != 0L && localBoxProbeBuckets.hasBoundProbe(localProbeId)) {
         applyLocalBoxProbeToInstance(
             mi,
@@ -947,6 +1010,40 @@ internal fun Materials.applyAerialFogParams(mi: MaterialInstance) {
         aerialFogStateCache.lightDir[2],
         aerialFogStateCache.inscatterPower,
     )
+}
+
+internal fun Materials.updateUnderwaterCausticsImpl(
+    strength: Float,
+    timeSeconds: Float,
+    colorR: Float,
+    colorG: Float,
+    colorB: Float,
+) {
+    if (!underwaterCausticsStateCache.updateIfChanged(strength, timeSeconds, colorR, colorG, colorB)) {
+        return
+    }
+    forEachLitPrimInstance { mi -> applyUnderwaterCausticsParams(mi) }
+    for (mi in mirrorInstances.values) {
+        if (safeMaterialNativeObject(mi) != 0L) applyUnderwaterCausticsParams(mi)
+    }
+    for (mi in retiredMirrorInstances) {
+        if (safeMaterialNativeObject(mi) != 0L) applyUnderwaterCausticsParams(mi)
+    }
+}
+
+internal fun Materials.applyUnderwaterCausticsParams(mi: MaterialInstance) {
+    if (!mi.material.hasParameter("uUnderwaterCausticsStrength")) return
+    val strength = underwaterCausticsStateCache.strength
+    mi.setParameter("uUnderwaterCausticsStrength", strength)
+    if (strength > 0f) {
+        mi.setParameter("uUnderwaterCausticsTime", underwaterCausticsStateCache.timeSeconds)
+        mi.setParameter(
+            "uUnderwaterCausticsColor",
+            underwaterCausticsStateCache.color[0],
+            underwaterCausticsStateCache.color[1],
+            underwaterCausticsStateCache.color[2],
+        )
+    }
 }
 
 internal fun Materials.applyDisplacersImpl(mi: MaterialInstance, cuts: List<WaterPrimRender.DisplacerCutGeometry>) {
@@ -1401,6 +1498,7 @@ internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
             yieldAll(litRefractInstances.values)
             yieldAll(avatarSkinSssInstances.values)
             yieldAll(avatarSkinSssMaskInstances.values)
+            yieldAll(staticBatchLitInstances)
         }.asIterable(),
         retiredInstances = sequence {
             yieldAll(retiredLitInstances)
@@ -1427,7 +1525,12 @@ internal fun Materials.unbindLocalBoxProbeIfRetiringImpl(retiringTextures: Colle
     val _ = LocalBoxProbeBindingLogic.unbindRetiringProbeInstances(
         retiringTextures = retiringTextures,
         bucketCoordinator = localBoxProbeBuckets,
-        forEachRetired = { action -> forEachRetiredLitPrimInstance(action) },
+        forEachRetired = { action ->
+            forEachRetiredLitPrimInstance(action)
+            for (mi in staticBatchLitInstances) {
+                action(mi)
+            }
+        },
         fallbackCubemap = whiteCubemap,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
         capsFor = { localBoxProbeCapsFor(it.material) },

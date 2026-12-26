@@ -5,6 +5,7 @@ import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
@@ -36,8 +37,10 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
+import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import java.util.UUID
@@ -419,6 +422,14 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             tierPolicy = RenderTierPolicy.forTier(deviceTier),
             budget = currentBudget,
         )
+        SharedAvatarPoseCoordinator.populateAnimeshCullRadii(
+            animatedIds = animatedDrawnIds,
+            outRadii = animeshCullRadii,
+            lookupDrawn = { drawn[it] },
+            isRiggedAnimesh = { it.isAnimesh && it.riggedSkin != null },
+            animeshRootIdOf = { d, localId -> d.animeshRootLocalId ?: localId },
+            posedCullRadiusOf = { it.posedCullRadius },
+        )
         avatarTracker.updatePoses(
             scene = session.scene,
             dt = simDt,
@@ -429,6 +440,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             readyAttachmentsVersion = readyAttachmentsVersion,
             materialVersion = materialFetcher?.completionVersion ?: 0L,
             baseColorResolver = ::resolveBaseColorNoFetch,
+            pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
             triangleLookup = attachmentTriangleLookup,
             meshDecodeVersion = meshes.decodeCompletionVersion,
             frustumCuller = frustumCuller,
@@ -440,11 +452,13 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             nameLookup = attachmentNameLookup,
             effectiveMaxAvatarComplexity = effectiveMaxArc,
             faceCountLookup = attachmentFaceCountLookup,
+            isRiggedLookup = attachmentIsRiggedLookup,
             maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
             maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
             exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
             maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
+            animeshCullRadiusLookup = if (animeshCullRadii.isEmpty()) null else animeshCullRadiusLookup,
         )
         frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
     }
@@ -1083,6 +1097,8 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             baseColorResolver = ::resolveBaseColorNoFetch,
             faceCountLookup = attachmentFaceCountLookup,
             materialVersionChanged = materialVersionChanged,
+            pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
+            isRiggedLookup = attachmentIsRiggedLookup,
         )
     ) {
         retainedDrawCache.invalidate()
@@ -1142,6 +1158,15 @@ internal fun GlesWorldRenderer.resolveBaseColorNoFetch(o: SimObject, faceIndex: 
     matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
     val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
     return materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
+}
+
+internal fun GlesWorldRenderer.isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean {
+    if (!pbrMaterialsEnabled) return true
+    val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+    val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+    if (matOverride == null && matId == null) return true
+    val base = matId?.let { materialFetcher?.peek(it) }
+    return AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
 }
 
 internal fun GlesWorldRenderer.syncLights(eye: Vec3) {
@@ -1336,6 +1361,7 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
                 o,
                 session.scene,
                 isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                isAnimesh = drawn[o.localId]?.isAnimesh == true || session.scene.animeshRoot(o) != null,
             )?.let { it.first to it.second }
         },
         outBatches = particleBatches,
@@ -1356,6 +1382,7 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
             }
         },
         griefGuard = griefGuard,
+        wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
     )
     if (particleBatches.isNotEmpty) {
         sharedPool.pumpAsyncStreams(textureFetcher)

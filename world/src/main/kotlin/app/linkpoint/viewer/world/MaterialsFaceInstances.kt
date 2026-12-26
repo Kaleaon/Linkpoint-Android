@@ -835,7 +835,7 @@ internal fun Materials.resolveLitFaceInstance(
             localProbeId = effectiveLocalProbeId,
         )
 
-        CacheKind.UNLIT, CacheKind.MIRROR -> error("resolveLitFaceInstance called with $cacheKind")
+        CacheKind.UNLIT, CacheKind.MIRROR, CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> error("resolveLitFaceInstance called with $cacheKind")
     }
     return cache.getOrPut(key) {
         activeMaterial.createInstance().also { mi ->
@@ -1291,6 +1291,9 @@ internal fun Materials.faceMirrorImpl(
             }
             if (aerialFogStateCache.ready && mat.hasParameter("uAerialFogParams")) {
                 applyAerialFogParams(created)
+            }
+            if (underwaterCausticsStateCache.strength > 0f && mat.hasParameter("uUnderwaterCausticsStrength")) {
+                applyUnderwaterCausticsParams(created)
             }
 
             val isActive = mirrorBindingState.isActiveFor(mirrorLocalId)

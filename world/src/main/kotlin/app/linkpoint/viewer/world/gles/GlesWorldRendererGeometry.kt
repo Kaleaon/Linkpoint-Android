@@ -25,6 +25,7 @@ import app.linkpoint.viewer.world.GlesRiggedMeshCacheKey
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer.GlesDynamicGeometryStepper
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -605,6 +606,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
             if (bufs.isEmpty()) return null
             val hasGpuSkinnedFace = bufs.any { it.isRigged }
             val jointBounds = decoded.jointBounds
+            var initialPosedCullRadius = 0f
             val initialHalfExtents = computeGlesInitialPosedHalfExtents(
                 jointBounds = jointBounds,
                 skin = skin,
@@ -613,6 +615,20 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                     avatarTracker.flattenBonePalette(sk, p, initialPaletteScratch).also { initialPaletteScratch = it }
                 },
                 boundsScratch = posedBoundsScratch,
+                onPosedBoundsEvaluated = if (isAnimesh) {
+                    { cx, cy, cz, hx, hy, hz ->
+                        initialPosedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                            cx,
+                            cy,
+                            cz,
+                            hx,
+                            hy,
+                            hz,
+                        )
+                    }
+                } else {
+                    null
+                },
             )
             return GlesDrawnObject(
                 localId = o.localId,
@@ -640,6 +656,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                 geometryKind = "LLMesh",
                 localHalfExtents = initialHalfExtents,
             ).also { drawnObj ->
+                drawnObj.posedCullRadius = initialPosedCullRadius
                 if (hasGpuSkinnedFace) {
                     val _ = updateRiggedPose(drawnObj, skin, initialPose, null)
                 }

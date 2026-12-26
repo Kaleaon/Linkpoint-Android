@@ -282,7 +282,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
         if (!flushAndWait()) return 0
         for (id in toEvict) {
-            evictSingleIdLocked(
+            val _ = evictSingleIdLocked(
                 id = id,
                 onBeforeDestroyTexture = onBeforeDestroyTexture,
                 destroyTexture = destroyTexture,
@@ -325,7 +325,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
         if (!flushAndWait()) return 0
         for (id in toEvict) {
-            evictSingleIdLocked(
+            val _ = evictSingleIdLocked(
                 id = id,
                 onBeforeDestroyTexture = onBeforeDestroyTexture,
                 destroyTexture = destroyTexture,
@@ -447,6 +447,28 @@ internal class BuildStudioTextureBudgetController<T : Any>(
     }
 
     /**
+     * Evicts any resident GPU textures matching [ids], unbinding each before destruction, and
+     * clears their tracked byte counts, ordering, metadata, and attempted-ID entries.
+     *
+     * Returns the number of GPU texture entries destroyed.
+     */
+    fun evictIds(
+        ids: Iterable<UUID>,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+    ): Int {
+        var evictedCount = 0
+        for (id in ids) {
+            evictedCount += evictSingleIdLocked(
+                id = id,
+                onBeforeDestroyTexture = onBeforeDestroyTexture,
+                destroyTexture = destroyTexture,
+            )
+        }
+        return evictedCount
+    }
+
+    /**
      * Evicts all resident GPU textures, unbinding each before destruction, and clears metadata and
      * evicted entries from [attemptedTextureIds].
      */
@@ -483,8 +505,9 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         id: UUID,
         onBeforeDestroyTexture: (T) -> Unit,
         destroyTexture: (T) -> Unit,
-    ) {
-        for (tex in textureCache.remove(id)) {
+    ): Int {
+        val removed = textureCache.remove(id)
+        for (tex in removed) {
             onBeforeDestroyTexture(tex)
             destroyTexture(tex)
         }
@@ -496,6 +519,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         residentBytes = (residentBytes - removedBytes).coerceAtLeast(0L)
         val _ = textureMetadataMap.remove(id)
         val _ = attemptedIds.remove(id)
+        return removed.size
     }
 
     companion object {
