@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Réinitialiser l\'ancrage de surface et replacer le sujet</string>
     <string name="ar_inspector_action_reset_view">Réinitialiser la vue</string>
     <string name="ar_inspector_action_reset_view_cd">Réinitialiser la vue de la caméra orbitale 3D</string>
+    <string name="ar_inspector_action_retry_camera">Activer la caméra</string>
+    <string name="ar_inspector_action_retry_camera_cd">Demander l\'autorisation de la caméra pour activer le mode AR</string>
     <string name="ar_inspector_close_cd">Fermer l\'inspecteur spatial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impact au sol %4$d</string>

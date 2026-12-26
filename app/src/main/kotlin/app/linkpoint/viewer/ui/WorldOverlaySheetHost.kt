@@ -446,6 +446,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         trimEventFlow = host.buildStudioTrimEvent,
                         registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
                         unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                        hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
+                        markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                     )
                 }
                 val inspectedPin = inspectedSpatialPinId?.let { id ->

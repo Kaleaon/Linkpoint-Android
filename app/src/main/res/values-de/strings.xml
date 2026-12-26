@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Flächenanker zurücksetzen und Objekt neu platzieren</string>
     <string name="ar_inspector_action_reset_view">Ansicht zurücksetzen</string>
     <string name="ar_inspector_action_reset_view_cd">3D-Orbit-Kameraansicht zurücksetzen</string>
+    <string name="ar_inspector_action_retry_camera">Kamera aktivieren</string>
+    <string name="ar_inspector_action_retry_camera_cd">Kameraberechtigung anfordern, um den AR-Modus zu aktivieren</string>
     <string name="ar_inspector_close_cd">Raum-Inspektor schließen</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Land-Impact %4$d</string>

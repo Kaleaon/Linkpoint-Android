@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">إعادة تعيين نقطة تثبيت السطح وإعادة وضع العنصر</string>
     <string name="ar_inspector_action_reset_view">إعادة تعيين العرض</string>
     <string name="ar_inspector_action_reset_view_cd">إعادة تعيين عرض الكاميرا المدارية ثلاثية الأبعاد</string>
+    <string name="ar_inspector_action_retry_camera">تفعيل الكاميرا</string>
+    <string name="ar_inspector_action_retry_camera_cd">اطلب إذن الكاميرا لتفعيل وضع الواقع المعزز</string>
     <string name="ar_inspector_close_cd">إغلاق الفاحص المكاني</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s م</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s م · تأثير الأرض %4$d</string>

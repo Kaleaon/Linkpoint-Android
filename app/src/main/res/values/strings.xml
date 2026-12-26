@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Reset surface anchor and re-place subject</string>
     <string name="ar_inspector_action_reset_view">Reset View</string>
     <string name="ar_inspector_action_reset_view_cd">Reset 3D orbit camera view</string>
+    <string name="ar_inspector_action_retry_camera">Enable Camera</string>
+    <string name="ar_inspector_action_retry_camera_cd">Request camera permission to enable AR mode</string>
     <string name="ar_inspector_close_cd">Close Spatial Inspector</string>
     <string name="ar_inspector_dimensions_format">%1$s x %2$s x %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s x %2$s x %3$s m · Land Impact %4$d</string>

@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Сбросить привязку к поверхности и разместить объект заново</string>
     <string name="ar_inspector_action_reset_view">Сбросить вид</string>
     <string name="ar_inspector_action_reset_view_cd">Сбросить орбитальный вид 3D-камеры</string>
+    <string name="ar_inspector_action_retry_camera">Включить камеру</string>
+    <string name="ar_inspector_action_retry_camera_cd">Запросить разрешение на использование камеры для включения режима AR</string>
     <string name="ar_inspector_close_cd">Закрыть пространственный инспектор</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s м</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s м · Влияние на землю %4$d</string>
