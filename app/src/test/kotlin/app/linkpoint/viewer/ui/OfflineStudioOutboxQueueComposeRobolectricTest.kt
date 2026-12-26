@@ -27,6 +27,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals

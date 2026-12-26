@@ -708,6 +708,7 @@ internal fun FloaterWindowFrame(
                                     fallbackAccent = artDecoAccentColor,
                                     outerStrokeWidth = chrome.borderWidth,
                                     isFocused = isFocused,
+                                    surfaceBackground = if (shaded) titleBarBackground else chrome.windowSurface,
                                 )
                                 .testTag("floater_art_deco_frame_$panelId")
                         }
@@ -796,29 +797,6 @@ internal fun FloaterWindowFrame(
                             )
                         }
 
-                        DesktopHeaderStyle.GEOMETRIC_STEPPED -> Modifier.drawBehind {
-                            val stepWidth = 6.dp.toPx()
-                            val stroke = 2.dp.toPx()
-                            drawLine(
-                                color = chrome.headerAccentRuleColor,
-                                start = Offset(0f, stroke / 2f),
-                                end = Offset(stepWidth, stroke / 2f),
-                                strokeWidth = stroke,
-                            )
-                            drawLine(
-                                color = chrome.headerAccentRuleColor,
-                                start = Offset(size.width - stepWidth, stroke / 2f),
-                                end = Offset(size.width, stroke / 2f),
-                                strokeWidth = stroke,
-                            )
-                            drawLine(
-                                color = chrome.headerAccentRuleColor,
-                                start = Offset(0f, size.height - stroke / 2f),
-                                end = Offset(size.width, size.height - stroke / 2f),
-                                strokeWidth = stroke,
-                            )
-                        }
-
                         DesktopHeaderStyle.TERMINAL_BAR -> Modifier.drawBehind {
                             val stroke = 1.dp.toPx()
                             drawLine(
@@ -829,6 +807,7 @@ internal fun FloaterWindowFrame(
                             )
                         }
 
+                        DesktopHeaderStyle.GEOMETRIC_STEPPED,
                         DesktopHeaderStyle.LCARS_ELBOW,
                         DesktopHeaderStyle.FLAT,
                         DesktopHeaderStyle.STANDARD,
@@ -1243,6 +1222,7 @@ internal fun FloaterWindowFrame(
                             modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
                             fallbackAccent = artDecoAccentColor,
                             isFocused = isFocused,
+                            surfaceBackground = chrome.windowSurface,
                         )
                     } else if (chrome.headerStyle != DesktopHeaderStyle.FLAT &&
                         chrome.headerStyle != DesktopHeaderStyle.RULE &&
