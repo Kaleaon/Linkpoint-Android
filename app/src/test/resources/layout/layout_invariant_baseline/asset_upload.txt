@@ -1,0 +1,3 @@
+asset_upload|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_map' <-> text='Get Fee Quote First'
+asset_upload|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_people' <-> text='Get Fee Quote First'
+asset_upload|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_world' <-> text='Get Fee Quote First'
