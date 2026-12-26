@@ -2485,16 +2485,17 @@
         <item quantity="many">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</item>
         <item quantity="other">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">Скрыть активные ограничения</string>
-    <string name="settings_rlva_inspect_active_restrictions">Просмотреть активные ограничения (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">Скрыть Центр безопасности RLVa</string>
     <string name="settings_rlva_mode_allow_all">Разрешить всем</string>
     <string name="settings_rlva_mode_allow_all_desc">Внимание: проверка владельца отключена — любой объект поблизости может отправлять RLVa @команды.</string>
     <string name="settings_rlva_mode_owner_only">Только владелец</string>
     <string name="settings_rlva_mode_owner_only_desc">Только объекты, принадлежащие вашему аватару, могут выполнять RLVa @команды.</string>
     <string name="settings_rlva_mode_trusted_owners">Доверенные владельцы</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Разрешает RLVa @команды от ваших объектов и доверенных владельцев по UUID ниже.</string>
+    <string name="settings_rlva_open_safety_hub">Открыть Центр безопасности RLVa (активно: %1$d)</string>
     <string name="settings_rlva_owner_verification_title">Проверка владельца команд</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Удалить доверенного владельца %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">Политика доверия: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Добавить</string>
     <string name="settings_rlva_trusted_owner_empty">Доверенные владельцы ещё не добавлены. Вставьте UUID аватара выше, чтобы разрешить его объекты.</string>
     <string name="settings_rlva_trusted_owner_invalid">Введите корректный ненулевой UUID (напр., a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

@@ -2427,16 +2427,17 @@
         <item quantity="many">Ativo (%1$d restrições) — objetos que você usa podem enviar @comandos</item>
         <item quantity="other">Ativo (%1$d restrições) — objetos que você usa podem enviar @comandos</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">Ocultar restrições ativas</string>
-    <string name="settings_rlva_inspect_active_restrictions">Inspecionar restrições ativas (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">Ocultar Central de segurança RLVa</string>
     <string name="settings_rlva_mode_allow_all">Permita a todos.</string>
     <string name="settings_rlva_mode_allow_all_desc">Aviso: verificação do proprietário desabilitada - qualquer objeto no alcance pode emitir RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only">Apenas o Dono</string>
     <string name="settings_rlva_mode_owner_only_desc">Só objetos de propriedade do seu avatar podem executar comandos RLVa @.</string>
     <string name="settings_rlva_mode_trusted_owners">Proprietários confiáveis.</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Permite que RLVa @comandos de seus próprios objetos e de UUIDs do proprietário de confiança listados abaixo.</string>
+    <string name="settings_rlva_open_safety_hub">Abrir Central de segurança RLVa (%1$d ativos)</string>
     <string name="settings_rlva_owner_verification_title">Verificação do proprietário do comando.</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remova o proprietário confiável %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">Política de confiança: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Adicionar</string>
     <string name="settings_rlva_trusted_owner_empty">Não há donos de confiança adicionados ainda, cola um avatar UUID acima para permitir seus objetos.</string>
     <string name="settings_rlva_trusted_owner_invalid">Digite um válido não-zero UUID (por exemplo, a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

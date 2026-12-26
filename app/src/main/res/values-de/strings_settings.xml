@@ -2369,16 +2369,17 @@
         <item quantity="one">Aktiv (%1$d Einschränkung) — getragene Objekte können @Befehle senden</item>
         <item quantity="other">Aktiv (%1$d Einschränkungen) — getragene Objekte können @Befehle senden</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">Aktive Einschränkungen ausblenden</string>
-    <string name="settings_rlva_inspect_active_restrictions">Aktive Einschränkungen prüfen (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">RLVa-Sicherheitszentrale ausblenden</string>
     <string name="settings_rlva_mode_allow_all">Lassen Sie alle</string>
     <string name="settings_rlva_mode_allow_all_desc">Warnung: Besitzer-Check deaktiviert – jedes Objekt in Reichweite kann RLVa @Befehle ausgeben.</string>
     <string name="settings_rlva_mode_owner_only">Nur Eigentümer</string>
     <string name="settings_rlva_mode_owner_only_desc">Nur Objekte, die Ihrem Avatar gehören, können RLVa @Befehle ausführen.</string>
     <string name="settings_rlva_mode_trusted_owners">Vertrauenswürdige Eigentümer</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Ermöglicht RLVa @Befehle von Ihren eigenen Objekten und von den unten aufgeführten UUIDs des vertrauenswürdigen Besitzers.</string>
+    <string name="settings_rlva_open_safety_hub">RLVa-Sicherheitszentrale öffnen (%1$d aktiv)</string>
     <string name="settings_rlva_owner_verification_title">Verifizierung des Befehlseigners</string>
     <string name="settings_rlva_remove_trusted_owner_cd">vertrauenswürdigen Besitzer %1$s entfernen</string>
+    <string name="settings_rlva_trust_policy_summary">Vertrauensrichtlinie: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Additiv</string>
     <string name="settings_rlva_trusted_owner_empty">Fügen Sie einen Avatar UUID oben ein, um ihre Objekte zuzulassen.</string>
     <string name="settings_rlva_trusted_owner_invalid">Geben Sie eine gültige UUID-Nullzahl an (z. B. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

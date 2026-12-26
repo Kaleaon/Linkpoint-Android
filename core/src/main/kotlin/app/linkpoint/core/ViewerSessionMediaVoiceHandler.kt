@@ -659,6 +659,14 @@ internal class ViewerSessionMediaVoiceHandler(
         }
     }
 
+    fun releaseRlvaObject(objectId: UUID) {
+        with(session) {
+            rlva.releaseObject(objectId)
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
+        }
+    }
+
     fun clearRlvaRestrictions() {
         with(session) {
             rlva.clearAll()

@@ -2427,16 +2427,17 @@
         <item quantity="many">Actif (%1$d restrictions) — les objets portés peuvent envoyer des @commandes</item>
         <item quantity="other">Actif (%1$d restrictions) — les objets portés peuvent envoyer des @commandes</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">Masquer les restrictions actives</string>
-    <string name="settings_rlva_inspect_active_restrictions">Inspecter les restrictions actives (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">Masquer le Centre de sécurité RLVa</string>
     <string name="settings_rlva_mode_allow_all">Permettre tout</string>
     <string name="settings_rlva_mode_allow_all_desc">Avertissement: le propriétaire vérifie désactivé — n\'importe quel objet dans la plage peut émettre RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only">Propriétaire seulement</string>
     <string name="settings_rlva_mode_owner_only_desc">Seuls les objets appartenant à votre avatar peuvent exécuter RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">Propriétaires fiables</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Permet RLVa @commands à partir de vos propres objets et des UUIDs de propriétaire de confiance énumérés ci-dessous.</string>
+    <string name="settings_rlva_open_safety_hub">Ouvrir le Centre de sécurité RLVa (%1$d actifs)</string>
     <string name="settings_rlva_owner_verification_title">Vérification du propriétaire du commandement</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Supprimer le propriétaire de confiance %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">Règle de confiance : %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Ajouter</string>
     <string name="settings_rlva_trusted_owner_empty">Aucun propriétaire de confiance n\'a encore été ajouté. Collez un avatar UUID ci-dessus pour autoriser leurs objets.</string>
     <string name="settings_rlva_trusted_owner_invalid">Entrez un UUID non nul valide (p. ex. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
