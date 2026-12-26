@@ -2790,13 +2790,14 @@ class TextureFetcher(
     }
 
     private suspend fun fetchFromHttpWithRetry(id: UUID, url: String, isPreload: Boolean): ByteArray {
+        val missTracker = TextureHttpMissTracker(telemetry::recordMiss)
         var lastError: Throwable? = null
         for (attempt in 0 until MAX_HTTP_ATTEMPTS) {
             try {
                 val r = withContext(Dispatchers.IO) {
                     if (isPreload) {
                         preloadHttpGate.withPermit {
-                            httpGate.withPermit {
+                            missTracker.withPermit(httpGate) {
                                 telemetry.beginHttpRequest()
                                 val httpStartNs = System.nanoTime()
                                 try {
@@ -2817,7 +2818,7 @@ class TextureFetcher(
                             }
                         }
                     } else {
-                        httpGate.withPermit {
+                        missTracker.withPermit(httpGate) {
                             telemetry.beginHttpRequest()
                             val httpStartNs = System.nanoTime()
                             try {
@@ -2903,7 +2904,6 @@ class TextureFetcher(
                     ?: throw NoCapabilityException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
-                telemetry.recordMiss()
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 if (diskCache != null && diskCache.enabled) {
