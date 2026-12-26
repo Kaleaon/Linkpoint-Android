@@ -181,9 +181,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: import-build-sync
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":app:assembleDebug :app:assembleRelease -Plinkpoint.debugAbis=x86_64 -Plinkpoint.ccachePath"
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           include-import-build-scripts: 'true'
 
@@ -213,7 +216,6 @@ jobs:
             :app:assembleDebug \
             :app:assembleRelease \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -279,6 +281,7 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 

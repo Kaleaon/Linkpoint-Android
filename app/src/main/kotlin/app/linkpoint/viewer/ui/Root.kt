@@ -1567,7 +1567,12 @@ internal fun Main(
                 .onPreviewKeyEvent(handleShellPreviewKeyEvent)
                 .onKeyEvent(handleShellBubbleKeyEvent),
         ) {
-            val navLayout = NavigationLayoutProjection.DEFAULT
+            val compactGroupsSlot by host.compactGroupsSlot.collectAsStateWithLifecycle()
+            val navLayout = remember(compactGroupsSlot) {
+                NavigationLayoutProjection(
+                    compactItems = NavDestination.resolveCompactItems(NavDestination.fromRouteName(compactGroupsSlot)),
+                )
+            }
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
@@ -1804,6 +1809,7 @@ internal fun Main(
                             onLogout = host::logout,
                             selectedDestination = destination,
                             onSelectDestination = handleSelectDestination,
+                            compactItems = navLayout.compactItems,
                             onOpenSettings = {
                                 if (destination == NavDestination.WORLD) {
                                     openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
@@ -2470,6 +2476,10 @@ internal fun RootDestinationBody(
 
             NavDestination.RADAR -> {
                 RadarScreen(host)
+            }
+
+            NavDestination.GROUPS -> {
+                GroupsScreen(host)
             }
 
             NavDestination.MAP -> {
@@ -4973,20 +4983,7 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
     return itemHeight < minTwoRowHeight
 }
 
-internal fun lcarsCodeFor(destination: NavDestination): String = when (destination) {
-    NavDestination.CHAT -> "01-CHT"
-    NavDestination.FRIENDS -> "02-FRN"
-    NavDestination.RADAR -> "03-RDR"
-    NavDestination.MAP -> "04-MAP"
-    NavDestination.WORLD -> "05-WRL"
-    NavDestination.INVENTORY -> "06-INV"
-    NavDestination.OUTFITS -> "07-OTF"
-    NavDestination.OBJECTS -> "08-OBJ"
-    NavDestination.PARCEL -> "09-PRC"
-    NavDestination.TRANSACTIONS -> "10-L$"
-    NavDestination.MUTE_LIST -> "11-MUT"
-    NavDestination.MORE -> "12-SYS"
-}
+internal fun lcarsCodeFor(destination: NavDestination): String = LCARS_DESTINATION_CODES.getValue(destination)
 
 /**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
@@ -5016,12 +5013,26 @@ private fun LcarsSplitFrameShell(
         val containerWidth = if (maxWidth != Dp.Infinity && maxWidth > 0.dp) maxWidth else fallbackWindowWidth
         val containerHeight = if (maxHeight != Dp.Infinity && maxHeight > 0.dp) maxHeight else fallbackWindowHeight
         val lcarsViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: containerWidth
+        val frameHorizontalPadding = if (isWorldMode) {
+            lcars.worldHeaderHorizontalPadding
+        } else {
+            lcars.headerHorizontalPadding
+        }
         val spineWidth = rememberAdaptiveRailWidth(
             resolvePackRailBaseWidthForViewport(
                 packGeometry = packGeometry,
                 viewportWidthDp = lcarsViewportWidth,
                 preferSlimWorldRail = isWorldMode,
             ),
+            maxWidth = if (isWorldMode) {
+                resolveLcarsWorldMaxRailWidth(
+                    lcarsViewportWidth = lcarsViewportWidth,
+                    railGap = panelGap,
+                    frameHorizontalPadding = frameHorizontalPadding,
+                )
+            } else {
+                SHELL_ADAPTIVE_RAIL_MAX_WIDTH
+            },
         )
         val navShape = look.navIndicatorShape
         val spacingUnit = layout.spacingUnit
@@ -5030,19 +5041,27 @@ private fun LcarsSplitFrameShell(
         val compactPolicy = rememberShellCompactHeightPolicy(state)
         val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
-        val frameHorizontalPadding = if (isWorldMode) {
-            lcars.worldHeaderHorizontalPadding
-        } else {
-            lcars.headerHorizontalPadding
-        }
-        val worldTopBarHeight = packGeometry.toolbarHeightDp.dp + if (compactPolicy.isCompactHeight) {
-            0.dp
-        } else {
-            panelGap / 2
-        }
-        val worldBottomBarHeight = maxOf(
-            dockBarHeight,
-            SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + (LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING * 2),
+        val effectiveFontScale = currentEffectiveFontScale()
+        val titleSmallLineHeightSp = MaterialTheme.typography.titleSmall.lineHeight
+            .takeIf { it.isSp }
+            ?.value
+            ?: LCARS_WORLD_TOP_BAR_DEFAULT_LINE_HEIGHT_SP
+        val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
+            .takeIf { it.isSp }
+            ?.value
+            ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
+        val worldTopBarHeight = resolveLcarsWorldTopBarHeight(
+            toolbarHeight = packGeometry.toolbarHeightDp.dp,
+            panelGap = panelGap,
+            isCompactHeight = compactPolicy.isCompactHeight,
+            effectiveFontScale = effectiveFontScale,
+            titleSmallLineHeightSp = titleSmallLineHeightSp,
+        )
+        val worldBottomBarHeight = resolveLcarsWorldBottomBarHeight(
+            dockBarHeight = dockBarHeight,
+            tabVerticalPadding = LocalLinkpointDensity.current.microSpacing,
+            effectiveFontScale = effectiveFontScale,
+            labelSmallLineHeightSp = labelSmallLineHeightSp,
         )
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -5389,7 +5408,10 @@ private fun LcarsSplitFrameShell(
                     }
 
                     // Split-frame body on wide screens; full-width viewport on compact phones
-                    val railHostedSubViewKey: String? = if (compactPolicy.useStartRail) {
+                    val railHostedSubViewKey: String? = if (
+                        compactPolicy.useStartRail &&
+                        state.selectedDestination in state.navLayout.wideItems
+                    ) {
                         val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
                         val activeWorldToolName by host.activeWorldToolName.collectAsStateWithLifecycle()
                         val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
@@ -6635,6 +6657,21 @@ private fun RuleAndRailShell(
                         alternate = cs.onSurface,
                         minRatio = ColorContrast.WCAG_AA_TEXT,
                     )
+                    val ruleRailTabLabelStyle = MaterialTheme.typography.labelSmall
+                    val ruleRailTabHorizontalPadding = 2.dp
+                    val ruleRailAvailableWidthDp =
+                        state.viewportWidthDp?.takeIf { it > 0.dp }
+                            ?: LocalCompactNavBarAvailableWidth.current
+                            ?: rememberCompactNavBarAvailableWidthDp()
+                    val ruleRailNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                        items = state.navLayout.compactItems,
+                        labelStyle = ruleRailTabLabelStyle,
+                        casing = ShellTabLabelCasing.UPPERCASE,
+                        barHorizontalPadding = barHorizontalPadding,
+                        interTabSpacing = 0.dp,
+                        tabHorizontalPadding = ruleRailTabHorizontalPadding,
+                        availableWidthDp = ruleRailAvailableWidthDp,
+                    )
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -6645,6 +6682,9 @@ private fun RuleAndRailShell(
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                        forceScroll = ruleRailNeedsOverflowScroll,
+                        availableWidthDp = ruleRailAvailableWidthDp,
+                        overflowFadeColor = cs.surfaceContainerLow,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val badgeCount = state.badgeCount(dest)
@@ -6671,7 +6711,7 @@ private fun RuleAndRailShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = LocalLinkpointDensity.current.microSpacing,
-                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else ruleRailTabHorizontalPadding,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -6685,7 +6725,7 @@ private fun RuleAndRailShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = ruleRailTabLabelStyle,
                                     color = if (active) activeCompactTabContentColor else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,
@@ -8307,6 +8347,8 @@ internal fun resolveSubViewKey(
     NavDestination.FRIENDS -> null
 
     NavDestination.RADAR -> ScreenSubViewRegistry.SCREEN_RADAR
+
+    NavDestination.GROUPS -> ScreenSubViewRegistry.SCREEN_GROUPS
 
     NavDestination.MAP -> ScreenSubViewRegistry.SCREEN_MAP
 

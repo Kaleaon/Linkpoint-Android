@@ -218,6 +218,32 @@ object SkinContractsVerifier {
                 errors += "upstream linkpoint-design checkout directory does not exist: ${upstreamDesignRepoDir.path}"
                 return null
             }
+            val ancestorProcess =
+                try {
+                    ProcessBuilder(
+                        "git",
+                        "-C",
+                        upstreamDesignRepoDir.absolutePath,
+                        "merge-base",
+                        "--is-ancestor",
+                        sourceCommit,
+                        "HEAD",
+                    ).redirectErrorStream(true)
+                        .start()
+                } catch (e: Exception) {
+                    errors += "failed to verify git ancestry in upstream linkpoint-design checkout '${upstreamDesignRepoDir.path}': ${e.message}"
+                    return null
+                }
+            val ancestorOutput = ancestorProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val ancestorExit = ancestorProcess.waitFor()
+            if (ancestorExit != 0) {
+                errors +=
+                    "upstream linkpoint-design commit '$sourceCommit' is not reachable from HEAD in " +
+                    "'${upstreamDesignRepoDir.path}' (git merge-base --is-ancestor exit $ancestorExit" +
+                    "${if (ancestorOutput.isNotBlank()) ": ${ancestorOutput.trim()}" else ""}). " +
+                    "Ensure sourceCommit is merged into linkpoint-design main before syncing Android."
+                return null
+            }
             val process =
                 try {
                     ProcessBuilder(

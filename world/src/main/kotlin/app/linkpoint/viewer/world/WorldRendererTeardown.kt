@@ -1,0 +1,280 @@
+package app.linkpoint.viewer.world
+
+import com.google.android.filament.EntityManager
+
+internal fun WorldRenderer.destroyWorldRenderer() {
+    if (destroyed) return
+    destroyed = true
+    cubemapCapture.onLifecycleStoppedOrDestroyed()
+    clearFirstFrameCallback()
+    firstFrameGate.markDestroyed()
+    trimDispatcher.cancel()
+    cancelPendingMaterialWarmups()
+    val recorder = videoRecorder
+    videoRecorder = null
+    attachedSurface?.holder?.removeCallback(this)
+    attachedSurface = null
+    detachExternalDisplay()
+    viewportPicker.shutdown()
+    bgPrepWorker.shutdown()
+    geometryWorker.shutdown()
+    clearReadyFlexGeometry()
+    cachedHeightmapSnapshot = null
+    cachedHeightmapSnapshotVersion = -1
+    pickingSupport.clearSculptFaceCache()
+    stop()
+    frameMetricsBridge.destroy()
+    pssSampler.destroy()
+    performanceHintController.close()
+    val _ = destroyFilamentRendererBounded(
+        timeoutNanos = WorldRenderer.DESTROY_FLUSH_TIMEOUT_NS,
+        flushAndWait = { ns -> engine.flushAndWait(ns) },
+        hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
+        onInitialFlushTimeout = { waitedNanos ->
+            android.util.Log.w(
+                "WorldRenderer",
+                "Filament engine.flushAndWait($waitedNanos ns) timed out during renderer destroy",
+            )
+        },
+        onPostSwapChainFlushTimeout = { waitedNanos ->
+            android.util.Log.w(
+                "WorldRenderer",
+                "Filament engine.flushAndWait($waitedNanos ns) timed out during renderer swapchain destroy",
+            )
+        },
+        destroySceneResources = {
+            if (recorder?.destroy() == false) {
+                return@destroyFilamentRendererBounded false
+            }
+            for (d in drawn.values) destroyDrawn(d)
+            drawn.clear()
+            ownedDrawnGeometryTracker.clear()
+            preparedStaticCandidateCache.clear()
+            staticInstancePool.destroyAll()
+            readyAttachmentsVersion++
+            animatedDrawnIds.clear()
+            flexDrawnIds.clear()
+            texAnimDrawnIds.clear()
+            cpuSkinRequiredIds.clear()
+            hasPendingStreams = false
+            lastMaterialCompletionVersion = -1L
+            lastLegacyMaterialCompletionVersion = -1L
+            if (beaconEntity != 0) {
+                if (beaconAddedToScene) scene.remove(beaconEntity)
+                engine.destroyEntity(beaconEntity)
+                EntityManager.get().destroy(beaconEntity)
+                beaconEntity = 0
+            }
+            destroyCategoryBeaconResources()
+            physicsOverlayRenderer.destroy(engine, scene)
+            beaconFace?.destroy(engine)
+            beaconFace = null
+            if (beaconUsesCustomFilamat) {
+                beaconMaterial?.let { engine.destroyMaterialInstance(it) }
+            }
+            beaconMaterial = null
+            beaconUsesCustomFilamat = false
+            clearParcelOverlayRenderables()
+            for (avId in avatarSilhouetteOverlays.keys.toList()) destroyAvatarSilhouetteOverlay(avId)
+            for (avId in loadingAvatarSilhouetteMaterials.keys.toList()) destroyLoadingAvatarSilhouetteMaterial(avId)
+            avatarRevealCoordinator.clear()
+            pendingRiggedAttachmentOwners.clear()
+            avatarRenderer.clear()
+            ownerTransformCache.clear()
+            hudRenderer.destroy()
+            for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
+            lightFader.reset()
+            lightSyncGate.invalidate()
+            clearLightSyncScratch()
+            primCache.destroyAll { it.destroy(engine) }
+            foliageCache.destroyAll { it.destroy(engine) }
+            meshCache.destroyAll { it.destroy(engine) }
+            riggedMeshCache.destroyAll { it.destroy(engine) }
+            sharedAvatarMorphTargetBufferCache.destroyAll { engine.destroyMorphTargetBuffer(it) }
+            riggedCompactedActiveJoints.clear()
+            riggedCompactedJointBounds.clear()
+            sculptCache.destroyAll { it.destroy(engine) }
+            destroyParticleBatches(touchTextures = false)
+            particleStepCoordinator.clear()
+            particleStepBatches.clear()
+            predictivePreloadCoordinator.clearWarmQueue()
+            if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
+                sharedPool.textureStreamer.onTexturePooled = null
+            }
+            gpuTextures.onBeforeDestroyTexture = null
+            // Destroy all renderers and MaterialInstances BEFORE gpuTextures.destroy() so Filament
+            // never observes a live MaterialInstance referencing a destroyed Texture.
+            bindWaterRefractionMap(null)
+            bindParticleSceneDepthMap(null)
+            terrain.destroy()
+            environmentRenderer.destroy()
+            weatherRenderer.destroy()
+            scene.skybox = null
+            studioSkybox?.let { engine.destroySkybox(it) }
+            studioSkybox = null
+            view.colorGrading = null
+            appliedColorGrading?.let { engine.destroyColorGrading(it) }
+            appliedColorGrading = null
+            appliedColorGradingKey = null
+            lastColorGradingInputChangeNanos = null
+            lookCompareDelegate.destroy(engine)
+            engine.destroyColorGrading(neutralFallbackColorGrading)
+            waterPrimRenderer.destroy()
+            waterPrimSyncCache.clear()
+            refractionPass.destroy()
+            sceneDepthPass.destroy()
+            refractionPassLeft?.destroy()
+            refractionPassLeft = null
+            refractionPassRight?.destroy()
+            refractionPassRight = null
+            ibl.destroy(engine, scene)
+            activeLocalProbeTexture = null
+            activeLocalProbeSh = null
+            materials.unbindLocalBoxProbeToWhiteCubemap()
+            localProbeCapturePass.destroy()
+            reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
+            cubemapGgxPrefilterPass.destroy()
+            val arLayerFlushed = arCoreSceneLayer?.destroy() ?: true
+            arCoreSceneLayer = null
+            arCoreEglBridge?.release()
+            arCoreEglBridge = null
+            arCoreSessionActive = false
+            arCoreConsecutiveTransferErrors = 0
+            arCoreCustomProjection = null
+            arCoreLightingOverrideActive = false
+            if (!arLayerFlushed) {
+                return@destroyFilamentRendererBounded false
+            }
+            studioLightEntity?.let { entity ->
+                scene.remove(entity)
+                lm.destroy(entity)
+                engine.destroyEntity(entity)
+                EntityManager.get().destroy(entity)
+            }
+            studioLightEntity = null
+            _studioLightThermalCapActive.value = false
+            scene.remove(sunEntity)
+            engine.destroyEntity(sunEntity)
+            EntityManager.get().destroy(sunEntity)
+            materials.destroy()
+            if (legacyBumpCacheLazy.isInitialized()) {
+                legacyBumpCache.destroy()
+            }
+            if (splitSpecularGpuCacheLazy.isInitialized()) {
+                splitSpecularGpuCache.onBeforeDestroyTexture = null
+                splitSpecularGpuCache.destroy()
+            }
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                splitTransmissionThicknessGpuCache.onBeforeDestroyTexture = null
+                splitTransmissionThicknessGpuCache.destroy()
+            }
+            planarMirrorPass.destroy()
+            waterPlanarReflectionPass.destroy()
+            projectorShadowPass.destroy()
+            projectorGoboAtlasPass.destroy()
+            gpuTextures.destroy()
+            pendingHdrCapture.getAndSet(null)?.let { req ->
+                req.cancelled.set(true)
+                req.finish(null)
+            }
+            inFlightHdrResources.drainAndReleaseAll { res ->
+                res.release(engine, textureDestroyer)
+            }
+            true
+        },
+        abandonResourcesCpuOnly = {
+            val _ = recorder?.destroy(abandonSwapChain = true)
+            abandonStalledEngineOnDestroy()
+        },
+        flushAllTextures = { textureDestroyer.flushAll() },
+        destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
+        abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
+        releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
+        destroyEngineAndCoreHandles = {
+            view.scene = null
+            view.camera = null
+            view.renderTarget = null
+            engine.destroyView(view)
+            engine.destroyScene(scene)
+            engine.destroyRenderer(renderer)
+            engine.destroyCameraComponent(cameraEntity)
+            EntityManager.get().destroy(cameraEntity)
+            engine.destroy()
+        },
+        onAbandonStalledBackend = { stage ->
+            teardownAbandoned = true
+            inFlightHdrResources.abandonAll()
+            android.util.Log.e(
+                "WorldRenderer",
+                "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
+            )
+        },
+    )
+}
+
+/**
+ * Emergency CPU-only teardown used when `engine.flushAndWait` timed out at the start of
+ * [WorldRenderer.destroy] because Filament's backend thread is wedged: clears Kotlin
+ * caches/listeners and stops worker threads without enqueuing native `Engine.destroy*`
+ * calls onto a stalled Filament command buffer.
+ */
+internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
+    teardownAbandoned = true
+    drawn.clear()
+    ownedDrawnGeometryTracker.clear()
+    preparedStaticCandidateCache.clear()
+    readyAttachmentsVersion++
+    animatedDrawnIds.clear()
+    flexDrawnIds.clear()
+    texAnimDrawnIds.clear()
+    cpuSkinRequiredIds.clear()
+    hasPendingStreams = false
+    lastMaterialCompletionVersion = -1L
+    lastLegacyMaterialCompletionVersion = -1L
+    beaconEntity = 0
+    beaconFace = null
+    beaconMaterial = null
+    beaconUsesCustomFilamat = false
+    avatarSilhouetteOverlays.clear()
+    loadingAvatarSilhouetteMaterials.clear()
+    avatarRevealCoordinator.clear()
+    pendingRiggedAttachmentOwners.clear()
+    avatarRenderer.clear()
+    ownerTransformCache.clear()
+    lightEntities.clear()
+    lightFader.reset()
+    lightSyncGate.invalidate()
+    clearLightSyncScratch()
+    particleBatches.clear()
+    particleStepCoordinator.clear()
+    particleStepBatches.clear()
+    predictivePreloadCoordinator.clearWarmQueue()
+    if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
+        sharedPool.textureStreamer.onTexturePooled = null
+    }
+    gpuTextures.onBeforeDestroyTexture = null
+    studioSkybox = null
+    appliedColorGrading = null
+    appliedColorGradingKey = null
+    lastColorGradingInputChangeNanos = null
+    waterPrimSyncCache.clear()
+    refractionPassLeft = null
+    refractionPassRight = null
+    activeLocalProbeTexture = null
+    activeLocalProbeSh = null
+    reflections.shutdownWorkerOnly()
+    studioLightEntity = null
+    _studioLightThermalCapActive.value = false
+    pendingHdrCapture.getAndSet(null)?.let { req ->
+        req.cancelled.set(true)
+        req.finish(null)
+    }
+    inFlightHdrResources.abandonAll()
+    arCoreSceneLayer = null
+    arCoreEglBridge?.release()
+    arCoreEglBridge = null
+    arCoreSessionActive = false
+    arCoreConsecutiveTransferErrors = 0
+    arCoreCustomProjection = null
+    arCoreLightingOverrideActive = false
+}
