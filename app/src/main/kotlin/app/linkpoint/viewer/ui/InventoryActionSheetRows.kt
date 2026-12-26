@@ -295,6 +295,8 @@ internal fun InventoryActionFolderCreateRows(
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit,
     onNewGesture: (UUID) -> Unit = {},
+    canCreateMaterial: Boolean = false,
+    onNewMaterial: (UUID) -> Unit = {},
     onNewClothes: (UUID) -> Unit,
     onNewBodyParts: (UUID) -> Unit,
     onNewSettings: (UUID) -> Unit = {},
@@ -323,6 +325,16 @@ internal fun InventoryActionFolderCreateRows(
             .audioClickable(role = Role.Button) { onNewGesture(folderId) }
             .testTag("inventory_sheet_new_gesture"),
     )
+    if (canCreateMaterial) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_create_new_material)) },
+            leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onNewMaterial(folderId) }
+                .testTag("inventory_sheet_new_material"),
+        )
+    }
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },

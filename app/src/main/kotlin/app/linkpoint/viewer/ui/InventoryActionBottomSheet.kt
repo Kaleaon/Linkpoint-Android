@@ -71,9 +71,11 @@ internal fun InventoryActionBottomSheet(
     onEditNotecard: (InventoryItem) -> Unit,
     onOpenScript: (InventoryItem) -> Unit = {},
     onEditGesture: (InventoryItem) -> Unit = {},
+    onOpenMaterial: (InventoryItem) -> Unit = {},
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit = {},
     onNewGesture: (UUID) -> Unit = {},
+    onNewMaterial: (UUID) -> Unit = {},
     onNewClothes: (UUID) -> Unit = {},
     onNewBodyParts: (UUID) -> Unit = {},
     onNewSettings: (UUID) -> Unit = {},
@@ -145,6 +147,10 @@ internal fun InventoryActionBottomSheet(
     val isOutfitSwapBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy)
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val sessionCapabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val hasUpdateMaterialCap = remember(sessionCapabilities) {
+        InventoryActionLogic.hasUpdateMaterialCapability(sessionCapabilities)
+    }
     val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canOpenInventory()
     }
@@ -243,6 +249,8 @@ internal fun InventoryActionBottomSheet(
             -> LinkpointIcons.Avatar.Outfit
 
             InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
+
+            InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
 
             else -> LinkpointIcons.Inventory.Object
         }
@@ -351,6 +359,8 @@ internal fun InventoryActionBottomSheet(
                             onNewNotecard = onNewNotecard,
                             onNewScript = onNewScript,
                             onNewGesture = onNewGesture,
+                            canCreateMaterial = hasUpdateMaterialCap,
+                            onNewMaterial = onNewMaterial,
                             onNewClothes = onNewClothes,
                             onNewBodyParts = onNewBodyParts,
                             onNewSettings = onNewSettings,
@@ -437,6 +447,36 @@ internal fun InventoryActionBottomSheet(
                             )
                         }
 
+                        InventoryActionLogic.ASSET_MATERIAL -> {
+                            val isReadOnlyMaterial = !caps.canUseItemActions ||
+                                !hasUpdateMaterialCap ||
+                                !InventoryActionLogic.canEditInventoryItem(inv, item)
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        stringResource(
+                                            if (isReadOnlyMaterial) {
+                                                R.string.inventory_sheet_view_material
+                                            } else {
+                                                R.string.inventory_sheet_edit_material
+                                            },
+                                        ),
+                                    )
+                                },
+                                leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .audioClickable(role = Role.Button) { onOpenMaterial(item) }
+                                    .testTag(
+                                        if (isReadOnlyMaterial) {
+                                            "inventory_sheet_view_material"
+                                        } else {
+                                            "inventory_sheet_edit_material"
+                                        },
+                                    ),
+                            )
+                        }
+
                         InventoryActionLogic.ASSET_OBJECT,
                         InventoryActionLogic.ASSET_MESH,
                         -> {
@@ -496,9 +536,25 @@ internal fun InventoryActionBottomSheet(
                                             .testTag("inventory_sheet_restore_to_last_position"),
                                     )
                                 }
+                                val addBlockReason = remember(
+                                    item,
+                                    rlvaEnabled,
+                                    rlvaRestrictions,
+                                    wornAttachmentIds,
+                                    sceneStructuralRevision,
+                                ) {
+                                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                                        item = item,
+                                        attachmentPt = 0,
+                                        add = true,
+                                    )?.formatLocalized(sheetCtx)
+                                }
+                                val canAddAttachment = canMutateOutfit && addBlockReason == null
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
+                                    supportingContent = {
+                                        Text(addBlockReason ?: stringResource(R.string.social_info_add_stack_desc))
+                                    },
                                     leadingContent = {
                                         Icon(
                                             LinkpointIcons.Layout.Layers,
@@ -508,8 +564,8 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
+                                        .themedEnabledState(canAddAttachment)
+                                        .audioClickable(enabled = canAddAttachment, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
@@ -519,14 +575,30 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_add_attachment"),
                                 )
+                                val wearBlockReason = remember(
+                                    item,
+                                    rlvaEnabled,
+                                    rlvaRestrictions,
+                                    wornAttachmentIds,
+                                    sceneStructuralRevision,
+                                ) {
+                                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                                        item = item,
+                                        attachmentPt = 0,
+                                        add = false,
+                                    )?.formatLocalized(sheetCtx)
+                                }
+                                val canWearAttachment = canMutateOutfit && wearBlockReason == null
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
+                                    supportingContent = {
+                                        Text(wearBlockReason ?: stringResource(R.string.social_info_wear_replace_desc))
+                                    },
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
+                                        .themedEnabledState(canWearAttachment)
+                                        .audioClickable(enabled = canWearAttachment, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
@@ -536,14 +608,23 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_wear_attachment"),
                                 )
+                                // Attach-to stays enabled for a worn item even
+                                // when RLVa detach is locked: same-point
+                                // re-attach is allowed by the gate, and the
+                                // picker gates each destination individually.
+                                val canAttachTo = canMutateOutfit
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(R.string.social_info_choose_attachment_point_mode),
+                                        )
+                                    },
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onOpenAttachmentPicker(item) }
+                                        .themedEnabledState(canAttachTo)
+                                        .audioClickable(enabled = canAttachTo, role = Role.Button) { onOpenAttachmentPicker(item) }
                                         .testTag("inventory_sheet_attach_slot"),
                                 )
                             }

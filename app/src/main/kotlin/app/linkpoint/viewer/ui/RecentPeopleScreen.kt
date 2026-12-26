@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -89,13 +87,13 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -143,13 +141,22 @@ internal object RecentPeopleFilterSortLogic {
             if (!matchesSource) return@filter false
             if (needle.isEmpty()) return@filter true
             val baseName = resolveRawName(person, knownNames)
-            val resolvedAlias = ContactSets.resolve(
+            val resolved = ContactSets.resolve(
                 state = contactSetState,
                 residentId = person.id,
                 isBlocked = person.id in mutedIds,
-            ).displayName(baseName)
+            )
+            val resolvedAlias = resolved.displayName(baseName)
             resolvedAlias.lowercase(locale).contains(needle) ||
-                (baseName?.lowercase(locale)?.contains(needle) == true)
+                (baseName?.lowercase(locale)?.contains(needle) == true) ||
+                (person.lastRegionName?.lowercase(locale)?.contains(needle) == true) ||
+                (person.lastParcelName?.lowercase(locale)?.contains(needle) == true) ||
+                (resolved.privateNote?.lowercase(locale)?.contains(needle) == true) ||
+                (resolved.altGroup?.label?.lowercase(locale)?.contains(needle) == true) ||
+                resolved.linkedAlts.any { altId ->
+                    val altLabel = resolveIdentityResidentLabel(altId, contactSetState, knownNames)
+                    altLabel.lowercase(locale).contains(needle)
+                }
         }
         return when (sort) {
             RecentPeopleSort.MOST_RECENT -> filtered.sortedWith(
@@ -294,12 +301,17 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
 
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
+    val inSplitCockpitPane = LocalInSplitCockpitPane.current
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .testTag("recent_people_screen"),
     ) {
-        val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+        val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(
+            containerWidthDp = maxWidth,
+            splitSelection = splitSelection,
+            inSplitCockpitPane = inSplitCockpitPane,
+        )
         val cs = MaterialTheme.colorScheme
 
         val listContent: @Composable (Modifier) -> Unit = { listMod ->
@@ -362,17 +374,23 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
                             val isFriend = person.id in friendIds
                             val isBlocked = person.id in mutedIds
-                            val displayName = ContactSets.resolve(
+                            val resolvedSet = ContactSets.resolve(
                                 state = contactSetState,
                                 residentId = person.id,
                                 isBlocked = isBlocked,
-                            ).displayName(rawName)
+                            )
+                            val displayName = resolvedSet.displayName(rawName)
                             val sourceText = stringResource(RecentPeopleFilterSortLogic.sourceLabelRes(person.source))
                             val relativeText = formatRecentRelativeTime(person.lastSeenAtMs, nowMs)
+                            val encounterSubtitle = formatEncounterContextSubtitle(person)
                             RecentPersonRow(
                                 person = person,
                                 displayName = displayName,
                                 subtitle = "$sourceText · $relativeText",
+                                encounterSubtitle = encounterSubtitle,
+                                resolvedSet = resolvedSet,
+                                contactSetState = contactSetState,
+                                knownNames = knownNames,
                                 isFriend = isFriend,
                                 isBlocked = isBlocked,
                                 isSelected = selectedPersonId == person.id,
@@ -598,6 +616,10 @@ private fun RecentPersonRow(
     person: RecentPerson,
     displayName: String,
     subtitle: String,
+    encounterSubtitle: String?,
+    resolvedSet: app.linkpoint.core.tools.ResolvedContactSetInfo,
+    contactSetState: ContactSetState,
+    knownNames: Map<UUID, String>,
     isFriend: Boolean,
     isBlocked: Boolean,
     isSelected: Boolean,
@@ -670,22 +692,15 @@ private fun RecentPersonRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(badgeShape)
-                    .background(avatarBg)
-                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = avatarBorder), shape = badgeShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = RecentPeopleFilterSortLogic.initialsFor(displayName),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = avatarTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            ThemedInitialsBadge(
+                text = RecentPeopleFilterSortLogic.initialsFor(displayName),
+                baseSize = 40.dp,
+                containerColor = avatarBg,
+                contentColor = avatarTextColor,
+                shape = badgeShape,
+                textStyle = MaterialTheme.typography.titleSmall,
+                border = LocalLinkpointLook.current.borderStroke(color = avatarBorder),
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -725,6 +740,30 @@ private fun RecentPersonRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (encounterSubtitle != null) {
+                    Text(
+                        text = encounterSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTagForPersonId("recent_person_encounter", person.id),
+                    )
+                }
+                if (resolvedSet.hasLinkedAlts) {
+                    LinkedAltBadge(
+                        residentId = person.id,
+                        resolved = resolvedSet,
+                        contactSetState = contactSetState,
+                        knownNames = knownNames,
+                    )
+                }
+                if (resolvedSet.hasPrivateNote) {
+                    PrivateNotePreview(
+                        residentId = person.id,
+                        note = resolvedSet.privateNote,
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ThemedIconButton(
@@ -959,6 +998,33 @@ private fun RecentPersonDetailPanel(
                     modifier = Modifier.testTagForPersonId("recent_detail_report_abuse", person.id),
                 )
             }
+            val encounterSummary = formatEncounterContextSubtitle(person)
+            if (encounterSummary != null) {
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTagForPersonId("recent_detail_encounter", person.id),
+                ) {
+                    Text(
+                        text = encounterSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            if (person.id != host.session.selfId) {
+                ResidentIdentityLinksAndNotesSection(
+                    host = host,
+                    residentId = person.id,
+                    residentDisplayName = displayName,
+                    onOpenAltProfile = { altId, altName ->
+                        onClose()
+                        onOpenProfile(altId, altName)
+                    },
+                )
+            }
         }
     }
 }
@@ -1025,31 +1091,23 @@ internal fun PeopleSearchResultRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(look.badgeShape)
-                        .background(cs.primaryContainer)
-                        .testTagForPersonId("grid_search_people_avatar", person.agentId),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (monogram.isNotEmpty()) {
-                        Text(
-                            text = monogram,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
+                ThemedInitialsBadge(
+                    text = monogram,
+                    baseSize = 40.dp,
+                    containerColor = cs.primaryContainer,
+                    contentColor = cs.onPrimaryContainer,
+                    modifier = Modifier.testTagForPersonId("grid_search_people_avatar", person.agentId),
+                    shape = look.badgeShape,
+                    textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    fallbackContent = {
                         Icon(
                             imageVector = LinkpointIcons.Avatar.ResidentRound,
                             contentDescription = null,
                             tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(20.dp),
                         )
-                    }
-                }
+                    },
+                )
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = person.fullName,

@@ -2036,6 +2036,7 @@ internal fun ViewportColorLoupeDialog(
                                 },
                             )
                             .pointerInput(snapshotBitmap) {
+                                // ui-audio-quiet: eyedropper loupe pixel color sample updates preview continuously
                                 detectTapGestures { offset ->
                                     updateSampleFromOffset(offset)
                                 }

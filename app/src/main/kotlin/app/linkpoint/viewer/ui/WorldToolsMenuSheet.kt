@@ -381,6 +381,13 @@ internal fun WorldToolsMenuSheetContent(
                     onClick = onTogglePictureInPicture,
                     modifier = Modifier.testTag("world_pip_chip"),
                 ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_tools_terrain_sculpt),
+                    icon = LinkpointIcons.World.BuildTools,
+                    selected = activeTool == ActiveWorldTool.TERRAIN_SCULPT,
+                    onClick = { onSelectTool(ActiveWorldTool.TERRAIN_SCULPT) },
+                    modifier = Modifier.testTag("world_terrain_sculpt_chip"),
+                ),
             )
             val avatarAppearanceChips = listOf(
                 WorldToolChipSpec(

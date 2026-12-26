@@ -1579,7 +1579,7 @@ internal class ViewerSessionInventoryRlvaHandler(
 
                 if (targetPointId != null) {
                     if (resolvedPointId != targetPointId) return
-                } else if (resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+                } else if (WornAttachmentTracker.classifyPointId(resolvedPointId) != AttachmentSlotKind.BODY) {
                     return
                 }
 

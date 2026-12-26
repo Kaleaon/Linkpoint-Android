@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
@@ -1916,6 +1917,300 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertEquals(390f, restoredSpacer.top.value, 1f)
         assertEquals(410f, restoredSpacer.bottom.value, 1f)
         assertEquals(0, primaryDisposals)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHost_collapsedTabletopAndPortraitStackedKeepToggleBarAboveFloatingDockAndReopen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        val flatPosture = WindowPostureState(kind = DevicePostureKind.FLAT)
+        val floatingDockHeightDp = 92.dp
+        var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
+        var posture by mutableStateOf(tabletopPosture)
+        var sidePaneVisible by mutableStateOf(false)
+        var observedPrimaryBottomInset: Dp? = null
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, posture),
+                LocalShellOverlayInsets provides PaddingValues(bottom = floatingDockHeightDp),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.fillMaxSize()) {
+                        NonWorldSplitHost(
+                            host = app.host,
+                            destination = NavDestination.MORE,
+                            splitMode = splitMode,
+                            posture = posture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = 800f,
+                            paneMode = PersistentSidePaneMode.BOTH,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = {},
+                            sidePaneVisible = sidePaneVisible,
+                            onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                        ) {
+                            observedPrimaryBottomInset = LocalShellOverlayInsets.current.calculateBottomPadding()
+                            Box(Modifier.fillMaxSize().testTag("collapsed_dock_primary"))
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        // Collapsed TABLETOP: toggle bar sits completely above the 92dp floating dock and has >= 48dp height.
+        val tabletopToggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertIsDisplayed()
+        assertTrue(
+            "Expected TABLETOP toggle bar height >= 48dp, got ${tabletopToggleBounds.height}",
+            tabletopToggleBounds.height >= 48.dp,
+        )
+        assertTrue(
+            "Expected TABLETOP toggle bar bottom (${tabletopToggleBounds.bottom}) <= ${800.dp - floatingDockHeightDp}",
+            tabletopToggleBounds.bottom <= 800.dp - floatingDockHeightDp + 1.dp,
+        )
+        assertEquals(0.dp, observedPrimaryBottomInset)
+
+        // Clicking the toggle bar re-expands the secondary pane in TABLETOP.
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+        assertTrue(sidePaneVisible)
+        val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
+
+        // Switch to collapsed PORTRAIT_STACKED and verify toggle bar also clears the 92dp floating dock.
+        sidePaneVisible = false
+        splitMode = SplitCockpitMode.PORTRAIT_STACKED
+        posture = flatPosture
+        pumpFrames()
+
+        val portraitToggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertIsDisplayed()
+        assertTrue(
+            "Expected PORTRAIT_STACKED toggle bar height >= 48dp, got ${portraitToggleBounds.height}",
+            portraitToggleBounds.height >= 48.dp,
+        )
+        assertTrue(
+            "Expected PORTRAIT_STACKED toggle bar bottom (${portraitToggleBounds.bottom}) <= ${800.dp - floatingDockHeightDp}",
+            portraitToggleBounds.bottom <= 800.dp - floatingDockHeightDp + 1.dp,
+        )
+        assertEquals(0.dp, observedPrimaryBottomInset)
+
+        // Clicking re-expands the secondary pane in PORTRAIT_STACKED.
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+        assertTrue(sidePaneVisible)
+        val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h900dp-land")
+    fun foldableTwoPaneScaffold_scopesOverlayInsetsForTabletopTopPaneAndBookLeadingPaneDock() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 800, bottom = 410),
+            isSeparating = true,
+        )
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 390, top = 0, right = 410, bottom = 800),
+            isSeparating = true,
+        )
+        var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
+        var posture by mutableStateOf(tabletopPosture)
+        var leadingPaneBottomDock by mutableStateOf(true)
+        var primaryBottomInset: Dp? = null
+        var secondaryBottomInset: Dp? = null
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalWindowLayoutClass provides classifyWindowLayout(800f, 800f, posture),
+                LocalShellOverlayInsets provides PaddingValues(start = 12.dp, top = 20.dp, end = 8.dp, bottom = 92.dp),
+                LocalShellLeadingPaneBottomDock provides leadingPaneBottomDock,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 800f,
+                        containerHeightPx = 800f,
+                        primaryContent = { paneModifier ->
+                            primaryBottomInset = LocalShellOverlayInsets.current.calculateBottomPadding()
+                            Box(paneModifier.testTag("scoped_primary_pane"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            secondaryBottomInset = LocalShellOverlayInsets.current.calculateBottomPadding()
+                            Box(paneModifier.testTag("scoped_secondary_pane"))
+                        },
+                    )
+                }
+            }
+        }
+        pumpFrames()
+
+        // TABLETOP: top primary pane receives 0.dp bottom inset, lower secondary pane receives 92.dp.
+        assertEquals(0.dp, primaryBottomInset)
+        assertEquals(92.dp, secondaryBottomInset)
+
+        // BOOK with leading-pane bottom dock ON: leading primary keeps 92.dp, trailing secondary gets 0.dp.
+        splitMode = SplitCockpitMode.BOOK
+        posture = bookPosture
+        leadingPaneBottomDock = true
+        pumpFrames()
+        assertEquals(92.dp, primaryBottomInset)
+        assertEquals(0.dp, secondaryBottomInset)
+
+        // BOOK with leading-pane bottom dock OFF: both panes receive 92.dp.
+        leadingPaneBottomDock = false
+        pumpFrames()
+        assertEquals(92.dp, primaryBottomInset)
+        assertEquals(92.dp, secondaryBottomInset)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHost_lowerTabletopPaneClearsFloatingDockWithoutDoublePaddingAcrossRadarMapAndDetail() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        val floatingDockHeightDp = 92.dp
+        val maxContentBottomDp = 800.dp - floatingDockHeightDp
+        var destination by mutableStateOf(NavDestination.MORE)
+        var paneMode by mutableStateOf(PersistentSidePaneMode.BOTH)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+                LocalShellOverlayInsets provides PaddingValues(bottom = floatingDockHeightDp),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.fillMaxSize()) {
+                        NonWorldSplitHost(
+                            host = app.host,
+                            destination = destination,
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = 800f,
+                            paneMode = paneMode,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = { paneMode = it },
+                            hasExplicitPaneMode = true,
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("tabletop_lower_clearance_primary"))
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        // PersistentRadarMapPane in BOTH mode: clears 92dp dock without double-padding.
+        val bothRadarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected BOTH mode radar section bottom (${bothRadarBounds.bottom}) <= $maxContentBottomDp",
+            bothRadarBounds.bottom <= maxContentBottomDp + 1.dp,
+        )
+        assertTrue(
+            "Expected BOTH mode radar section not double-padded (bottom=${bothRadarBounds.bottom})",
+            bothRadarBounds.bottom >= maxContentBottomDp - 40.dp,
+        )
+
+        // PersistentRadarMapPane in RADAR mode: clears 92dp dock without double-padding.
+        paneMode = PersistentSidePaneMode.RADAR
+        pumpFrames()
+        val radarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
+        assertEquals(maxContentBottomDp.value, radarBounds.bottom.value, 1.5f)
+
+        // PersistentRadarMapPane in MAP mode: clears 92dp dock without double-padding.
+        paneMode = PersistentSidePaneMode.MAP
+        pumpFrames()
+        val mapBounds = composeRule.onNodeWithTag("persistent_pane_map_section").getUnclippedBoundsInRoot()
+        assertEquals(maxContentBottomDp.value, mapBounds.bottom.value, 1.5f)
+
+        // NonWorldDetailSidePane (CHAT with ChatDetailInspector): clears 92dp dock without double-padding.
+        destination = NavDestination.CHAT
+        pumpFrames()
+        val detailPaneBounds = composeRule.onNodeWithTag("non_world_detail_pane").getUnclippedBoundsInRoot()
+        val replyInputBounds = composeRule.onNodeWithTag("detail_chat_reply_input").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected detail pane bottom (${detailPaneBounds.bottom}) <= $maxContentBottomDp",
+            detailPaneBounds.bottom <= maxContentBottomDp + 1.dp,
+        )
+        assertTrue(
+            "Expected chat reply input bottom (${replyInputBounds.bottom}) <= $maxContentBottomDp",
+            replyInputBounds.bottom <= maxContentBottomDp + 1.dp,
+        )
+        assertTrue(
+            "Expected chat reply input not double-padded (bottom=${replyInputBounds.bottom})",
+            replyInputBounds.bottom >= maxContentBottomDp - 48.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopPersistentRadarMapPaneHorizontalBothEnablesVerticalScrollOnShortMapSection() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tabletop_scroll_primary"))
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val radarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
+        val mapNode = composeRule.onNodeWithTag("persistent_pane_map_section")
+        val mapBounds = mapNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected horizontal BOTH layout in tabletop lower pane (radarRight=${radarBounds.right}, mapLeft=${mapBounds.left})",
+            mapBounds.left >= radarBounds.right - 2.dp,
+        )
+        assertTrue(
+            "Expected short tabletop horizontal BOTH map section (< 360dp) to enable verticalScroll",
+            SemanticsProperties.VerticalScrollAxisRange in mapNode.fetchSemanticsNode().config,
+        )
     }
 
     @Test

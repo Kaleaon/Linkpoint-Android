@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.CheckCircle
@@ -645,7 +645,7 @@ private fun QuickRoutineCard(
         color = containerColor,
         border = LocalLinkpointLook.current.borderStroke(borderColor),
         modifier = modifier
-            .width(136.dp)
+            .widthIn(min = 136.dp, max = 240.dp)
             .defaultMinSize(minHeight = 48.dp)
             .testTag("quick_routine_card_${routine.id}"),
     ) {

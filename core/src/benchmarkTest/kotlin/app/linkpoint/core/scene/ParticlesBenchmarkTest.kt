@@ -226,7 +226,7 @@ class ParticlesBenchmarkTest {
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
 
-        fun measureExpiryNanos(maxLive: Int, iterations: Int): Long {
+        fun measureExpiryNanos(maxLive: Int, iterations: Int): LongArray {
             val params = ParticleParams(
                 partFlags = 0L,
                 pattern = ParticleParams.PATTERN_EXPLODE,
@@ -253,7 +253,7 @@ class ParticlesBenchmarkTest {
                 endScaleY = 0.5f,
             )
             val emitter = ParticleEmitter(params = params, seed = 7L, maxLive = maxLive)
-            var totalNs = 0L
+            val samples = LongArray(iterations)
             for (iter in 0 until iterations) {
                 // Fill to maxLive with a single burst (age becomes 0.1f <= 0.15f).
                 emitter.step(0.1f, origin, rot)
@@ -262,18 +262,34 @@ class ParticlesBenchmarkTest {
                 val t0 = System.nanoTime()
                 emitter.step(0.06f, origin, rot)
                 blackhole.consume(emitter.count)
-                totalNs += System.nanoTime() - t0
+                samples[iter] = System.nanoTime() - t0
                 assertEquals(0, emitter.count)
             }
-            return totalNs
+            return samples
         }
 
-        // Warmup JIT
-        val _ = measureExpiryNanos(maxLive = 100, iterations = 200)
-        val _ = measureExpiryNanos(maxLive = 400, iterations = 200)
+        // Warmup JIT thoroughly so C2 compiles the expiry loop before timed sampling.
+        val _ = measureExpiryNanos(maxLive = 100, iterations = 1_000)
+        val _ = measureExpiryNanos(maxLive = 400, iterations = 1_000)
 
-        val ns100 = measureExpiryNanos(maxLive = 100, iterations = 1_000)
-        val ns400 = measureExpiryNanos(maxLive = 400, iterations = 1_000)
+        val samples100 = measureExpiryNanos(maxLive = 100, iterations = 1_000)
+        val samples400 = measureExpiryNanos(maxLive = 400, iterations = 1_000)
+        val ns100 = samples100.sum()
+        val ns400 = samples400.sum()
+        BenchmarkReporter.recordNanos(
+            suite = "ParticlesBenchmarkTest",
+            metric = "burst_expiry_max_live_100",
+            samplesNanos = samples100,
+            unit = "us",
+            scaleDivisor = 1_000.0,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ParticlesBenchmarkTest",
+            metric = "burst_expiry_max_live_400",
+            samplesNanos = samples400,
+            unit = "us",
+            scaleDivisor = 1_000.0,
+        )
         // Linear O(L) scaling expects ~4x ratio; quadratic O(L^2) would be ~16x. Allow generous
         // headroom for JIT noise while still catching quadratic regressions.
         val ratio = ns400.toDouble() / ns100.coerceAtLeast(1L).toDouble()
@@ -296,7 +312,7 @@ class ParticlesBenchmarkTest {
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
 
-        for (budget in budgets) {
+        fun runBudget(budget: Int, recordMetrics: Boolean) {
             val emitterCount = 8
             val perEmitterLive = (budget / emitterCount).coerceAtLeast(1)
             val origins = Array(emitterCount) { idx -> Vec3(idx * 2f, 5f, 10f) }
@@ -359,13 +375,17 @@ class ParticlesBenchmarkTest {
             }
 
             val measurementPasses = 3
+            val framesPerPass = 30
             val passAllocBytes = LongArray(measurementPasses) { -1L }
+            val frameSamplesNs = LongArray(measurementPasses * framesPerPass)
             var packed = 0
             for (pass in 0 until measurementPasses) {
                 val allocBefore = allocBean?.currentThreadAllocatedBytes ?: -1L
-                repeat(30) {
+                for (frame in 0 until framesPerPass) {
+                    val t0 = System.nanoTime()
                     packed = runSteadyFrame()
                     blackhole.consume(packed)
+                    frameSamplesNs[pass * framesPerPass + frame] = System.nanoTime() - t0
                 }
                 val allocAfter = allocBean?.currentThreadAllocatedBytes ?: -1L
                 if (allocBefore >= 0L && allocAfter >= 0L) {
@@ -373,18 +393,44 @@ class ParticlesBenchmarkTest {
                 }
             }
 
+            if (!recordMetrics) return
+
+            BenchmarkReporter.recordNanos(
+                suite = "ParticlesBenchmarkTest",
+                metric = "steady_state_frame_latency_budget_$budget",
+                samplesNanos = frameSamplesNs,
+                unit = "us/frame",
+                scaleDivisor = 1_000.0,
+            )
+
             assertEquals("Expected full steady-state budget=$budget", budget, packed)
             if (allocBean != null) {
                 val measuredPasses = passAllocBytes.filter { it >= 0L }
                 if (measuredPasses.isNotEmpty()) {
+                    val minAllocBytes = measuredPasses.min()
+                    BenchmarkReporter.recordValue(
+                        suite = "ParticlesBenchmarkTest",
+                        metric = "steady_state_alloc_bytes_budget_$budget",
+                        unit = "bytes",
+                        value = minAllocBytes.toDouble(),
+                        sampleCount = measuredPasses.size,
+                    )
                     assertEquals(
                         "Expected zero heap allocations during steady-state particle step & pack at budget=$budget " +
                             "(passAllocBytes=${passAllocBytes.contentToString()})",
                         0L,
-                        measuredPasses.min(),
+                        minAllocBytes,
                     )
                 }
             }
+        }
+
+        // Prime JIT compilation for runSteadyFrame before timing the first budget tier.
+        repeat(2) {
+            runBudget(budget = budgets.first(), recordMetrics = false)
+        }
+        for (budget in budgets) {
+            runBudget(budget = budget, recordMetrics = true)
         }
         val flushedBlackhole = blackhole.flush()
         assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)

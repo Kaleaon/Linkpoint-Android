@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +45,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -71,6 +72,7 @@ import java.util.UUID
 fun GroupsScreen(
     host: ViewerHost,
     showSubViewFilterBar: Boolean = false,
+    initialSelectedGroupId: UUID? = null,
 ) {
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val activeSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
@@ -126,9 +128,30 @@ fun GroupsScreen(
             attachmentStates = digestAttachmentStates,
         )
     }
-    var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var selectedGroup by remember(initialSelectedGroupId) {
+        mutableStateOf(
+            initialSelectedGroupId?.let { id -> groups.firstOrNull { it.id == id } },
+        )
+    }
+    // The remember above captures groups at first composition: a pre-load
+    // initial id with an empty list would leave the selection null forever.
+    // Seed once when the group arrives; any user-driven assignment marks
+    // the seed consumed so it never overrides a choice or re-seeds on back.
+    var initialSeedConsumed by remember(initialSelectedGroupId) { mutableStateOf(false) }
+    LaunchedEffect(initialSelectedGroupId, groups) {
+        if (!initialSeedConsumed && selectedGroup == null) {
+            initialSelectedGroupId?.let { id -> groups.firstOrNull { it.id == id } }
+                ?.let {
+                    selectedGroup = it
+                    initialSeedConsumed = true
+                }
+        }
+    }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
-    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
+    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) {
+        selectedGroup = it
+        initialSeedConsumed = true
+    }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     val modals = remember { GroupsModalState() }
@@ -169,10 +192,12 @@ fun GroupsScreen(
 
     Column(Modifier.fillMaxSize()) {
         if (showSubViewFilterBar) {
-            PeopleSubScreenFilterStrip(
-                host = host,
-                screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
-            )
+            ResponsiveReadingChromeContainer {
+                PeopleSubScreenFilterStrip(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (activeSubView == "notices") {
@@ -239,6 +264,7 @@ fun GroupsScreen(
                         runGroupInlineSessionAction = ::runGroupInlineSessionAction,
                         onSelectRolesGroupId = { rolesGroupId = it },
                         onBackToGroups = {
+                            initialSeedConsumed = true
                             selectedGroup = null
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
                         },
@@ -274,7 +300,10 @@ fun GroupsScreen(
                         ctx = ctx,
                         modals = modals,
                         initialTab = initialGroupTab,
-                        onBack = { selectedGroup = null },
+                        onBack = {
+                            initialSeedConsumed = true
+                            selectedGroup = null
+                        },
                     )
                 } else {
                     GroupsListAndNoticesView(
@@ -292,7 +321,10 @@ fun GroupsScreen(
                         onGroupSearchQueryChange = { groupSearchQuery = it },
                         groupSortMode = groupSortMode,
                         onGroupSortModeChange = { groupSortMode = it },
-                        onSelectGroup = { selectedGroup = it },
+                        onSelectGroup = {
+                            initialSeedConsumed = true
+                            selectedGroup = it
+                        },
                         onOpenGroupRoles = { group ->
                             rolesGroupId = group.id
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
@@ -301,6 +333,7 @@ fun GroupsScreen(
                         digestUnreadCount = mergedDigestNotices.count { !it.isRead },
                         digestAttachmentCount = mergedDigestNotices.count { it.hasAttachment },
                         onOpenNoticesDigest = {
+                            initialSeedConsumed = true
                             selectedGroup = null
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "notices")
                         },
@@ -321,7 +354,10 @@ fun GroupsScreen(
                     disconnectedMsg = disconnectedMsg,
                     uiScope = uiScope,
                     modals = modals,
-                    onClearSelectedGroup = { selectedGroup = null },
+                    onClearSelectedGroup = {
+                        initialSeedConsumed = true
+                        selectedGroup = null
+                    },
                 )
             }
         }
@@ -506,19 +542,14 @@ internal fun GroupMemberCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(cs.secondaryContainer, LocalLinkpointLook.current.badgeShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSecondaryContainer,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
+            ThemedInitialsBadge(
+                text = initials,
+                baseSize = 40.dp,
+                containerColor = cs.secondaryContainer,
+                contentColor = cs.onSecondaryContainer,
+                shape = LocalLinkpointLook.current.badgeShape,
+                textStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+            )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Text(
                     text = displayName,

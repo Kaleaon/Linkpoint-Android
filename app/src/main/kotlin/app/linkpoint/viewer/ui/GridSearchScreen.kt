@@ -1993,170 +1993,190 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
 
     // Place Inspector Sheet (resolved via ParcelInfoRequest -> ParcelInfoReply)
     selectedPlace?.let { info ->
-        val regionText = info.simName.ifBlank {
-            stringResource(
-                R.string.commerce_grid_search_region_coords,
-                LocaleFormatters.formatInteger(info.gridX),
-                LocaleFormatters.formatInteger(info.gridY),
-            )
-        }
-        val coordsText = LocaleFormatters.isolateLtr(
-            "(${LocaleFormatters.formatInteger(info.localX.toInt())}, " +
-                "${LocaleFormatters.formatInteger(info.localY.toInt())}, " +
-                "${LocaleFormatters.formatInteger(info.localZ.toInt())})",
-        )
-        val trafficText = stringResource(
-            R.string.commerce_grid_search_traffic,
-            LocaleFormatters.formatInteger(info.dwell.roundToInt()),
-        )
-        ThemedDialog(
-            title = info.name.ifBlank { parcelFallbackLabel },
-            subtitle = listOf(
-                "${LocaleFormatters.isolateBidi(regionText)} $coordsText",
-                info.maturityLabel,
-                trafficText,
-            ).joinToString(" · "),
-            onDismissRequest = { selectedPlace = null },
-            maxWidth = 520.dp,
-            scrollableBody = false,
-            modifier = Modifier.testTag("grid_search_place_dialog"),
-        ) {
-            val density = LocalLinkpointLook.current.densityTokens
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Text(
-                    text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+        GridSearchPlaceDetailDialog(
+            info = info,
+            parcelFallbackLabel = parcelFallbackLabel,
+            isConnected = isConnected,
+            onOpenOwnerProfile = {
+                val ownerId = info.ownerId
+                val ownerName = host.session.knownName(ownerId)
+                    ?: ctx.getString(R.string.notif_fallback_resident)
+                selectedPlace = null
+                host.openProfile(ownerId, ownerName)
+            },
+            onShowOnMap = {
+                val sim = info.simName
+                val dest = SlurlDestination(
+                    region = sim,
+                    x = info.localX.toInt(),
+                    y = info.localY.toInt(),
+                    z = info.localZ.toInt(),
                 )
-                val areaMeta = if (info.actualArea > 0) {
-                    stringResource(
-                        R.string.commerce_grid_search_meta_area,
-                        LocaleFormatters.formatInteger(info.actualArea),
-                    )
-                } else {
-                    null
-                }
-                val saleMeta = if (info.salePrice > 0) {
-                    stringResource(
-                        R.string.commerce_grid_search_meta_for_sale,
-                        LocaleFormatters.formatLinden(info.salePrice, template = "L$%s"),
-                    )
-                } else {
-                    null
-                }
-                val auctionMeta = if (info.auctionId > 0) {
-                    stringResource(
-                        R.string.commerce_grid_search_meta_auction,
-                        LocaleFormatters.formatInteger(info.auctionId),
-                    )
-                } else {
-                    null
-                }
-                val meta = listOfNotNull(areaMeta, saleMeta, auctionMeta)
-                if (meta.isNotEmpty()) {
-                    Text(
-                        text = meta.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (info.ownerId != Messages.NULL_UUID) {
-                    ThemedButton(
-                        onClick = {
-                            val ownerId = info.ownerId
-                            val ownerName = host.session.knownName(ownerId)
-                                ?: ctx.getString(R.string.notif_fallback_resident)
-                            selectedPlace = null
-                            host.openProfile(ownerId, ownerName)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_place_owner_profile"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_owner_profile))
-                    }
-                }
-                ThemedButton(
-                    onClick = {
-                        val sim = info.simName
-                        val dest = SlurlDestination(
-                            region = sim,
-                            x = info.localX.toInt(),
-                            y = info.localY.toInt(),
-                            z = info.localZ.toInt(),
-                        )
-                        selectedPlace = null
-                        host.openLocationOnMap(dest)
-                    },
-                    enabled = info.simName.isNotBlank(),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_place_show_on_map"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Text(stringResource(R.string.commerce_grid_search_show_on_map))
-                }
-                ThemedButton(
-                    onClick = {
-                        val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
-                        val handle = info.regionHandle
-                        if (handle != 0L) {
-                            if (runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = {
-                                        statusIsError = true
-                                        statusMessage = it
-                                    },
-                                ) {
-                                    host.session.teleportByRegionHandle(
-                                        regionHandle = handle,
-                                        x = info.localX,
-                                        y = info.localY,
-                                        z = info.localZ,
-                                        destinationLabel = label,
-                                    )
-                                }
-                            ) {
-                                selectedPlace = null
-                            }
-                        } else if (info.simName.isNotBlank()) {
-                            if (isConnected) {
-                                selectedPlace = null
-                                host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
-                            } else {
+                selectedPlace = null
+                host.openLocationOnMap(dest)
+            },
+            onTeleport = {
+                val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
+                val handle = info.regionHandle
+                if (handle != 0L) {
+                    if (runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = {
                                 statusIsError = true
-                                statusMessage = disconnectedMsg
-                            }
-                        } else {
-                            selectedPlace = null
-                            statusIsError = true
-                            statusMessage = ctx.getString(
-                                R.string.commerce_grid_search_destination_coords_unavailable,
-                                LocaleFormatters.isolateBidi(info.name),
+                                statusMessage = it
+                            },
+                        ) {
+                            host.session.teleportByRegionHandle(
+                                regionHandle = handle,
+                                x = info.localX,
+                                y = info.localY,
+                                z = info.localZ,
+                                destinationLabel = label,
                             )
                         }
-                    },
-                    enabled = isConnected && (info.regionHandle != 0L || info.simName.isNotBlank()),
+                    ) {
+                        selectedPlace = null
+                    }
+                } else if (info.simName.isNotBlank()) {
+                    if (isConnected) {
+                        selectedPlace = null
+                        host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
+                    } else {
+                        statusIsError = true
+                        statusMessage = disconnectedMsg
+                    }
+                } else {
+                    selectedPlace = null
+                    statusIsError = true
+                    statusMessage = ctx.getString(
+                        R.string.commerce_grid_search_destination_coords_unavailable,
+                        LocaleFormatters.isolateBidi(info.name),
+                    )
+                }
+            },
+            onDismiss = { selectedPlace = null },
+        )
+    }
+}
+
+@Composable
+internal fun GridSearchPlaceDetailDialog(
+    info: ParcelDirectoryInfo,
+    parcelFallbackLabel: String,
+    isConnected: Boolean,
+    onOpenOwnerProfile: () -> Unit,
+    onShowOnMap: () -> Unit,
+    onTeleport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val regionText = info.simName.ifBlank {
+        stringResource(
+            R.string.commerce_grid_search_region_coords,
+            LocaleFormatters.formatInteger(info.gridX),
+            LocaleFormatters.formatInteger(info.gridY),
+        )
+    }
+    val coordsText = LocaleFormatters.isolateLtr(
+        "(${LocaleFormatters.formatInteger(info.localX.toInt())}, " +
+            "${LocaleFormatters.formatInteger(info.localY.toInt())}, " +
+            "${LocaleFormatters.formatInteger(info.localZ.toInt())})",
+    )
+    val trafficText = stringResource(
+        R.string.commerce_grid_search_traffic,
+        LocaleFormatters.formatInteger(info.dwell.roundToInt()),
+    )
+    ThemedDialog(
+        title = info.name.ifBlank { parcelFallbackLabel },
+        subtitle = listOf(
+            "${LocaleFormatters.isolateBidi(regionText)} $coordsText",
+            info.maturityLabel,
+            trafficText,
+        ).joinToString(" · "),
+        onDismissRequest = onDismiss,
+        maxWidth = 520.dp,
+        scrollableBody = false,
+        modifier = Modifier.testTag("grid_search_place_dialog"),
+        dismissButton = {
+            if (info.ownerId != Messages.NULL_UUID) {
+                ThemedButton(
+                    onClick = onOpenOwnerProfile,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_place_teleport"),
+                        .testTag("grid_search_place_owner_profile"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text(stringResource(R.string.commerce_grid_search_teleport))
+                    Text(stringResource(R.string.commerce_grid_search_owner_profile))
                 }
+            }
+            ThemedButton(
+                onClick = onShowOnMap,
+                enabled = info.simName.isNotBlank(),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_place_show_on_map"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.commerce_grid_search_show_on_map))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onTeleport,
+                enabled = isConnected && (info.regionHandle != 0L || info.simName.isNotBlank()),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_place_teleport"),
+            ) {
+                Text(stringResource(R.string.commerce_grid_search_teleport))
+            }
+        },
+    ) {
+        val density = LocalLinkpointLook.current.densityTokens
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val areaMeta = if (info.actualArea > 0) {
+                stringResource(
+                    R.string.commerce_grid_search_meta_area,
+                    LocaleFormatters.formatInteger(info.actualArea),
+                )
+            } else {
+                null
+            }
+            val saleMeta = if (info.salePrice > 0) {
+                stringResource(
+                    R.string.commerce_grid_search_meta_for_sale,
+                    LocaleFormatters.formatLinden(info.salePrice, template = "L$%s"),
+                )
+            } else {
+                null
+            }
+            val auctionMeta = if (info.auctionId > 0) {
+                stringResource(
+                    R.string.commerce_grid_search_meta_auction,
+                    LocaleFormatters.formatInteger(info.auctionId),
+                )
+            } else {
+                null
+            }
+            val meta = listOfNotNull(areaMeta, saleMeta, auctionMeta)
+            if (meta.isNotEmpty()) {
+                Text(
+                    text = meta.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -2179,216 +2199,82 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
                 it.id == draft.id || it.id == "event_${info.eventId}"
             }
         }
-        val durationText = if (info.durationMinutes > 0L) {
-            stringResource(
-                R.string.commerce_grid_search_duration_minutes,
-                LocaleFormatters.formatInteger(info.durationMinutes),
-            )
-        } else {
-            null
-        }
-        ThemedDialog(
-            title = info.name.ifBlank {
-                stringResource(
-                    R.string.commerce_grid_search_fallback_event,
-                    LocaleFormatters.formatInteger(info.eventId),
-                )
+        GridSearchEventDetailDialog(
+            info = info,
+            ownerId = ownerId,
+            hasEventDraft = eventDraft != null,
+            hasExistingReminder = existingReminder != null,
+            isConnected = isConnected,
+            onSaveCalendar = {
+                val draft = eventDraft ?: return@GridSearchEventDetailDialog
+                scope.launch {
+                    val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
+                }
             },
-            subtitle = listOfNotNull(
-                info.category.takeIf { it.isNotBlank() },
-                info.date.takeIf { it.isNotBlank() },
-                durationText,
-                info.maturityLabel,
-            ).joinToString(" · "),
-            onDismissRequest = { selectedEvent = null },
-            maxWidth = 520.dp,
-            scrollableBody = false,
-            modifier = Modifier.testTag("grid_search_event_dialog"),
-        ) {
-            val density = LocalLinkpointLook.current.densityTokens
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Text(
-                    text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+            onRemindMe = {
+                val draft = eventDraft ?: return@GridSearchEventDetailDialog
+                eventReminderDraft = draft
+            },
+            onOpenHostProfile = {
+                val hostName = info.creator.ifBlank {
+                    host.session.knownName(ownerId)
+                        ?: ctx.getString(R.string.commerce_grid_search_fallback_host)
+                }
+                selectedEvent = null
+                host.openProfile(ownerId, hostName)
+            },
+            onShowOnMap = {
+                val dest = SlurlDestination(
+                    region = info.simName,
+                    x = info.localX.toInt(),
+                    y = info.localY.toInt(),
+                    z = info.localZ.toInt(),
                 )
-                val eventRegionText = info.simName.ifBlank {
-                    stringResource(
-                        R.string.commerce_grid_search_region_coords,
-                        LocaleFormatters.formatInteger(info.gridX),
-                        LocaleFormatters.formatInteger(info.gridY),
-                    )
-                }
-                val eventCoordsText = LocaleFormatters.isolateLtr(
-                    "(${LocaleFormatters.formatInteger(info.localX.toInt())}, " +
-                        "${LocaleFormatters.formatInteger(info.localY.toInt())}, " +
-                        "${LocaleFormatters.formatInteger(info.localZ.toInt())})",
-                )
-                val coverMeta = if (info.cover > 0L) {
-                    stringResource(
-                        R.string.commerce_grid_search_meta_cover,
-                        LocaleFormatters.formatLinden(info.amount.toInt(), template = "L$%s"),
-                    )
-                } else {
-                    null
-                }
-                val hostMeta = if (info.creator.isNotBlank()) {
-                    stringResource(
-                        R.string.commerce_grid_search_meta_host,
-                        LocaleFormatters.isolateBidi(info.creator),
-                    )
-                } else {
-                    null
-                }
-                val locationLabel = listOfNotNull(
-                    "${LocaleFormatters.isolateBidi(eventRegionText)} $eventCoordsText",
-                    coverMeta,
-                    hostMeta,
-                ).joinToString(" · ")
-                Text(
-                    text = locationLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        val draft = eventDraft ?: return@ThemedButton
-                        scope.launch {
-                            val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                        }
-                    },
-                    enabled = eventDraft != null,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_event_save_calendar"),
-                    variant = ThemedButtonVariant.TONAL,
-                ) {
-                    Text(stringResource(R.string.event_action_save_to_calendar))
-                }
-                ThemedButton(
-                    onClick = {
-                        val draft = eventDraft ?: return@ThemedButton
-                        eventReminderDraft = draft
-                    },
-                    enabled = eventDraft != null,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_event_remind_me"),
-                    variant = if (existingReminder != null) {
-                        ThemedButtonVariant.PRIMARY
-                    } else {
-                        ThemedButtonVariant.OUTLINED
-                    },
-                ) {
-                    Text(
-                        stringResource(
-                            if (existingReminder != null) {
-                                R.string.event_action_reminder_set
-                            } else {
-                                R.string.event_action_remind_me
-                            },
-                        ),
-                    )
-                }
-                if (ownerId != Messages.NULL_UUID) {
-                    ThemedButton(
-                        onClick = {
-                            val hostName = info.creator.ifBlank {
-                                host.session.knownName(ownerId)
-                                    ?: ctx.getString(R.string.commerce_grid_search_fallback_host)
-                            }
-                            selectedEvent = null
-                            host.openProfile(ownerId, hostName)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_event_host_profile"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_host_profile))
-                    }
-                }
-                ThemedButton(
-                    onClick = {
-                        val dest = SlurlDestination(
-                            region = info.simName,
-                            x = info.localX.toInt(),
-                            y = info.localY.toInt(),
-                            z = info.localZ.toInt(),
-                        )
-                        selectedEvent = null
-                        host.openLocationOnMap(dest)
-                    },
-                    enabled = info.simName.isNotBlank(),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_event_show_on_map"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Text(stringResource(R.string.commerce_grid_search_show_on_map))
-                }
-                ThemedButton(
-                    onClick = {
-                        val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
-                        val handle = info.regionHandle
-                        if (handle != 0L) {
-                            if (runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = {
-                                        statusIsError = true
-                                        statusMessage = it
-                                    },
-                                ) {
-                                    host.session.teleportByRegionHandle(
-                                        regionHandle = handle,
-                                        x = info.localX,
-                                        y = info.localY,
-                                        z = info.localZ,
-                                        destinationLabel = label,
-                                    )
-                                }
-                            ) {
-                                selectedEvent = null
-                            }
-                        } else if (info.simName.isNotBlank()) {
-                            if (isConnected) {
-                                selectedEvent = null
-                                host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
-                            } else {
+                selectedEvent = null
+                host.openLocationOnMap(dest)
+            },
+            onTeleport = {
+                val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
+                val handle = info.regionHandle
+                if (handle != 0L) {
+                    if (runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = {
                                 statusIsError = true
-                                statusMessage = disconnectedMsg
-                            }
-                        } else {
-                            selectedEvent = null
-                            statusIsError = true
-                            statusMessage = ctx.getString(
-                                R.string.commerce_grid_search_destination_coords_unavailable,
-                                LocaleFormatters.isolateBidi(info.name),
+                                statusMessage = it
+                            },
+                        ) {
+                            host.session.teleportByRegionHandle(
+                                regionHandle = handle,
+                                x = info.localX,
+                                y = info.localY,
+                                z = info.localZ,
+                                destinationLabel = label,
                             )
                         }
-                    },
-                    enabled = isConnected && (info.regionHandle != 0L || info.simName.isNotBlank()),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_event_teleport"),
-                ) {
-                    Text(stringResource(R.string.commerce_grid_search_teleport))
+                    ) {
+                        selectedEvent = null
+                    }
+                } else if (info.simName.isNotBlank()) {
+                    if (isConnected) {
+                        selectedEvent = null
+                        host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
+                    } else {
+                        statusIsError = true
+                        statusMessage = disconnectedMsg
+                    }
+                } else {
+                    selectedEvent = null
+                    statusIsError = true
+                    statusMessage = ctx.getString(
+                        R.string.commerce_grid_search_destination_coords_unavailable,
+                        LocaleFormatters.isolateBidi(info.name),
+                    )
                 }
-            }
-        }
+            },
+            onDismiss = { selectedEvent = null },
+        )
     }
 
     eventReminderDraft?.let { draft ->
@@ -2457,72 +2343,337 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
     selectedGroup?.let { profile ->
         val isMember = myGroups.any { it.id == profile.groupId }
         val needsFeeConfirmation = groupJoinController.isConfirmingFee(profile, isMember)
-        val membersCountText = pluralStringResource(
-            R.plurals.commerce_grid_search_members_count,
-            profile.memberCount,
-            LocaleFormatters.formatInteger(profile.memberCount),
-        )
-        val rolesCountText = pluralStringResource(
-            R.plurals.commerce_grid_search_roles_count,
-            profile.roleCount,
-            LocaleFormatters.formatInteger(profile.roleCount),
-        )
-        val enrollmentText = stringResource(
-            if (profile.openEnrollment) {
-                R.string.commerce_grid_search_open_enrollment
-            } else {
-                R.string.commerce_grid_search_invite_only
+        GridSearchGroupDetailDialog(
+            profile = profile,
+            isMember = isMember,
+            needsFeeConfirmation = needsFeeConfirmation,
+            isConnected = isConnected,
+            groupJoinController = groupJoinController,
+            onOpenFounderProfile = {
+                val founderId = profile.founderId
+                val founderName = host.session.knownName(founderId)
+                    ?: ctx.getString(R.string.commerce_grid_search_fallback_founder)
+                selectedGroup = null
+                groupJoinController.cancelFeeConfirmation()
+                host.openProfile(founderId, founderName)
             },
-        )
-        val feeText = if (profile.membershipFee > 0) {
-            stringResource(
-                R.string.commerce_grid_search_meta_fee,
-                LocaleFormatters.formatLinden(profile.membershipFee, template = "L$%s"),
-            )
-        } else {
-            stringResource(R.string.commerce_grid_search_meta_free)
-        }
-        ThemedDialog(
-            title = profile.name.ifBlank { stringResource(R.string.commerce_grid_search_fallback_group) },
-            subtitle = listOf(membersCountText, rolesCountText, enrollmentText, feeText).joinToString(" · "),
-            onDismissRequest = {
+            onActivateTag = {
+                if (runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = {
+                            statusIsError = true
+                            statusMessage = it
+                        },
+                    ) {
+                        host.session.activateGroup(profile.groupId)
+                    }
+                ) {
+                    statusIsError = false
+                    statusMessage = ctx.getString(
+                        R.string.commerce_grid_search_activated_tag,
+                        LocaleFormatters.isolateBidi(profile.name),
+                    )
+                }
+            },
+            onStartGroupChat = {
+                if (runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = {
+                            statusIsError = true
+                            statusMessage = it
+                        },
+                    ) {
+                        host.session.startGroupSession(profile.groupId)
+                    }
+                ) {
+                    host.groupTarget.value = profile.groupId to profile.name
+                    statusIsError = false
+                    statusMessage = ctx.getString(
+                        R.string.commerce_grid_search_group_chat_started,
+                        LocaleFormatters.isolateBidi(profile.name),
+                    )
+                    selectedGroup = null
+                }
+            },
+            onDispatchJoin = {
+                executeGroupJoin(
+                    scope = scope,
+                    session = host.session,
+                    context = ctx,
+                    profile = profile,
+                    disconnectedMessage = disconnectedMsg,
+                    controller = groupJoinController,
+                    onJoined = { message ->
+                        statusIsError = false
+                        statusMessage = message
+                        selectedGroup = null
+                    },
+                    onFailed = { message ->
+                        statusIsError = true
+                        statusMessage = message
+                    },
+                )
+            },
+            onDismiss = {
                 selectedGroup = null
                 groupJoinController.cancelFeeConfirmation()
             },
-            maxWidth = 520.dp,
-            scrollableBody = false,
-            modifier = Modifier.testTag("grid_search_group_dialog"),
-        ) {
-            val density = LocalLinkpointLook.current.densityTokens
-            Column(
+        )
+    }
+
+    selectedClassified?.let { detail ->
+        val lx = ((detail.posGlobalX % 256.0) + 256.0) % 256.0
+        val ly = ((detail.posGlobalY % 256.0) + 256.0) % 256.0
+        GridSearchClassifiedDetailDialog(
+            detail = detail,
+            isConnected = isConnected,
+            onOpenCreatorProfile = {
+                val creatorId = detail.creatorId
+                val creatorName = host.session.knownName(creatorId)
+                    ?: ctx.getString(R.string.notif_fallback_resident)
+                selectedClassified = null
+                host.openProfile(creatorId, creatorName)
+            },
+            onShowOnMap = {
+                val dest = SlurlDestination(
+                    region = detail.simName,
+                    x = lx.toInt(),
+                    y = ly.toInt(),
+                    z = detail.posGlobalZ.toInt(),
+                )
+                selectedClassified = null
+                host.openLocationOnMap(dest)
+            },
+            onTeleport = {
+                if (isConnected) {
+                    val sim = detail.simName
+                    val tz = detail.posGlobalZ.toFloat()
+                    selectedClassified = null
+                    host.teleportToLocation(sim, lx.toFloat(), ly.toFloat(), tz)
+                } else {
+                    statusIsError = true
+                    statusMessage = disconnectedMsg
+                }
+            },
+            onDismiss = { selectedClassified = null },
+        )
+    }
+}
+
+@Composable
+internal fun GridSearchEventDetailDialog(
+    info: EventDirectoryInfo,
+    ownerId: UUID,
+    hasEventDraft: Boolean,
+    hasExistingReminder: Boolean,
+    isConnected: Boolean,
+    onSaveCalendar: () -> Unit,
+    onRemindMe: () -> Unit,
+    onOpenHostProfile: () -> Unit,
+    onShowOnMap: () -> Unit,
+    onTeleport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val durationText = if (info.durationMinutes > 0L) {
+        stringResource(
+            R.string.commerce_grid_search_duration_minutes,
+            LocaleFormatters.formatInteger(info.durationMinutes),
+        )
+    } else {
+        null
+    }
+    ThemedDialog(
+        title = info.name.ifBlank {
+            stringResource(
+                R.string.commerce_grid_search_fallback_event,
+                LocaleFormatters.formatInteger(info.eventId),
+            )
+        },
+        subtitle = listOfNotNull(
+            info.category.takeIf { it.isNotBlank() },
+            info.date.takeIf { it.isNotBlank() },
+            durationText,
+            info.maturityLabel,
+        ).joinToString(" · "),
+        onDismissRequest = onDismiss,
+        maxWidth = 520.dp,
+        scrollableBody = false,
+        modifier = Modifier.testTag("grid_search_event_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onSaveCalendar,
+                enabled = hasEventDraft,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_event_save_calendar"),
+                variant = ThemedButtonVariant.TONAL,
+            ) {
+                Text(stringResource(R.string.event_action_save_to_calendar))
+            }
+            ThemedButton(
+                onClick = onRemindMe,
+                enabled = hasEventDraft,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_event_remind_me"),
+                variant = if (hasExistingReminder) {
+                    ThemedButtonVariant.PRIMARY
+                } else {
+                    ThemedButtonVariant.OUTLINED
+                },
             ) {
                 Text(
-                    text = profile.charter.ifBlank { stringResource(R.string.commerce_grid_search_no_group_charter) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    stringResource(
+                        if (hasExistingReminder) {
+                            R.string.event_action_reminder_set
+                        } else {
+                            R.string.event_action_remind_me
+                        },
+                    ),
                 )
-                if (needsFeeConfirmation) {
-                    GroupJoinFeeConfirmationNotice(profile = profile)
+            }
+            if (ownerId != Messages.NULL_UUID) {
+                ThemedButton(
+                    onClick = onOpenHostProfile,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_event_host_profile"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_host_profile))
                 }
             }
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            ThemedButton(
+                onClick = onShowOnMap,
+                enabled = info.simName.isNotBlank(),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_event_show_on_map"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
+                Text(stringResource(R.string.commerce_grid_search_show_on_map))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onTeleport,
+                enabled = isConnected && (info.regionHandle != 0L || info.simName.isNotBlank()),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_event_teleport"),
+            ) {
+                Text(stringResource(R.string.commerce_grid_search_teleport))
+            }
+        },
+    ) {
+        val density = LocalLinkpointLook.current.densityTokens
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val eventRegionText = info.simName.ifBlank {
+                stringResource(
+                    R.string.commerce_grid_search_region_coords,
+                    LocaleFormatters.formatInteger(info.gridX),
+                    LocaleFormatters.formatInteger(info.gridY),
+                )
+            }
+            val eventCoordsText = LocaleFormatters.isolateLtr(
+                "(${LocaleFormatters.formatInteger(info.localX.toInt())}, " +
+                    "${LocaleFormatters.formatInteger(info.localY.toInt())}, " +
+                    "${LocaleFormatters.formatInteger(info.localZ.toInt())})",
+            )
+            val coverMeta = if (info.cover > 0L) {
+                stringResource(
+                    R.string.commerce_grid_search_meta_cover,
+                    LocaleFormatters.formatLinden(info.amount.toInt(), template = "L$%s"),
+                )
+            } else {
+                null
+            }
+            val hostMeta = if (info.creator.isNotBlank()) {
+                stringResource(
+                    R.string.commerce_grid_search_meta_host,
+                    LocaleFormatters.isolateBidi(info.creator),
+                )
+            } else {
+                null
+            }
+            val locationLabel = listOfNotNull(
+                "${LocaleFormatters.isolateBidi(eventRegionText)} $eventCoordsText",
+                coverMeta,
+                hostMeta,
+            ).joinToString(" · ")
+            Text(
+                text = locationLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun GridSearchGroupDetailDialog(
+    profile: GroupProfile,
+    isMember: Boolean,
+    needsFeeConfirmation: Boolean,
+    isConnected: Boolean,
+    groupJoinController: GroupJoinController,
+    onOpenFounderProfile: () -> Unit,
+    onActivateTag: () -> Unit,
+    onStartGroupChat: () -> Unit,
+    onDispatchJoin: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val membersCountText = pluralStringResource(
+        R.plurals.commerce_grid_search_members_count,
+        profile.memberCount,
+        LocaleFormatters.formatInteger(profile.memberCount),
+    )
+    val rolesCountText = pluralStringResource(
+        R.plurals.commerce_grid_search_roles_count,
+        profile.roleCount,
+        LocaleFormatters.formatInteger(profile.roleCount),
+    )
+    val enrollmentText = stringResource(
+        if (profile.openEnrollment) {
+            R.string.commerce_grid_search_open_enrollment
+        } else {
+            R.string.commerce_grid_search_invite_only
+        },
+    )
+    val feeText = if (profile.membershipFee > 0) {
+        stringResource(
+            R.string.commerce_grid_search_meta_fee,
+            LocaleFormatters.formatLinden(profile.membershipFee, template = "L$%s"),
+        )
+    } else {
+        stringResource(R.string.commerce_grid_search_meta_free)
+    }
+    ThemedDialog(
+        title = profile.name.ifBlank { stringResource(R.string.commerce_grid_search_fallback_group) },
+        subtitle = listOf(membersCountText, rolesCountText, enrollmentText, feeText).joinToString(" · "),
+        onDismissRequest = onDismiss,
+        maxWidth = 520.dp,
+        scrollableBody = false,
+        modifier = Modifier.testTag("grid_search_group_dialog"),
+        dismissButton = if (profile.founderId != Messages.NULL_UUID || isMember) {
+            {
                 if (profile.founderId != Messages.NULL_UUID) {
                     ThemedButton(
-                        onClick = {
-                            val founderId = profile.founderId
-                            val founderName = host.session.knownName(founderId)
-                                ?: ctx.getString(R.string.commerce_grid_search_fallback_founder)
-                            selectedGroup = null
-                            groupJoinController.cancelFeeConfirmation()
-                            host.openProfile(founderId, founderName)
-                        },
+                        onClick = onOpenFounderProfile,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_group_founder_profile"),
@@ -2534,25 +2685,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                 if (isMember) {
                     ThemedButton(
                         enabled = isConnected,
-                        onClick = {
-                            if (runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = {
-                                        statusIsError = true
-                                        statusMessage = it
-                                    },
-                                ) {
-                                    host.session.activateGroup(profile.groupId)
-                                }
-                            ) {
-                                statusIsError = false
-                                statusMessage = ctx.getString(
-                                    R.string.commerce_grid_search_activated_tag,
-                                    LocaleFormatters.isolateBidi(profile.name),
-                                )
-                            }
-                        },
+                        onClick = onActivateTag,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_group_activate"),
@@ -2560,122 +2693,93 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                     ) {
                         Text(stringResource(R.string.commerce_grid_search_activate_tag))
                     }
-                    ThemedButton(
-                        enabled = isConnected,
-                        onClick = {
-                            if (runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = {
-                                        statusIsError = true
-                                        statusMessage = it
-                                    },
-                                ) {
-                                    host.session.startGroupSession(profile.groupId)
-                                }
-                            ) {
-                                host.groupTarget.value = profile.groupId to profile.name
-                                statusIsError = false
-                                statusMessage = ctx.getString(
-                                    R.string.commerce_grid_search_group_chat_started,
-                                    LocaleFormatters.isolateBidi(profile.name),
-                                )
-                                selectedGroup = null
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_group_chat"),
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_group_chat))
-                    }
-                } else if (profile.openEnrollment) {
-                    GroupJoinActionButtons(
-                        profile = profile,
-                        isMember = isMember,
-                        isConnected = isConnected,
-                        controller = groupJoinController,
-                        onDispatchJoin = {
-                            executeGroupJoin(
-                                scope = scope,
-                                session = host.session,
-                                context = ctx,
-                                profile = profile,
-                                disconnectedMessage = disconnectedMsg,
-                                controller = groupJoinController,
-                                onJoined = { message ->
-                                    statusIsError = false
-                                    statusMessage = message
-                                    selectedGroup = null
-                                },
-                                onFailed = { message ->
-                                    statusIsError = true
-                                    statusMessage = message
-                                },
-                            )
-                        },
-                        joinTestTag = "grid_search_group_join",
-                        confirmTestTag = "grid_search_group_join_confirm",
-                        requireConnectedToEnable = true,
-                    )
-                } else {
-                    ThemedButton(
-                        onClick = {},
-                        enabled = false,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_group_invite_only"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_invite_only))
-                    }
                 }
+            }
+        } else {
+            null
+        },
+        confirmButton = {
+            if (isMember) {
+                ThemedButton(
+                    enabled = isConnected,
+                    onClick = onStartGroupChat,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_group_chat"),
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_group_chat))
+                }
+            } else if (profile.openEnrollment) {
+                GroupJoinActionButtons(
+                    profile = profile,
+                    isMember = isMember,
+                    isConnected = isConnected,
+                    controller = groupJoinController,
+                    onDispatchJoin = onDispatchJoin,
+                    joinTestTag = "grid_search_group_join",
+                    confirmTestTag = "grid_search_group_join_confirm",
+                    requireConnectedToEnable = true,
+                )
+            } else {
+                ThemedButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_group_invite_only"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_invite_only))
+                }
+            }
+        },
+    ) {
+        val density = LocalLinkpointLook.current.densityTokens
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = profile.charter.ifBlank { stringResource(R.string.commerce_grid_search_no_group_charter) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (needsFeeConfirmation) {
+                GroupJoinFeeConfirmationNotice(profile = profile)
             }
         }
     }
+}
 
-    selectedClassified?.let { detail ->
-        val lx = ((detail.posGlobalX % 256.0) + 256.0) % 256.0
-        val ly = ((detail.posGlobalY % 256.0) + 256.0) % 256.0
-        ThemedDialog(
-            title = detail.name.ifBlank { stringResource(R.string.commerce_grid_search_fallback_classified) },
-            subtitle = listOfNotNull(
-                detail.parcelName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
-                detail.simName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
-                LocaleFormatters.formatLinden(detail.priceForListing, template = "L$%s"),
-            ).joinToString(" · "),
-            onDismissRequest = { selectedClassified = null },
-            maxWidth = 520.dp,
-            scrollableBody = false,
-            modifier = Modifier.testTag("grid_search_classified_dialog"),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = detail.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+@Composable
+internal fun GridSearchClassifiedDetailDialog(
+    detail: AvatarClassifiedDetail,
+    isConnected: Boolean,
+    onOpenCreatorProfile: () -> Unit,
+    onShowOnMap: () -> Unit,
+    onTeleport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ThemedDialog(
+        title = detail.name.ifBlank { stringResource(R.string.commerce_grid_search_fallback_classified) },
+        subtitle = listOfNotNull(
+            detail.parcelName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
+            detail.simName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
+            LocaleFormatters.formatLinden(detail.priceForListing, template = "L$%s"),
+        ).joinToString(" · "),
+        onDismissRequest = onDismiss,
+        maxWidth = 520.dp,
+        scrollableBody = false,
+        modifier = Modifier.testTag("grid_search_classified_dialog"),
+        dismissButton = if (detail.creatorId != Messages.NULL_UUID || detail.simName.isNotBlank()) {
+            {
                 if (detail.creatorId != Messages.NULL_UUID) {
                     ThemedButton(
-                        onClick = {
-                            val creatorId = detail.creatorId
-                            val creatorName = host.session.knownName(creatorId)
-                                ?: ctx.getString(R.string.notif_fallback_resident)
-                            selectedClassified = null
-                            host.openProfile(creatorId, creatorName)
-                        },
+                        onClick = onOpenCreatorProfile,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_classified_creator_profile"),
@@ -2686,16 +2790,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                 }
                 if (detail.simName.isNotBlank()) {
                     ThemedButton(
-                        onClick = {
-                            val dest = SlurlDestination(
-                                region = detail.simName,
-                                x = lx.toInt(),
-                                y = ly.toInt(),
-                                z = detail.posGlobalZ.toInt(),
-                            )
-                            selectedClassified = null
-                            host.openLocationOnMap(dest)
-                        },
+                        onClick = onShowOnMap,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_classified_show_on_map"),
@@ -2703,27 +2798,40 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                     ) {
                         Text(stringResource(R.string.commerce_grid_search_show_on_map))
                     }
-                    ThemedButton(
-                        enabled = isConnected,
-                        onClick = {
-                            if (isConnected) {
-                                val sim = detail.simName
-                                val tz = detail.posGlobalZ.toFloat()
-                                selectedClassified = null
-                                host.teleportToLocation(sim, lx.toFloat(), ly.toFloat(), tz)
-                            } else {
-                                statusIsError = true
-                                statusMessage = disconnectedMsg
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_classified_teleport"),
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_teleport))
-                    }
                 }
             }
+        } else {
+            null
+        },
+        confirmButton = if (detail.simName.isNotBlank()) {
+            {
+                ThemedButton(
+                    enabled = isConnected,
+                    onClick = onTeleport,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_classified_teleport"),
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_teleport))
+                }
+            }
+        } else {
+            null
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = detail.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
