@@ -2580,6 +2580,7 @@
     <string name="world_command_palette_category_routines">Routine</string>
     <string name="world_command_palette_category_settings">Impostazioni</string>
     <string name="world_command_palette_category_social">Social</string>
+    <string name="world_command_palette_chip_cd">Apri tavolozza comandi</string>
     <string name="world_command_palette_chip_label">Comandi</string>
     <string name="world_command_palette_clear_cd">Cancella ricerca</string>
     <string name="world_command_palette_confirm_title">Conferma richiesta: %1$s</string>
