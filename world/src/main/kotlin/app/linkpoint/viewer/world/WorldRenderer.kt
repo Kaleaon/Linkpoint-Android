@@ -3131,6 +3131,8 @@ class WorldRenderer(
 
         fun hasMember(localId: Long): Boolean = stickyPool.hasMember(localId)
 
+        fun needsSpatialCellRelocation(localId: Long, pos: Vec3): Boolean = stickyPool.needsSpatialCellRelocation(localId, pos.x, pos.y, pos.z)
+
         fun syncBatches(
             groups: List<Pair<StaticInstanceBatchKey, List<PendingStaticInstance>>>,
             maxBatchCreations: Int = Int.MAX_VALUE,

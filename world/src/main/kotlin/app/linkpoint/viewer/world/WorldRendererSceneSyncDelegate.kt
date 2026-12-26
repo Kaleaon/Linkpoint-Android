@@ -653,6 +653,9 @@ internal class WorldRendererSceneSyncDelegate(
                         val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                         if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {
                             projectorShadowSceneMotionDirty = true
+                            if (staticInstancePool.needsSpatialCellRelocation(localId, wt.first)) {
+                                forceSync = true
+                            }
                             val currentMeshLod = staticInstancePool.meshLodFor(localId)
                             if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && currentMeshLod != null) {
                                 val dx = wt.first.x - camPos[0]
@@ -3368,7 +3371,12 @@ internal class WorldRendererSceneSyncDelegate(
                 localHalfExtents = cached.localHalfExtents,
                 geomKind = cached.geomKind,
                 assetStr = cached.assetStr,
-                batchKey = cached.batchKey,
+                batchKey = StaticInstancingPolicy.withSpatialCell(
+                    key = cached.batchKey,
+                    pos = candidate.pos,
+                    scale = o.scale,
+                    localHalfExtents = cached.localHalfExtents,
+                ),
                 reusedFromCache = true,
             )
         }
@@ -3430,7 +3438,12 @@ internal class WorldRendererSceneSyncDelegate(
                     localHalfExtents = cached.localHalfExtents,
                     geomKind = cached.geomKind,
                     assetStr = cached.assetStr,
-                    batchKey = cached.batchKey,
+                    batchKey = StaticInstancingPolicy.withSpatialCell(
+                        key = cached.batchKey,
+                        pos = candidate.pos,
+                        scale = o.scale,
+                        localHalfExtents = cached.localHalfExtents,
+                    ),
                     reusedFromCache = true,
                 )
             }
@@ -3880,13 +3893,18 @@ internal class WorldRendererSceneSyncDelegate(
                 isMirror = false,
                 hud = false,
             )
-            val batchKey = StaticInstanceBatchKey(
-                geometryKey = geometryKey,
-                materialSignature = matSig,
-                castShadows = castShadows,
-                renderPriority = splitPlan.primaryPriority,
-                nonCasterLayer = splitPlan.primaryWaterLayerMaskValues == WaterRenderLayers.NON_CASTER_LAYER_VALUES,
-                hasMixedBlendCompanion = splitPlan.isMixed,
+            val batchKey = StaticInstancingPolicy.withSpatialCell(
+                key = StaticInstanceBatchKey(
+                    geometryKey = geometryKey,
+                    materialSignature = matSig,
+                    castShadows = castShadows,
+                    renderPriority = splitPlan.primaryPriority,
+                    nonCasterLayer = splitPlan.primaryWaterLayerMaskValues == WaterRenderLayers.NON_CASTER_LAYER_VALUES,
+                    hasMixedBlendCompanion = splitPlan.isMixed,
+                ),
+                pos = candidate.pos,
+                scale = o.scale,
+                localHalfExtents = localHalfExtents,
             )
             preparedStaticCandidateCache.put(
                 localId = o.localId,

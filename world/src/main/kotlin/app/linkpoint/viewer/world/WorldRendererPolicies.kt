@@ -11,6 +11,7 @@ import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import com.google.android.filament.*
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.sqrt
 
 /** What the 3D view reports about itself, for the overlay and diagnostics. */
@@ -213,8 +214,10 @@ internal object CameraInsideAlphaPolicy {
 
 /**
  * Grouping key for Filament hardware-instanced static world objects.
- * Objects sharing geometry, resolved material instances, shadow casting, and render priority
- * can be rendered in a single `RenderableManager.Builder.instances(count, instanceBuffer)` draw call.
+ * Objects sharing geometry, resolved material instances, shadow casting, render priority, and
+ * quantized 3D spatial cell can be rendered in a single
+ * `RenderableManager.Builder.instances(count, instanceBuffer)` draw call while keeping union
+ * culling bounds tight.
  */
 data class StaticInstanceBatchKey(
     val geometryKey: SharedGeometryKey,
@@ -223,6 +226,9 @@ data class StaticInstanceBatchKey(
     val renderPriority: Int = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
     val nonCasterLayer: Boolean = false,
     val hasMixedBlendCompanion: Boolean = false,
+    val spatialCellX: Int = 0,
+    val spatialCellY: Int = 0,
+    val spatialCellZ: Int = 0,
 )
 
 /**
@@ -232,9 +238,69 @@ object StaticInstancingPolicy {
     const val MIN_INSTANCES_PER_BATCH = 2
     const val MAX_INSTANCES_PER_BATCH = 64
     const val VACANT_SLOT_MEMBER_ID = -1L
-    const val COMPACTION_OCCUPANCY_DENOMINATOR = 4
-    const val DEFAULT_COMPACTION_HYSTERESIS_PASSES = 4
-    private val CAPACITY_TIERS = intArrayOf(4, 8, 16, 32, MAX_INSTANCES_PER_BATCH)
+    const val DEFAULT_SPATIAL_CELL_METERS = 32f
+    const val COARSE_SPATIAL_CELL_COORD = Int.MIN_VALUE
+    const val COMPACTION_OCCUPANCY_DENOMINATOR = 2
+    const val DEFAULT_COMPACTION_HYSTERESIS_PASSES = 2
+    private val CAPACITY_TIERS = intArrayOf(4, 8, 12, 16, 24, 32, 48, MAX_INSTANCES_PER_BATCH)
+
+    fun isOversizedForSpatialCell(
+        boundRadius: Float,
+        cellSizeMeters: Float = DEFAULT_SPATIAL_CELL_METERS,
+    ): Boolean = !boundRadius.isFinite() || boundRadius > cellSizeMeters
+
+    fun quantizeSpatialCellCoord(
+        worldCoord: Float,
+        cellSizeMeters: Float = DEFAULT_SPATIAL_CELL_METERS,
+    ): Int {
+        if (!worldCoord.isFinite() || !cellSizeMeters.isFinite() || cellSizeMeters <= 0f) return 0
+        return floor(worldCoord / cellSizeMeters).toInt()
+    }
+
+    fun withSpatialCell(
+        key: StaticInstanceBatchKey,
+        posX: Float,
+        posY: Float,
+        posZ: Float,
+        boundRadius: Float = 0f,
+        cellSizeMeters: Float = DEFAULT_SPATIAL_CELL_METERS,
+    ): StaticInstanceBatchKey {
+        val cx: Int
+        val cy: Int
+        val cz: Int
+        if (isOversizedForSpatialCell(boundRadius, cellSizeMeters)) {
+            cx = COARSE_SPATIAL_CELL_COORD
+            cy = COARSE_SPATIAL_CELL_COORD
+            cz = COARSE_SPATIAL_CELL_COORD
+        } else {
+            cx = quantizeSpatialCellCoord(posX, cellSizeMeters)
+            cy = quantizeSpatialCellCoord(posY, cellSizeMeters)
+            cz = quantizeSpatialCellCoord(posZ, cellSizeMeters)
+        }
+        if (key.spatialCellX == cx && key.spatialCellY == cy && key.spatialCellZ == cz) {
+            return key
+        }
+        return key.copy(
+            spatialCellX = cx,
+            spatialCellY = cy,
+            spatialCellZ = cz,
+        )
+    }
+
+    fun withSpatialCell(
+        key: StaticInstanceBatchKey,
+        pos: Vec3,
+        scale: Vec3,
+        localHalfExtents: Vec3,
+        cellSizeMeters: Float = DEFAULT_SPATIAL_CELL_METERS,
+    ): StaticInstanceBatchKey = withSpatialCell(
+        key = key,
+        posX = pos.x,
+        posY = pos.y,
+        posZ = pos.z,
+        boundRadius = computeBoundRadius(abs(scale.x), abs(scale.y), abs(scale.z), localHalfExtents),
+        cellSizeMeters = cellSizeMeters,
+    )
 
     fun selectCapacityTier(
         requiredCount: Int,
@@ -337,7 +403,10 @@ object StaticInstancingPolicy {
                     compareBy<Map.Entry<StaticInstanceBatchKey, ArrayList<T>>> { localIdOf(it.value[0]) }
                         .thenBy { it.key.materialSignature }
                         .thenBy { it.key.renderPriority }
-                        .thenBy { it.key.castShadows },
+                        .thenBy { it.key.castShadows }
+                        .thenBy { it.key.spatialCellX }
+                        .thenBy { it.key.spatialCellY }
+                        .thenBy { it.key.spatialCellZ },
                 )
             } else {
                 grouped.entries
