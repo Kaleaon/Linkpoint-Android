@@ -749,6 +749,16 @@ fun ThemedBottomSheet(
     )
 }
 
+// Both platform windows can coexist for a composition while movable content changes owner.
+// A delayed platform callback must not dismiss the now-active sheet from the inactive host.
+internal fun sheetHostDismissAction(
+    modalHost: Boolean,
+    ownsModalSlot: () -> Boolean,
+    action: () -> Unit,
+): () -> Unit = {
+    if (modalHost == ownsModalSlot()) action()
+}
+
 private data class SheetSurfaceSlotParams(
     val surfaceModifier: Modifier,
     val displayDragHandle: Boolean,
@@ -1041,7 +1051,7 @@ private fun ThemedBottomSheetImpl(
         val effectiveSheetState = sheetState ?: rememberModalBottomSheetState(
             skipPartiallyExpanded = true,
             confirmValueChange = { targetValue ->
-                if (targetValue == SheetValue.Hidden && !currentCanDismiss) {
+                if (targetValue == SheetValue.Hidden && slotInModalBottomSheet && !currentCanDismiss) {
                     blockedByConfirmGuard[0] = true
                     currentOnDismissBlocked?.invoke()
                     val _ = coroutineScope.launch {
@@ -1062,19 +1072,19 @@ private fun ThemedBottomSheetImpl(
                 .collect { (currentValue, targetValue) ->
                     if (currentValue != SheetValue.Hidden) {
                         hasBeenVisible = true
-                    } else if (hasBeenVisible && !currentCanDismiss && targetValue == SheetValue.Hidden) {
+                    } else if (slotInModalBottomSheet && hasBeenVisible && !currentCanDismiss && targetValue == SheetValue.Hidden) {
                         effectiveSheetState.show()
                     }
                 }
         }
         // ui-audio-primitive: ThemedBottomSheet wraps Material3 ModalBottomSheet with sheet open/close audio
         ModalBottomSheet(
-            onDismissRequest = {
+            onDismissRequest = sheetHostDismissAction(true, { slotInModalBottomSheet }) dismiss@{
                 if (dpadCaptureCoordinator.tryExitActiveCapture()) {
                     val _ = coroutineScope.launch {
                         effectiveSheetState.show()
                     }
-                    return@ModalBottomSheet
+                    return@dismiss
                 }
                 val alreadyReportedBlocked = !currentCanDismiss && blockedByConfirmGuard[0]
                 blockedByConfirmGuard[0] = false
@@ -1099,7 +1109,9 @@ private fun ThemedBottomSheetImpl(
             contentColor = tokens.contentColor,
             dragHandle = null,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
+            properties = ModalBottomSheetProperties(
+                shouldDismissOnBackPress = slotInModalBottomSheet && (canDismiss || onDismissBlocked != null),
+            ),
             modifier = modifier,
         ) {
             SyncDialogWindowSystemBars()
@@ -1161,18 +1173,25 @@ private fun ThemedBottomSheetImpl(
             AdaptiveSheetPresentation.CENTERED_MODAL -> "hinge_safe_centered_modal_pane"
         }
 
+        val dismissDialogHost = sheetHostDismissAction(
+            modalHost = false,
+            ownsModalSlot = { slotInModalBottomSheet },
+            action = handleDismissRequest,
+        )
         ThemedModalDialog(
-            onDismissRequest = handleDismissRequest,
+            onDismissRequest = dismissDialogHost,
             paneTitle = paneTitleText.orEmpty(),
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
-                dismissOnBackPress = canDismiss || onDismissBlocked != null,
-                dismissOnClickOutside = canDismiss || onDismissBlocked != null,
+                dismissOnBackPress = !slotInModalBottomSheet && (canDismiss || onDismissBlocked != null),
+                dismissOnClickOutside = !slotInModalBottomSheet && (canDismiss || onDismissBlocked != null),
             ),
             playTransitionSound = false,
             canDismiss = canDismiss,
-            onDismissBlocked = onDismissBlocked,
+            onDismissBlocked = onDismissBlocked?.let { action ->
+                sheetHostDismissAction(false, { slotInModalBottomSheet }, action)
+            },
             hingeSafe = false,
             dimBehind = dialogScrimColor != Color.Transparent,
             registerSoftKeys = false,
@@ -1190,7 +1209,7 @@ private fun ThemedBottomSheetImpl(
                 scrimTestTag = resolvedScrimTestTag,
                 onScrimClick = {
                     if (currentCanDismiss || currentOnDismissBlocked != null) {
-                        handleDismissRequest()
+                        dismissDialogHost()
                     }
                 },
                 paneTestTag = resolvedPaneTestTag,
