@@ -13,6 +13,9 @@ import app.linkpoint.core.terrain.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -650,6 +653,35 @@ class TerrainTest {
                 }
             }
             assertEquals(rect.sampleCount, packedIdx)
+        }
+    }
+
+    @Test
+    fun inFlightOldRegionNoiseCannotOverwriteCurrentCacheAfterTrim() {
+        TerrainComposition.clearNoiseCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val old =
+                executor.submit<DoubleArray> {
+                    TerrainComposition.noiseOffsetsFor(32, 0.0, 0.0) { size, x, y ->
+                        started.countDown()
+                        check(release.await(5, TimeUnit.SECONDS))
+                        TerrainComposition.computeNoiseOffsets(size, x, y)
+                    }
+                }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            TerrainComposition.clearNoiseCache()
+            assertFalse(TerrainComposition.hasCachedNoiseTable)
+            val newRegion = TerrainComposition.noiseOffsetsFor(32, 256.0, 256.0)
+            release.countDown()
+            assertArrayEquals(TerrainComposition.computeNoiseOffsets(32, 0.0, 0.0), old.get(5, TimeUnit.SECONDS), 0.0)
+            assertSame(newRegion, TerrainComposition.noiseOffsetsFor(32, 256.0, 256.0))
+        } finally {
+            release.countDown()
+            val _ = executor.shutdownNow()
+            TerrainComposition.clearNoiseCache()
         }
     }
 }

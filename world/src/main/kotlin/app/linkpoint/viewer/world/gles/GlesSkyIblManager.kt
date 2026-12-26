@@ -574,6 +574,7 @@ internal class GlesSkyIblWorker(
         val exec = acquireExecutorForTask() ?: return false
         val gen = generation.incrementAndGet()
         val sizeForBuild = targetCubemapSize
+        val lookupGeneration = DynamicCubemap.captureLookupGeneration()
         requestedFingerprint = fingerprint
         pending.set(null)
         try {
@@ -594,7 +595,7 @@ internal class GlesSkyIblWorker(
                                 DynamicCubemap.Scratch(size = sizeForBuild, level0Only = false)
                             }
                             workerScratch = scratch
-                            DynamicCubemap.generate(sky, state, scratch)
+                            DynamicCubemap.generate(sky, state, scratch, lookupGeneration)
                         }
                         if (shutdownCalled || generation.get() != gen) return@execute
                         GlesCubemapPacker.packR11G11B10F(cubemap)
