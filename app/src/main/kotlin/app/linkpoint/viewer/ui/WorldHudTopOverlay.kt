@@ -768,6 +768,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         ),
                     ) {
                         if (perfLagActive) {
+                            var showTextureConsoleSheet by remember { mutableStateOf(false) }
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 WorldStatsAndPerformanceOverlay(
                                     perfMonitorEnabled = perfMonitorEnabled,
@@ -791,6 +792,13 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                     maxOverlayHeight = perfLagMaxHeightDp,
                                     telemetryVerbosity = telemetryVerbosity,
+                                    onOpenTextureConsole = { showTextureConsoleSheet = true },
+                                )
+                            }
+                            if (showTextureConsoleSheet) {
+                                TextureConsoleHostSheet(
+                                    host = host,
+                                    onDismiss = { showTextureConsoleSheet = false },
                                 )
                             }
                         } else {

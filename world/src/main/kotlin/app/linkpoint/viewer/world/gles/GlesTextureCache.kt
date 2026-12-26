@@ -827,7 +827,7 @@ class GlesTextureCache(
         override fun destroyOnTeardown(texture: GlesTexture) = deleteGlTexture(texture.glId)
     }
 
-    private val coordinator = SharedTextureCacheCoordinator(
+    internal val coordinator = SharedTextureCacheCoordinator(
         fetcher = fetcher,
         sharedPool = sharedPool,
         backend = backend,
