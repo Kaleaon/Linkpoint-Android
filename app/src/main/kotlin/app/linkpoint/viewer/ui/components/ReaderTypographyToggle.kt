@@ -1,0 +1,160 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+
+const val READER_TYPOGRAPHY_TOGGLE_TEST_TAG: String = "reader_typography_toggle"
+
+/**
+ * Reusable sheet/panel header toggle switching reader body typography between normal and large
+ * scale (`Aa NORMAL` / `Aa LARGE`) without mutating the global Large Type setting.
+ *
+ * Adapts to every Linkpoint [app.linkpoint.viewer.theme.LayoutPack] and Ktheme palette using
+ * semantic look/color tokens, enforces a minimum 48dp touch target, and exposes TalkBack
+ * toggleable semantics with localized `stateDescription`.
+ */
+@Composable
+fun ReaderTypographyToggle(
+    largeText: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    playInteractionSound: Boolean = true,
+) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val shape = look.chipShape
+    val interactionSource = remember { MutableInteractionSource() }
+    val labelText = stringResource(
+        if (largeText) {
+            R.string.shell_reader_typography_large
+        } else {
+            R.string.shell_reader_typography_normal
+        },
+    )
+    val toggleContentDescription = stringResource(R.string.shell_reader_typography_toggle_cd)
+    val toggleStateDescription = stringResource(
+        if (largeText) {
+            R.string.shell_reader_typography_state_large
+        } else {
+            R.string.shell_reader_typography_state_normal
+        },
+    )
+    val containerColor = if (largeText) look.chipActiveContainer else look.chipInactiveContainer
+    val contentColor = if (largeText) look.chipActiveContent else look.chipInactiveContent
+    val borderColor = if (largeText) cs.primary else look.chipBorderColor
+    val horizontalPadding = look.densityTokens.menuItemHorizontalPadding.coerceAtLeast(12.dp)
+
+    ThemedSurface(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(shape)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+            )
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
+            .semantics {
+                contentDescription = toggleContentDescription
+                stateDescription = toggleStateDescription
+            }
+            .audioToggleable(
+                value = largeText,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                sound = if (playInteractionSound) {
+                    { nextValue ->
+                        if (nextValue) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
+                    }
+                } else {
+                    { null }
+                },
+                onValueChange = onToggle,
+            )
+            .testTag(READER_TYPOGRAPHY_TOGGLE_TEST_TAG),
+        role = ThemedSurfaceRole.BADGE,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        border = look.borderStroke(borderColor, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        bevelRaised = !largeText,
+        enabled = enabled,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = labelText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Wraps a reader sheet or panel body in a locally scoped [MaterialTheme] typography and
+ * [LocalLargeTypeEnabled] provider when [enabled] is `true`, leaving outer sheet chrome and global
+ * Large Type state unchanged.
+ */
+@Composable
+internal fun ReaderTypographyScopedBody(
+    enabled: Boolean,
+    largeText: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (!enabled) {
+        content()
+        return
+    }
+    val pack = LocalLinkpointLayout.current
+    val scopedTypography = remember(pack.key, largeText) {
+        LayoutPacks.typographyFor(pack, largeText)
+    }
+    CompositionLocalProvider(LocalLargeTypeEnabled provides largeText) {
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme,
+            shapes = MaterialTheme.shapes,
+            typography = scopedTypography,
+            content = content,
+        )
+    }
+}

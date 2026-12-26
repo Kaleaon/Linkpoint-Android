@@ -103,6 +103,13 @@ class HudRenderer(
 
     val hasPendingHudAssets: Boolean get() = syncGate.hasPendingHudAssets
 
+    /**
+     * Resident GPU vertex/index bytes for HUD-owned geometry faces (`ownsFaces == true`).
+     * Shared cache faces referenced by HUD prims are accounted for in the shared geometry caches.
+     */
+    var estimatedGeometryBytes: Long = 0L
+        private set
+
     @Volatile private var destroyed = false
 
     private val tm get() = engine.transformManager
@@ -584,6 +591,11 @@ class HudRenderer(
                         pendingSceneAdditions = hudAddBatch,
                     ) ?: continue
                     slot.members[p.obj.localId] = d
+                    if (d.ownsFaces) {
+                        for (i in d.faces.indices) {
+                            estimatedGeometryBytes += d.faces[i].estimatedGpuBytes()
+                        }
+                    }
                     if (p.obj.textureAnim?.isEnabled == true) {
                         val _ = slot.texAnimMemberIds.add(p.obj.localId)
                     }
@@ -638,7 +650,14 @@ class HudRenderer(
     }
 
     private fun clearSlotMembers(slot: HudSlot) {
-        for (d in slot.members.values) host.destroyDrawn(d)
+        for (d in slot.members.values) {
+            if (d.ownsFaces) {
+                for (i in d.faces.indices) {
+                    estimatedGeometryBytes = (estimatedGeometryBytes - d.faces[i].estimatedGpuBytes()).coerceAtLeast(0L)
+                }
+            }
+            host.destroyDrawn(d)
+        }
         slot.members.clear()
         slot.texAnimMemberIds.clear()
         slot.spinningMemberIds.clear()
@@ -661,6 +680,7 @@ class HudRenderer(
         val hadSlots = slots.isNotEmpty()
         for (slot in slots.values) destroySlot(slot)
         slots.clear()
+        estimatedGeometryBytes = 0L
         passCoordinator.clearSnapshots()
         if (hadSlots) host.notifyHudVirtualNodesChanged()
     }

@@ -737,6 +737,7 @@ class BenchmarkWorkloadServerTest {
 
                 val objects = ArrayList<SimObject>()
                 val appearances = ArrayList<Incoming.AvatarAppearance>()
+                var terseUpdatesReceived = 0
                 DatagramSocket().use { clientSocket ->
                     clientSocket.soTimeout = 400
                     val serverAddr = InetAddress.getByName("127.0.0.1")
@@ -759,7 +760,8 @@ class BenchmarkWorkloadServerTest {
                         try {
                             clientSocket.receive(dp)
                         } catch (_: SocketTimeoutException) {
-                            if (objects.isNotEmpty() && appearances.isNotEmpty()) break
+                            val terseSatisfied = expected.terseUpdateIntervalMs == 0L || terseUpdatesReceived > 0
+                            if (objects.isNotEmpty() && appearances.isNotEmpty() && terseSatisfied) break
                             continue
                         }
                         val pkt = PacketCodec.decode(buf, dp.length)
@@ -777,6 +779,10 @@ class BenchmarkWorkloadServerTest {
                                 if (parsed != null) {
                                     val _ = appearances.add(parsed)
                                 }
+                            }
+
+                            Msg.ImprovedTerseObjectUpdate -> {
+                                terseUpdatesReceived += 1
                             }
                         }
                     }
@@ -852,6 +858,28 @@ class BenchmarkWorkloadServerTest {
                             app.visualParams.size,
                         )
                     }
+                }
+                if (expected.terseUpdateIntervalMs > 0L) {
+                    assertTrue(
+                        "Expected terseUpdatePacketsSent > 0 for $tierId (interval=${expected.terseUpdateIntervalMs}ms), " +
+                            "got ${server.terseUpdatePacketsSent}",
+                        server.terseUpdatePacketsSent > 0,
+                    )
+                    assertTrue(
+                        "Expected ImprovedTerseObjectUpdate packets on wire for $tierId, got $terseUpdatesReceived",
+                        terseUpdatesReceived > 0,
+                    )
+                } else {
+                    assertEquals(
+                        "Expected 0 terseUpdatePacketsSent for $tierId (interval=0ms)",
+                        0,
+                        server.terseUpdatePacketsSent,
+                    )
+                    assertEquals(
+                        "Expected 0 ImprovedTerseObjectUpdate packets on wire for $tierId",
+                        0,
+                        terseUpdatesReceived,
+                    )
                 }
                 assertEquals("Expected zero HTTP 404s for $tierId", 0, server.notFoundResponseCount)
             }
