@@ -503,7 +503,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">创建图元</string>
     <string name="offline_build_edit_kind_delete">删除图元</string>
-    <string name="offline_build_edit_kind_nudge">微调</string>
     <string name="offline_build_edit_kind_position">位置</string>
     <string name="offline_build_edit_kind_prim_params">形状参数</string>
     <string name="offline_build_edit_kind_rotation">旋转</string>
