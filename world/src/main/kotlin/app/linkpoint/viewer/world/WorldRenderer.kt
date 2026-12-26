@@ -3357,10 +3357,7 @@ class WorldRenderer(
                         if (shaderPath.startsWith("prim_lit")) {
                             materials.registerStaticBatchLitInstance(dup)
                         } else {
-                            materials.registerStaticBatchUnlitInstance(
-                                dup,
-                                hasWaterFog = WorldRenderOptimization.isBlendShaderPath(shaderPath),
-                            )
+                            materials.registerStaticBatchUnlitInstance(dup)
                         }
                         val _ = ownedMaterialInstances.add(dup)
                     }
