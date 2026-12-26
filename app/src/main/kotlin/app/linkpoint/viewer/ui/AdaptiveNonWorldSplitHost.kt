@@ -1314,6 +1314,7 @@ internal fun PersistentRadarMapPane(
                                 modifier = Modifier.fillMaxSize(),
                             ) {
                                 val contentPadding = if (compactChrome) 6.dp else 8.dp
+                                val useScrollableHorizontalMap = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
                                 if (shouldStackPersistentBothHorizontally(
                                         availableWidthDp = maxWidth.value,
                                         availableHeightDp = maxHeight.value,
@@ -1342,6 +1343,13 @@ internal fun PersistentRadarMapPane(
                                                 .weight(1f)
                                                 .fillMaxHeight()
                                                 .testTag("persistent_pane_map_section")
+                                                .then(
+                                                    if (useScrollableHorizontalMap) {
+                                                        Modifier.verticalScroll(rememberScrollState())
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                )
                                                 .padding(contentPadding),
                                             contentAlignment = Alignment.TopCenter,
                                         ) {

@@ -1945,4 +1945,52 @@ class WindowPostureTest {
         )
         assertNull(lowHingeWithDock.structuralGeometry)
     }
+
+    @Test
+    fun shouldUseSingleColumnLayout_collapsesOnNarrowPhoneAndLargeFontScale() {
+        // Narrow 320dp phone collapses even at 1.0x text scale.
+        assertTrue(shouldUseSingleColumnLayout(containerWidth = 320.dp, effectiveFontScale = 1.0f))
+        assertEquals(1, resolveAdaptiveColumnCount(containerWidth = 320.dp, effectiveFontScale = 1.0f))
+
+        // Standard 411dp phone and 840dp tablet keep 2 columns at 1.0x and 1.3x.
+        assertFalse(shouldUseSingleColumnLayout(containerWidth = 360.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldUseSingleColumnLayout(containerWidth = 411.dp, effectiveFontScale = 1.3f))
+        assertEquals(2, resolveAdaptiveColumnCount(containerWidth = 840.dp, effectiveFontScale = 1.0f))
+
+        // 1.5x and 2.0x text scales collapse to 1 column even on wide tablets.
+        assertTrue(shouldUseSingleColumnLayout(containerWidth = 411.dp, effectiveFontScale = 1.5f))
+        assertTrue(shouldUseSingleColumnLayout(containerWidth = 840.dp, effectiveFontScale = 2.0f))
+        assertEquals(1, resolveAdaptiveColumnCount(containerWidth = 840.dp, effectiveFontScale = 2.0f))
+        assertEquals(1, resolveAdaptiveColumnCount(containerWidth = 840.dp, effectiveFontScale = 1.0f, maxColumns = 1))
+    }
+
+    @Test
+    fun shouldUseExpandedInlineRow_stacksOnNarrowContainersAndLargeFontScale() {
+        // Narrow phone (320dp) always stacks.
+        assertFalse(shouldUseExpandedInlineRow(containerWidth = 320.dp, effectiveFontScale = 1.0f))
+
+        // Standard phone (411dp) and tablet (840dp) allow inline rows below 1.5x.
+        assertTrue(shouldUseExpandedInlineRow(containerWidth = 360.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldUseExpandedInlineRow(containerWidth = 411.dp, effectiveFontScale = 1.3f))
+        assertTrue(shouldUseExpandedInlineRow(containerWidth = 840.dp, effectiveFontScale = 1.0f))
+
+        // 1.5x and 2.0x font scale stack vertically even on wide containers.
+        assertFalse(shouldUseExpandedInlineRow(containerWidth = 411.dp, effectiveFontScale = 1.5f))
+        assertFalse(shouldUseExpandedInlineRow(containerWidth = 840.dp, effectiveFontScale = 2.0f))
+    }
+
+    @Test
+    fun shouldUseCompactHeaderLayout_wrapsBelowThresholdAndAboveHeaderFontScale() {
+        // Narrow phone and compact tablet pane wrap header actions.
+        assertTrue(shouldUseCompactHeaderLayout(containerWidth = 320.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldUseCompactHeaderLayout(containerWidth = 679.dp, effectiveFontScale = 1.0f))
+
+        // Wide tablet (>= 680dp) stays expanded at normal and 1.3x font scale.
+        assertFalse(shouldUseCompactHeaderLayout(containerWidth = 680.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldUseCompactHeaderLayout(containerWidth = 840.dp, effectiveFontScale = 1.3f))
+
+        // Large text (> 1.3x, e.g. 1.5x / 2.0x) wraps header even on wide tablets.
+        assertTrue(shouldUseCompactHeaderLayout(containerWidth = 840.dp, effectiveFontScale = 1.5f))
+        assertTrue(shouldUseCompactHeaderLayout(containerWidth = 1024.dp, effectiveFontScale = 2.0f))
+    }
 }
