@@ -1742,10 +1742,9 @@ internal fun Main(
                         onFloaterPillClick = clickDesktopFloaterPill,
                         onMenuAction = dispatchDesktopMenuAction,
                         onSendNearbyChat = { message ->
-                            dispatchChatOrSlashCommand(
+                            dispatchDesktopNearbyChat(
                                 host = host,
                                 raw = message,
-                                range = LocalChatRange.SAY,
                                 scope = desktopChatScope,
                                 context = rootContext,
                             )
@@ -1961,53 +1960,6 @@ private fun RootPendingNavigationEffects(
     LaunchedEffect(pendingOpenLinkManager) {
         if (pendingOpenLinkManager != null) {
             onNavigate(NavDestination.INVENTORY)
-        }
-    }
-}
-
-internal fun handleDesktopFloatersDestinationSelection(
-    tapped: NavDestination,
-    currentDestination: NavDestination,
-    isMoreModalOpen: Boolean,
-    performUiAudio: (UiInteractionSound) -> Unit,
-    performHaptic: (HapticEffect) -> Unit,
-    onPinWorldDestination: () -> Unit,
-    onOpenFloater: (String) -> Unit,
-    onOpenMoreHubModal: () -> Unit,
-    onDismissMoreModal: () -> Unit,
-) {
-    onPinWorldDestination()
-    val floaterPanelId = tapped.toDesktopFloaterPanelId()
-    when {
-        tapped == NavDestination.MORE -> {
-            if (isMoreModalOpen) {
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onDismissMoreModal()
-            } else {
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onOpenMoreHubModal()
-            }
-        }
-
-        floaterPanelId != null -> {
-            performUiAudio(UiInteractionSound.TAB_SWITCH)
-            performHaptic(HapticEffect.SELECTION_TICK)
-            if (isMoreModalOpen) {
-                onDismissMoreModal()
-            }
-            onOpenFloater(floaterPanelId)
-        }
-
-        else -> {
-            if (isMoreModalOpen) {
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onDismissMoreModal()
-            } else if (currentDestination != NavDestination.WORLD) {
-                performUiAudio(UiInteractionSound.TAB_SWITCH)
-                performHaptic(HapticEffect.SELECTION_TICK)
-            }
         }
     }
 }
