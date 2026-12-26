@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     `java-gradle-plugin`
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.spotless) apply false
 }
 
 java {
@@ -25,7 +26,63 @@ kotlin {
 dependencies {
     compileOnly("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
     compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
+    compileOnly("com.diffplug.spotless:spotless-plugin-gradle:${libs.versions.spotless.get()}")
     testImplementation(libs.junit)
+}
+
+val repoRootDir = layout.projectDirectory.dir("..")
+val hasLocalTestSuites =
+    listOf(
+        "app/src/test",
+        "viewer-contracts/src/test",
+        "world/src/test",
+        "viewer-data/src/test",
+        "media-audio/src/test",
+        "viewer-host/src/test",
+        "core/src/test",
+        "mockgrid",
+    ).any { repoRootDir.dir(it).asFile.isDirectory }
+val isImportBuild =
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
+        !hasLocalTestSuites
+val enableSpotless =
+    !isImportBuild &&
+        providers
+            .gradleProperty("linkpoint.enableSpotless")
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .map { it.equals("true", ignoreCase = true) }
+            .orElse(true)
+            .get()
+
+if (enableSpotless) {
+    apply(plugin = libs.plugins.spotless.get().pluginId)
+
+    val ktlintVersion = libs.versions.ktlint.get()
+    extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+        if (repoRootDir.file(".git").asFile.exists()) {
+            val spotlessRatchetFrom =
+                providers
+                    .gradleProperty("spotlessRatchetFrom")
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .orElse("origin/main")
+                    .get()
+            if (!spotlessRatchetFrom.equals("none", ignoreCase = true)) {
+                ratchetFrom(spotlessRatchetFrom)
+            }
+        }
+        kotlin {
+            target("src/**/*.kt")
+            targetExclude("**/build/**", "**/GeneratedCanonical*.kt")
+            ktlint(ktlintVersion)
+        }
+        kotlinGradle {
+            target("*.gradle.kts")
+            targetExclude("**/build/**")
+            ktlint(ktlintVersion)
+        }
+    }
 }
 
 gradlePlugin {
@@ -61,6 +118,10 @@ gradlePlugin {
         register("linkpointGitHooks") {
             id = "linkpoint.git-hooks"
             implementationClass = "app.linkpoint.buildlogic.GitHooksConventionPlugin"
+        }
+        register("linkpointSpotless") {
+            id = "linkpoint.spotless"
+            implementationClass = "app.linkpoint.buildlogic.SpotlessConventionPlugin"
         }
     }
 }

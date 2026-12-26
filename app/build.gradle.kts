@@ -47,6 +47,7 @@ plugins {
     id("linkpoint.robolectric-test-limiter")
     id("linkpoint.verification-dependencies")
     id("linkpoint.git-hooks")
+    id("linkpoint.spotless")
     alias(libs.plugins.android.application)
     // AGP 9 has built-in Kotlin support: applying the
     // org.jetbrains.kotlin.android plugin is a hard error since AGP 9.0
@@ -266,23 +267,16 @@ if (skipNativeBuild) {
         Regex(
             """^(?:assemble|bundle|package|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
         )
-    val blockedTasks =
-        gradle.startParameter.taskNames.filter { rawTask ->
-            val targetsApp =
-                !rawTask.contains(':') ||
-                    rawTask.substringBeforeLast(':').let { it == ":app" || it == "app" }
-            if (!targetsApp) {
-                false
-            } else {
-                val simpleTaskName = rawTask.substringAfterLast(':')
-                blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+    tasks.configureEach {
+        if (blockedSkipNativeTaskPattern.containsMatchIn(name)) {
+            val blockedTaskPath = path
+            doFirst {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
+                        "$blockedTaskPath. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
+                )
             }
         }
-    if (blockedTasks.isNotEmpty()) {
-        throw org.gradle.api.GradleException(
-            "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
-                "${blockedTasks.joinToString(", ")}. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
-        )
     }
 }
 

@@ -43,7 +43,7 @@ _MAIN_REF_CLAUSE_RE = re.compile(
 )
 _GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
 _ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
-_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=])spotless(?:Check|Apply)(?=$|[\s'\")])")
+_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=:])spotless(?:Check|Apply)(?=$|[\s'\")])")
 _STOP_FLAG_RE = re.compile(r"(?:^|[\s'\"])--stop(?=$|[\s'\"|;&])")
 _NO_CONFIG_CACHE_RE = re.compile(r"(?:^|[\s'\"])--no-configuration-cache(?=$|[\s'\"|;&])")
 

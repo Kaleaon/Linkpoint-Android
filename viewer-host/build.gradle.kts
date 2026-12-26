@@ -16,6 +16,7 @@ plugins {
     id("linkpoint.build-logic")
     id("linkpoint.verification-dependencies")
     id("linkpoint.git-hooks")
+    id("linkpoint.spotless")
     id("linkpoint.lint-limiter")
     id("linkpoint.kotlin-compile-limiter")
     id("linkpoint.robolectric-test-limiter")

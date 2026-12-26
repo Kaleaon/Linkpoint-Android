@@ -1352,7 +1352,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:mergeDexBenchmark",
         ):
             self.assertIn(task, compile_run)
-        self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_run)
+        self.assertNotIn("-Plinkpoint.skipNativeBuild=true", compile_run)
         self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", compile_run)
         self.assertIn("--dependency-verification=strict", compile_run)
         self.assertIn("--build-cache", compile_run)
@@ -1676,7 +1676,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             )
         ]
         for expected_job in (
-            ("reusable-verify.yml", "app-compile-debug"),
             ("reusable-verify.yml", "app-checks"),
             ("reusable-verify.yml", "app-unit-tests"),
             ("reusable-verify.yml", "app-roborazzi"),
@@ -1697,7 +1696,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         native_ndk_jobs = [
             ("reusable-verify.yml", job_id, self._jobs[job_id])
-            for job_id in ("app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
+            for job_id in ("app-compile-debug", "app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
         ] + [
             ("publish.yml", "build", all_workflows["publish.yml"]["jobs"]["build"]),
         ]
@@ -4201,7 +4200,6 @@ fi
 
     def test_non_spotless_jobs_disable_spotless_while_core_and_mockgrid_enforces_spotless(self) -> None:
         non_spotless_jobs = (
-            "app-compile-debug",
             "app-checks",
             "app-unit-tests",
             "app-roborazzi",
@@ -4210,7 +4208,6 @@ fi
             "app-build",
             "app-instrumentation",
             "app-macrobenchmark",
-            "wear-test-and-lint",
             "benchmarks",
         )
         for job_id in non_spotless_jobs:
@@ -4238,6 +4235,45 @@ fi
                             invocation,
                             f"{job_id}: non-Spotless Gradle invocation must pass -Plinkpoint.enableSpotless=false: {invocation}",
                         )
+
+        compile_step = next(
+            step
+            for step in self._jobs["app-compile-debug"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "app-compile-debug"
+        )
+        self.assertIn("-Plinkpoint.enableSpotless=false", str(compile_step.get("run") or ""))
+
+        isolation_step = next(
+            step
+            for step in self._jobs["app-compile-debug"]["steps"]
+            if isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation and Android Spotless"
+        )
+        isolation_run = str(isolation_step.get("run") or "")
+        for task in (
+            ":viewer-contracts:spotlessCheck",
+            ":world:spotlessCheck",
+            ":viewer-data:spotlessCheck",
+            ":media-audio:spotlessCheck",
+            ":viewer-host:spotlessCheck",
+            ":app:spotlessCheck",
+            ":wear:spotlessCheck",
+            ":macrobenchmark:spotlessCheck",
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+        ):
+            self.assertIn(task, isolation_run)
+        self.assertNotIn("--dry-run", isolation_run)
+        self.assertNotIn("-Plinkpoint.enableSpotless=false", isolation_run)
+        self.assertNotIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
+
+        wear_step = next(
+            step
+            for step in self._jobs["wear-test-and-lint"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "wear-tests"
+        )
+        wear_run = str(wear_step.get("run") or "")
+        self.assertIn('DEBUG_ARGS+=(:wear:spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")', wear_run)
+        self.assertIn("DEBUG_ARGS+=(-Plinkpoint.enableSpotless=false)", wear_run)
 
         core_step = next(
             step

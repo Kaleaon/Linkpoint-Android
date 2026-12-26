@@ -3533,8 +3533,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-compile-debug compiles debug artifacts and runs an opt-in Gradle Project Isolation
-        # dry-run configuration check (-Dorg.gradle.unsafe.isolated-projects=true --dry-run);
+        # app-compile-debug compiles debug artifacts and runs a non-dry-run Gradle Project Isolation
+        # and Android module Spotless verification step;
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
         # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
         # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
