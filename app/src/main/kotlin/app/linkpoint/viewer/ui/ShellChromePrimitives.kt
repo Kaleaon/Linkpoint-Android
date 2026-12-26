@@ -3527,6 +3527,7 @@ internal fun ShellTopBarFrame(
     contentModifier: Modifier = Modifier,
     applyStatusBarsPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
+    bannerOutsideSurface: Boolean = false,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     shape: Shape = RectangleShape,
@@ -3560,6 +3561,37 @@ internal fun ShellTopBarFrame(
     val cs = MaterialTheme.colorScheme
     val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
+    if (bannerOutsideSurface) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+        ) {
+            ErrorRecoveryBanner(host)
+            DecoratedChromeSurface(
+                color = fallbackColor,
+                contentColor = resolvedContentColor,
+                shape = shape,
+                border = border,
+                tonalElevation = tonalElevation,
+                shadowElevation = shadowElevation,
+                applySurfaceTreatment = true,
+                glassAlpha = glassAlpha,
+                cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(containerModifier),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
+        }
+        return
+    }
     DecoratedChromeSurface(
         color = fallbackColor,
         contentColor = resolvedContentColor,
