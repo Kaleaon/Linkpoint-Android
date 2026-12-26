@@ -154,7 +154,7 @@ data class ThemedControlStateTokens(
             look: ResolvedLook,
             colorScheme: ColorScheme,
             trackFill: Color? = null,
-            highContrast: Boolean = false,
+            highContrast: Boolean = look.highContrast,
             frostedBackdrop: Boolean = false,
             isLight: Boolean = look.isLight,
             specularHighlight: Color = look.specularHighlight,
@@ -1678,7 +1678,7 @@ internal fun resolveThemedButtonColors(
                     highlight = glossHighlight,
                     preferred = look.primaryButtonContent,
                     alternate = colorScheme.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = ColorContrast.textFloor(stateTokens.highContrast),
                 )
             } else {
                 look.primaryButtonContent
@@ -1695,7 +1695,7 @@ internal fun resolveThemedButtonColors(
                     highlight = glossHighlight,
                     preferred = look.tonalButtonContent,
                     alternate = colorScheme.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = ColorContrast.textFloor(stateTokens.highContrast),
                 )
             } else {
                 look.tonalButtonContent
@@ -1739,6 +1739,7 @@ private fun calibrateDisabledControlColors(
     treatAlphaTintedEnabledContainerAsDefault: Boolean,
     nonFilledDefaultDisabledFallback: Pair<Color, Color>? = null,
 ): Pair<Color, Color> {
+    val chromeFloor = ColorContrast.chromeFloor(stateTokens.highContrast)
     val m3DefaultDisabledContent = colorScheme.onSurface.copy(alpha = 0.38f)
     val m3DefaultFilledDisabledContainer = colorScheme.onSurface.copy(alpha = 0.12f)
     val disabledContentIsM3Default = disabledContentColor == Color.Unspecified ||
@@ -1754,8 +1755,8 @@ private fun calibrateDisabledControlColors(
             val effContainerSurface = opaqueOverBackground(disabledContainerColor, surfaceOpaque)
             val effContentCard = opaqueOverBackground(disabledContentColor, effContainerCard)
             val effContentSurface = opaqueOverBackground(disabledContentColor, effContainerSurface)
-            ColorContrast.contrastRatio(effContentCard, effContainerCard) >= ColorContrast.WCAG_AA_CHROME &&
-                ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= ColorContrast.WCAG_AA_CHROME
+            ColorContrast.contrastRatio(effContentCard, effContainerCard) >= chromeFloor &&
+                ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= chromeFloor
         }
         if (canPreserveExplicitDisabled) {
             disabledContainerColor to disabledContentColor
@@ -1764,7 +1765,7 @@ private fun calibrateDisabledControlColors(
                 fg = ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f),
                 bg1 = cardSurfaceOpaque,
                 bg2 = surfaceOpaque,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             Color.Transparent to calibratedContent
         } else {
@@ -1786,7 +1787,7 @@ private fun calibrateDisabledControlColors(
             val calibratedContent = ColorContrast.ensureMinContrast(
                 fg = seedContent,
                 bg = calibratedContainer,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             calibratedContainer to calibratedContent
         }
@@ -1798,8 +1799,8 @@ private fun calibrateDisabledControlColors(
             val canPreserveExplicitDisabled = !disabledContentIsM3Default && run {
                 val effContentCard = opaqueOverBackground(disabledContentColor, cardSurfaceOpaque)
                 val effContentSurface = opaqueOverBackground(disabledContentColor, surfaceOpaque)
-                ColorContrast.contrastRatio(effContentCard, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME &&
-                    ColorContrast.contrastRatio(effContentSurface, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME
+                ColorContrast.contrastRatio(effContentCard, cardSurfaceOpaque) >= chromeFloor &&
+                    ColorContrast.contrastRatio(effContentSurface, surfaceOpaque) >= chromeFloor
             }
             if (canPreserveExplicitDisabled) {
                 Color.Transparent to disabledContentColor
@@ -1813,7 +1814,7 @@ private fun calibrateDisabledControlColors(
                     fg = seedContent,
                     bg1 = cardSurfaceOpaque,
                     bg2 = surfaceOpaque,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                    minRatio = chromeFloor,
                 )
                 Color.Transparent to calibratedContent
             }
@@ -1824,8 +1825,8 @@ private fun calibrateDisabledControlColors(
                 val effContainerSurface = opaqueOverBackground(disabledContainerColor, surfaceOpaque)
                 val effContentCard = opaqueOverBackground(disabledContentColor, effContainerCard)
                 val effContentSurface = opaqueOverBackground(disabledContentColor, effContainerSurface)
-                ColorContrast.contrastRatio(effContentCard, effContainerCard) >= ColorContrast.WCAG_AA_CHROME &&
-                    ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= ColorContrast.WCAG_AA_CHROME
+                ColorContrast.contrastRatio(effContentCard, effContainerCard) >= chromeFloor &&
+                    ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= chromeFloor
             }
             if (canPreserveExplicitDisabled) {
                 disabledContainerColor to disabledContentColor
@@ -1835,7 +1836,7 @@ private fun calibrateDisabledControlColors(
                         fg = ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f),
                         bg1 = cardSurfaceOpaque,
                         bg2 = surfaceOpaque,
-                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                        minRatio = chromeFloor,
                     )
                     )
             } else {
@@ -1847,7 +1848,7 @@ private fun calibrateDisabledControlColors(
                         0.32f,
                     ),
                     bg = calibratedContainer,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                    minRatio = chromeFloor,
                 )
                 calibratedContainer to calibratedContent
             }
@@ -1857,19 +1858,17 @@ private fun calibrateDisabledControlColors(
 
 /**
  * Calibrates caller-supplied [ButtonColors] so enabled colors are preserved on non-gloss themes,
- * [SurfaceTreatment.GLOSS] buttons maintain [ColorContrast.WCAG_AA_TEXT] readability via
- * [ColorContrast.bestOnGlossedColor], and uncalibrated Material 3 disabled defaults (or disabled
- * overrides failing [ColorContrast.WCAG_AA_CHROME]) are replaced with 3.0:1 calibrated colors.
- *
- * Pure Kotlin / Compose Color math with zero Android framework calls so it can be exhaustively
- * unit-tested across all 64 palettes × 21 layout packs on the JVM.
+ * [SurfaceTreatment.GLOSS] buttons maintain [ColorContrast.textFloor] readability via
+ * [ColorContrast.bestOnGlossedColor], and uncalibrated Material 3 disabled defaults (or overrides
+ * failing [ColorContrast.chromeFloor]) are replaced with calibrated disabled colors.
+ * Pure Kotlin / Compose Color math with zero Android framework calls for exhaustive JVM testing.
  */
 internal fun calibrateThemedButtonColors(
     colors: ButtonColors,
     variant: ThemedButtonVariant,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = look.highContrast),
 ): ButtonColors {
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     val cardSurfaceOpaque = opaqueOverBackground(look.cardSurface, surfaceOpaque)
@@ -1889,7 +1888,7 @@ internal fun calibrateThemedButtonColors(
             highlight = ColorContrast.specularHighlightFor(colorScheme),
             preferred = rawEnabledContent,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = ColorContrast.textFloor(stateTokens.highContrast),
         )
     } else {
         colors.contentColor
@@ -1918,17 +1917,17 @@ internal fun calibrateThemedButtonColors(
 }
 
 /**
- * Calibrates caller-supplied [IconButtonColors] so enabled colors are preserved while
- * uncalibrated Material 3 disabled defaults (or disabled overrides failing
- * [ColorContrast.WCAG_AA_CHROME]) are replaced with 3.0:1 calibrated colors derived from
- * [ThemedControlStateTokens].
+ * Calibrates caller-supplied [IconButtonColors] so enabled colors are preserved (with
+ * [SurfaceTreatment.GLOSS] buttons meeting [ColorContrast.textFloor]) while uncalibrated Material 3
+ * disabled defaults (or disabled overrides failing [ColorContrast.chromeFloor]) are replaced with
+ * calibrated colors derived from [ThemedControlStateTokens].
  */
 internal fun calibrateThemedIconButtonColors(
     colors: IconButtonColors,
     isFilledTonal: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = look.highContrast),
 ): IconButtonColors {
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     val cardSurfaceOpaque = opaqueOverBackground(look.cardSurface, surfaceOpaque)
@@ -1948,7 +1947,7 @@ internal fun calibrateThemedIconButtonColors(
             highlight = ColorContrast.specularHighlightFor(colorScheme),
             preferred = rawEnabledContent,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = ColorContrast.textFloor(stateTokens.highContrast),
         )
     } else {
         colors.contentColor
@@ -1998,7 +1997,7 @@ internal fun resolveThemedIconButtonColors(
 internal fun resolveThemedFilledTonalIconButtonColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = look.highContrast),
 ): IconButtonColors {
     val containerColor = colorScheme.secondaryContainer
     val contentColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
@@ -2007,7 +2006,7 @@ internal fun resolveThemedFilledTonalIconButtonColors(
             highlight = ColorContrast.specularHighlightFor(colorScheme),
             preferred = colorScheme.onSecondaryContainer,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = ColorContrast.textFloor(stateTokens.highContrast),
         )
     } else {
         colorScheme.onSecondaryContainer

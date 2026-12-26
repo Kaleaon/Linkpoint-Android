@@ -445,6 +445,19 @@ internal class WorldScreenState(
     var quickTouchBanner by mutableStateOf<Pair<PickHit, String>?>(null)
     var activeTool by mutableStateOf(ActiveWorldTool.NONE)
     var previousActiveTool by mutableStateOf(ActiveWorldTool.NONE)
+    var dockedToolDismissGuard: (() -> Boolean)? = null
+        private set
+
+    fun registerDockedToolDismissGuard(guard: () -> Boolean): () -> Unit {
+        dockedToolDismissGuard = guard
+        return {
+            if (dockedToolDismissGuard === guard) {
+                dockedToolDismissGuard = null
+            }
+        }
+    }
+
+    fun canDismissActiveDockedTool(): Boolean = dockedToolDismissGuard?.invoke() ?: true
     var placesDestinationsExpanded by mutableStateOf(false)
     var wasActiveForPlaces by mutableStateOf(initialIsActive)
     var savedCustomSnap by mutableStateOf(host.savedCustomCameraSnap())

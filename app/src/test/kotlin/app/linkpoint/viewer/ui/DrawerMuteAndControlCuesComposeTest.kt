@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -236,13 +237,19 @@ class DrawerMuteAndControlCuesComposeTest {
             }
         }
 
+        // The voice panel precedes the master mixer in a lazy list.
         val _ = composeRule.onNodeWithTag("sound_mixer_list").performScrollToKey("master_mixer")
-        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
         assertTrue(host.audioSettings.value.masterMuted)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
-        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
         assertFalse(host.audioSettings.value.masterMuted)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF, UiInteractionSound.TOGGLE_ON), captured)

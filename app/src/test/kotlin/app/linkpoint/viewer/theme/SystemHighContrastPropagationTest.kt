@@ -645,7 +645,7 @@ class SystemHighContrastPropagationTest {
             assertContrast("$id mutedOnSurface/$surfName", hcExtra.mutedOnSurface, surf, HIGH_CONTRAST_TEXT_FLOOR)
         }
         for (tone in ContainerTone.entries) {
-            val tint = hcScheme.subtleContainerTint(tone)
+            val tint = hcScheme.subtleContainerTint(tone, highContrast = true)
             val onSurf = ColorContrast.compositeOver(tint, hcScheme.surface)
             val onHigh = ColorContrast.compositeOver(tint, hcScheme.surfaceContainerHigh)
             val onSurfFloor = minOf(
@@ -1159,5 +1159,73 @@ class SystemHighContrastPropagationTest {
             "HC border luminance should be >= AA border luminance on dark surface",
             ColorContrast.relativeLuminance(hcBorder) >= ColorContrast.relativeLuminance(aaBorder),
         )
+    }
+
+    @Test
+    fun subtleContainerTintMeetsHighContrastFloorAcrossAllPalettesLayoutsAndDynamicSchemes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        fun verifyScheme(id: String, scheme: ColorScheme) {
+            for (tone in ContainerTone.entries) {
+                val defaultTint = scheme.subtleContainerTint(tone)
+                val explicitFalseTint = scheme.subtleContainerTint(tone, highContrast = false)
+                assertEquals("$id/$tone highContrast=false must match default", defaultTint, explicitFalseTint)
+
+                val hcTint = scheme.subtleContainerTint(tone, highContrast = true)
+                assertTrue(
+                    "$id/$tone hcTint alpha ${hcTint.alpha} must not exceed $MAX_SUBTLE_CONTAINER_TINT_ALPHA",
+                    hcTint.alpha <= MAX_SUBTLE_CONTAINER_TINT_ALPHA + 0.0001f,
+                )
+
+                val foregrounds = when (tone) {
+                    ContainerTone.PRIMARY -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary)
+                    ContainerTone.SECONDARY -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "secondary" to scheme.secondary)
+                    ContainerTone.TERTIARY -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "tertiary" to scheme.tertiary)
+                    ContainerTone.ERROR -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "error" to scheme.error)
+                }
+                val backdrops = listOf("surface" to scheme.surface, "surfaceContainerHigh" to scheme.surfaceContainerHigh)
+                for ((bgName, bg) in backdrops) {
+                    val composited = ColorContrast.compositeOver(hcTint, bg)
+                    for ((fgName, fg) in foregrounds) {
+                        assertContrast(
+                            "$id/$tone $fgName on subtleContainerTint($bgName)",
+                            fg,
+                            composited,
+                            HIGH_CONTRAST_TEXT_FLOOR,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                verifyScheme("${palette.key}×${layout.key}", hcScheme)
+            }
+        }
+
+        val dynamicSamples = listOf(
+            "dynamicDark" to (darkColorScheme() to false),
+            "dynamicLight" to (lightColorScheme() to true),
+        )
+        for ((sampleName, sample) in dynamicSamples) {
+            val (rawScheme, isLight) = sample
+            for (layout in LayoutPacks.ALL) {
+                val hcScheme = buildLinkpointColorScheme(rawScheme, isLight = isLight, layout = layout, highContrast = true)
+                verifyScheme("$sampleName×${layout.key}", hcScheme)
+            }
+        }
+
+        // Explicit regression check for paper PRIMARY tone in high-contrast mode.
+        val paperHc = buildLinkpointColorScheme(Palettes.byKey("paper"), LayoutPacks.M3_EXPRESSIVE, highContrast = true)
+        val paperPrimaryTint = paperHc.subtleContainerTint(ContainerTone.PRIMARY, highContrast = true)
+        for (bg in listOf(paperHc.surface, paperHc.surfaceContainerHigh)) {
+            val composited = ColorContrast.compositeOver(paperPrimaryTint, bg)
+            assertContrast("paper/PRIMARY onSurface", paperHc.onSurface, composited, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("paper/PRIMARY onSurfaceVariant", paperHc.onSurfaceVariant, composited, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("paper/PRIMARY primary", paperHc.primary, composited, HIGH_CONTRAST_TEXT_FLOOR)
+        }
     }
 }

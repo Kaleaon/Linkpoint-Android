@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
@@ -61,7 +61,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -150,6 +150,13 @@ internal fun AppearanceEditorTab(
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val loadingPreviewSlots by host.appearanceBomPreview.loadingTextureSlots.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(host) {
+        val dirtyWearableTypes = host.appearanceDraft.state.value.dirtySlots
+            .mapTo(LinkedHashSet()) { it.first }
+        if (dirtyWearableTypes.isNotEmpty()) {
+            host.appearanceBomPreview.previewWearableChannels(dirtyWearableTypes)
+        }
+    }
     DisposableEffect(host) {
         onDispose {
             host.appearanceBomPreview.clearAll()
@@ -364,6 +371,12 @@ internal fun AppearanceEditorTab(
             editedSpec = editedSpec,
             authoritative = false,
         )
+        if (editedSpec != null && AvatarLayerCompositor.isWearableTintParam(selectedSlot, editedSpec.id)) {
+            host.appearanceBomPreview.previewWearableChannels(
+                wearableType = selectedSlot,
+                debounceMs = AppearanceBomPreviewCoordinator.TINT_PREVIEW_DEBOUNCE_MS,
+            )
+        }
     }
 
     fun launchShapeSync(
@@ -709,7 +722,7 @@ internal fun AppearanceEditorTab(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
                                 shape = MaterialTheme.shapes.small,
-                                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                                 borderColor = cs.error,
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
@@ -719,7 +732,7 @@ internal fun AppearanceEditorTab(
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Icon(
-                                        Icons.Filled.ErrorOutline,
+                                        LinkpointIcons.Status.ErrorOutline,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = cs.error,

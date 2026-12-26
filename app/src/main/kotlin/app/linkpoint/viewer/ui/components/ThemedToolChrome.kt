@@ -33,9 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -3610,7 +3607,7 @@ internal fun PanelChromeHeader(
             }
             if (isCollapsible) {
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else LinkpointIcons.Nav.ChevronRight,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ChevronRight,
                     contentDescription = null,
                     tint = style.closeIconTint,
                     modifier = Modifier.size(20.dp),
@@ -3769,7 +3766,7 @@ fun ThemedToolPanelCollapseButton(
         stateDescription = stateLabel,
     ) {
         Icon(
-            imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            imageVector = if (collapsed) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
             contentDescription = if (collapsed) {
                 expandContentDescription
             } else {

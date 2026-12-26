@@ -23,8 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
@@ -353,7 +351,7 @@ internal fun LocalTexturePickerSheet(
                             .focusRequester(cameraCaptureFocusRequester)
                             .testTag("local_texture_capture_camera_btn"),
                     ) {
-                        Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.world_build_studio_local_texture_capture_camera))
                     }
@@ -720,7 +718,7 @@ private fun LocalTextureEntryRow(
                     modifier = Modifier.testTag("local_texture_edit_sketch_btn"),
                 )
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.CloudUpload,
+                    icon = LinkpointIcons.System.CloudUpload,
                     actionLabel = stringResource(R.string.world_build_studio_local_texture_upload),
                     entityName = entry.displayName,
                     onClick = onUpload,

@@ -3417,6 +3417,7 @@
     <string name="world_map_canvas_cd">ワールドマップ</string>
     <string name="world_map_canvas_state">%1$s・%2$d%%ズーム</string>
     <string name="world_map_center_badge_you">あなた</string>
+    <string name="world_map_clear_search_cd">検索をクリア</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>

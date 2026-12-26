@@ -20,13 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CommentsDisabled
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,7 +94,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -515,7 +511,7 @@ private fun LandmarkMapFallbackPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            imageVector = Icons.Filled.Place,
+            imageVector = LinkpointIcons.World.LocationPlace,
             contentDescription = null,
             tint = cs.primary,
             modifier = Modifier.size(22.dp),
@@ -687,9 +683,9 @@ internal fun LandmarkCard(
                             enabled = !isSaved,
                             colors = if (isSaved) {
                                 ButtonDefaults.outlinedButtonColors(
-                                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                                     contentColor = cs.primary,
-                                    disabledContainerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                    disabledContainerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                                     disabledContentColor = cs.primary,
                                 )
                             } else {
@@ -983,7 +979,7 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, tint = cs.onSurfaceVariant)
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, tint = cs.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.social_chat_send_im),
                         style = MaterialTheme.typography.bodyLarge,
@@ -1050,7 +1046,7 @@ internal fun ChatMessageActionSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = cs.primary)
+                        Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, tint = cs.primary)
                         Text(
                             text = openLabel,
                             style = MaterialTheme.typography.bodyLarge,
@@ -1827,7 +1823,7 @@ internal fun ImComposeResidentSheet(
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.chat_im_compose_clear_search_cd),
                         )
                     }
@@ -2549,9 +2545,9 @@ internal fun QueuedChatBubble(
     }
     val accentColor = if (isFailed) cs.error else lp.warn
     val bubbleBg = if (isFailed) {
-        cs.subtleContainerTint(ContainerTone.ERROR)
+        cs.themedSubtleContainerTint(ContainerTone.ERROR)
     } else {
-        cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f)
+        cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f)
     }
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
     val locale = Locale.getDefault()

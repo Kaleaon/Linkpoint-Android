@@ -889,4 +889,98 @@ class LayoutPackStateControllerTest {
         val expanded = controller.updateViewport(LpViewport(1440, 900))
         assertEquals(untouchedMapRect, expanded.panels["map"]?.floatRectDp)
     }
+
+    @Test
+    fun failedImmediatePersistenceDoesNotPublishAnUnsavedLayout() {
+        var overrides = emptyMap<String, String>()
+        var failSave = false
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { overrides },
+            saveOverrides = {
+                check(!failSave) { "simulated storage failure" }
+                overrides = it
+            },
+            initialViewport = LpViewport(1440, 900),
+        )
+        val original = LpRect(40, 40, 320, 260)
+        controller.floatPanel("friends", original)
+        val saved = overrides
+        val previousState = controller.layoutState.value
+        val requested = LpRect(150, 120, 320, 260)
+
+        failSave = true
+        assertTrue(runCatching { controller.floatPanel("friends", requested) }.isFailure)
+        assertEquals(previousState, controller.layoutState.value)
+        assertEquals(saved, overrides)
+
+        failSave = false
+        controller.floatPanel("friends", requested)
+        assertEquals(requested, controller.layoutState.value.panels["friends"]?.floatRectDp)
+        assertEquals("150", overrides["layout.pack.polished.panel.friends.floatXdp"])
+    }
+
+    @Test
+    fun failedImmediatePersistenceRetainsPendingTransientRectForCommit() {
+        var overrides = emptyMap<String, String>()
+        var failSave = false
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { overrides },
+            saveOverrides = {
+                check(!failSave) { "simulated storage failure" }
+                overrides = it
+            },
+            initialViewport = LpViewport(1440, 900),
+        )
+        controller.floatPanel("friends", LpRect(40, 40, 320, 260))
+        val pending = LpRect(100, 80, 320, 260)
+        controller.floatPanel("friends", pending, persist = false)
+        val pendingState = controller.layoutState.value
+
+        failSave = true
+        assertTrue(runCatching { controller.floatPanel("friends", LpRect(150, 120, 320, 260)) }.isFailure)
+        assertEquals(pendingState, controller.layoutState.value)
+
+        failSave = false
+        controller.commitLayoutState()
+        assertEquals("100", overrides["layout.pack.polished.panel.friends.floatXdp"])
+    }
+
+    @Test
+    fun failedUpdateStatePersistencePreservesStateAndCanonicalFloatRects() {
+        var overrides = emptyMap<String, String>()
+        var failSave = false
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { overrides },
+            saveOverrides = {
+                check(!failSave) { "simulated storage failure" }
+                overrides = it
+            },
+            initialViewport = LpViewport(1440, 900),
+        )
+        val canonicalRect = LpRect(900, 420, 440, 360)
+        controller.floatPanel("friends", canonicalRect)
+        controller.updateViewport(LpViewport(412, 915))
+        val stateBeforeFailure = controller.layoutState.value
+        val savedBeforeFailure = overrides
+
+        failSave = true
+        assertTrue(runCatching { controller.dockPanel("friends", LpDockSlot.RIGHT) }.isFailure)
+        assertEquals(stateBeforeFailure, controller.layoutState.value)
+        assertEquals(savedBeforeFailure, overrides)
+
+        // Canonical desktop rect must remain intact after failed dockPanel persistence.
+        val expanded = controller.updateViewport(LpViewport(1440, 900))
+        assertEquals(canonicalRect, expanded.panels["friends"]?.floatRectDp)
+
+        failSave = false
+        controller.dockPanel("friends", LpDockSlot.RIGHT)
+        assertEquals(LpDockSlot.RIGHT, controller.layoutState.value.panels["friends"]?.slot)
+        assertEquals("RIGHT", overrides["layout.pack.polished.panel.friends.slot"])
+    }
 }
