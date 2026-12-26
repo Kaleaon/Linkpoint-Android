@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -573,97 +574,18 @@ internal fun LocalMeshManagerSheet(
         sheetState = sheetState,
         accentColor = cs.primary,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("local_mesh_manager_sheet"),
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = density.screenPadding, vertical = density.itemSpacing),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            // Header
-            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-                Text(
-                    text = sheetTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    modifier = Modifier.testTag("local_mesh_title"),
-                )
-                Text(
-                    text = stringResource(R.string.world_local_mesh_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-
-            // Two-segment target bar: Selected Prim | Worn Attachment
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-            ) {
-                ThemedChip(
-                    selected = targetMode == LocalMeshTargetMode.SELECTED_PRIM,
-                    onClick = { targetMode = LocalMeshTargetMode.SELECTED_PRIM },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.world_local_mesh_target_selected_prim),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_tab_selected_prim"),
-                )
-                ThemedChip(
-                    selected = targetMode == LocalMeshTargetMode.WORN_ATTACHMENT,
-                    onClick = { targetMode = LocalMeshTargetMode.WORN_ATTACHMENT },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.world_local_mesh_target_worn_attachment),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_tab_worn_attachment"),
-                )
-            }
-
-            // Attachment selector strip when targeting worn attachments
-            if (targetMode == LocalMeshTargetMode.WORN_ATTACHMENT && wornAttachments.size > 1) {
-                LinkpointHorizontalScrollStrip(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                ) {
-                    for (attachment in wornAttachments) {
-                        ThemedChip(
-                            selected = attachment.localId == activeTarget?.localId,
-                            onClick = { selectedAttachmentLocalId = attachment.localId },
-                            label = {
-                                Text(
-                                    text = attachment.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("local_mesh_attachment_chip_${attachment.localId}"),
-                        )
-                    }
-                }
-            }
-
             // Live target caption
             val targetCaption = when {
                 activeTarget != null && !activeTarget.subtitle.isNullOrBlank() -> stringResource(
@@ -683,144 +605,242 @@ internal fun LocalMeshManagerSheet(
 
                 else -> stringResource(R.string.world_local_mesh_target_no_prim)
             }
-            Text(
-                text = targetCaption,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (activeTarget != null) cs.primary else cs.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("local_mesh_target_caption"),
-            )
 
-            // Action bar: + Add Mesh + Auto-Reload switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = {
-                        if (onRequestAddMeshOverride != null) {
-                            onRequestAddMeshOverride()
-                        } else {
-                            val _ = addMeshPicker.safeLaunch(arrayOf("*/*")) {
-                                statusError = ctx.getString(R.string.picker_file_unavailable)
-                            }
-                        }
-                    },
-                    enabled = !isBusy,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_add_button"),
+            val headerChrome: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.world_local_mesh_add_action),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.world_local_mesh_auto_reload_label),
-                        checked = autoReloadEnabled,
-                        onCheckedChange = { autoReloadEnabled = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("local_mesh_auto_reload_switch"),
-                    )
-                }
-            }
+                    Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                        Text(
+                            text = sheetTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            modifier = Modifier.testTag("local_mesh_title"),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_local_mesh_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
 
-            // Inline error / status notice / undo removal banner
-            statusError?.let { err ->
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.errorContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointAssertiveAlert(err)
-                        .testTag("local_mesh_error_banner"),
-                ) {
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-            }
-
-            statusNotice?.let { notice ->
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.secondaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(notice)
-                        .testTag("local_mesh_status_banner"),
-                ) {
-                    Text(
-                        text = notice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSecondaryContainer,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-            }
-
-            pendingRemoval?.let { pending ->
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("local_mesh_undo_banner"),
-                ) {
+                    // Two-segment target bar: Selected Prim | Worn Attachment
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
                     ) {
-                        Text(
-                            text = stringResource(R.string.world_local_mesh_removed_status, pending.entry.displayName),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        ThemedButton(
-                            onClick = ::handleUndoRemove,
-                            variant = ThemedButtonVariant.TEXT,
+                        ThemedChip(
+                            selected = targetMode == LocalMeshTargetMode.SELECTED_PRIM,
+                            onClick = { targetMode = LocalMeshTargetMode.SELECTED_PRIM },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.world_local_mesh_target_selected_prim),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             modifier = Modifier
+                                .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("local_mesh_undo_button"),
+                                .testTag("local_mesh_tab_selected_prim"),
+                        )
+                        ThemedChip(
+                            selected = targetMode == LocalMeshTargetMode.WORN_ATTACHMENT,
+                            onClick = { targetMode = LocalMeshTargetMode.WORN_ATTACHMENT },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.world_local_mesh_target_worn_attachment),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("local_mesh_tab_worn_attachment"),
+                        )
+                    }
+
+                    if (targetMode == LocalMeshTargetMode.WORN_ATTACHMENT && wornAttachments.size > 1) {
+                        LinkpointHorizontalScrollStrip(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                         ) {
-                            Text(text = stringResource(R.string.world_local_mesh_undo_action))
+                            for (attachment in wornAttachments) {
+                                ThemedChip(
+                                    selected = attachment.localId == activeTarget?.localId,
+                                    onClick = { selectedAttachmentLocalId = attachment.localId },
+                                    label = {
+                                        Text(
+                                            text = attachment.displayName,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("local_mesh_attachment_chip_${attachment.localId}"),
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = targetCaption,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (activeTarget != null) cs.primary else cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("local_mesh_target_caption"),
+                    )
+
+                    // Action bar: + Add Mesh + Auto-Reload switch
+                    AdaptiveCompactActionRow(
+                        spacing = density.listSpacing,
+                        primaryAction = { actionModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    if (onRequestAddMeshOverride != null) {
+                                        onRequestAddMeshOverride()
+                                    } else {
+                                        val _ = addMeshPicker.safeLaunch(arrayOf("*/*")) {
+                                            statusError = ctx.getString(R.string.picker_file_unavailable)
+                                        }
+                                    }
+                                },
+                                enabled = !isBusy,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = actionModifier.testTag("local_mesh_add_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.world_local_mesh_add_action),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        secondaryAction = { switchModifier ->
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_local_mesh_auto_reload_label),
+                                checked = autoReloadEnabled,
+                                onCheckedChange = { autoReloadEnabled = it },
+                                modifier = switchModifier.testTag("local_mesh_auto_reload_switch"),
+                            )
+                        },
+                    )
+
+                    statusError?.let { err ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.errorContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointAssertiveAlert(err)
+                                .testTag("local_mesh_error_banner"),
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
+                    statusNotice?.let { notice ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.secondaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus(notice)
+                                .testTag("local_mesh_status_banner"),
+                        ) {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSecondaryContainer,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
+                    pendingRemoval?.let { pending ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("local_mesh_undo_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.world_local_mesh_removed_status,
+                                        pending.entry.displayName,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                ThemedButton(
+                                    onClick = ::handleUndoRemove,
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("local_mesh_undo_button"),
+                                ) {
+                                    Text(text = stringResource(R.string.world_local_mesh_undo_action))
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Scrollable list of registered Local Meshes
+            if (unifiedScroll) {
+                headerChrome()
+            }
+
+            // Scrollable list of registered Local Meshes (with header chrome scrolled inside the
+            // list whenever unified sheet scroll is inactive so 533dp viewports never starve the
+            // list viewport).
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .adaptiveSheetListHeight(
+                        columnScope = this,
+                        phoneMinHeight = if (unifiedScroll) 140.dp else 200.dp,
+                        phoneMaxHeight = if (unifiedScroll) 360.dp else 640.dp,
+                        useWeightOnBottomSheet = true,
+                    )
                     .testTag("local_mesh_list"),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
+                if (!unifiedScroll) {
+                    item(key = "local_mesh_header_chrome") {
+                        headerChrome()
+                    }
+                }
                 if (entries.isEmpty()) {
                     item(key = "empty_state") {
                         ThemedCard(

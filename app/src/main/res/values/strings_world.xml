@@ -4921,6 +4921,8 @@
     <string name="world_terrain_sculpt_close_cd">Close Terrain Sculpt</string>
     <string name="world_terrain_sculpt_elevation_unknown">Z —</string>
     <string name="world_terrain_sculpt_elevation_z">Z %1$s m</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">Apply Dab</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">Sample Center Z</string>
     <string name="world_terrain_sculpt_mode_camera">Camera</string>
     <string name="world_terrain_sculpt_mode_sculpt">Sculpt</string>
     <string name="world_terrain_sculpt_open_3d_button">Sculpt in 3D Viewport</string>
