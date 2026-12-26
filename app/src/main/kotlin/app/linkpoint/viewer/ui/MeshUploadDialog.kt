@@ -2649,10 +2649,11 @@ internal suspend fun runBvhEncodeWithBusyGuard(
     onBusyChange(true)
     try {
         val info = inspectAnimation(bytes, pickedName, options)
-        val notice = if (info.encodedAnimBytes != null && info.isBvhSource) {
+        val encodedAnimBytes = info.encodedAnimBytes
+        val notice = if (encodedAnimBytes != null && info.isBvhSource) {
             ctx.getString(
                 R.string.commerce_upload_notice_encoded_bvh,
-                AssetUploadLogic.formatByteSize(info.encodedAnimBytes.size),
+                AssetUploadLogic.formatByteSize(encodedAnimBytes.size),
                 info.priority,
             )
         } else {
