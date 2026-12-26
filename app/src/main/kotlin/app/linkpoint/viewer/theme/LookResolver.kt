@@ -428,6 +428,16 @@ data class RadarChromeProfile(
 )
 
 /**
+ * Exhaustive radial HUD geometry style for 3D viewport radial controls (radial pie menu, virtual
+ * touch joystick, mouselook center reticle, stylus hover reticle, and precision loupe), resolved
+ * strictly by [NavChrome] in [LookResolver.radialHudStyleFor].
+ */
+enum class RadialHudStyle {
+    CYBERPUNK_OCTAGON,
+    STANDARD,
+}
+
+/**
  * Immutable shared tool panel chrome tokens resolved exhaustively for every [NavChrome] pack.
  */
 @Immutable
@@ -1010,6 +1020,7 @@ data class ResolvedLook(
     val sectionTitleChrome: SectionTitleChromeTokens,
     val worldChatChrome: WorldChatChromeTokens,
     val radarChrome: RadarChromeProfile,
+    val radialHudStyle: RadialHudStyle = RadialHudStyle.STANDARD,
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
@@ -1513,6 +1524,37 @@ object LookResolver {
             toastSurfacePolicy = toastSurfacePolicy,
             toastBorderPolicy = toastBorderPolicy,
         )
+    }
+
+    /**
+     * Resolves the [RadialHudStyle] strictly from [navChrome] so only [NavChrome.CYBERPUNK]
+     * renders octagonal wireframe geometry while sibling chamfered packs such as
+     * [NavChrome.STARGATE_COMMAND] retain their existing circular/tactical geometry.
+     */
+    fun radialHudStyleFor(navChrome: NavChrome): RadialHudStyle = when (navChrome) {
+        NavChrome.CYBERPUNK -> RadialHudStyle.CYBERPUNK_OCTAGON
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> RadialHudStyle.STANDARD
     }
 
     /**
@@ -5023,6 +5065,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),
             radarChrome = radarChromeProfileFor(layout.navChrome),
+            radialHudStyle = radialHudStyleFor(layout.navChrome),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             cardStackSpacing = cardStackSpacingFor(layout),

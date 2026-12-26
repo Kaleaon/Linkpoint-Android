@@ -46,6 +46,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -95,6 +97,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -1070,10 +1073,23 @@ internal fun WorldRadialPieMenuContent(
         val glassEnabled = LocalGlassEffectsEnabled.current
         val highContrast = LocalHighContrastEnabled.current
         val isPipBoy = isPipBoyRadialPieLook(look)
+        val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
+        val cyberpunkColors = remember(isCyberpunk, cs, lp, look, highContrast) {
+            if (isCyberpunk) {
+                resolveCyberpunkRadialColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    look = look,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
         val pipBoyTokens = remember(isPipBoy, cs, lp) {
             if (isPipBoy) {
                 resolvePipBoyRuntimeContrastTokens(
@@ -1113,7 +1129,7 @@ internal fun WorldRadialPieMenuContent(
         val pipBoyReticleRimStroke = remember(sliceStrokeWidthPx) {
             Stroke(width = sliceStrokeWidthPx * 1.25f)
         }
-        val sliceFocusRingShape = if (isPipBoy) look.buttonShape else CircleShape
+        val sliceFocusRingShape = resolveRadialPieSliceFocusRingShape(look)
         val wedgePath = remember { Path() }
 
         Box(
@@ -1224,43 +1240,78 @@ internal fun WorldRadialPieMenuContent(
                         }
                     }
 
-                    wedgePath.reset()
-                    wedgePath.arcTo(
-                        rect = outerRect,
-                        startAngleDegrees = startAngle,
-                        sweepAngleDegrees = RADIAL_PIE_SLICE_SWEEP_DEG,
-                        forceMoveTo = true,
-                    )
-                    wedgePath.arcTo(
-                        rect = innerRect,
-                        startAngleDegrees = startAngle + RADIAL_PIE_SLICE_SWEEP_DEG,
-                        sweepAngleDegrees = -RADIAL_PIE_SLICE_SWEEP_DEG,
-                        forceMoveTo = false,
-                    )
-                    wedgePath.close()
-                    drawPath(path = wedgePath, color = fillColor)
-                    if (useFrostedGlass) {
-                        val startRad = startAngle * PI / 180.0
-                        val startCos = cos(startRad).toFloat()
-                        val startSin = sin(startRad).toFloat()
-                        drawLine(
-                            color = borderColor,
-                            start = Offset(cx + innerRadiusPx * startCos, cy + innerRadiusPx * startSin),
-                            end = Offset(cx + outerRadiusPx * startCos, cy + outerRadiusPx * startSin),
-                            strokeWidth = sliceStrokeWidthPx,
-                        )
-                        drawArc(
-                            color = borderColor,
-                            startAngle = startAngle,
-                            sweepAngle = RADIAL_PIE_SLICE_SWEEP_DEG,
-                            useCenter = false,
-                            topLeft = innerRect.topLeft,
-                            size = innerRect.size,
-                            style = sliceStroke,
+                    if (isCyberpunk) {
+                        drawCyberpunkFacetedRadialSegment(
+                            center = ringCenter,
+                            innerRadius = innerRadiusPx,
+                            outerRadius = outerRadiusPx,
+                            startAngleDeg = startAngle.toDouble(),
+                            sweepAngleDeg = RADIAL_PIE_SLICE_SWEEP_DEG.toDouble(),
+                            fillColor = fillColor,
+                            borderColor = borderColor,
+                            strokeWidthPx = if (isActive) sliceStrokeWidthPx * 1.5f else sliceStrokeWidthPx,
+                            wedgePath = wedgePath,
                         )
                     } else {
-                        drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
+                        wedgePath.reset()
+                        wedgePath.arcTo(
+                            rect = outerRect,
+                            startAngleDegrees = startAngle,
+                            sweepAngleDegrees = RADIAL_PIE_SLICE_SWEEP_DEG,
+                            forceMoveTo = true,
+                        )
+                        wedgePath.arcTo(
+                            rect = innerRect,
+                            startAngleDegrees = startAngle + RADIAL_PIE_SLICE_SWEEP_DEG,
+                            sweepAngleDegrees = -RADIAL_PIE_SLICE_SWEEP_DEG,
+                            forceMoveTo = false,
+                        )
+                        wedgePath.close()
+                        drawPath(path = wedgePath, color = fillColor)
+                        if (useFrostedGlass) {
+                            val startRad = startAngle * PI / 180.0
+                            val startCos = cos(startRad).toFloat()
+                            val startSin = sin(startRad).toFloat()
+                            drawLine(
+                                color = borderColor,
+                                start = Offset(cx + innerRadiusPx * startCos, cy + innerRadiusPx * startSin),
+                                end = Offset(cx + outerRadiusPx * startCos, cy + outerRadiusPx * startSin),
+                                strokeWidth = sliceStrokeWidthPx,
+                            )
+                            drawArc(
+                                color = borderColor,
+                                startAngle = startAngle,
+                                sweepAngle = RADIAL_PIE_SLICE_SWEEP_DEG,
+                                useCenter = false,
+                                topLeft = innerRect.topLeft,
+                                size = innerRect.size,
+                                style = sliceStroke,
+                            )
+                        } else {
+                            drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
+                        }
                     }
+                }
+
+                if (isCyberpunk && cyberpunkColors != null) {
+                    drawCyberpunkOctagonWireframe(
+                        center = ringCenter,
+                        radius = outerRadiusPx,
+                        strokeColor = cyberpunkColors.perimeterStroke,
+                        haloColor = cyberpunkColors.haloColor,
+                        strokeWidthPx = sliceStrokeWidthPx * 1.6f,
+                        haloPadPx = sliceStrokeWidthPx * 2.0f,
+                        cap = StrokeCap.Square,
+                    )
+                    drawCyberpunkOctagonWireframe(
+                        center = ringCenter,
+                        radius = innerRadiusPx,
+                        strokeColor = cyberpunkColors.inactiveStroke,
+                        haloColor = cyberpunkColors.haloColor,
+                        strokeWidthPx = sliceStrokeWidthPx * 1.2f,
+                        haloPadPx = sliceStrokeWidthPx * 1.4f,
+                        cap = StrokeCap.Square,
+                    )
                 }
 
                 if (isPipBoy && pipBoyTokens != null) {
@@ -1650,6 +1701,19 @@ internal const val RADIAL_PIE_FROSTED_BACKDROP_REFRACTION: Float = 0.85f
 internal fun isPipBoyRadialPieLook(look: ResolvedLook): Boolean = look.navChrome == NavChrome.PIP_BOY || look.look.card == CardStyle.CRT
 
 /**
+ * Resolves the focus ring shape for individual radial pie slice targets: uses
+ * [ResolvedLook.buttonShape] for Pip-Boy and Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
+ * preserving [CircleShape] for Stargate and all other sibling layout packs.
+ */
+internal fun resolveRadialPieSliceFocusRingShape(look: ResolvedLook): Shape = if (
+    isPipBoyRadialPieLook(look) || look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+) {
+    look.buttonShape
+} else {
+    CircleShape
+}
+
+/**
  * Resolves [WorldRadialPieMenuContent] slice fills, borders, and label ink for [look].
  * Under [SurfaceTreatment.GLOSS], enforces opaque fills when [glassEnabled] is `false`, derives
  * WCAG-verified outer rims via [resolveFrutigerAeroOuterRimColor], and calibrates active/inactive
@@ -1775,6 +1839,25 @@ internal fun resolveRadialPieSliceColors(
                 backgrounds = sliceBackdrops.subList(0, 3),
                 minRatio = textFloor,
             ),
+            disabledFill = stateTokens.hudDisabledContainerColor,
+            disabledStroke = stateTokens.hudDisabledBorderColor,
+            disabledText = stateTokens.hudDisabledContentColor,
+        )
+    }
+    if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+        val cyberpunk = resolveCyberpunkRadialColors(
+            colorScheme = colorScheme,
+            extra = extra,
+            look = look,
+            highContrast = effectiveHighContrast,
+        )
+        return RadialPieSliceColors(
+            activeFill = cyberpunk.activeFill,
+            activeStroke = cyberpunk.activeStroke,
+            activeText = cyberpunk.activeText,
+            inactiveFill = cyberpunk.inactiveFill,
+            inactiveStroke = cyberpunk.inactiveStroke,
+            inactiveText = cyberpunk.inactiveText,
             disabledFill = stateTokens.hudDisabledContainerColor,
             disabledStroke = stateTokens.hudDisabledBorderColor,
             disabledText = stateTokens.hudDisabledContentColor,
