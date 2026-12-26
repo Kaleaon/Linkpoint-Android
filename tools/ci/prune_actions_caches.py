@@ -5,8 +5,9 @@ Prunes superseded caches so active repository cache usage stays well below the
 10 GiB GitHub Actions quota and never evicts the Android SDK/NDK cache:
 
 1. ``gradle-build-cache-v2-`` on ``refs/heads/main``: retain only the newest
-   entry per canonical scope (``core``, ``app-debug``, ``app-build``,
-   ``wear-test``) and delete all legacy/non-canonical scopes.
+   entry per canonical scope (``core``, ``app-debug``, ``app-lint-debug``,
+   ``app-lint-release``, ``app-build``, ``wear-test``) and delete all
+   legacy/non-canonical scopes.
 2. ``gradle-home-v2`` on ``refs/heads/main``: retain only the single newest
    snapshot from the canonical ``setup-gradle`` writer (``app-checks``) and
    delete older canonical snapshots plus all non-canonical/legacy job scopes
@@ -81,6 +82,8 @@ BYTES_PER_MIB = 1024 * 1024
 CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-core-": "core",
     "gradle-build-cache-v2-Linux-app-debug-": "app-debug",
+    "gradle-build-cache-v2-Linux-app-lint-debug-": "app-lint-debug",
+    "gradle-build-cache-v2-Linux-app-lint-release-": "app-lint-release",
     "gradle-build-cache-v2-Linux-app-build-": "app-build",
     "gradle-build-cache-v2-Linux-wear-test-": "wear-test",
 }
