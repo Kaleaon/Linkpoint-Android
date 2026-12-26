@@ -521,6 +521,31 @@ internal class CapabilityAssetCache<T>(
         return evictedCount
     }
 
+    /**
+     * Invalidate any cached entry, in-flight request, failure tombstone, or disk cache entry for [id]
+     * so subsequent fetches reload fresh bytes from the simulator.
+     */
+    fun invalidate(id: UUID, expectedDirGeneration: Long? = null) {
+        val existing = cache.remove(id)
+        if (existing != null) {
+            if (!existing.isCompleted) existing.cancel()
+            bumpCompletionVersion()
+        }
+        synchronized(lruLock) {
+            lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
+            failures.remove(id)
+            val _ = transientFailures.remove(id)
+        }
+        val dc = diskCache?.takeIf { it.enabled } ?: return
+        val targetDirGen = expectedDirGeneration ?: dc.dirGeneration()
+        val _ = runCatching {
+            dc.removeKeys(
+                listOf("${cacheKeyPrefix}_$id"),
+                expectedDirGeneration = targetDirGen,
+            )
+        }
+    }
+
     fun release(id: UUID) {
         val d = cache[id] ?: return
         if (d.isCompletedSuccess()) {

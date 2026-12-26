@@ -23,6 +23,7 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -92,6 +93,7 @@ class InventoryTexturePreviewExportRobolectricTest {
                     item = item,
                     onDismiss = {},
                     loadTexture = { sampleTextureData() },
+                    decodeDispatcher = Dispatchers.Main.immediate,
                 )
             }
         }
@@ -144,6 +146,7 @@ class InventoryTexturePreviewExportRobolectricTest {
                     item = noTransItem,
                     onDismiss = {},
                     loadTexture = { sampleTextureData() },
+                    decodeDispatcher = Dispatchers.Main.immediate,
                 )
             }
         }

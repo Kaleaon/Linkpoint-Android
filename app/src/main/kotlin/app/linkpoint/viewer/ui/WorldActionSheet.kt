@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
-import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -44,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -78,10 +78,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshEntityTextures
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -110,6 +112,22 @@ import java.util.UUID
 /** Maximum number of top-level primary action chips rendered before progressive disclosure accordions (PR #225). */
 internal const val MAX_PRIMARY_ACTIONS = 6
 
+/**
+ * Resolves the border for [WorldActionSharedMediaBanner] and [WorldActionAccordionSection]
+ * clickable tiles from [look].
+ * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
+ * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
+ * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
+ */
+internal fun resolveWorldActionTileBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    null
+} else {
+    look.borderStroke(color = borderColor)
+}
+
 @Composable
 private fun WorldActionSharedMediaBanner(
     mediaFace: SharedMediaLogic.ResolvedMediaFace,
@@ -123,7 +141,10 @@ private fun WorldActionSharedMediaBanner(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+        border = resolveWorldActionTileBorder(
+            look = LocalLinkpointLook.current,
+            borderColor = cs.primary,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -190,7 +211,10 @@ internal fun WorldActionAccordionSection(
             onClick = onToggle,
             color = headerBg,
             shape = MaterialTheme.shapes.small,
-            border = LocalLinkpointLook.current.borderStroke(color = headerBorder),
+            border = resolveWorldActionTileBorder(
+                look = LocalLinkpointLook.current,
+                borderColor = headerBorder,
+            ),
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -252,33 +276,6 @@ internal fun WorldActionAccordionSection(
         }
     }
 }
-
-/**
- * Localized RLVa reach-block notice: a known finite limit is shown, while an
- * unknown, non-finite, or negative limit uses the distance-free notice
- * instead of a fabricated "max 0 m" (same contract as
- * [SharedMediaRecovery.touchBlockedNotice]).
- */
-internal data class RlvaReachBlockedNotice(
-    @StringRes val resId: Int,
-    val maxDistanceMeters: Float?,
-)
-
-internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-    RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
-} else {
-    RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
-}
-
-internal fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-    RlvaReachBlockedNotice(R.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
-} else {
-    RlvaReachBlockedNotice(R.string.world_action_sit_blocked_rlva, null)
-}
-
-internal fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String = notice.maxDistanceMeters?.let { limit ->
-    getString(notice.resId, LocaleFormatters.formatMeters(limit))
-} ?: getString(notice.resId)
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
@@ -1575,7 +1572,7 @@ fun WorldActionSheet(
                                     },
                                 ),
                                 icon = LinkpointIcons.Action.BlockBan,
-                                active = !particleOwnerBlocked,
+                                selected = !particleOwnerBlocked,
                                 accent = if (particleOwnerBlocked) cs.primary else cs.error,
                                 onClick = {
                                     var nowBlocked = false

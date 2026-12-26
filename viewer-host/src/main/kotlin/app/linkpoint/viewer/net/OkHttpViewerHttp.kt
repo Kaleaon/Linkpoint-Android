@@ -150,10 +150,14 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     // Suppression sits on this factory function (not the delegated property,
     // where @SuppressLint is not applicable) so it stays targeted at exactly
     // this manager, mirroring pinnedTlsPolicyClientFor below.
-    @SuppressLint("CustomX509TrustManager")
+    @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
     private fun insecureTrustAllManager(): X509TrustManager = object : X509TrustManager {
+        @SuppressLint("TrustAllX509TrustManager")
         override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+
+        @SuppressLint("TrustAllX509TrustManager")
         override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+
         override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
     }
 

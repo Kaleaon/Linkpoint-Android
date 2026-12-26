@@ -116,9 +116,9 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     .padding(start = 4.dp, end = 4.dp, top = 2.dp),
             ) {
                 // Toolbar can render up to 10 48dp icon buttons (480dp) plus an optional 48dp up
-                // button and the title/count column; wrap below 680dp so the title and buttons
-                // never collapse on tablet split panes.
-                val isCompactHeader = maxWidth < 680.dp
+                // button and the title/count column; wrap below 680dp or at large font scales so
+                // the title and buttons never collapse on tablet split panes.
+                val isCompactHeader = rememberShouldUseCompactHeaderLayout(maxWidth)
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

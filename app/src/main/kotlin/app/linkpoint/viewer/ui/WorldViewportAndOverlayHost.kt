@@ -192,6 +192,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
             dragAndStylusState.clearStylusHover()
+            renderer.clearViewportHover()
             if (shouldCancelActiveTouchGestures(
                     isActive = isActive,
                     isInPip = isInPip,
@@ -205,13 +206,19 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     }
 
     val suppressViewportTouches = hud2dEditLayoutMode && !zenMode
+    val suppressViewportHover = !isActive || isInPip || anyOverlayOpen || suppressViewportTouches
     DisposableEffect(renderer) {
         onDispose {
             renderer.setViewportTouchSuppressed(false)
+            renderer.setViewportHoverSuppressed(false)
         }
     }
     LaunchedEffect(renderer, suppressViewportTouches) {
         renderer.setViewportTouchSuppressed(suppressViewportTouches)
+    }
+    LaunchedEffect(renderer, surfaceViewRef, suppressViewportHover) {
+        renderer.setViewportHoverSuppressed(suppressViewportHover)
+        surfaceViewRef?.setViewportPointerSuppressed(suppressViewportHover)
     }
 
     val worldDropTarget = remember(renderer, host, worldSnackbarHost, ctx) {
@@ -332,7 +339,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val viewportMaxHeight = maxHeight
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
-                val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
+                val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp +
+                    LocalWorldHudExtraBottomClearance.current
+                val measuredTaskbarToggleWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
+                    if (measured > 0.dp) measured else Dp.Unspecified
+                }
                 val chatBarMaxWidth = computeChatBarMaxWidthDp(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -345,6 +356,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         Dp.Unspecified
                     },
                     desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
+                    measuredTaskbarToggleWidthDp = measuredTaskbarToggleWidthDp,
                 )
                 val chatBarFontScale = currentEffectiveFontScale()
                 val chatBarLook = LocalLinkpointLook.current
@@ -574,7 +586,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
                 )
-                val minimapFontScale = density.fontScale
+                val minimapFontScale = currentEffectiveFontScale()
                 val minimapLargeTypeEnabled = LocalLargeTypeEnabled.current
                 val minimapDensityTokens = LocalLinkpointLook.current.densityTokens
                 val (desktopCameraHudPlacement, desktopCameraHudObstacles) = resolveDesktopCameraHudPlacementAndObstacles(
@@ -1265,13 +1277,34 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.HOP_ITINERARY,
                         defaultAlignment = Alignment.TopCenter,
-                        defaultModeModifier = Modifier.padding(
-                            top = hopItineraryTopPadding,
-                            start = hopItineraryStartPadding,
-                            end = hopItineraryEndPadding,
-                        ),
-                    ) {
+                        hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                        hingePaneTestTag = "world_hop_itinerary_hinge_pane",
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val endPadding = if (isBookConstrained) {
+                                hopItineraryStartPadding
+                            } else {
+                                hopItineraryEndPadding
+                            }
+                            Modifier.padding(
+                                top = hopItineraryTopPadding,
+                                start = hopItineraryStartPadding,
+                                end = endPadding,
+                            )
+                        },
+                    ) { overlayMetrics ->
                         if (showHopItineraryContent) {
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val effectiveMaxWidth = if (isBookConstrained) {
+                                minOf(
+                                    minimapClearance.topBannerLayout.maxWidthDp,
+                                    (overlayMetrics.paneWidthDp - hopItineraryStartPadding * 2).coerceAtLeast(0.dp),
+                                )
+                            } else {
+                                minimapClearance.topBannerLayout.maxWidthDp
+                            }
                             HopItineraryHudPill(
                                 itinerary = activeHopItinerary,
                                 paused = hopItineraryState.activePaused,
@@ -1297,7 +1330,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.hopItineraryController.exitActiveItinerary()
                                 },
-                                maxWidth = minimapClearance.topBannerLayout.maxWidthDp,
+                                maxWidth = effectiveMaxWidth,
                                 scale = hudOverlayLayout.hopItineraryScale,
                             )
                         } else {
@@ -1312,12 +1345,23 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.MACRO_STRIP,
                         defaultAlignment = Alignment.BottomCenter,
-                        defaultModeModifier = Modifier.padding(
-                            start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
-                            end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance),
-                            bottom = bottomCenterBandBottomPadding,
-                        ),
-                    ) {
+                        hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                        hingePaneTestTag = "world_macro_strip_hinge_pane",
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val endPadding = if (isBookConstrained) {
+                                HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                            } else {
+                                maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance)
+                            }
+                            Modifier.padding(
+                                start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+                                end = endPadding,
+                                bottom = bottomCenterBandBottomPadding,
+                            )
+                        },
+                    ) { _ ->
                         if (showMacroStripContent) {
                             HudMacroStripOverlay(
                                 macros = hudTapMacros,

@@ -264,13 +264,7 @@ fun InventoryScreen(
             clearActiveSelection()
             filterQuery = ""
             selectedAssetTypes = emptySet()
-            baseFilterState = baseFilterState.copy(
-                assetFilter = InventoryAssetFilter.ALL,
-                permissionFilters = emptySet(),
-                includeTrash = false,
-                demosOnly = false,
-                dateFilter = InventoryDateFilter(),
-            )
+            baseFilterState = InventoryFilterState(tab = baseFilterState.tab)
         }
         fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
             tab = activeTab,
@@ -1998,6 +1992,10 @@ private fun handleInventoryPrimaryItemTap(
         InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
             uiState.editingScriptIsNewState.value = false
             uiState.editingScript = item
+        }
+
+        InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> {
+            uiState.editingMaterialItem = item
         }
 
         InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,

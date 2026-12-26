@@ -1,0 +1,262 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NavMeshStatus
+import app.linkpoint.core.model.NavMeshStatusState
+import app.linkpoint.core.model.PathfindingCharacter
+import app.linkpoint.core.model.PathfindingLinkset
+import app.linkpoint.core.model.PathfindingLinksetUseType
+import app.linkpoint.core.model.PathfindingState
+import app.linkpoint.core.model.PathfindingWalkability
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.net.Caps
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class EstatePathfindingComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val ownerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+    private val floorId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+    private val wallId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+    private val highCpuCharId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc")
+    private val lowCpuCharId = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd")
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionFields(
+        session: ViewerSession,
+        connected: Boolean,
+        capabilities: Map<String, String>,
+        pathfindingState: PathfindingState,
+        knownNames: Map<UUID, String> = emptyMap(),
+    ) {
+        fun setFlow(name: String, value: Any?) {
+            val field = ViewerSession::class.java.getDeclaredField(name)
+            field.isAccessible = true
+            (field.get(session) as MutableStateFlow<Any?>).value = value
+        }
+        setFlow("_state", if (connected) ConnectionState.CONNECTED else ConnectionState.DISCONNECTED)
+        setFlow("_region", RegionInfo(name = "Emerald Haven", access = 13, handle = 1L))
+        setFlow("_capabilities", capabilities)
+        setFlow("_pathfindingState", pathfindingState)
+        setFlow("_knownNames", knownNames)
+    }
+
+    @Test
+    fun pathfindingTabShowsUnavailableNoticeWhenRetrieveNavMeshSrcMissing() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = emptyMap(),
+            pathfindingState = PathfindingState(isAvailable = false, loaded = true),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateAdminTabs(
+                        host = app.host,
+                        isConnected = true,
+                        canManageEstate = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = {},
+                    )
+                }
+            }
+        }
+
+        val tab = composeRule.onNodeWithTag("estate_admin_tab_pathfinding")
+        val _ = tab.assertExists()
+        val _ = tab.assertHeightIsAtLeast(48.dp)
+        val _ = tab.performScrollTo()
+        val _ = tab.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_unavailable_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("pathfinding_rebake_btn").assertDoesNotExist()
+    }
+
+    @Test
+    fun pathfindingTabFiltersLinksetsDisplaysNavMeshStatusAndSortsCharactersByCpu() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val state = PathfindingState(
+            isAvailable = true,
+            canModifyNavMesh = true,
+            loaded = true,
+            navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 3),
+            linksets = listOf(
+                PathfindingLinkset(
+                    objectId = floorId,
+                    name = "Courtyard Stone Floor",
+                    ownerId = ownerId,
+                    landImpact = 4,
+                    useType = PathfindingLinksetUseType.WALKABLE,
+                    walkability = PathfindingWalkability(100, 100, 100, 100),
+                ),
+                PathfindingLinkset(
+                    objectId = wallId,
+                    name = "Tavern Timber Wall",
+                    ownerId = ownerId,
+                    landImpact = 12,
+                    useType = PathfindingLinksetUseType.STATIC_OBSTACLE,
+                ),
+            ),
+            terrainWalkability = PathfindingWalkability(100, 90, 80, 70),
+            characters = listOf(
+                PathfindingCharacter(
+                    objectId = lowCpuCharId,
+                    name = "Ambient Butterfly",
+                    ownerId = ownerId,
+                    cpuTimeUs = 120.0,
+                    isHorizontal = true,
+                    length = 0.5f,
+                    radius = 0.2f,
+                    location = Vec3(40f, 50f, 22f),
+                    localId = 101L,
+                ),
+                PathfindingCharacter(
+                    objectId = highCpuCharId,
+                    name = "Guard NPC",
+                    ownerId = ownerId,
+                    cpuTimeUs = 1850.0,
+                    isHorizontal = false,
+                    length = 1.8f,
+                    radius = 0.4f,
+                    location = Vec3(128f, 128f, 25f),
+                    localId = 202L,
+                ),
+            ),
+        )
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = state,
+            knownNames = mapOf(ownerId to "Aria Vance"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("pathfinding_navmesh_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("pathfinding_navmesh_status_text").assertTextContains("Changes pending", substring = true)
+        val rebakeBtn = composeRule.onNodeWithTag("pathfinding_rebake_btn")
+        val _ = rebakeBtn.assertIsEnabled()
+        val _ = rebakeBtn.assertHeightIsAtLeast(48.dp)
+
+        // Both linksets visible initially.
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_card_$floorId").assertExists()
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_card_$wallId").assertExists()
+
+        // Filter by Pathfinding type name.
+        composeRule.onNodeWithTag("pathfinding_linksets_filter").performTextInput("Static Obstacle")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_card_$wallId").assertExists()
+        composeRule.onNodeWithTag("pathfinding_linkset_card_$floorId").assertDoesNotExist()
+
+        // Terrain Walkability footer bar visible and >= 48dp.
+        val terrainEditBtn = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn")
+        val _ = terrainEditBtn.performScrollTo()
+        val _ = terrainEditBtn.assertIsEnabled()
+        val _ = terrainEditBtn.assertHeightIsAtLeast(48.dp)
+
+        // Switch to Characters sub-view.
+        val charsChip = composeRule.onNodeWithTag("pathfinding_subview_characters")
+        val _ = charsChip.performScrollTo()
+        val _ = charsChip.assertHeightIsAtLeast(48.dp)
+        val _ = charsChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_character_card_$highCpuCharId").assertExists()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_card_$lowCpuCharId").assertExists()
+        val _ = composeRule.onNodeWithText("Guard NPC").assertExists()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_tp_$highCpuCharId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_$highCpuCharId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_return_$highCpuCharId").assertIsEnabled()
+
+        // Verify pure sort logic places highest CPU character first.
+        val sorted = EstatePathfindingLogic.sortCharactersByCpuDesc(state.characters)
+        assertEquals(highCpuCharId, sorted.first().objectId)
+    }
+
+    @Test
+    fun rebakeAndEditControlsDisabledWhenCanModifyNavMeshIsFalse() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = false,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.COMPLETE),
+                linksets = listOf(
+                    PathfindingLinkset(
+                        objectId = floorId,
+                        name = "Courtyard Stone Floor",
+                        useType = PathfindingLinksetUseType.WALKABLE,
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_edit_$floorId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn").assertIsNotEnabled()
+    }
+}

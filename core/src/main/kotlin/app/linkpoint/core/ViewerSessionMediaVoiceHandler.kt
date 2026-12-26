@@ -659,6 +659,14 @@ internal class ViewerSessionMediaVoiceHandler(
         }
     }
 
+    fun releaseRlvaObject(objectId: UUID) {
+        with(session) {
+            rlva.releaseObject(objectId)
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
+        }
+    }
+
     fun clearRlvaRestrictions() {
         with(session) {
             rlva.clearAll()
@@ -1594,11 +1602,13 @@ internal class ViewerSessionMediaVoiceHandler(
             _estateAccess.value = EstateAccessState()
             _estateSettings.value = EstateSettingsState()
             _telehubState.value = TelehubState()
+            pathfindingHandler.reset()
             _knownGroupNames.value = emptyMap()
             clearLandStatState()
             _offers.value = emptyList()
             _resolvedLures.value = emptyList()
             _dialogs.value = emptyList()
+            clearDialogHistoryAndMacros(fromDisconnect = true)
             _scriptDebugState.value = scriptDebugStore.clearAll()
             overheadChatBuffer.clear()
             scene.clear()

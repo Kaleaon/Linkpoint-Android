@@ -90,16 +90,18 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
@@ -111,6 +113,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
@@ -1312,6 +1315,7 @@ internal fun SoundRadarOverlayContent(
                                         interactionSource = blipInteractionSource,
                                         indication = null,
                                         role = Role.Button,
+                                        sound = null,
                                     ) {
                                         restoreBlipFocusRequester = blipFocusRequester
                                         selectedBlipSnapshot = blip
@@ -1437,8 +1441,12 @@ internal fun SoundRadarOverlayContent(
                         onSetSourceGain = { gain -> onSetSourceGain?.invoke(sourceKey, gain) },
                         onToggleSessionMute = { onToggleSessionMute?.invoke(sourceKey) },
                         onOpenMixer = {
-                            dismissOverlay()
-                            onOpenMixer?.invoke()
+                            if (onOpenMixer != null) {
+                                selectedBlipSnapshot = null
+                                onOpenMixer()
+                            } else {
+                                dismissOverlay()
+                            }
                         },
                         onDismiss = dismissOverlay,
                         modifier = Modifier
@@ -1458,7 +1466,7 @@ internal fun SoundRadarOverlayContent(
 }
 
 @Composable
-private fun SoundRadarQuickMutePopover(
+internal fun SoundRadarQuickMutePopover(
     blip: SoundRadarBlip,
     sourceKey: UUID,
     overrides: SoundSourceOverrides,
@@ -1470,6 +1478,7 @@ private fun SoundRadarQuickMutePopover(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
+    val performUiAudio = rememberUiAudioPerformer()
     val isMuted = overrides.isMuted(sourceKey)
     val effectiveGain = if (isMuted) 0f else overrides.gainFor(sourceKey).coerceIn(0f, 1f)
     val gainPercent = (effectiveGain * 100f).roundToInt().coerceIn(0, 100)
@@ -1478,11 +1487,9 @@ private fun SoundRadarQuickMutePopover(
         SoundRadarBlipKind.OBJECT_SOUND -> stringResource(R.string.world_sound_explorer_category_object)
         SoundRadarBlipKind.VOICE -> stringResource(R.string.world_sound_explorer_category_avatar)
     }
-    val modeLabel = if (blip.looping) {
-        stringResource(R.string.world_sound_explorer_looping)
-    } else {
-        stringResource(R.string.world_sound_explorer_one_shot)
-    }
+    val modeLabel = stringResource(
+        if (blip.looping) R.string.world_sound_explorer_looping else R.string.world_sound_explorer_one_shot,
+    )
     val distanceLabel = LocaleFormatters.formatMeters(blip.distanceMeters.coerceAtLeast(0f))
     val activityLabel = when {
         isMuted -> stringResource(R.string.world_sound_live_mixer_activity_muted)
@@ -1492,13 +1499,11 @@ private fun SoundRadarQuickMutePopover(
     }
     val loudnessLabel = stringResource(R.string.world_sound_live_mixer_loudness_label)
     val sliderContentDesc = stringResource(R.string.world_sound_live_mixer_source_volume_cd, blip.label)
-    val sliderStateDesc = if (isMuted) {
-        stringResource(R.string.world_sound_live_mixer_muted_badge)
-    } else {
-        "$gainPercent%"
-    }
+    val sliderStateDesc =
+        if (isMuted) stringResource(R.string.world_sound_live_mixer_muted_badge) else "$gainPercent%"
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         modifier = modifier
             .consumeModalSurfaceTaps()
             .testTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG),
@@ -1534,6 +1539,7 @@ private fun SoundRadarQuickMutePopover(
                 }
                 ThemedIconButton(
                     onClick = onDismiss,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(48.dp, 48.dp)
                         .testTag(SOUND_RADAR_QUICK_MUTE_CLOSE_TEST_TAG),
@@ -1617,8 +1623,12 @@ private fun SoundRadarQuickMutePopover(
                     },
                 )
                 ThemedButton(
-                    onClick = onToggleSessionMute,
+                    onClick = {
+                        LinkpointUiAudio.performToggle(performUiAudio, checked = !isMuted)
+                        onToggleSessionMute()
+                    },
                     variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1644,6 +1654,7 @@ private fun SoundRadarQuickMutePopover(
                 ThemedButton(
                     onClick = onOpenMixer,
                     variant = ThemedButtonVariant.OUTLINED,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)

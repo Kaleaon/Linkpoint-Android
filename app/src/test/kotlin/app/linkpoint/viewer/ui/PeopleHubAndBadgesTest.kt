@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.viewer.ui.components.formatBadgeCount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,12 +158,33 @@ class PeopleHubAndBadgesTest {
     }
 
     @Test
+    fun nearbyWithIdentityDropsNilResidentsAndKeepsPartialZero() {
+        val nil = UUID.fromString("00000000-0000-0000-0000-000000000000")
+        val partialZero = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val real = UUID.randomUUID()
+        fun avatar(id: UUID) = NearbyAvatar(id = id, name = null, x = 1, y = 2, z = 3, distance = 4.0)
+        val filtered = nearbyWithIdentity(listOf(avatar(nil), avatar(partialZero), avatar(nil), avatar(real)))
+        assertEquals(listOf(partialZero, real), filtered.map { it.id })
+        assertTrue(nearbyWithIdentity(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun friendAndContactActionsOmitNullAgentButKeepNonzeroIds() {
+        val nil = UUID(0L, 0L)
+        val resident = UUID(0L, 1L)
+        assertNull(personIdTestTag("friend_more", nil))
+        assertNull(contactIdTestTag("contact_im", nil.toString()))
+        assertEquals("friend_more_$resident", personIdTestTag("friend_more", resident))
+        assertEquals("contact_im_$resident", contactIdTestTag("contact_im", resident.toString()))
+    }
+
+    @Test
     fun compactFriendsRowUsesOverflowSheetAndContactsHasImButton() {
         val peopleSrc = File(uiDir(), "ui/PeopleScreens.kt").readText()
         val moreSrc = File(uiDir(), "ui/ContactsScreen.kt").readText()
         assertTrue("ThemedBottomSheet" in peopleSrc)
-        assertTrue("friend_more_" in peopleSrc)
+        assertTrue("testTagForPersonId(\"friend_more\"" in peopleSrc)
         assertTrue("people_hub_tab_" in peopleSrc)
-        assertTrue("contact_im_" in moreSrc)
+        assertTrue("testTagForContactId(\"contact_im\"" in moreSrc)
     }
 }

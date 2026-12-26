@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Rect
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -866,6 +869,22 @@ class WindowPostureTest {
         assertTrue(tabletLayout.canUseInternalTwoPaneSplit(600.dp, null))
         assertFalse(tabletLayout.canUseInternalTwoPaneSplit(599.dp, null))
 
+        // Hosting inside AdaptiveSplitCockpitPane (inSplitCockpitPane = true) always suppresses
+        // internal two-pane splits even when containerWidthDp >= 600.dp and splitSelection is null.
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(600.dp, null, inSplitCockpitPane = true))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(840.dp, null, inSplitCockpitPane = true))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(1200.dp, collapsedHostSelection, inSplitCockpitPane = true))
+        assertEquals(
+            SplitCockpitMode.NONE,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 840f,
+                posture = WindowPostureState.FLAT,
+                windowLayoutClass = tabletLayout,
+                splitSelection = null,
+                inSplitCockpitPane = true,
+            ),
+        )
+
         // Compact-height landscape phone guard remains enforced regardless of host state.
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, activeHostSelection))
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, collapsedHostSelection))
@@ -1377,6 +1396,119 @@ class WindowPostureTest {
     }
 
     @Test
+    fun resolveSplitPaneWeights_unifiesPortraitStackedImeRebalanceAcrossSplitHosts() {
+        val portraitNoIme = resolveSplitPaneWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = false,
+            primaryFocused = false,
+            secondaryFocused = false,
+        )
+        assertEquals(0.56f, portraitNoIme.primaryWeight, 0.001f)
+        assertEquals(0.44f, portraitNoIme.secondaryWeight, 0.001f)
+
+        val portraitImeDefault = resolveSplitPaneWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = true,
+            primaryFocused = false,
+            secondaryFocused = false,
+        )
+        assertEquals(0.36f, portraitImeDefault.primaryWeight, 0.001f)
+        assertEquals(0.64f, portraitImeDefault.secondaryWeight, 0.001f)
+
+        val portraitImeDockedFocused = resolveSplitPaneWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = true,
+            primaryFocused = false,
+            secondaryFocused = true,
+        )
+        assertEquals(0.36f, portraitImeDockedFocused.primaryWeight, 0.001f)
+        assertEquals(0.64f, portraitImeDockedFocused.secondaryWeight, 0.001f)
+
+        val portraitImePrimaryFocused = resolveSplitPaneWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = true,
+            primaryFocused = true,
+            secondaryFocused = false,
+        )
+        assertEquals(0.64f, portraitImePrimaryFocused.primaryWeight, 0.001f)
+        assertEquals(0.36f, portraitImePrimaryFocused.secondaryWeight, 0.001f)
+
+        for (mode in listOf(SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.BOOK, SplitCockpitMode.TABLETOP)) {
+            val weights = resolveSplitPaneWeights(
+                splitMode = mode,
+                imeVisible = true,
+                primaryFocused = false,
+                secondaryFocused = true,
+            )
+            assertEquals("Expected $mode to keep 0.56f primary weight", 0.56f, weights.primaryWeight, 0.001f)
+            assertEquals("Expected $mode to keep 0.44f secondary weight", 0.44f, weights.secondaryWeight, 0.001f)
+        }
+    }
+
+    @Test
+    fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp_clearsOnlyCollapsedVerticalSplitModes() {
+        val portraitClearance = resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+            isZen = false,
+            canSplit = true,
+            splitCockpitEnabled = false,
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            menuItemVerticalPadding = 6.dp,
+        )
+        assertEquals(58.dp, portraitClearance)
+
+        val tabletopMeasuredClearance = resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+            isZen = false,
+            canSplit = true,
+            splitCockpitEnabled = false,
+            splitMode = SplitCockpitMode.TABLETOP,
+            menuItemVerticalPadding = 6.dp,
+            measuredExpandChipHeight = 56.dp,
+        )
+        assertEquals(66.dp, tabletopMeasuredClearance)
+
+        assertEquals(
+            0.dp,
+            resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                isZen = true,
+                canSplit = true,
+                splitCockpitEnabled = false,
+                splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                menuItemVerticalPadding = 6.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                isZen = false,
+                canSplit = true,
+                splitCockpitEnabled = true,
+                splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                menuItemVerticalPadding = 6.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                isZen = false,
+                canSplit = true,
+                splitCockpitEnabled = false,
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                menuItemVerticalPadding = 6.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                isZen = false,
+                canSplit = true,
+                splitCockpitEnabled = false,
+                splitMode = SplitCockpitMode.BOOK,
+                menuItemVerticalPadding = 6.dp,
+            ),
+        )
+    }
+
+    @Test
     fun resolveForLayoutDirection_mapsPhysicalSpansToLogicalStartAndEndForLtrAndRtl() {
         // Symmetric container: both LTR and RTL map to equal start/end spans.
         val symmetric = computeHingeSplitGeometry(
@@ -1739,5 +1871,255 @@ class WindowPostureTest {
                 layoutDirection = LayoutDirection.Ltr,
             ),
         )
+    }
+
+    @Test
+    fun resolveFoldableSplitOverlayInsets_routesAcrossTabletopPortraitStackedBookWideAndCollapsedStates() {
+        val overlay = PaddingValues(start = 16.dp, top = 24.dp, end = 8.dp, bottom = 92.dp)
+
+        // TABLETOP expanded (default): top primary gets 0.dp bottom, lower secondary gets 92.dp bottom.
+        val tabletopExpanded = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = true,
+            swapPanesInTabletop = false,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(0.dp, tabletopExpanded.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopExpanded.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopExpanded.secondaryOverlayInsets.calculateTopPadding())
+        assertEquals(92.dp, tabletopExpanded.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, tabletopExpanded.trailingTabletopBarBottomPadding)
+
+        // TABLETOP expanded + swapped: secondary is on top (0.dp bottom), primary is on bottom (92.dp bottom).
+        val tabletopSwapped = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = true,
+            swapPanesInTabletop = true,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(0.dp, tabletopSwapped.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(92.dp, tabletopSwapped.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopSwapped.secondaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopSwapped.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, tabletopSwapped.trailingTabletopBarBottomPadding)
+
+        // TABLETOP collapsed with trailing bar: primary gets 0.dp bottom, trailing bar reserves 92.dp.
+        val tabletopCollapsed = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = false,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(0.dp, tabletopCollapsed.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsed.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsed.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, tabletopCollapsed.trailingTabletopBarBottomPadding)
+
+        // TABLETOP expanded with trailing bar: trailing bar reserves 92.dp so neither pane double-pads.
+        val tabletopExpandedWithBar = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(0.dp, tabletopExpandedWithBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, tabletopExpandedWithBar.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, tabletopExpandedWithBar.trailingTabletopBarBottomPadding)
+
+        // PORTRAIT_STACKED expanded and collapsed with trailing bar.
+        val portraitExpanded = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            showSecondary = true,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(0.dp, portraitExpanded.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, portraitExpanded.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, portraitExpanded.trailingTabletopBarBottomPadding)
+
+        val portraitCollapsed = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            showSecondary = false,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(0.dp, portraitCollapsed.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, portraitCollapsed.trailingTabletopBarBottomPadding)
+
+        // BOOK with leading-pane-only bottom dock ON: trailing pane clears bottom padding.
+        val bookLeadingDock = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = true,
+            leadingPaneBottomDockOnly = true,
+        )
+        assertEquals(16.dp, bookLeadingDock.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookLeadingDock.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookLeadingDock.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookLeadingDock.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(8.dp, bookLeadingDock.secondaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookLeadingDock.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookLeadingDock.trailingTabletopBarBottomPadding)
+
+        // BOOK with leading-pane-only bottom dock OFF: both panes keep bottom padding.
+        val bookFullDock = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Rtl,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = true,
+            leadingPaneBottomDockOnly = false,
+        )
+        assertEquals(92.dp, bookFullDock.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, bookFullDock.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(16.dp, bookFullDock.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Rtl))
+        assertEquals(8.dp, bookFullDock.secondaryOverlayInsets.calculateEndPadding(LayoutDirection.Rtl))
+
+        // WIDE_HORIZONTAL keeps bottom on both panes even if leadingPaneBottomDockOnly is passed.
+        val wideHorizontal = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            showSecondary = true,
+            leadingPaneBottomDockOnly = true,
+        )
+        assertEquals(92.dp, wideHorizontal.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(92.dp, wideHorizontal.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, wideHorizontal.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, wideHorizontal.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+
+        // Single-pane (showSecondary = false without trailing bar): primary keeps all overlay insets.
+        val singlePane = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            showSecondary = false,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(16.dp, singlePane.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(24.dp, singlePane.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(8.dp, singlePane.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, singlePane.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, singlePane.trailingTabletopBarBottomPadding)
+    }
+
+    @Test
+    fun resolveTabletopSplitLayout_accountsForBottomOverlayHeightInHingeAndImeChecks() {
+        val centeredHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        // Pre-IME with 92dp floating dock: live height is still 800dp, hinge stays at 390..410,
+        // usable trailing space above dock is 298dp, and trailing bar remains visible.
+        val floatingPreIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        val preImeGeometry = requireNotNull(floatingPreIme.structuralGeometry)
+        assertEquals(390f, preImeGeometry.leadingSizePx, 0.01f)
+        assertEquals(20f, preImeGeometry.hingeGapPx, 0.01f)
+        assertEquals(298f, preImeGeometry.trailingSizePx, 0.01f)
+        assertTrue(floatingPreIme.showTrailingTabletopBar)
+
+        // IME shrinks container from 800 -> 630 (220dp below hinge). Without bottom overlay,
+        // 220dp >= 169dp would keep the bar; with 92dp bottom overlay, 220dp < 261dp suppresses it.
+        val floatingImeShrunk = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 630f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(preImeGeometry, floatingImeShrunk.structuralGeometry)
+        assertFalse(floatingImeShrunk.showTrailingTabletopBar)
+
+        // Low hinge where raw space below hinge is 180dp (>= 120dp) but subtracting 92dp overlay
+        // leaves 88dp (< 120dp) rejects structural hinge geometry.
+        val lowHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 600, right = 600, bottom = 620),
+            isSeparating = true,
+        )
+        val lowHingeWithDock = resolveTabletopSplitLayout(
+            posture = lowHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertNull(lowHingeWithDock.structuralGeometry)
+    }
+
+    @Test
+    fun shouldUseSingleColumnLayout_collapsesOnNarrowPhoneAndLargeFontScale() {
+        // Narrow 320dp phone collapses even at 1.0x text scale.
+        assertTrue(shouldUseSingleColumnLayout(containerWidth = 320.dp, effectiveFontScale = 1.0f))
+        assertEquals(1, resolveAdaptiveColumnCount(containerWidth = 320.dp, effectiveFontScale = 1.0f))
+
+        // Standard 411dp phone and 840dp tablet keep 2 columns at 1.0x and 1.3x.
+        assertFalse(shouldUseSingleColumnLayout(containerWidth = 360.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldUseSingleColumnLayout(containerWidth = 411.dp, effectiveFontScale = 1.3f))
+        assertEquals(2, resolveAdaptiveColumnCount(containerWidth = 840.dp, effectiveFontScale = 1.0f))
+
+        // 1.5x and 2.0x text scales collapse to 1 column even on wide tablets.
+        assertTrue(shouldUseSingleColumnLayout(containerWidth = 411.dp, effectiveFontScale = 1.5f))
+        assertTrue(shouldUseSingleColumnLayout(containerWidth = 840.dp, effectiveFontScale = 2.0f))
+        assertEquals(1, resolveAdaptiveColumnCount(containerWidth = 840.dp, effectiveFontScale = 2.0f))
+        assertEquals(1, resolveAdaptiveColumnCount(containerWidth = 840.dp, effectiveFontScale = 1.0f, maxColumns = 1))
+    }
+
+    @Test
+    fun shouldUseExpandedInlineRow_stacksOnNarrowContainersAndLargeFontScale() {
+        // Narrow phone (320dp) always stacks.
+        assertFalse(shouldUseExpandedInlineRow(containerWidth = 320.dp, effectiveFontScale = 1.0f))
+
+        // Standard phone (411dp) and tablet (840dp) allow inline rows below 1.5x.
+        assertTrue(shouldUseExpandedInlineRow(containerWidth = 360.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldUseExpandedInlineRow(containerWidth = 411.dp, effectiveFontScale = 1.3f))
+        assertTrue(shouldUseExpandedInlineRow(containerWidth = 840.dp, effectiveFontScale = 1.0f))
+
+        // 1.5x and 2.0x font scale stack vertically even on wide containers.
+        assertFalse(shouldUseExpandedInlineRow(containerWidth = 411.dp, effectiveFontScale = 1.5f))
+        assertFalse(shouldUseExpandedInlineRow(containerWidth = 840.dp, effectiveFontScale = 2.0f))
+    }
+
+    @Test
+    fun shouldUseCompactHeaderLayout_wrapsBelowThresholdAndAboveHeaderFontScale() {
+        // Narrow phone and compact tablet pane wrap header actions.
+        assertTrue(shouldUseCompactHeaderLayout(containerWidth = 320.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldUseCompactHeaderLayout(containerWidth = 679.dp, effectiveFontScale = 1.0f))
+
+        // Wide tablet (>= 680dp) stays expanded at normal and 1.3x font scale.
+        assertFalse(shouldUseCompactHeaderLayout(containerWidth = 680.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldUseCompactHeaderLayout(containerWidth = 840.dp, effectiveFontScale = 1.3f))
+
+        // Large text (> 1.3x, e.g. 1.5x / 2.0x) wraps header even on wide tablets.
+        assertTrue(shouldUseCompactHeaderLayout(containerWidth = 840.dp, effectiveFontScale = 1.5f))
+        assertTrue(shouldUseCompactHeaderLayout(containerWidth = 1024.dp, effectiveFontScale = 2.0f))
     }
 }
