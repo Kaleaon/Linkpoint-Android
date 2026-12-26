@@ -1044,6 +1044,9 @@ object LayoutInvariantChecker {
                         if (overlapWidthDp > SIBLING_OVERLAP_TOLERANCE_DP &&
                             overlapHeightDp > SIBLING_OVERLAP_TOLERANCE_DP
                         ) {
+                            // The jump pill floats over the scrollable transcript by design. Keep
+                            // checking its bounds, touch target and collisions with other chrome.
+                            if (a.isJumpPillOverTranscript(b) || b.isJumpPillOverTranscript(a)) continue
                             val (first, second) = if (a.descriptor <= b.descriptor) a to b else b to a
                             val pairDescriptor = "${first.descriptor} <-> ${second.descriptor}"
                             if (reportedPairs.add(pairDescriptor)) {
@@ -1062,11 +1065,20 @@ object LayoutInvariantChecker {
         }
     }
 
+    private fun NodeMetrics.isJumpPillOverTranscript(other: NodeMetrics): Boolean {
+        if (tag != "transcript_jump_to_bottom_pill") return false
+        return generateSequence(other.node) { it.parent }.any {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "chat_transcript_list"
+        }
+    }
+
     private fun collectBranchOverlapCandidates(
         node: SemanticsNode,
         siblingIndex: Int,
         scope: TraversalScope,
         out: MutableList<NodeMetrics>,
+        depth: Int = 0,
+        maxScrollBranchDepth: Int? = null,
     ) {
         val m = computeNodeMetrics(
             node = node,
@@ -1078,12 +1090,13 @@ object LayoutInvariantChecker {
         )
         if (!m.isVisible || m.isOverlayOptOutNode) return
         val cfg = node.config
-        if (cfg.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null ||
+        val isScrollOrCollectionBranch = cfg.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null ||
             cfg.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
             cfg.getOrNull(SemanticsProperties.CollectionInfo) != null
-        ) {
-            return
-        }
+        // Preserve the former two-level cross-branch checks for scroll/collection branches.
+        // Non-scroll branches still descend without the former depth limit.
+        val depthLimit = if (isScrollOrCollectionBranch) 2 else maxScrollBranchDepth
+        if (depthLimit != null && depth > depthLimit) return
         if (m.isInteractive || m.hasNonBlankText || m.hasEditableText) {
             out += m
             return
@@ -1094,6 +1107,8 @@ object LayoutInvariantChecker {
                 siblingIndex = idx,
                 scope = scope,
                 out = out,
+                depth = depth + 1,
+                maxScrollBranchDepth = depthLimit,
             )
         }
     }

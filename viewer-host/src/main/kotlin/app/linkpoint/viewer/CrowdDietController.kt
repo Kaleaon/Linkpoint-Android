@@ -203,7 +203,7 @@ object CrowdDietPlanner {
                 ""
             }
             val displayName = att.displayName?.takeIf { it.isNotBlank() }
-                ?: pointLabel.ifBlank { "Attachment" }
+                ?: pointLabel
             val matchedScript = att.fullId?.let(scriptByObjectId::get)
                 ?: att.attachItemId?.let(scriptByObjectId::get)
                 ?: scriptByPointAndName[normalizeKey(pointLabel) to normalizeKey(displayName)]
@@ -418,13 +418,7 @@ class CrowdDietController(
         )
 
         if (plan.candidatesToShed.isEmpty()) {
-            val lockedSlots = plan.lockedCandidates.map { cand ->
-                TryOnBlockedSlot(
-                    slotLabel = cand.pointLabel.ifBlank { cand.name },
-                    reason = cand.rlvaBlockReason ?: "Detaching is restricted by RLVa",
-                    pointId = cand.pointId.takeIf { it > 0 },
-                )
-            }
+            val lockedSlots = lockedSlotsFrom(plan.lockedCandidates)
             val notice = if (lockedSlots.isNotEmpty() && plan.exceedsCrowdThreshold) {
                 formatBlockedNotice(lockedSlots, isRestore = false)
             } else {
@@ -468,13 +462,7 @@ class CrowdDietController(
             throw t
         }
 
-        val preLockedSlots = plan.lockedCandidates.map { cand ->
-            TryOnBlockedSlot(
-                slotLabel = cand.pointLabel.ifBlank { cand.name },
-                reason = cand.rlvaBlockReason ?: "Detaching is restricted by RLVa",
-                pointId = cand.pointId.takeIf { it > 0 },
-            )
-        }
+        val preLockedSlots = lockedSlotsFrom(plan.lockedCandidates)
         val allBlocked = (batchResult.blockedSlots + preLockedSlots).distinctBy { it.pointId ?: it.slotLabel }
 
         val newlyShed = plan.candidatesToShed.filter { cand ->
@@ -572,7 +560,6 @@ class CrowdDietController(
             return@withLock TryOnRevertResult()
         }
         if (!gateway.isConnected()) {
-            val msg = "Not connected to Second Life"
             _state.value = current.copy(
                 lastNotice = UiText.StringResource(
                     ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED),
@@ -580,7 +567,6 @@ class CrowdDietController(
                 lastNoticeIsError = true,
             )
             return@withLock TryOnRevertResult(
-                failureMessage = msg,
                 failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
             )
         }
@@ -693,6 +679,14 @@ class CrowdDietController(
         }
     }
 
+    private fun lockedSlotsFrom(lockedCandidates: List<CrowdDietCandidate>): List<TryOnBlockedSlot> = lockedCandidates.map { cand ->
+        TryOnBlockedSlot(
+            slotLabel = cand.pointLabel.ifBlank { cand.name },
+            reason = cand.rlvaBlockReason ?: ViewerHostStringKey.CROWD_DIET_RLVA_DETACH_RESTRICTED.fallbackText,
+            pointId = cand.pointId.takeIf { it > 0 },
+        )
+    }
+
     private fun formatBlockedNotice(
         blockedSlots: List<TryOnBlockedSlot>,
         isRestore: Boolean,
@@ -703,7 +697,8 @@ class CrowdDietController(
             when {
                 wearableType != null -> UiText.StringResource(ViewerHostBridge.wearableTypeLabelRes(wearableType))
                 pointId != null -> ViewerHostBridge.attachmentPointLabelUiText(pointId)
-                else -> UiText.DynamicString(slot.slotLabel)
+                slot.slotLabel.isNotBlank() -> UiText.DynamicString(slot.slotLabel)
+                else -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_ATTACHMENT_POINT_GENERIC))
             }
         }.distinct()
         val joinedSlots = slotLabels.reduce { acc, item ->

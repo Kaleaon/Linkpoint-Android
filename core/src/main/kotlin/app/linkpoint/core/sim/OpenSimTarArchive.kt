@@ -2,6 +2,7 @@ package app.linkpoint.core.sim
 
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
 import java.util.UUID
@@ -47,7 +48,7 @@ internal object OpenSimTarArchive {
             val data = if (size > 0L) {
                 val buf = ByteArray(size.toInt())
                 val read = readFully(stream, buf)
-                if (requireFull && read != buf.size) {
+                if ((strictEof || requireFull) && read != buf.size) {
                     throw EOFException(truncatedMessage)
                 }
                 buf
@@ -82,8 +83,10 @@ internal object OpenSimTarArchive {
      * Streams a gzip-compressed POSIX ustar TAR archive from [input], enforcing [maxEntries],
      * [maxTotalDecompressedBytes], path normalization, and rejection of symlink/hardlink entries.
      *
-     * When [strictEof] is `true`, truncated headers, payloads, and skips throw [EOFException];
-     * when `false`, truncated headers and skips break silently.
+     * Strict mode requires complete records/payloads/padding and a full zero end marker. It
+     * consumes only zero record padding through gzip EOF (CRC/size validation); a single complete
+     * zero marker is accepted for older writers. The explicit permissive mode retains its legacy
+     * early-EOF behavior and must not be used for committing imported user content.
      */
     internal fun forEachGzipEntry(
         input: InputStream,
@@ -107,14 +110,16 @@ internal object OpenSimTarArchive {
             val header = ByteArray(512)
             while (true) {
                 val read = readFully(bounded, header)
-                if (read == 0) break
                 if (read != header.size) {
                     if (strictEof) {
-                        throw EOFException("Truncated $archiveLabel tar header")
+                        throw EOFException("Truncated $archiveLabel tar header or missing end marker ($read/${header.size} bytes)")
                     }
                     break
                 }
-                if (header.all { it.toInt() == 0 }) break
+                if (header.all { it.toInt() == 0 }) {
+                    if (strictEof) validateTarEnd(bounded, skipScratch, archiveLabel)
+                    break
+                }
 
                 entryCount++
                 if (entryCount > maxEntries) {
@@ -151,6 +156,16 @@ internal object OpenSimTarArchive {
                 )
                 onEntry(entry)
                 entry.ensureConsumed()
+            }
+        }
+    }
+
+    private fun validateTarEnd(input: InputStream, scratch: ByteArray, archiveLabel: String) {
+        while (true) {
+            val n = input.read(scratch)
+            if (n < 0) return
+            for (i in 0 until n) {
+                if (scratch[i].toInt() != 0) throw IOException("Nonzero data follows $archiveLabel tar end marker")
             }
         }
     }
@@ -257,7 +272,11 @@ internal object OpenSimTarArchive {
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (len == 0) return 0
             val remaining = maxBytes - totalBytesRead
-            val maxToRead = if (remaining <= 0L) 1 else minOf(len.toLong(), remaining + 1L).toInt()
+            val maxToRead = when {
+                remaining <= 0L -> 1
+                remaining >= len.toLong() -> len
+                else -> (remaining + 1L).toInt()
+            }
             val n = delegate.read(b, off, maxToRead)
             if (n > 0) {
                 totalBytesRead += n.toLong()

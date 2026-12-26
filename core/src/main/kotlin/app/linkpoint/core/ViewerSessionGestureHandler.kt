@@ -451,6 +451,7 @@ internal class ViewerSessionGestureHandler(
         } finally {
             for (req in claimed) {
                 val _ = session.gestureFetchInFlight.remove(req.itemId)
+                redriveGestureFetchIfAssetChanged(req.itemId, req.assetId)
             }
         }
     }
@@ -485,7 +486,10 @@ internal class ViewerSessionGestureHandler(
         }
         if (claimedFetch) {
             launchTrackedGestureFetchJob(
-                onComplete = { val _ = session.gestureFetchInFlight.remove(resolved.id) },
+                onComplete = {
+                    val _ = session.gestureFetchInFlight.remove(resolved.id)
+                    redriveGestureFetchIfAssetChanged(resolved.id, assetId)
+                },
             ) {
                 val _ = loadGestureAsset(resolved.id, assetId, resolved.name)
             }
@@ -558,6 +562,31 @@ internal class ViewerSessionGestureHandler(
             }
         }
         return validEntries.map { it.originalItem }
+    }
+
+    // Fetch claims are keyed by item, but loaded merges require the exact
+    // item+asset: if the gesture was deactivated and reactivated with a
+    // newer asset while an older fetch held the claim, that fetch's result
+    // is dropped by the merge and nothing would ever hydrate the new
+    // entry. When a fetch finishes, re-drive one load for the currently
+    // active asset if it differs from the asset just fetched. Same-asset
+    // completion never re-drives, so a failed fetch cannot loop.
+    private fun redriveGestureFetchIfAssetChanged(itemId: UUID, fetchedAssetId: UUID) {
+        val pending = session._activeGestures.value.firstOrNull { entry ->
+            entry.itemId == itemId &&
+                !entry.loaded &&
+                entry.assetId != fetchedAssetId &&
+                !isSentinelGestureId(entry.assetId)
+        } ?: return
+        if (!session.gestureFetchInFlight.add(itemId)) return
+        launchTrackedGestureFetchJob(
+            onComplete = {
+                val _ = session.gestureFetchInFlight.remove(itemId)
+                redriveGestureFetchIfAssetChanged(itemId, pending.assetId)
+            },
+        ) {
+            val _ = loadGestureAsset(itemId, pending.assetId, pending.name)
+        }
     }
 
     private fun launchTrackedGestureFetchJob(
