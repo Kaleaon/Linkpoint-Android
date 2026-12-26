@@ -1067,7 +1067,7 @@
     <string name="shell_bug_report_could_not_load_image">无法加载所选图片。</string>
     <string name="shell_bug_report_crash_announcement">检测到上次会话的崩溃：%1$s</string>
     <string name="shell_bug_report_crash_banner_title">检测到崩溃 — 发送错误报告</string>
-    <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义.mat 遮蔽器将本地的上接设备编译为可移动的 OpenGL ES .filamat 二进制并持续在缓存中.</string>
+    <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义 .mat 着色器会在设备上原生编译为移动端 OpenGL ES .filamat 二进制文件并保留在缓存中。</string>
     <string name="shell_bug_report_delete_report_cd">删除报告</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D 场景报告</string>
     <string name="shell_bug_report_detail_stack_trace">堆栈跟踪</string>
@@ -1200,7 +1200,7 @@
     <string name="shell_bug_report_saved_title_fallback">已保存</string>
     <string name="shell_bug_report_saved_to">已保存到 %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">扫描已加载的 3D 网格</string>
-    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描装入了3D meshes、雕塑地图、程序盘和钻机绑定形状矩阵,用于反向常态/风向、反向紫外线坐标和负缩放。</string>
+    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描已加载的 3D 网格、雕塑贴图、程序化图元和骨骼绑定形状矩阵，以检查反向法线/绕序、翻转的 UV 坐标和负缩放。</string>
     <plurals name="shell_bug_report_scene_snapshot_title">
         <item quantity="other">场景快照（%1$d 个对象）</item>
     </plurals>

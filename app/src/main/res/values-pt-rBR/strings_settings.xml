@@ -743,7 +743,7 @@
         <item quantity="other">%1$d ativos mais antigos (%2$s) limpos automaticamente nesta sessão.</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Purga automática de disco-espaço</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Despeja automaticamente arquivos antigos quando o armazenamento grátis cai abaixo do limite ou o cache atinge 90%, mantendo recente avatar glTF &amp; texturas mais longas.</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Remove automaticamente arquivos mais antigos do cache quando o armazenamento livre cai abaixo do limite ou o cache atinge 90%, mantendo avatares glTF e texturas recentes por mais tempo.</string>
     <string name="settings_cache_settings_cancel">Cancelar</string>
     <string name="settings_cache_settings_clear">Afastem-se.</string>
     <string name="settings_cache_settings_clear_all">Tudo limpo.</string>
@@ -758,7 +758,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">Limpar senhas salvas?</string>
     <string name="settings_cache_settings_free_space">Espaço livre: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">Limite total máximo: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">No mínimo, espaço livre, sala de comando %1$s.</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Margem mínima de espaço livre em disco: %1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">Nota: a tampa configurada excede o espaço livre atual, o despejo da LRU reduz os caches automaticamente para manter o espaço seguro.</string>
     <string name="settings_cache_settings_purge_older_assets_now">Expurgar ativos mais antigos agora</string>
     <string name="settings_cache_settings_remove_passwords">Remover senhas</string>
