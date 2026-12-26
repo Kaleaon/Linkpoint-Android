@@ -471,6 +471,11 @@ internal class WorldRendererFrameLoopDelegate(
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
+                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(
+                    workStartNanos = workStartNs,
+                    primaryFrameEndNanos = externalSubmitEndNs,
+                    primarySwapPhaseNanos = frameSwapPhaseNs,
+                )
                 dispatchPostFrameVideoRecorder(
                     displayWidth = extW,
                     displayHeight = extH,
@@ -478,8 +483,6 @@ internal class WorldRendererFrameLoopDelegate(
                     frameTimeNanos = frameTimeNanos,
                 )
                 textureDestroyer.onFrameCompleted()
-                val totalWorkNanos = (System.nanoTime() - workStartNs).coerceAtLeast(0L)
-                val cpuWorkNanos = (totalWorkNanos - frameSwapPhaseNs).coerceAtLeast(0L)
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -489,11 +492,12 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
+                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
                     gpuExecutionNanos = externalPacingGpuNanos,
                     swapWaitNanos = frameSwapPhaseNs,
                     telemetryGpuExecutionNanos = externalFreshGpuNanos,
                     freshGpuExecutionNanos = externalFreshGpuNanos,
-                    isSoftwareGlRenderer = !postProcessingSupported,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -521,7 +525,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
-                    isSoftwareGlRenderer = !postProcessingSupported,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -1521,23 +1525,15 @@ internal class WorldRendererFrameLoopDelegate(
 
     fun estimateShadowAndPassBufferBytes(): Long {
         with(host) {
-            var bytes = 0L
-            if (stats.sunShadowsActive) {
-                val baseMapSize = when {
-                    shadowDetail >= 3 -> 2048L
-                    shadowDetail == 2 -> 1024L
-                    else -> 512L
-                }
-                val scaled = (baseMapSize * shadowResolutionScale.coerceIn(0.5f, 1.5f)).toLong().coerceAtLeast(256L)
-                val cascades = if (shadowDetail >= 3) {
-                    4L
-                } else if (shadowDetail == 2) {
-                    2L
-                } else {
-                    1L
-                }
-                bytes += scaled * scaled * 4L * cascades
-            }
+            var bytes = estimateFilamentSunShadowBufferBytes(
+                sunShadowsActive = stats.sunShadowsActive,
+                shadowDetail = effectiveShadowDetail,
+                shadowResolutionScale = shadowResolutionScale,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                batterySaver = effectiveBatterySaver,
+                sunCascadeReduction = currentBudget.sunCascadeReduction,
+                deviceTier = deviceTier,
+            )
             if (projectorShadowPass.isReady) {
                 // Ping-pong depth targets (2 x 1024x1024 x 4 bytes).
                 bytes += 2L * 1024L * 1024L * 4L
@@ -1571,11 +1567,11 @@ internal class WorldRendererFrameLoopDelegate(
             val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
             val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
             val thermalGov = framePacing.buildThermalGovernorTelemetry(displayPowerMonitor.telemetry.value.powerState)
-            val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
-                snap.trackedGpuMemoryMb
-            } else {
-                FramePacingTelemetry.bytesToMb(totalTrackedGpuTextureBytes())
-            }
+            val fallbackMem = if (snap.trackedGpuMemoryMb > 0) null else computeGpuMemoryBreakdown()
+            val trackedGpuMb = if (fallbackMem == null) snap.trackedGpuMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.totalBytes)
+            val textureMb = if (fallbackMem == null) snap.textureMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.textureBytes)
+            val geometryMb = if (fallbackMem == null) snap.geometryMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.geometryBytes)
+            val shadowMb = if (fallbackMem == null) snap.shadowBufferMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.shadowAndPassBufferBytes)
             stats = stats.copy(
                 fps = frameCount,
                 vramUsedMb = trackedGpuMb,
@@ -1596,9 +1592,9 @@ internal class WorldRendererFrameLoopDelegate(
                 swapPhaseMs = snap.swapPhaseMs,
                 drawCalls = snap.drawCalls,
                 triangleCount = snap.triangleCount,
-                textureMemoryMb = snap.textureMemoryMb,
-                geometryMemoryMb = snap.geometryMemoryMb,
-                shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+                textureMemoryMb = textureMb,
+                geometryMemoryMb = geometryMb,
+                shadowBufferMemoryMb = shadowMb,
                 trackedGpuMemoryMb = trackedGpuMb,
                 nativePssMb = snap.nativePssMb,
                 graphicsPssMb = snap.graphicsPssMb,
@@ -2282,6 +2278,8 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     }
                 }
+                val primarySwapPhaseNs = frameSwapPhaseNs
+                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(workStartNs, System.nanoTime(), primarySwapPhaseNs)
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
                 val gpuFallenBehindBeforeMirror = renderer.hasGpuFallenBehind()
                 var secondaryMirrorSwapPhaseNs = 0L
@@ -2359,8 +2357,6 @@ internal class WorldRendererFrameLoopDelegate(
                     frameTimeNanos = frameTimeNanos,
                 )
                 textureDestroyer.onFrameCompleted()
-                val totalWorkNanos = (System.nanoTime() - workStartNs).coerceAtLeast(0L)
-                val cpuWorkNanos = (totalWorkNanos - frameSwapPhaseNs).coerceAtLeast(0L)
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -2370,11 +2366,12 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = gpuFallenBehindNow,
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
+                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
                     gpuExecutionNanos = pacingGpuDurationNanos,
-                    swapWaitNanos = frameSwapPhaseNs,
+                    swapWaitNanos = primarySwapPhaseNs,
                     telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
-                    isSoftwareGlRenderer = !postProcessingSupported,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -2405,7 +2402,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
-                    isSoftwareGlRenderer = !postProcessingSupported,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -2460,27 +2457,25 @@ internal class WorldRendererFrameLoopDelegate(
         frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
         drainedGpuDurationsNanos: LongArray? = null,
         drainedGpuDurationCount: Int = 0,
-    ) {
-        with(host) {
-            val geometryBytes = totalTrackedGeometryBytes()
-            val drawLoad = computeTotalFrameDrawLoad()
-            PostFrameGovernorReconciliation.recordRenderedTelemetry(
-                frameTelemetry = frameTelemetry,
-                frameResult = frameResult,
-                syncNanos = frameSyncPhaseNs,
-                avatarSkinNanos = frameAvatarSkinPhaseNs,
-                uiNanos = frameUiPhaseNs,
-                swapNanos = frameSwapPhaseNs,
-                drawCalls = drawLoad.drawCalls,
-                triangleCount = drawLoad.triangleCount,
-                textureBytes = totalTrackedGpuTextureBytes(),
-                geometryBytes = geometryBytes,
-                shadowBufferBytes = estimateShadowAndPassBufferBytes(),
-                gpuWaitNanos = frameResult.measuredGpuDurationNanos,
-                drainedGpuDurationsNanos = drainedGpuDurationsNanos,
-                drainedGpuDurationCount = drainedGpuDurationCount,
-            )
-        }
+    ) = with(host) {
+        val gpuMem = computeGpuMemoryBreakdown()
+        val drawLoad = computeTotalFrameDrawLoad()
+        PostFrameGovernorReconciliation.recordRenderedTelemetry(
+            frameTelemetry = frameTelemetry,
+            frameResult = frameResult,
+            syncNanos = frameSyncPhaseNs,
+            avatarSkinNanos = frameAvatarSkinPhaseNs,
+            uiNanos = frameUiPhaseNs,
+            swapNanos = frameSwapPhaseNs,
+            drawCalls = drawLoad.drawCalls,
+            triangleCount = drawLoad.triangleCount,
+            textureBytes = gpuMem.textureBytes,
+            geometryBytes = gpuMem.geometryBytes,
+            shadowBufferBytes = gpuMem.shadowAndPassBufferBytes,
+            gpuWaitNanos = frameResult.measuredGpuDurationNanos,
+            drainedGpuDurationsNanos = drainedGpuDurationsNanos,
+            drainedGpuDurationCount = drainedGpuDurationCount,
+        )
     }
 
     private fun recordSkippedFrameTelemetry(

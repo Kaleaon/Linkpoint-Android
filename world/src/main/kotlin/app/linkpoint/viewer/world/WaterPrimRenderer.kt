@@ -116,6 +116,7 @@ class WaterPrimRenderer(
         val water: WaterMaterialDriver,
         var positions: FloatArray,
         var indexCount: Int,
+        var surfaceGeometryBytes: Long,
         var wall: WallWater?,
         /** Cached world-space AABB for frustum visibility culling of the refraction pass. */
         var worldBounds: WaterAabb,
@@ -152,6 +153,11 @@ class WaterPrimRenderer(
     private val wallFogColorScratch = FloatArray(3)
     private var cachedWaterPrimBounds: List<WaterAabb> = emptyList()
     private var cachedEyeInsideAnyWaterPrim: Boolean = false
+
+    /** Total GPU vertex + index buffer bytes across all active water prim surfaces and walls. */
+    @Volatile
+    var estimatedGeometryBytes: Long = 0L
+        private set
 
     /** True while at least one custom water prim surface is live in the scene. */
     val hasActiveWaterPrims: Boolean get() = prims.isNotEmpty()
@@ -432,6 +438,8 @@ class WaterPrimRenderer(
             val oldFace = wall.gpuFace
             wall.gpuFace = newFace
             wall.positions = walls.positions
+            estimatedGeometryBytes =
+                (estimatedGeometryBytes - oldFace.estimatedGpuBytes() + newFace.estimatedGpuBytes()).coerceAtLeast(0L)
             oldFace.destroy(engine)
         }
         updateWallUniforms(wall, entry, light)
@@ -462,6 +470,7 @@ class WaterPrimRenderer(
             .build(engine, entity)
         scene.addEntity(entity)
         val wall = WallWater(entity, gpuFace, mi, entry.walls.positions)
+        estimatedGeometryBytes += gpuFace.estimatedGpuBytes()
         materials.registerAerialFogOnlyInstance(mi)
         updateWallUniforms(wall, entry, light)
         return wall
@@ -510,6 +519,7 @@ class WaterPrimRenderer(
         engine.destroyEntity(wall.entity)
         EntityManager.get().destroy(wall.entity)
         wall.gpuFace.destroy(engine)
+        estimatedGeometryBytes = (estimatedGeometryBytes - wall.gpuFace.estimatedGpuBytes()).coerceAtLeast(0L)
         materials.unregisterAerialFogOnlyInstance(wall.mi)
         engine.destroyMaterialInstance(wall.mi)
     }
@@ -537,6 +547,8 @@ class WaterPrimRenderer(
             water.setReceiveShadows(entity, true)
         }
         scene.addEntity(entity)
+        val surfaceBytes = surfaceGeometryBytes(entry.geometry.indexCount)
+        estimatedGeometryBytes += surfaceBytes
         val worldBounds = computeWorldAabb(entry.geometry.positions, entry.plan.waterLevel, entry.walls.positions)
         return PrimWater(
             objectId = id,
@@ -546,6 +558,7 @@ class WaterPrimRenderer(
             water = water,
             positions = entry.geometry.positions,
             indexCount = entry.geometry.indexCount,
+            surfaceGeometryBytes = surfaceBytes,
             wall = null,
             worldBounds = worldBounds,
             eyeInsideVolume = entry.underwater,
@@ -580,10 +593,14 @@ class WaterPrimRenderer(
             }
             val oldVb = pw.vb
             val oldIb = pw.ib
+            val oldBytes = pw.surfaceGeometryBytes
+            val newBytes = surfaceGeometryBytes(geometry.indexCount)
             pw.vb = vb
             pw.ib = ib
             pw.positions = geometry.positions
             pw.indexCount = geometry.indexCount
+            pw.surfaceGeometryBytes = newBytes
+            estimatedGeometryBytes = (estimatedGeometryBytes - oldBytes + newBytes).coerceAtLeast(0L)
             oldVb?.let { engine.destroyVertexBuffer(it) }
             oldIb?.let { engine.destroyIndexBuffer(it) }
         } else {
@@ -756,6 +773,8 @@ class WaterPrimRenderer(
         EntityManager.get().destroy(pw.entity)
         pw.vb?.let { engine.destroyVertexBuffer(it) }
         pw.ib?.let { engine.destroyIndexBuffer(it) }
+        estimatedGeometryBytes = (estimatedGeometryBytes - pw.surfaceGeometryBytes).coerceAtLeast(0L)
+        pw.surfaceGeometryBytes = 0L
         pw.water.destroy()
     }
 
@@ -784,6 +803,7 @@ class WaterPrimRenderer(
         for (pw in prims.values) destroyPrim(pw)
         prims.clear()
         activePrims.clear()
+        estimatedGeometryBytes = 0L
         cachedWaterPrimBounds = emptyList()
         cachedEyeInsideAnyWaterPrim = false
     }
@@ -791,6 +811,9 @@ class WaterPrimRenderer(
     companion object {
         /** Vertical half-extent (meters) around `waterLevel` for surface wave displacement culling margin. */
         internal const val SURFACE_BOUNDS_HALF_Z_METERS: Float = 1f
+
+        /** GPU vertex (FLOAT3 position + SHORT4 tangent = 20B) + USHORT index (2B) bytes per surface vertex. */
+        internal fun surfaceGeometryBytes(indexCount: Int): Long = indexCount.coerceAtLeast(0).toLong() * 22L
 
         /**
          * Initializes all base `prim_blend.mat` uniforms and fallback samplers (including

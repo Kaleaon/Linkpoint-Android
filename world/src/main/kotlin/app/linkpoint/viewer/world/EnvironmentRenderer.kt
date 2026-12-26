@@ -177,25 +177,45 @@ class EnvironmentRenderer(
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
     private var skyIndexCount = 0
+    private var skyGeometryBytes = 0L
     private var waterEntity = 0
     private var cloudEntity = 0
     private var cloudVb: VertexBuffer? = null
     private var cloudIb: IndexBuffer? = null
     private var cloudIndexCount = 0
+    private var cloudGeometryBytes = 0L
     private var starEntity = 0
     private var starVb: VertexBuffer? = null
     private var starIb: IndexBuffer? = null
     private var starIndexCount = 0
+    private var starGeometryBytes = 0L
     private var auroraSkyEntity = 0
     private var auroraSkyVb: VertexBuffer? = null
     private var auroraSkyIb: IndexBuffer? = null
     private var auroraSkyIndexCount = 0
+    private var auroraSkyGeometryBytes = 0L
     private var auroraSkyInScene = false
     private var godRaysEntity = 0
     private var godRaysVb: VertexBuffer? = null
     private var godRaysIb: IndexBuffer? = null
     private var godRaysIndexCount = 0
+    private var godRaysGeometryBytes = 0L
     private var godRaysInScene = false
+
+    @Volatile private var destroyed = false
+
+    /** Total GPU vertex + index buffer bytes across all active environment meshes (sky, clouds, stars, water, aurora, god rays). */
+    val estimatedGeometryBytes: Long
+        get() = if (destroyed) {
+            0L
+        } else {
+            skyGeometryBytes +
+                cloudGeometryBytes +
+                starGeometryBytes +
+                (waterMeshState.buffers?.estimatedGpuBytes ?: 0L) +
+                auroraSkyGeometryBytes +
+                godRaysGeometryBytes
+        }
     private var skyInScene = false
     private var waterInScene = false
     private var skyLayerVisible = true
@@ -445,6 +465,7 @@ class EnvironmentRenderer(
         skyVb = vb
         skyIb = ib
         skyIndexCount = idx.size
+        skyGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     /**
@@ -481,6 +502,7 @@ class EnvironmentRenderer(
         cloudVb = vb
         cloudIb = ib
         cloudIndexCount = idx.size
+        cloudGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     /**
@@ -525,11 +547,14 @@ class EnvironmentRenderer(
         starVb = vb
         starIb = ib
         starIndexCount = quads.indices.size
+        starGeometryBytes = (quads.positions.size + quads.colors.size + quads.uvs.size).toLong() * 4L +
+            quads.indices.size.toLong() * 2L
     }
 
     private class WaterGpuBuffers(
         val vb: VertexBuffer,
         val ib: IndexBuffer,
+        val estimatedGpuBytes: Long,
     ) {
         fun destroy(engine: Engine) {
             engine.destroyVertexBuffer(vb)
@@ -561,7 +586,10 @@ class EnvironmentRenderer(
             for (i in mesh.indices) id.putShort(i)
             id.flip()
             indexBuffer.setBuffer(engine, id)
-            return WaterGpuBuffers(vb = vb, ib = indexBuffer)
+            val estimatedBytes = mesh.positions.size.toLong() * 4L +
+                mesh.vertexCount.toLong() * 8L +
+                mesh.indexCount.toLong() * 2L
+            return WaterGpuBuffers(vb = vb, ib = indexBuffer, estimatedGpuBytes = estimatedBytes)
         } catch (e: Throwable) {
             ib?.let { engine.destroyIndexBuffer(it) }
             engine.destroyVertexBuffer(vb)
@@ -619,6 +647,7 @@ class EnvironmentRenderer(
         auroraSkyVb = vb
         auroraSkyIb = ib
         auroraSkyIndexCount = idx.size
+        auroraSkyGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     private fun buildGodRays() {
@@ -661,6 +690,7 @@ class EnvironmentRenderer(
         godRaysVb = vb
         godRaysIb = ib
         godRaysIndexCount = idx.size
+        godRaysGeometryBytes = (verts.size + uvs.size).toLong() * 4L + idx.size.toLong() * 2L
     }
 
     private fun ensureAuroraSkyReady(): MaterialInstance? {
@@ -1046,6 +1076,8 @@ class EnvironmentRenderer(
             auroraSkyIb?.let { engine.destroyIndexBuffer(it) }
             auroraSkyVb = null
             auroraSkyIb = null
+            auroraSkyIndexCount = 0
+            auroraSkyGeometryBytes = 0L
             auroraSkyMi?.let { mi ->
                 if (safeMaterialNativeObject(mi) != 0L) {
                     engine.destroyMaterialInstance(mi)
@@ -1066,6 +1098,8 @@ class EnvironmentRenderer(
             godRaysIb?.let { engine.destroyIndexBuffer(it) }
             godRaysVb = null
             godRaysIb = null
+            godRaysIndexCount = 0
+            godRaysGeometryBytes = 0L
             godRaysMi?.let { mi ->
                 if (safeMaterialNativeObject(mi) != 0L) {
                     engine.destroyMaterialInstance(mi)
@@ -1559,6 +1593,12 @@ class EnvironmentRenderer(
         starInScene = false
         auroraSkyInScene = false
         godRaysInScene = false
+        destroyed = true
+        skyGeometryBytes = 0L
+        cloudGeometryBytes = 0L
+        starGeometryBytes = 0L
+        auroraSkyGeometryBytes = 0L
+        godRaysGeometryBytes = 0L
         skyVb?.let { engine.destroyVertexBuffer(it) }
         skyIb?.let { engine.destroyIndexBuffer(it) }
         waterMeshState.buffers?.destroy(engine)

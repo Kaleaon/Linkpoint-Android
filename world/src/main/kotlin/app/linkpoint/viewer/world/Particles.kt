@@ -642,10 +642,15 @@ class ParticleBatch(
     val activeDrawCalls: Int get() = if (activeQuadCount > 0) 1 else 0
     val activeTriangleCount: Int get() = activeQuadCount * 2
 
+    @Volatile
+    var estimatedGpuBytes: Long = 0L
+        private set
+
     init {
         require(capacity in 1..MAX_UNSIGNED_SHORT_QUADS) {
             "ParticleBatch capacity must be in 1..$MAX_UNSIGNED_SHORT_QUADS (was $capacity)"
         }
+        estimatedGpuBytes = estimatedGpuBytes(capacity)
         vb = VertexBuffer.Builder().bufferCount(1).vertexCount(capacity * VERTICES_PER_QUAD)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
             .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.HALF4, 12, stride)
@@ -728,6 +733,7 @@ class ParticleBatch(
 
     fun destroy() {
         activeQuadCount = 0
+        estimatedGpuBytes = 0L
         dataRing.release()
         scene.remove(entity)
         engine.destroyEntity(entity)
@@ -744,6 +750,12 @@ class ParticleBatch(
         const val VERTICES_PER_QUAD: Int = 4
         const val INDICES_PER_QUAD: Int = 6
         const val INDEX_BYTES: Int = 2
+
+        /** Pure-Kotlin GPU vertex + index buffer byte estimate for a [ParticleBatch] of [capacity] quads. */
+        fun estimatedGpuBytes(capacity: Int): Long {
+            val safeCapacity = capacity.coerceAtLeast(0).toLong()
+            return safeCapacity * (VERTICES_PER_QUAD * VERTEX_STRIDE_BYTES + INDICES_PER_QUAD * INDEX_BYTES).toLong()
+        }
         const val MAX_UNSIGNED_SHORT_QUADS: Int = 65_535 / VERTICES_PER_QUAD
         const val PARTICLE_GLOW_BLOOM_GAIN: Float = 2.5f
         const val MIN_NON_EMISSIVE_IRRADIANCE: Float = 0.08f

@@ -103,6 +103,11 @@ class HudRenderer(
 
     val hasPendingHudAssets: Boolean get() = syncGate.hasPendingHudAssets
 
+    /** Total GPU geometry bytes for HUD-owned face buffers not already tracked in shared scene caches. */
+    @Volatile
+    var estimatedGeometryBytes: Long = 0L
+        private set
+
     @Volatile private var destroyed = false
 
     private val tm get() = engine.transformManager
@@ -584,6 +589,7 @@ class HudRenderer(
                         pendingSceneAdditions = hudAddBatch,
                     ) ?: continue
                     slot.members[p.obj.localId] = d
+                    estimatedGeometryBytes += d.ownedGeometryBytes
                     if (p.obj.textureAnim?.isEnabled == true) {
                         val _ = slot.texAnimMemberIds.add(p.obj.localId)
                     }
@@ -638,7 +644,10 @@ class HudRenderer(
     }
 
     private fun clearSlotMembers(slot: HudSlot) {
-        for (d in slot.members.values) host.destroyDrawn(d)
+        for (d in slot.members.values) {
+            estimatedGeometryBytes = (estimatedGeometryBytes - d.ownedGeometryBytes).coerceAtLeast(0L)
+            host.destroyDrawn(d)
+        }
         slot.members.clear()
         slot.texAnimMemberIds.clear()
         slot.spinningMemberIds.clear()
@@ -661,6 +670,7 @@ class HudRenderer(
         val hadSlots = slots.isNotEmpty()
         for (slot in slots.values) destroySlot(slot)
         slots.clear()
+        estimatedGeometryBytes = 0L
         passCoordinator.clearSnapshots()
         if (hadSlots) host.notifyHudVirtualNodesChanged()
     }

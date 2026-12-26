@@ -4221,8 +4221,14 @@ internal class WorldRendererSceneSyncDelegate(
     }
 
     private fun ensureSharedAvatarMorphTargetBuffer(): MorphTargetBuffer = with(host) {
-        sharedAvatarMorphTargetBufferCache.getOrCreate {
-            val table = AvatarBodyMesh.MORPH_TARGETS
+        val table = AvatarBodyMesh.MORPH_TARGETS
+        val estimatedBytes = estimateMorphTargetBufferGpuBytes(
+            vertexCount = table.totalVertices,
+            targetCount = table.targetCount,
+            withPositions = true,
+            withTangents = true,
+        )
+        sharedAvatarMorphTargetBufferCache.getOrCreate(estimatedBytes = estimatedBytes) {
             val mtb = MorphTargetBuffer.Builder()
                 .vertexCount(table.totalVertices)
                 .count(table.targetCount)
