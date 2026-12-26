@@ -4818,6 +4818,96 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun solveTopSlotsModelsSingleRowScaledHeightAcrossPhoneViewportsAndScales() {
+        val phoneViewports = listOf(
+            360f to 800f,
+            390f to 844f,
+            430f to 932f,
+        )
+        val scales = listOf(1.0f, 1.25f, 1.40f)
+
+        for ((width, height) in phoneViewports) {
+            for (scale in scales) {
+                assertTrue(
+                    "Phone ${width.toInt()}x${height.toInt()}dp @ ${scale}x must use single-row top essentials",
+                    shouldUseSingleRowTopEssentials(
+                        viewportWidthDp = width.dp,
+                        viewportHeightDp = height.dp,
+                        isTabletViewport = false,
+                        topEssentialsScale = scale,
+                    ),
+                )
+                val expectedChipHeight = computeScaledTouchTargetDp(scale = scale).value
+                val solved = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    mcpKillSwitchVisible = true,
+                    bannerActive = true,
+                    layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale),
+                    densityProfile = DensityProfile.STANDARD,
+                )
+                val topStart = requireNotNull(solved.topStartBounds)
+                val solvedHudTopClearanceDp = requireNotNull(solved.bannerBounds).top
+                assertEquals(
+                    "Phone ${width.toInt()}x${height.toInt()}dp @ ${scale}x topStartBounds.height must equal single-row scaled height",
+                    expectedChipHeight,
+                    topStart.height,
+                    0.01f,
+                )
+                assertTrue(
+                    "Phone ${width.toInt()}x${height.toInt()}dp @ ${scale}x hudTopClearance (${solvedHudTopClearanceDp}dp) must stay <= 83.2dp",
+                    solvedHudTopClearanceDp <= 83.2f + 0.01f,
+                )
+                assertFalse(
+                    "Phone ${width.toInt()}x${height.toInt()}dp @ ${scale}x topStart must not overlap topEnd",
+                    topStart.overlaps(solved.topEndBounds),
+                )
+            }
+        }
+
+        // Wide tablet at 1.0x scale remains eligible for multi-row flow layout; at 1.40x scale it uses single-row.
+        assertFalse(
+            shouldUseSingleRowTopEssentials(
+                viewportWidthDp = 1280.dp,
+                viewportHeightDp = 800.dp,
+                isTabletViewport = true,
+                topEssentialsScale = 1.0f,
+            ),
+        )
+        assertTrue(
+            shouldUseSingleRowTopEssentials(
+                viewportWidthDp = 1280.dp,
+                viewportHeightDp = 800.dp,
+                isTabletViewport = true,
+                topEssentialsScale = 1.40f,
+            ),
+        )
+
+        // Direct computeTopStartBarSizeDp verification for crowded single-row vs wrapping tablet.
+        val crowdedChips = listOf(84f, 84f, 92f, 96f, 108f, 112f)
+        val (singleRowW, singleRowH) = computeTopStartBarSizeDp(
+            availableWidthDp = 220f,
+            chipWidthsDp = crowdedChips,
+            chipHeightDp = 67.2f,
+            spacingDp = 8.4f,
+            isTabletViewport = false,
+            singleRow = true,
+        )
+        assertEquals(220f, singleRowW, 0.01f)
+        assertEquals(67.2f, singleRowH, 0.01f)
+
+        val (_, wrappedH) = computeTopStartBarSizeDp(
+            availableWidthDp = 220f,
+            chipWidthsDp = crowdedChips,
+            chipHeightDp = 48f,
+            spacingDp = 6f,
+            isTabletViewport = true,
+            singleRow = false,
+        )
+        assertTrue("Multi-row tablet flow calculation should wrap beyond 48dp (actual=$wrappedH)", wrappedH > 48f)
+    }
+
+    @Test
     fun compactPhoneMinimapShiftsBelowDefaultHopItineraryAndActiveTopBanner() {
         val hudTopClearance = 70.dp
         val measuredBannerHeight = 64.dp

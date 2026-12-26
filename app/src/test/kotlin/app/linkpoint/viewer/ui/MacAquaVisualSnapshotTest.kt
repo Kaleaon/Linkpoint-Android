@@ -985,6 +985,8 @@ class MacAquaVisualSnapshotTest {
                 surfaceId = configName,
                 configName = configName,
                 targetNode = composeRule.onNode(isPopup()),
+                invariantRootNode = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode(),
+                interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
             )
         } finally {
             desktopHost.close()

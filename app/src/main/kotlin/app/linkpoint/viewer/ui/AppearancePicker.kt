@@ -1423,6 +1423,7 @@ internal fun LiveDesignPreviewCard(
                     containerColor = cardColor,
                     colorScheme = cs,
                     cutSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                    highContrast = LocalLinkpointLook.current.highContrast,
                 )
         }
 

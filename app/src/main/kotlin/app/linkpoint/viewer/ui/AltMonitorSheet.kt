@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -56,11 +63,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -74,8 +84,13 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
 
 /**
@@ -197,61 +212,152 @@ fun AltMonitorSheetContent(
                         ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> cs.tertiary
                         ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> cs.error
                     }
-                    ThemedSurface(
-                        shape = MaterialTheme.shapes.medium,
-                        containerColor = if (isSelected) {
-                            cs.subtleContainerTint(ContainerTone.PRIMARY)
-                        } else {
-                            cs.surfaceContainer
-                        },
-                        border = look.borderStroke(
-                            color = if (isSelected) cs.primary else cs.outlineVariant,
-                            width = layout.borderWidth,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 52.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .audioClickable(role = Role.Tab) { onSelectAlt(alt.accountScope) }
-                            .semantics { selected = isSelected }
-                            .testTag("alt_monitor_tab_${alt.accountScope}"),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = alt.profile.residentName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) cs.primary else cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(density.microSpacing))
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(dotColor),
+                    if (!look.chipsEnabled) {
+                        val stateTokens = rememberThemedControlStateTokens()
+                        val hairlineTokens = resolveHairlineChipTabTokens(
+                            selected = isSelected,
+                            enabled = true,
+                            look = look,
+                            colorScheme = cs,
+                            stateTokens = stateTokens,
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val underlineModifier = hairlineTokens.underlineColor?.let { ruleColor ->
+                            Modifier.drawBehind {
+                                val barPx = 2.dp.toPx()
+                                drawRect(
+                                    color = ruleColor,
+                                    topLeft = Offset(0f, size.height - barPx),
+                                    size = Size(size.width, barPx),
                                 )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = statusSummary,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        } ?: Modifier
+                        CompositionLocalProvider(LocalFocusRingShape provides hairlineTokens.shape) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minHeight = 52.dp)
+                                    .linkpointFocusRingIndicator(interactionSource, shape = hairlineTokens.shape)
+                                    .clip(hairlineTokens.shape)
+                                    .background(hairlineTokens.containerColor)
+                                    .then(underlineModifier)
+                                    .themedInteractiveState(
+                                        interactionSource = interactionSource,
+                                        enabled = true,
+                                        shape = hairlineTokens.shape,
+                                        pointerIcon = PointerIcon.Hand,
+                                        stateTokens = stateTokens,
+                                        drawBorder = false,
+                                    )
+                                    .audioSelectable(
+                                        selected = isSelected,
+                                        interactionSource = interactionSource,
+                                        indication = LocalIndication.current,
+                                        role = Role.Tab,
+                                        sound = UiInteractionSound.TAB_SWITCH,
+                                        hapticEffect = HapticEffect.SELECTION_TICK,
+                                        onClick = { onSelectAlt(alt.accountScope) },
+                                    )
+                                    .testTag("alt_monitor_tab_${alt.accountScope}"),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = alt.profile.residentName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = hairlineTokens.contentColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Spacer(Modifier.width(density.microSpacing))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(LocalLinkpointLook.current.badgeShape)
+                                                .background(dotColor),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = statusSummary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = hairlineTokens.contentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        ThemedSurface(
+                            shape = MaterialTheme.shapes.medium,
+                            containerColor = if (isSelected) {
+                                cs.subtleContainerTint(ContainerTone.PRIMARY)
+                            } else {
+                                cs.surfaceContainer
+                            },
+                            border = look.borderStroke(
+                                color = if (isSelected) cs.primary else cs.outlineVariant,
+                                width = layout.borderWidth,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 52.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .audioClickable(role = Role.Tab) { onSelectAlt(alt.accountScope) }
+                                .semantics { selected = isSelected }
+                                .testTag("alt_monitor_tab_${alt.accountScope}"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = alt.profile.residentName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSelected) cs.primary else cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(Modifier.width(density.microSpacing))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(LocalLinkpointLook.current.badgeShape)
+                                            .background(dotColor),
+                                    )
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = statusSummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

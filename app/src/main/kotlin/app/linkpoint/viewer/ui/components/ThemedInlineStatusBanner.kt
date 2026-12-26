@@ -77,7 +77,7 @@ internal data class ThemedInlineStatusBannerStyle(
     val role: ThemedSurfaceRole,
     val shape: Shape,
     val containerColor: Color,
-    val borderColor: Color,
+    val borderColor: Color?,
     val contentColor: Color,
     val iconTint: Color,
 )
@@ -99,11 +99,12 @@ internal fun resolveThemedInlineStatusBannerStyle(
         else -> colors.contentColor
     }
     val isRuleCard = look.look.card == CardStyle.RULE
+    val borderColor = if (look.look.card == CardStyle.TONAL) null else colors.borderColor
     return ThemedInlineStatusBannerStyle(
         role = if (isRuleCard) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
         shape = if (isRuleCard) look.cardShape else look.tileShape,
         containerColor = colors.containerColor,
-        borderColor = colors.borderColor,
+        borderColor = borderColor,
         contentColor = colors.contentColor,
         iconTint = iconTint,
     )
