@@ -1090,66 +1090,13 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
-    /** Claim the exact pending lure once, including against stale callbacks from prior sessions. */
-    private fun claimPendingLure(lure: PendingOffer.Lure): Boolean {
-        with(session) {
-            while (true) {
-                val current = _offers.value
-                if (lure !in current) return false
-                if (_offers.compareAndSet(current, current.filterNot { it == lure })) return true
-            }
-        }
-    }
-
-    internal fun acceptAutoTeleportLure(offer: PendingOffer.Lure) {
-        with(session) {
-            if (_state.value != ConnectionState.CONNECTED) return
-            val acceptedAgent = agentIdBacking ?: return
-            val acceptedSession = sessionIdBacking ?: return
-            val lure = offer.id
-            recordDepartureForHistory()
-            val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
-            scope.launch {
-                settleChildren()
-                if (_state.value != ConnectionState.CONNECTED ||
-                    agentIdBacking != acceptedAgent || sessionIdBacking != acceptedSession ||
-                    _teleportSession.value?.attemptId != attempt
-                ) {
-                    return@launch
-                }
-                sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
-            }
-            recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
-        }
-    }
+    internal fun acceptAutoTeleportLure(offer: PendingOffer.Lure) = acceptAutoTeleportLureOffer(session, offer)
 
     fun acceptOffer(offer: PendingOffer) {
         with(session) {
             requireConnected()
             when (offer) {
-                is PendingOffer.Lure -> {
-                    if (!checkManualTeleportAllowedWhileSeated()) return
-                    if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
-                        _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
-                        return
-                    }
-                    val acceptedAgent = agentIdBacking ?: return
-                    val acceptedSession = sessionIdBacking ?: return
-                    if (!claimPendingLure(offer)) return
-                    val lure = offer.id
-                    recordDepartureForHistory()
-                    val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
-                    scope.launch {
-                        settleChildren()
-                        if (_state.value != ConnectionState.CONNECTED ||
-                            agentIdBacking != acceptedAgent || sessionIdBacking != acceptedSession ||
-                            _teleportSession.value?.attemptId != attempt
-                        ) {
-                            return@launch
-                        }
-                        sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
-                    }
-                }
+                is PendingOffer.Lure -> if (!acceptPendingLureOffer(session, offer)) return
 
                 is PendingOffer.TeleportRequest -> {
                     offerTeleport(offer.fromId, "Here is a teleport to my location")
@@ -1254,7 +1201,7 @@ internal class ViewerSessionMapLandmarkHandler(
             when (offer) {
                 is PendingOffer.Lure -> {
                     // Lure refusal requires no TeleportLureRequest; claim the pending offer once.
-                    if (!claimPendingLure(offer)) return
+                    if (!claimPendingLureOffer(session, offer)) return
                 }
 
                 is PendingOffer.Friend -> {

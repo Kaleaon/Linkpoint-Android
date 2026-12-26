@@ -4128,12 +4128,8 @@ class ViewerSession(
 
     @Volatile internal var hoverPreferencesJob: Job? = null
 
-    internal data class AgentLanguageRequest(val generation: Long, val capUrl: String, val payload: ByteArray)
-
-    internal val agentLanguageLock = Any()
-    internal var agentLanguagePending: AgentLanguageRequest? = null
-
-    @Volatile internal var agentLanguageJob: Job? = null
+    internal val agentLanguageCoordinator = ViewerSessionAgentLanguageCoordinator(this)
+    internal val agentLanguageJob: Job? get() = agentLanguageCoordinator.activeJob
 
     @JvmName("selfAvatarBoundingSize")
     internal fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = shapeAppearanceHandler.selfAvatarBoundingSize(visualParams)
@@ -4755,12 +4751,7 @@ class ViewerSession(
         payload: ByteArray,
         syncFolder: Boolean = true,
         refreshBalanceAfter: Boolean = true,
-    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(
-        quote = quote,
-        payload = payload,
-        syncFolder = syncFolder,
-        refreshBalanceAfter = refreshBalanceAfter,
-    )
+    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(quote, payload, syncFolder, refreshBalanceAfter)
     suspend fun completeAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,

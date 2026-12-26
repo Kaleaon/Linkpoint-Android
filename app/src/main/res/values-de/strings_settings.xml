@@ -919,6 +919,11 @@
     <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
     <string name="settings_compact_density_summary_on">Aktiviert — kompaktere Ränder und Listenabstände in allen Layouts bei 48dp-Mindesttippflächen</string>
     <string name="settings_compact_density_title">Kompakte Dichte</string>
+    <string name="settings_compact_groups_pin_summary_off">Standardmäßige kompakte untere Leiste mit 6 Einträgen beibehalten.</string>
+    <string name="settings_compact_groups_pin_summary_on">Gruppen ersetzt %1$s in der kompakten unteren Leiste mit 6 Einträgen.</string>
+    <string name="settings_compact_groups_pin_title">Gruppen in kompakter unterer Leiste anheften</string>
+    <string name="settings_compact_groups_slot_label">Platz in der kompakten Leiste für Gruppen</string>
+    <string name="settings_compact_groups_slot_replace">%1$s ersetzen</string>
     <string name="settings_connection_auto_reconnect_summary_off">Ausgeschaltet – Eine abgebrochene Verbindung bleibt ausgeloggt, bis Sie sich erneut anmelden</string>
     <string name="settings_connection_auto_reconnect_summary_on">Aktiv – wenn die Verbindung abfällt oder Sie das Netzwerk wechseln, meldet sich Linkpoint automatisch an Ihrem letzten Standort an</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect nach Netzwerkwechsel</string>

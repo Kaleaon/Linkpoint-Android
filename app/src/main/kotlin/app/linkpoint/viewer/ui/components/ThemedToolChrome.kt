@@ -761,8 +761,9 @@ internal fun ToolPanelCloseButton(
     closeEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
-    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = ThemedControlStateTokens.DISABLED_ALPHA)
+    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = stateTokens.disabledAlpha)
     val handleClose = {
         if (closeEnabled) {
             if (playInteractionSound) {
