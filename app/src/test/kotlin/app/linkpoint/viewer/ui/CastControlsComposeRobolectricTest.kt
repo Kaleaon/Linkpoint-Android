@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,13 +12,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.media.CastMediaSource
@@ -275,6 +281,49 @@ class CastControlsComposeRobolectricTest {
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             fontScales = listOf(1.0f, 1.5f, 2.0f),
+        )
+    }
+
+    @Test
+    fun activeCastRouteStripStacksDisconnectBelowStatusOnCompactWidthAndLargeFont() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        ActiveCastRouteStrip(
+                            castState = CastRouteState(
+                                isPlayServicesAvailable = true,
+                                isCastAvailable = true,
+                                isConnected = true,
+                                deviceName = "Living Room Speaker",
+                                activeSource = CastMediaSource.PARCEL_MUSIC,
+                                activeMediaTitle = "Lofi Chill Radio",
+                                isRemotePlaying = true,
+                                remoteVolume = 0.72f,
+                            ),
+                            onTogglePlayPause = {},
+                            onStop = {},
+                            onVolumeChange = {},
+                            onDisconnect = {},
+                            testTagPrefix = "compact_strip",
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val statusBounds = composeRule.onNodeWithText("Living Room Speaker", substring = true).getUnclippedBoundsInRoot()
+        val disconnectBounds = composeRule.onNodeWithTag("compact_strip_disconnect")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Disconnect button (${disconnectBounds.top}) to stack below status text (${statusBounds.bottom})",
+            disconnectBounds.top >= statusBounds.bottom,
         )
     }
 }

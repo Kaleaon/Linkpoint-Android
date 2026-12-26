@@ -2200,6 +2200,62 @@ class SwapChainLifecycleTest {
     }
 
     @Test
+    fun `external resize cannot resurrect readiness after immediate or deferred native creation failure`() {
+        var flushSucceeds = true
+        var failures = 0
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { flushSucceeds },
+            destroySwapChain = {},
+        )
+
+        val _ = coordinator.onExternalSurfaceCreated {
+            createSwapChainGuarded<FakeSwapChain>(
+                isDestroyed = false,
+                isSurfaceValid = true,
+                create = { throw IllegalStateException("external surface disconnected") },
+                onFailure = { failures++ },
+            )
+        }
+        assertNull(coordinator.externalSwapChain)
+        assertFalse(coordinator.hasPendingExternalCreate)
+        assertEquals(1, failures)
+        // Android may report valid surface dimensions after the failed creation.
+        assertFalse(coordinator.canAcceptExternalViewport(true, 1920, 1080))
+
+        val active = coordinator.onExternalSurfaceCreated { FakeSwapChain("reconnected") }
+        assertNotNull(active)
+        assertTrue(coordinator.canAcceptExternalViewport(true, 1920, 1080))
+        assertFalse(coordinator.canAcceptExternalViewport(false, 1920, 1080))
+        assertFalse(coordinator.canAcceptExternalViewport(true, 0, 1080))
+
+        flushSucceeds = false
+        val _ = coordinator.onExternalSurfaceCreated {
+            createSwapChainGuarded<FakeSwapChain>(
+                isDestroyed = false,
+                isSurfaceValid = true,
+                create = { throw IllegalStateException("deferred surface disconnected") },
+                onFailure = { failures++ },
+            )
+        }
+        assertTrue(coordinator.hasPendingExternalCreate)
+        assertNull(coordinator.externalSwapChain)
+        // Pending creation must still accept dimensions for a later successful drain.
+        assertTrue(coordinator.canAcceptExternalViewport(true, 2560, 1440))
+
+        flushSucceeds = true
+        val _ = coordinator.drainPending()
+        assertFalse(coordinator.hasPendingExternalCreate)
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(2, failures)
+        assertFalse(coordinator.canAcceptExternalViewport(true, 2560, 1440))
+
+        val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("fresh-display") }
+        assertTrue(coordinator.canAcceptExternalViewport(true, 2560, 1440))
+        val _ = coordinator.onExternalSurfaceDestroyed()
+        assertFalse(coordinator.canAcceptExternalViewport(true, 2560, 1440))
+    }
+
+    @Test
     fun `createSwapChainGuarded catches external SwapChain creation failures and reports not ready`() {
         var flushSucceeds = true
         val failures = ArrayList<Throwable>()

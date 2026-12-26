@@ -536,8 +536,9 @@ class Materials(
     internal val particleInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val aerialFogOnlyInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val projectorState = ProjectorUniformState<Texture>()
+    internal val projectorGoboAtlas = ProjectorGoboAtlas.State<Texture>()
     internal val projectorShadowScope = ProjectorShadowScopeLogic<MaterialInstance>()
-    internal val projectorParamCapsCache = IdentityHashMap<Material, Boolean>()
+    internal val projectorParamCapsCache = IdentityHashMap<Material, ProjectorParamCaps>()
     internal val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
     internal val localBoxProbeState = LocalBoxProbeBindingState<Texture>()
     internal val localBoxProbeBuckets = LocalBoxProbeBucketCoordinator<MaterialInstance, Texture>()
@@ -552,6 +553,8 @@ class Materials(
     internal val retiredMaterials: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
     internal val instancedTintMaterials = HashMap<String, Material>()
     internal val failedInstancedTintMaterials = HashSet<String>()
+    internal val lazyProjectorMaterials = HashMap<String, Material>()
+    internal val failedLazyProjectorMaterials = HashSet<String>()
 
     /** True when a valid planar mirror reflection texture, matrix, and active mirror ID are currently bound. */
     val hasBoundPlanarMirror: Boolean get() = mirrorBindingState.hasBoundMirror
@@ -1263,8 +1266,9 @@ class Materials(
     }
 
     /**
-     * Broadcast Z-up above-water aerial perspective uniforms to all active and retired lit prim,
-     * terrain, and mirror material instances whenever any parameter changes beyond epsilon.
+     * Broadcast Z-up above-water aerial perspective uniforms to active and still-native retired
+     * world unlit prim, particle, water-prim wall, static-batch, lit prim, terrain, and mirror
+     * instances when a parameter changes beyond epsilon. HUD instances remain neutral.
      */
     fun reaerialFog(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) = reaerialFogImpl(plan, activeLightDir)
 

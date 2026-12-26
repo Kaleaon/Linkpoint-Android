@@ -828,8 +828,18 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.profile_im_disconnected_feedback))
 
-        // Connect session while resident remains offline
+        // Reconnecting must still open the existing composer, which owns the outbox queue.
         composeRule.runOnIdle {
+            setConnectionState(app.host.session, ConnectionState.RECONNECTING)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("profile_im_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals(otherId to "Nova Resident", app.host.imTarget.value)
+
+        // Connect session while resident remains offline.
+        composeRule.runOnIdle {
+            app.host.imTarget.value = null
             setConnectionState(app.host.session, ConnectionState.CONNECTED)
         }
         composeRule.waitForIdle()
@@ -843,13 +853,13 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.profile_offer_tp_offline_feedback, "Nova Resident"))
 
-        // Tapping IM while connected to an offline resident opens IM and emits queued notice
+        // Tapping IM while connected to an offline resident opens IM and emits delivery uncertainty
         val _ = composeRule.onNodeWithTag("profile_im_btn").performClick()
         composeRule.waitForIdle()
         assertEquals(otherId to "Nova Resident", app.host.imTarget.value)
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.profile_im_offline_queued_feedback, "Nova Resident"))
+            .assertTextContains(app.getString(R.string.profile_im_offline_feedback, "Nova Resident"))
 
         // Overflow exposes resident social actions + supplemental sheets
         val _ = composeRule.onNodeWithTag("profile_overflow_btn").performClick()
