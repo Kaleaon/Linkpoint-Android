@@ -2789,6 +2789,90 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun `resolveScreenSpaceRefractionEnabled enables only unthrottled STANDARD and HIGH_END views with refractive materials and post-processing`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                "Expected screen-space refraction enabled for unthrottled $tier",
+                FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                    postProcessingSupported = true,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    conserveMode = false,
+                    hasRefractiveMaterials = true,
+                ),
+            )
+        }
+
+        assertFalse(
+            "CONSTRAINED tier must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Software GL (postProcessingSupported = false) must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = false,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Views without refractive materials must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = false,
+            ),
+        )
+        assertFalse(
+            "Battery Saver must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Thermal throttling must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = true,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "CONSERVE budget mode must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = true,
+                hasRefractiveMaterials = true,
+            ),
+        )
+    }
+
+    @Test
     fun `resolveViewBufferAndDithering covers all device tiers throttling and software-GL states`() {
         val constrained = FilamentRenderPolicy.resolveViewBufferAndDithering(
             deviceTier = DeviceTier.CONSTRAINED,

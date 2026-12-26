@@ -2511,7 +2511,15 @@ class WorldRenderer(
         frameTelemetry.setGpuDurationSource(
             resolveFilamentGpuDurationSource(shouldUseNativeFirstFrameCallback(postProcessingSupported)),
         )
-        view.isScreenSpaceRefractionEnabled = postProcessingSupported
+        val initialPowerPolicy = currentPowerLoadPolicy()
+        view.isScreenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+            postProcessingSupported = postProcessingSupported,
+            deviceTier = deviceTier,
+            batterySaverEnabled = initialPowerPolicy.batterySaverEnabled,
+            thermalThrottling = initialPowerPolicy.thermalThrottling,
+            conserveMode = initialPowerPolicy.conserveMode,
+            hasRefractiveMaterials = true,
+        )
         view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (postProcessingSupported && RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL

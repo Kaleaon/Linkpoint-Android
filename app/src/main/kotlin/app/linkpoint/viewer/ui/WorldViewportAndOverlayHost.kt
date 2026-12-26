@@ -339,7 +339,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val viewportMaxHeight = maxHeight
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
-                val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
+                val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp +
+                    LocalWorldHudExtraBottomClearance.current
                 val chatBarMaxWidth = computeChatBarMaxWidthDp(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
