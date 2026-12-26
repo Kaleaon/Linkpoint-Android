@@ -28,6 +28,7 @@ import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,8 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -1843,5 +1846,107 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, fixedSelected)
         assertEquals(1, scrollableSelected)
+    }
+
+    @Test
+    fun rememberThemedControlStateTokensCalibratesForFrostedHostsAndHonorsGlassEffectsToggle() {
+        var layoutPack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var glassEnabled by mutableStateOf(true)
+        var inFrostedHost by mutableStateOf(true)
+
+        var observedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var expectedFrosted by mutableStateOf<ThemedControlStateTokens?>(null)
+        var expectedOpaque by mutableStateOf<ThemedControlStateTokens?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("aero"),
+                layout = layoutPack,
+            ) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides glassEnabled,
+                    LocalFrostedBackdropHost provides inFrostedHost,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val lp = LocalLinkpoint.current
+                    observedTokens = rememberThemedControlStateTokens()
+                    expectedFrosted = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = false,
+                        frostedBackdrop = true,
+                        isLight = lp.isLight,
+                        specularHighlight = lp.specularHighlight,
+                    )
+                    expectedOpaque = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = false,
+                        frostedBackdrop = false,
+                        isLight = lp.isLight,
+                        specularHighlight = lp.specularHighlight,
+                    )
+                }
+            }
+        }
+
+        // 1. Frosted pack + frosted host + glass enabled -> frosted-calibrated tokens.
+        composeRule.waitForIdle()
+        assertEquals(
+            "Frosted host with LocalGlassEffectsEnabled=true must return frosted-calibrated tokens",
+            expectedFrosted,
+            observedTokens,
+        )
+
+        // 2. Frosted pack + glass disabled -> opaque-calibrated tokens even inside frosted host.
+        glassEnabled = false
+        composeRule.waitForIdle()
+        assertEquals(
+            "LocalGlassEffectsEnabled=false must return opaque-calibrated tokens",
+            expectedOpaque,
+            observedTokens,
+        )
+
+        // 3. Frosted pack outside explicit frosted host + glass enabled -> frosted-calibrated tokens.
+        glassEnabled = true
+        inFrostedHost = false
+        composeRule.waitForIdle()
+        assertEquals(
+            "SurfaceTreatment.FROSTED with LocalGlassEffectsEnabled=true must return frosted-calibrated tokens",
+            expectedFrosted,
+            observedTokens,
+        )
+
+        // 4. Opaque pack outside frosted host + glass enabled -> opaque-calibrated tokens.
+        layoutPack = LayoutPacks.SWISS
+        inFrostedHost = false
+        glassEnabled = true
+        composeRule.waitForIdle()
+        assertEquals(
+            "Opaque layout pack outside frosted host must return opaque-calibrated tokens",
+            expectedOpaque,
+            observedTokens,
+        )
+
+        // 5. Opaque pack inside explicit frosted host + glass enabled -> frosted-calibrated tokens.
+        inFrostedHost = true
+        composeRule.waitForIdle()
+        assertEquals(
+            "Explicit LocalFrostedBackdropHost=true with LocalGlassEffectsEnabled=true must return frosted-calibrated tokens",
+            expectedFrosted,
+            observedTokens,
+        )
+
+        // 6. Opaque pack inside explicit frosted host + glass disabled -> opaque-calibrated tokens.
+        glassEnabled = false
+        composeRule.waitForIdle()
+        assertEquals(
+            "Explicit LocalFrostedBackdropHost=true with LocalGlassEffectsEnabled=false must return opaque-calibrated tokens",
+            expectedOpaque,
+            observedTokens,
+        )
     }
 }
