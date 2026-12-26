@@ -2,11 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,13 +43,14 @@ import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -153,7 +152,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                         MaterialTheme.colorScheme.secondary
                     },
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = setToggleLabel,
                             icon = if (deckState.isSetActive) {
                                 LinkpointIcons.Status.PresenceOnline
@@ -206,7 +205,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                     accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("performance_deck_announcer_panel"),
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.performance_deck_announcer_settings),
                             icon = LinkpointIcons.System.Sliders,
                             active = showAnnouncerSettings,
@@ -450,7 +449,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                     accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("performance_deck_cue_pad_panel"),
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = if (editingCueId != null) {
                                 stringResource(R.string.performance_deck_done)
                             } else {
@@ -649,49 +648,35 @@ private fun HostCuePadGrid(
     onCueTap: (HostCueMacro) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val fontScale = currentEffectiveFontScale()
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2
-        val rows = cues.chunked(columns)
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+    AdaptiveTileGrid(
+        items = cues,
+        minColumnWidth = 168.dp,
+        maxColumns = 4,
+        horizontalSpacing = density.itemSpacing,
+        verticalSpacing = density.itemSpacing,
+        modifier = Modifier.fillMaxWidth(),
+    ) { cue, itemModifier ->
+        val isEditingThis = editingCueId == cue.id
+        val resolvedLabel = resolvedLabelsById[cue.id] ?: cue.label
+        val cueStateDescription = if (isEditingThis) {
+            stringResource(R.string.performance_deck_edit_cues)
+        } else {
+            resolvedLabel
+        }
+        ThemedButton(
+            onClick = { onCueTap(cue) },
+            enabled = editingCueId != null || chatEnabled,
+            variant = if (isEditingThis) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
+            modifier = itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { stateDescription = cueStateDescription }
+                .testTag("performance_deck_cue_btn_${cue.id}"),
         ) {
-            rows.forEach { rowCues ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-                ) {
-                    rowCues.forEach { cue ->
-                        val isEditingThis = editingCueId == cue.id
-                        val resolvedLabel = resolvedLabelsById[cue.id] ?: cue.label
-                        val cueStateDescription = if (isEditingThis) {
-                            stringResource(R.string.performance_deck_edit_cues)
-                        } else {
-                            resolvedLabel
-                        }
-                        ThemedButton(
-                            onClick = { onCueTap(cue) },
-                            enabled = editingCueId != null || chatEnabled,
-                            variant = if (isEditingThis) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .semantics { stateDescription = cueStateDescription }
-                                .testTag("performance_deck_cue_btn_${cue.id}"),
-                        ) {
-                            Text(
-                                text = resolvedLabel,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (columns > 1 && rowCues.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
+            Text(
+                text = resolvedLabel,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -727,7 +712,7 @@ private fun VenueStreamSwitcherPanel(
             ) {
                 bookmarks.forEach { bookmark ->
                     val isSelected = selectedBookmark?.id == bookmark.id
-                    ThemedHudChip(
+                    ThemedChip(
                         label = bookmark.label,
                         icon = LinkpointIcons.Media.AudioStream,
                         selected = isSelected,

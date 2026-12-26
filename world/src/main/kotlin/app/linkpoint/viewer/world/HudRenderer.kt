@@ -66,7 +66,7 @@ class HudRenderer(
     private class HudSlot(
         val hudId: Long,
         val rootEntity: Int,
-        val members: HashMap<Long, WorldRenderer.Drawn> = HashMap(),
+        val members: HashMap<Long, Drawn> = HashMap(),
         val texAnimMemberIds: ArrayList<Long> = ArrayList(),
         val spinningMemberIds: ArrayList<Long> = ArrayList(),
         var placements: List<HudPrimPlacement> = emptyList(),
