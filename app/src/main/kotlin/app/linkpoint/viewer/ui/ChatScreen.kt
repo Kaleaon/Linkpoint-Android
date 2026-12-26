@@ -1735,40 +1735,44 @@ private fun Messages(
                             )
                         } else {
                             val thread = threads[entryIndex - sortedConferences.size]
-                            ThemedHudChip(
-                                label = if (thread.hasPendingLure) {
-                                    stringResource(R.string.social_chat_im_chip_pending_tp, LocaleFormatters.isolateBidi(thread.peerName))
-                                } else {
-                                    thread.peerName
-                                },
-                                selected = thread.peerId == id,
-                                role = Role.Tab,
-                                accent = if (thread.hasPendingLure) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
-                                onClick = {
-                                    openImThread(thread.peerId, thread.peerName)
-                                },
-                                trailingContent = {
-                                    ThemedIconButton(
-                                        onClick = { closeImThread(thread.peerId) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("im_thread_close_chip_${thread.peerId}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Close,
-                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(thread.peerName)),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
-                            )
-                        }
+                            // Close is a sibling of the chip, not trailing content
+                            // inside it: a nested clickable inside the selectable
+                            // chip merges into the chip's semantics node, so
+                            // activating the chip could close the thread instead
+                            // of switching to it.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ThemedHudChip(
+                                    label = if (thread.hasPendingLure) {
+                                        stringResource(R.string.social_chat_im_chip_pending_tp, LocaleFormatters.isolateBidi(thread.peerName))
+                                    } else {
+                                        thread.peerName
+                                    },
+                                    selected = thread.peerId == id,
+                                    role = Role.Tab,
+                                    accent = if (thread.hasPendingLure) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    onClick = {
+                                        openImThread(thread.peerId, thread.peerName)
+                                    },
+                                    modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
+                                )
+                                ThemedIconButton(
+                                    onClick = { closeImThread(thread.peerId) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("im_thread_close_chip_${thread.peerId}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(thread.peerName)),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                     }
                     if (partitioned.overflow.isNotEmpty()) {
                         val overflowActions = partitioned.overflow.map { entryIndex ->
