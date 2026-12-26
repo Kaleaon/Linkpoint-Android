@@ -1520,6 +1520,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Alternar janelas e painéis</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Alternar janelas e painéis (reverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos e estatísticas</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Focar barra de menus</string>
     <string name="shell_desktop_shortcut_friends">Amigos</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modo de construção</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menu da área de trabalho</string>

@@ -97,6 +97,7 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -687,6 +688,8 @@ internal fun Main(
     var desktopFloaterFocused by remember { mutableStateOf(false) }
     var desktopModalOverlayOpen by remember { mutableStateOf(false) }
     var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
+    var desktopShellActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
+    var desktopMenuBarActivationNonce by remember { mutableIntStateOf(0) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
@@ -1150,6 +1153,10 @@ internal fun Main(
         )
     }
 
+    val isDesktopMenuBarActive: () -> Boolean = {
+        !((isInPictureInPictureMode || zenMode) && destination == NavDestination.WORLD) && desktopShellActive
+    }
+
     val dispatchDesktopMenuAction: (DesktopMenuAction) -> Unit = { action ->
         executeDesktopMenuAction(
             action = action,
@@ -1162,6 +1169,7 @@ internal fun Main(
             isDesktopFloatersMode = isDesktopFloatersMode(),
             onOpenFloater = openDesktopFloater,
             onOpenMoreModal = openDesktopMoreModal,
+            onFocusMenuBar = { desktopMenuBarActivationNonce++ },
         )
     }
 
@@ -1179,9 +1187,22 @@ internal fun Main(
             isPersistentRadarMapVisible = persistentRadarMapVisible,
             floaters = buildDesktopFloatersFromLayout(host.layoutState.value),
             isDesktopFloatersMode = isDesktopFloatersMode(),
+            isDesktopModeEnabled = isDesktopMenuBarActive(),
             performUiAudio = currentPerformUiAudio,
             onCyclePersistentPane = { cyclePersistentSidePane(destination, false) },
             onDispatchDesktopMenuAction = dispatchDesktopMenuAction,
+        )
+    }
+
+    val handleShellBubbleKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
+        dispatchRootBubbleKeyEvent(
+            keyEvent = keyEvent,
+            textInputFocused = host.worldInput.textInputFocused,
+            hasOpenShellModal = hasOpenModalState.value,
+            hasOpenWorldOverlay = host.worldInput.overlayOpen,
+            isDesktopModeEnabled = isDesktopMenuBarActive(),
+            performUiAudio = currentPerformUiAudio,
+            onActivateMenuBar = { desktopMenuBarActivationNonce++ },
         )
     }
 
@@ -1544,7 +1565,8 @@ internal fun Main(
         Box(
             Modifier
                 .fillMaxSize()
-                .onPreviewKeyEvent(handleShellPreviewKeyEvent),
+                .onPreviewKeyEvent(handleShellPreviewKeyEvent)
+                .onKeyEvent(handleShellBubbleKeyEvent),
         ) {
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
@@ -1743,6 +1765,11 @@ internal fun Main(
                         isTextInputFocused = { host.worldInput.textInputFocused },
                         hasOpenModal = { hasOpenModalState.value },
                         hasOpenWorldOverlay = { host.worldInput.overlayOpen },
+                        menuBarActivationNonce = desktopMenuBarActivationNonce,
+                        onReleaseMenuFocus = {
+                            rootFocusManager.clearFocus(force = true)
+                            viewportFocusReturnNonce++
+                        },
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
                         requested = layout.navChrome,
@@ -1751,6 +1778,7 @@ internal fun Main(
                     val isDesktopShellActive = isWide &&
                         shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
                         desktopChrome.enabled
+                    SideEffect { desktopShellActive = isDesktopShellActive }
                     val hostMoreHeaderInShell = shouldHostMoreHeaderInShell(
                         effectiveNavChrome = effectiveNavChrome,
                         isDesktopShellActive = isDesktopShellActive,
@@ -8377,6 +8405,7 @@ internal fun dispatchRootPreviewKeyEvent(
     onCyclePersistentPane: () -> Unit,
     onDispatchDesktopMenuAction: (DesktopMenuAction) -> Unit,
     hasOpenWorldOverlay: Boolean = false,
+    isDesktopModeEnabled: Boolean = isDesktopFloatersMode,
 ): Boolean {
     val gating = DesktopShortcutGatingState(
         textInputFocused = textInputFocused,
@@ -8392,6 +8421,7 @@ internal fun dispatchRootPreviewKeyEvent(
             isAltPressed = isAltPressed,
             gating = gating,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,
+            isDesktopModeEnabled = isDesktopModeEnabled,
         )
     ) {
         ShellPreviewShortcutOutcome.CyclePersistentSidePane -> {
