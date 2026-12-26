@@ -1125,10 +1125,9 @@
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Afastem-se.</string>
     <string name="shell_bug_report_clear_all">Tudo limpo.</string>
-    <string name="shell_bug_report_clear_staging_failed">Não foi possível limpar os relatórios com segurança. Os arquivos de diagnóstico recuperáveis foram preservados.</string>
-    <string name="shell_bug_report_restore_staging_failed">Não foi possível restaurar todos os arquivos. Os arquivos de diagnóstico existentes e armazenados temporariamente foram preservados.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Limpar cache de shaders .filamat móvel</string>
     <string name="shell_bug_report_clear_snapshot_cd">Limpar imagem de captura selecionada</string>
+    <string name="shell_bug_report_clear_staging_failed">Não foi possível limpar os relatórios com segurança. Os arquivos de diagnóstico recuperáveis foram preservados.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">%1$d arquivo .filamat móvel em cache apagado. Será recompilado no próximo carregamento da vista 3D.</item>
         <item quantity="many">%1$d arquivos .filamat móveis em cache apagados. Serão recompilados no próximo carregamento da vista 3D.</item>
@@ -1271,6 +1270,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Substituir captura</string>
     <string name="shell_bug_report_reporting">Relatório: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Reescanear recursos 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">Não foi possível restaurar todos os arquivos. Os arquivos de diagnóstico existentes e armazenados temporariamente foram preservados.</string>
     <string name="shell_bug_report_save">Salvar</string>
     <string name="shell_bug_report_save_all">Salvar tudo</string>
     <string name="shell_bug_report_save_all_downloads_cd">Salvar todos os relatórios capturados na pasta Downloads</string>
@@ -1988,6 +1988,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponível</string>
     <string name="shell_rail_scroll_down">Rolar a barra de navegação para baixo</string>
     <string name="shell_rail_scroll_up">Rolar a barra de navegação para cima</string>
+    <string name="shell_reader_typography_large">Aa GRANDE</string>
+    <string name="shell_reader_typography_normal">Aa PADRÃO</string>
+    <string name="shell_reader_typography_state_large">Texto grande</string>
+    <string name="shell_reader_typography_state_normal">Texto padrão</string>
+    <string name="shell_reader_typography_toggle_cd">Tamanho do texto do leitor</string>
     <string name="shell_reconnecting_action_unavailable">Reconectando ao simulador. Aguarde até a conexão ser restabelecida.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectando ao simulador. As ações do simulador ficam pausadas até a conexão ser restabelecida.</string>
     <string name="shell_redo_action">Refazer</string>
@@ -2163,6 +2168,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Desfazer</string>
     <string name="shell_update_available_body">Você está na v%1$s. A nova versão é baixada dos lançamentos do projeto no GitHub e instalada sobre esta — suas configurações são mantidas.</string>
     <string name="shell_update_available_title">Atualizar disponível</string>
+    <string name="shell_update_cancel_download">Cancelar download</string>
     <string name="shell_update_check_for_updates">Procure por atualizações.</string>
     <string name="shell_update_checking">Verificando as atualizações…</string>
     <string name="shell_update_dismiss">Dispensar</string>
@@ -2204,7 +2210,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Abrir configurações</string>
     <string name="shell_update_permission_body">A atualização é baixada, mas o Android precisa do seu OK antes que o Linkpoint possa instalá-lo. Abra configurações, ligue \"Permitir a partir desta fonte\" para Linkpoint, então volte aqui e toque em Instalar.</string>
     <string name="shell_update_permission_title">Permita que Linkpoint instale atualizações.</string>
-    <string name="shell_update_please_wait">Por favor, espere.</string>
     <string name="shell_update_ready_body">A atualização foi baixada e verificada. Toque em Instalar para abrir o instalador do Android.</string>
     <string name="shell_update_ready_title">Atualização pronta</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s está pronto para instalar.</string>
@@ -2260,7 +2265,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sentando em \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">Não foi possível sentar em \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Não foi possível pegar \"%1$s\"</string>
+    <string name="split_detail_object_take_requested_notice">Solicitação enviada para levar \"%1$s\" ao inventário</string>
     <string name="split_detail_object_taken_notice">\"%1$s\" levado para o inventário</string>
+    <string name="split_detail_object_task_inventory_empty">Nenhum conteúdo neste objeto.</string>
+    <string name="split_detail_object_task_inventory_loading">Carregando conteúdo do objeto…</string>
+    <string name="split_detail_object_task_inventory_refresh">Atualizar</string>
+    <string name="split_detail_object_task_inventory_title">Inventário do objeto</string>
     <string name="split_detail_object_touch_failed">Não foi possível tocar em \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">Tocou em \"%1$s\"</string>
     <string name="split_detail_object_unmute_failed">Não foi possível reativar \"%1$s\"</string>
@@ -2283,6 +2293,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Bate-papo</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amigos</string>
+    <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventário</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Mapa</string>

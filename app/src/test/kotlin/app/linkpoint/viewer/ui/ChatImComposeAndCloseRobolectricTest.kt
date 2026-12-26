@@ -43,12 +43,14 @@ import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.GridSearchState
+import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ChatDraftKey
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.chat.ChatIntelligenceController
@@ -863,5 +865,266 @@ class ChatImComposeAndCloseRobolectricTest {
             hasCardBorder = roundedLook.cardBorder != null,
             packLabel = "M3_EXPRESSIVE",
         )
+    }
+
+    @Test
+    fun imComposeSearchShowsSkeletonDuringLoadingAndTimeoutCardWithRetry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", 9000),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            setSessionSelfId(host.session, selfId)
+            val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+            sessionField.isAccessible = true
+            sessionField.set(host.session, sessionId)
+            val loginField = ViewerSession::class.java.getDeclaredField("login")
+            loginField.isAccessible = true
+            loginField.set(
+                host.session,
+                LoginResult(
+                    agentId = selfId.toString(),
+                    sessionId = sessionId.toString(),
+                    secureSessionId = UUID.randomUUID().toString(),
+                    circuitCode = 42,
+                    simIp = "127.0.0.1",
+                    simPort = 9000,
+                    seedCapability = "",
+                    firstName = "Self",
+                    lastName = "Tester",
+                    regionX = 1000,
+                    regionY = 1000,
+                    message = "Welcome",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+            circuitField.isAccessible = true
+            circuitField.set(host.session, circuit)
+            setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionFlow(host.session, "_friends", emptyList<Friend>())
+            setSessionFlow(host.session, "_gridSearch", GridSearchState())
+
+            composeRule.setContent {
+                ImComposeResidentSheet(
+                    host = host,
+                    isConnected = true,
+                    onDismiss = {},
+                    onSelectResident = { _, _ -> },
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("im_compose_tab_search").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("im_compose_search_input").performTextInput("Cara")
+            composeRule.mainClock.advanceTimeBy(300L)
+            composeRule.waitForIdle()
+
+            // Active PEOPLE search renders the skeleton card list instead of plain text.
+            assertTrue(host.session.gridSearch.value.searching)
+            assertEquals(GridSearchTab.PEOPLE, host.session.gridSearch.value.tab)
+            val _ = composeRule.onNodeWithTag("im_compose_search_loading").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("skeleton_card_list").assertIsDisplayed()
+            composeRule.onNodeWithTag("im_compose_empty_state").assertDoesNotExist()
+
+            // Simulated grid search timeout renders the timeout recovery card with Retry action.
+            composeRule.runOnUiThread {
+                setSessionFlow(
+                    host.session,
+                    "_gridSearch",
+                    GridSearchState(
+                        tab = GridSearchTab.PEOPLE,
+                        query = "Cara",
+                        searching = false,
+                        hasSearched = true,
+                        timedOut = true,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("im_compose_search_timeout").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(R.string.grid_search_timed_out)).assertIsDisplayed()
+            val retryButton = composeRule.onNodeWithTag("im_compose_search_retry")
+            val _ = retryButton.assertIsDisplayed()
+            val _ = retryButton.assertWidthIsAtLeast(48.dp)
+            val _ = retryButton.assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("skeleton_card_list").assertDoesNotExist()
+
+            // Tapping Retry immediately re-queries searchPeople and transitions back to loading.
+            val _ = retryButton.performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(host.session.gridSearch.value.searching)
+            assertEquals(false, host.session.gridSearch.value.timedOut)
+            assertEquals(GridSearchTab.PEOPLE, host.session.gridSearch.value.tab)
+            assertEquals("Cara", host.session.gridSearch.value.query)
+            val _ = composeRule.onNodeWithTag("skeleton_card_list").assertIsDisplayed()
+            composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
+        } finally {
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            setSessionFlow(host.session, "_gridSearch", GridSearchState())
+            circuit.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun imComposeSearchRetryWhileDisconnectedShowsStatusBannerWithoutThrowing() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, UUID.randomUUID())
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(host.session, "_friends", emptyList<Friend>())
+        setSessionFlow(
+            host.session,
+            "_gridSearch",
+            GridSearchState(
+                tab = GridSearchTab.PEOPLE,
+                query = "Cara",
+                searching = false,
+                hasSearched = true,
+                timedOut = true,
+            ),
+        )
+
+        composeRule.setContent {
+            ImComposeResidentSheet(
+                host = host,
+                isConnected = false,
+                onDismiss = {},
+                onSelectResident = { _, _ -> },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("im_compose_tab_search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_compose_search_input").performTextInput("Cara")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("im_compose_search_timeout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_compose_search_retry").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(false, host.session.gridSearch.value.searching)
+        val _ = composeRule.onNodeWithTag("im_compose_status_message").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable)).assertIsDisplayed()
+    }
+
+    @Test
+    fun imComposeSearchIgnoresStaleTimeoutsFromOtherTabsShortQueriesAndDirectUuid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val directUuid = UUID.randomUUID()
+        setSessionSelfId(host.session, UUID.randomUUID())
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(host.session, "_friends", emptyList<Friend>())
+        setSessionFlow(host.session, "_knownNames", mapOf(directUuid to "Direct Resident"))
+        setSessionFlow(
+            host.session,
+            "_gridSearch",
+            GridSearchState(
+                tab = GridSearchTab.PEOPLE,
+                query = "Cara",
+                searching = false,
+                hasSearched = true,
+                timedOut = true,
+            ),
+        )
+
+        composeRule.setContent {
+            ImComposeResidentSheet(
+                host = host,
+                isConnected = false,
+                onDismiss = {},
+                onSelectResident = { _, _ -> },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("im_compose_tab_search").performClick()
+        composeRule.waitForIdle()
+
+        // Empty query preserves im_compose_empty_state and ignores PEOPLE timeout.
+        val _ = composeRule.onNodeWithTag("im_compose_empty_state").assertIsDisplayed()
+        composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
+        composeRule.onNodeWithTag("skeleton_card_list").assertDoesNotExist()
+
+        // Single-character query (<2 chars) still shows im_compose_empty_state and ignores timeout.
+        composeRule.onNodeWithTag("im_compose_search_input").performTextInput("C")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_compose_empty_state").assertIsDisplayed()
+        composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
+
+        // Stale timeout from a non-PEOPLE tab (PLACES) is ignored for a >=2-char query.
+        composeRule.runOnUiThread {
+            setSessionFlow(
+                host.session,
+                "_gridSearch",
+                GridSearchState(
+                    tab = GridSearchTab.PLACES,
+                    query = "Sandbox",
+                    searching = false,
+                    hasSearched = true,
+                    timedOut = true,
+                ),
+            )
+        }
+        composeRule.onNodeWithTag("im_compose_search_input").performTextInput("ara")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
+        composeRule.onNodeWithTag("skeleton_card_list").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("im_compose_search_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.chat_im_compose_empty_search_no_results)).assertIsDisplayed()
+
+        // Stale loading from a non-PEOPLE tab (EVENTS) does not render skeleton loading.
+        composeRule.runOnUiThread {
+            setSessionFlow(
+                host.session,
+                "_gridSearch",
+                GridSearchState(
+                    tab = GridSearchTab.EVENTS,
+                    query = "Party",
+                    searching = true,
+                    hasSearched = false,
+                    timedOut = false,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("skeleton_card_list").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("im_compose_search_empty").assertIsDisplayed()
+
+        // Direct UUID fallback bypasses PEOPLE timeout and renders the direct resident row.
+        composeRule.runOnUiThread {
+            setSessionFlow(
+                host.session,
+                "_gridSearch",
+                GridSearchState(
+                    tab = GridSearchTab.PEOPLE,
+                    query = "Cara",
+                    searching = false,
+                    hasSearched = true,
+                    timedOut = true,
+                ),
+            )
+        }
+        composeRule.onNodeWithTag("im_compose_search_input").performSemanticsAction(SemanticsActions.SetText) {
+            assertTrue(it(AnnotatedString(directUuid.toString())))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("im_compose_resident_row_$directUuid").assertIsDisplayed()
     }
 }

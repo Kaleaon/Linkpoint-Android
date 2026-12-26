@@ -178,15 +178,17 @@ def _resolve_effective_cache_key(job: dict, step: dict) -> str:
         if uses == "./.github/actions/setup-gradle-config-cache":
             with_cfg = candidate.get("with") or {}
             scope = str(with_cfg.get("scope") or "").strip()
-            key_version = str(with_cfg.get("key-version") or "v3").strip()
+            key_version = str(with_cfg.get("key-version") or "v4").strip()
             key_suffix = str(with_cfg.get("key-suffix") or "").strip()
             include_import = str(
                 with_cfg.get("include-import-build-scripts") or "false"
             ).strip()
+            task_signature = str(with_cfg.get("task-signature") or "").strip()
             suffix_part = f"-{key_suffix}" if key_suffix else ""
+            tasks_part = f"-tasks:{task_signature}" if task_signature else ""
             return (
                 f"gradle-config-cache-{key_version}-${{{{ runner.os }}}}-"
-                f"{scope}-import:{include_import}{suffix_part}"
+                f"{scope}-import:{include_import}{tasks_part}{suffix_part}"
             )
         if uses == "./.github/actions/setup-ccache":
             with_cfg = candidate.get("with") or {}
@@ -504,14 +506,30 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         config_cache_count += 1
                         with self.subTest(workflow=wf_name, job=job_id):
                             self.assertEqual(
-                                str(with_cfg.get("key-version") or "v3").strip(),
-                                "v3",
+                                str(with_cfg.get("key-version") or "v4").strip(),
+                                "v4",
                             )
                             self.assertEqual(
                                 str(with_cfg.get("key-suffix") or "").strip(),
-                                "",
-                                f"{wf_name}:{job_id} must omit key-suffix so v3 config-cache keys are content-addressed",
+                                "${{ github.run_id }}-${{ github.run_attempt }}",
+                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v4 miss-aware config-cache refresh",
                             )
+                            self.assertTrue(
+                                str(with_cfg.get("task-signature") or "").strip(),
+                                f"{wf_name}:{job_id} must set a non-empty task-signature for v4 config-cache hashing",
+                            )
+                            raw_path = str(with_cfg.get("path") or "").strip()
+                            if raw_path:
+                                path_entries = [
+                                    line.strip() for line in raw_path.splitlines() if line.strip()
+                                ]
+                                self.assertTrue(
+                                    any(
+                                        p == "build-logic/build" or p.endswith("/build-logic/build")
+                                        for p in path_entries
+                                    ),
+                                    f"{wf_name}:{job_id} config-cache restore path must include build-logic/build",
+                                )
                     elif uses.startswith("gradle/actions/setup-gradle@"):
                         with self.subTest(workflow=wf_name, job=job_id, check="gradle-home-cache-excludes"):
                             self.assertEqual(
@@ -670,7 +688,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         {
                             "id": "restore-config-cache",
                             "uses": "./.github/actions/setup-gradle-config-cache",
-                            "with": {"scope": "dup-scope", "key-version": "v3"},
+                            "with": {"scope": "dup-scope", "key-version": "v4"},
                         },
                         {
                             "name": "Save config A",
@@ -687,7 +705,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         {
                             "id": "restore-config-cache",
                             "uses": "./.github/actions/setup-gradle-config-cache",
-                            "with": {"scope": "dup-scope", "key-version": "v3"},
+                            "with": {"scope": "dup-scope", "key-version": "v4"},
                         },
                         {
                             "name": "Save config B",

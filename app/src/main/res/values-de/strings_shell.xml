@@ -1086,10 +1086,9 @@
     <string name="shell_bug_report_circuit">Schaltung: %1$s</string>
     <string name="shell_bug_report_clear">klar</string>
     <string name="shell_bug_report_clear_all">Alles klar</string>
-    <string name="shell_bug_report_clear_staging_failed">Berichte konnten nicht sicher gelöscht werden. Wiederherstellbare Diagnosedateien wurden beibehalten.</string>
-    <string name="shell_bug_report_restore_staging_failed">Rückgängig konnte nicht alle Dateien wiederherstellen. Vorhandene und zwischengespeicherte Diagnosedateien wurden beibehalten.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Mobilen .filamat-Shader-Cache leeren</string>
     <string name="shell_bug_report_clear_snapshot_cd">Ausgewählten Schnappschuss entfernen</string>
+    <string name="shell_bug_report_clear_staging_failed">Berichte konnten nicht sicher gelöscht werden. Wiederherstellbare Diagnosedateien wurden beibehalten.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">%1$d zwischengespeicherte mobile .filamat-Datei gelöscht. Sie wird beim nächsten Laden der 3D-Ansicht neu kompiliert.</item>
         <item quantity="other">%1$d zwischengespeicherte mobile .filamat-Dateien gelöscht. Sie werden beim nächsten Laden der 3D-Ansicht neu kompiliert.</item>
@@ -1222,6 +1221,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Aufnahme ersetzen</string>
     <string name="shell_bug_report_reporting">Berichterstattung: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3D-Assets neu scannen</string>
+    <string name="shell_bug_report_restore_staging_failed">Rückgängig konnte nicht alle Dateien wiederherstellen. Vorhandene und zwischengespeicherte Diagnosedateien wurden beibehalten.</string>
     <string name="shell_bug_report_save">Speichern</string>
     <string name="shell_bug_report_save_all">Rettet alle</string>
     <string name="shell_bug_report_save_all_downloads_cd">Alle erfassten Fehlerberichte im Downloads-Ordner speichern</string>
@@ -1920,6 +1920,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_rail_scroll_down">Navigationsleiste nach unten scrollen</string>
     <string name="shell_rail_scroll_up">Navigationsleiste nach oben scrollen</string>
+    <string name="shell_reader_typography_large">Aa GROSS</string>
+    <string name="shell_reader_typography_normal">Aa STANDARD</string>
+    <string name="shell_reader_typography_state_large">Großer Text</string>
+    <string name="shell_reader_typography_state_normal">Standardtext</string>
+    <string name="shell_reader_typography_toggle_cd">Textgröße im Lesebereich</string>
     <string name="shell_reconnecting_action_unavailable">Verbindung zum Simulator wird wiederhergestellt. Bitte warten Sie, bis die Verbindung besteht.</string>
     <string name="shell_reconnecting_simulator_notice">Verbindung zum Simulator wird wiederhergestellt. Simulator-Aktionen pausieren, bis die Verbindung besteht.</string>
     <string name="shell_redo_action">Wiederholen</string>
@@ -2091,6 +2096,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Rückgängig</string>
     <string name="shell_update_available_body">Sie sind auf v%1$s. Der neue Build wird von den GitHub-Versionen des Projekts heruntergeladen und installiert - Ihre Einstellungen bleiben erhalten.</string>
     <string name="shell_update_available_title">Update verfügbar</string>
+    <string name="shell_update_cancel_download">Download abbrechen</string>
     <string name="shell_update_check_for_updates">Überprüfen Sie auf Updates</string>
     <string name="shell_update_checking">Nach Updates suchen…</string>
     <string name="shell_update_dismiss">Entlassung</string>
@@ -2129,7 +2135,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Offene Einstellungen</string>
     <string name="shell_update_permission_body">Das Update wird heruntergeladen, aber Android benötigt Ihr OK, bevor Linkpoint es installieren kann. Öffnen Sie die Einstellungen, schalten Sie \"Aus dieser Quelle zulassen\" für Linkpoint ein, kommen Sie dann hierher zurück und tippen Sie auf Installieren.</string>
     <string name="shell_update_permission_title">Ermöglichen Sie Linkpoint die Installation von Updates</string>
-    <string name="shell_update_please_wait">Bitte warten Sie</string>
     <string name="shell_update_ready_body">Das Update wurde heruntergeladen und überprüft. Tippe auf Installieren, um das Android-Installationsprogramm zu öffnen.</string>
     <string name="shell_update_ready_title">Update bereit</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s ist bereit zur Installation.</string>
@@ -2185,7 +2190,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sitzt auf „%1$s“</string>
     <string name="split_detail_object_sit_failed">Konnte nicht auf „%1$s“ sitzen</string>
     <string name="split_detail_object_take_failed">„%1$s“ konnte nicht genommen werden</string>
+    <string name="split_detail_object_take_requested_notice">Anfrage gesendet, \"%1$s\" ins Inventar aufzunehmen</string>
     <string name="split_detail_object_taken_notice">„%1$s“ ins Inventar genommen</string>
+    <string name="split_detail_object_task_inventory_empty">Keine Inhalte in diesem Objekt.</string>
+    <string name="split_detail_object_task_inventory_loading">Objektinhalte werden geladen…</string>
+    <string name="split_detail_object_task_inventory_refresh">Aktualisieren</string>
+    <string name="split_detail_object_task_inventory_title">Objektinventar</string>
     <string name="split_detail_object_touch_failed">„%1$s“ konnte nicht berührt werden</string>
     <string name="split_detail_object_touched_notice">„%1$s“ berührt</string>
     <string name="split_detail_object_unmute_failed">Stummschaltung für „%1$s“ konnte nicht aufgehoben werden</string>
@@ -2208,6 +2218,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Freunde</string>
+    <string name="tab_groups">Gruppen</string>
     <string name="tab_inventory">Inventar</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Karte</string>

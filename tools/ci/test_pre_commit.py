@@ -398,6 +398,31 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(sorted(runs), ["tools/ci", "tools/opensim"])
 
+    def test_non_ascii_helper_path_with_quotepath_enabled_runs_python_unit_tests(self) -> None:
+        repo = self._create_git_fixture()
+        self._git(repo, "config", "core.quotePath", "true")
+        staged_rel = "tools/ci/caf\u00e9_helper.py"
+        target = repo / staged_rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("# non-ASCII helper change\n", encoding="utf-8")
+        self._git(repo, "add", staged_rel)
+
+        # Confirm Git actually quotes the path under default diff when core.quotePath=true.
+        quoted_diff = self._git(repo, "diff", "--cached", "--name-only").stdout.strip()
+        self.assertTrue(
+            quoted_diff.startswith('"') and quoted_diff.endswith('"'),
+            msg=f"Expected Git to quote non-ASCII staged path, got: {quoted_diff!r}",
+        )
+
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(sorted(runs), ["tools/ci", "tools/opensim"])
+
     def test_unrelated_kotlin_commit_skips_python_unit_tests_and_runs_gradle(self) -> None:
         repo = self._create_git_fixture()
         # Make both Python test suites fail to prove unrelated Kotlin commits skip them.
@@ -561,6 +586,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                     ":mockgrid:test",
                     ":app:verifyDesignTokensParity",
                     ":app:testNativeTexcomp",
+                    ":app:testNativeOcclusion",
                     ":app:testNativeJ2k",
                     ":app:testNativeVorbis",
                     ":viewer-host:testDebugUnitTest",
@@ -797,6 +823,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "core/src/main/kotlin/Example.kt",
             "mockgrid/src/main/kotlin/Example.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "wear-contract/src/test/kotlin/app/linkpoint/core/wear/WearDataLayerContractTest.kt",
         )
         for rel_path in non_ui_paths:
             with self.subTest(staged_path=rel_path):

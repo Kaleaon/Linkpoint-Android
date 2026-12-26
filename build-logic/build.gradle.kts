@@ -39,6 +39,7 @@ val hasLocalTestSuites =
         "viewer-data/src/test",
         "media-audio/src/test",
         "viewer-host/src/test",
+        "wear-contract/src/test",
         "core/src/test",
         "mockgrid",
     ).any { repoRootDir.dir(it).asFile.isDirectory }

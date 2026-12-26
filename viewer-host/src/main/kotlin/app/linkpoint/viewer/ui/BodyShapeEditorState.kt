@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
@@ -1244,6 +1245,155 @@ data class BodyShapeEditorState(
             activeLayerIds = nextActiveLayerIds,
             wornLayerOrder = nextLayerOrder,
             redoStack = if (slot == WearableType.SHAPE) emptyList() else redoStack,
+            comparingBaseline = false,
+        )
+    }
+
+    /**
+     * Atomically update all three RGB tint parameters for the active [slot]/[itemId] layer.
+     * Projects wire bytes only when the wearable's [app.linkpoint.core.scene.WearableTintSpec]
+     * has canonical `group="0"` wire indices; leaves [params] untouched for wearable-only types
+     * (`TATTOO`, `UNIVERSAL`).
+     */
+    fun onWearableTintChanged(
+        slot: WearableType,
+        red: Float,
+        green: Float,
+        blue: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState {
+        val spec = VisualParams.tintSpecFor(slot) ?: return this
+        val resolvedItemId = if (slot.allowsMultipleLayers && itemId == null) activeLayerIds[slot] else itemId
+        val key = activeKeyFor(slot, resolvedItemId)
+        val active = activeWearableFor(slot, key.second) ?: return this
+        val nextWearable = active.withTint(red, green, blue)
+        if (nextWearable == active) return copy(comparingBaseline = false)
+
+        val nextDraftWearables = draftWearables.putCanonical(slot, key, nextWearable)
+        val saved = savedWearables[key]
+        val layerDirty = saved == null || nextWearable != saved
+        val nextDirtySlots = if (layerDirty) {
+            dirtySlots.addCanonical(slot, key)
+        } else {
+            dirtySlots.removeSlotKey(slot, key)
+        }
+        val nextActiveLayerIds = if (slot.allowsMultipleLayers) activeLayerIds + (slot to key.second) else activeLayerIds
+        val nextLayerOrder = if (slot.allowsMultipleLayers) {
+            withLayerOrder(wornLayerOrder, slot, key.second)
+        } else {
+            wornLayerOrder
+        }
+        val nextParams = if (spec.hasWireParams) {
+            if (slot.allowsMultipleLayers) {
+                projectStackableParams(
+                    slot = slot,
+                    currentParams = params,
+                    slotBaseParams = baselineParams,
+                    savedMap = savedWearables,
+                    draftMap = nextDraftWearables,
+                    dirtyKeys = nextDirtySlots,
+                    orderMap = nextLayerOrder,
+                    preferredActiveKey = key,
+                )
+            } else {
+                VisualParams.writeTint(params, spec, red, green, blue)
+            }
+        } else {
+            params
+        }
+        return copy(
+            params = nextParams,
+            dirty = nextDirtySlots.isNotEmpty(),
+            dirtySlots = nextDirtySlots,
+            draftWearables = nextDraftWearables,
+            activeLayerIds = nextActiveLayerIds,
+            wornLayerOrder = nextLayerOrder,
+            comparingBaseline = false,
+        )
+    }
+
+    /**
+     * Reset the active [slot]/[itemId] layer's RGB tint: restores the saved baseline tint if the
+     * current draft differs from the saved wearable, otherwise resets a non-white tint to default
+     * white (`#FFFFFF`).
+     */
+    fun onResetWearableTint(
+        slot: WearableType,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState {
+        val spec = VisualParams.tintSpecFor(slot) ?: return this
+        val resolvedItemId = if (slot.allowsMultipleLayers && itemId == null) activeLayerIds[slot] else itemId
+        val key = activeKeyFor(slot, resolvedItemId)
+        val active = activeWearableFor(slot, key.second) ?: return this
+        val saved = savedWearables[key]
+
+        fun quantizedByte(channel: Float): Int = (channel.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+        fun sameQuantizedTint(a: Triple<Float, Float, Float>, b: Triple<Float, Float, Float>): Boolean = quantizedByte(a.first) == quantizedByte(b.first) &&
+            quantizedByte(a.second) == quantizedByte(b.second) &&
+            quantizedByte(a.third) == quantizedByte(b.third)
+
+        val activeTint = AvatarLayerCompositor.extractWearableTint(slot, active.parameters)
+        val savedTint = saved?.let { AvatarLayerCompositor.extractWearableTint(slot, it.parameters) }
+            ?: Triple(1f, 1f, 1f)
+        val whiteTint = Triple(1f, 1f, 1f)
+
+        val nextWearable = when {
+            saved != null && !sameQuantizedTint(activeTint, savedTint) -> {
+                val nextMap = LinkedHashMap(active.parameters)
+                for (paramId in intArrayOf(spec.redParamId, spec.greenParamId, spec.blueParamId)) {
+                    val savedVal = saved.parameters[paramId]
+                    if (savedVal != null) {
+                        nextMap[paramId] = savedVal
+                    } else {
+                        val _ = nextMap.remove(paramId)
+                    }
+                }
+                active.copy(parameters = nextMap)
+            }
+
+            !sameQuantizedTint(activeTint, whiteTint) -> active.withTint(1f, 1f, 1f)
+
+            else -> return copy(comparingBaseline = false)
+        }
+        val nextDraftWearables = draftWearables.putCanonical(slot, key, nextWearable)
+        val layerDirty = saved == null || nextWearable != saved
+        val nextDirtySlots = if (layerDirty) {
+            dirtySlots.addCanonical(slot, key)
+        } else {
+            dirtySlots.removeSlotKey(slot, key)
+        }
+        val nextActiveLayerIds = if (slot.allowsMultipleLayers) activeLayerIds + (slot to key.second) else activeLayerIds
+        val nextLayerOrder = if (slot.allowsMultipleLayers) {
+            withLayerOrder(wornLayerOrder, slot, key.second)
+        } else {
+            wornLayerOrder
+        }
+        val nextParams = if (spec.hasWireParams) {
+            if (slot.allowsMultipleLayers) {
+                projectStackableParams(
+                    slot = slot,
+                    currentParams = params,
+                    slotBaseParams = baselineParams,
+                    savedMap = savedWearables,
+                    draftMap = nextDraftWearables,
+                    dirtyKeys = nextDirtySlots,
+                    orderMap = nextLayerOrder,
+                    preferredActiveKey = key,
+                )
+            } else {
+                val (r, g, b) = AvatarLayerCompositor.extractWearableTint(slot, nextWearable.parameters)
+                VisualParams.writeTint(params, spec, r, g, b)
+            }
+        } else {
+            params
+        }
+        return copy(
+            params = nextParams,
+            dirty = nextDirtySlots.isNotEmpty(),
+            dirtySlots = nextDirtySlots,
+            draftWearables = nextDraftWearables,
+            activeLayerIds = nextActiveLayerIds,
+            wornLayerOrder = nextLayerOrder,
             comparingBaseline = false,
         )
     }

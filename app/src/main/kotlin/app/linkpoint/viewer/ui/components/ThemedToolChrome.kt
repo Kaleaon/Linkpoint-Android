@@ -49,8 +49,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -116,6 +118,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -758,8 +761,9 @@ internal fun ToolPanelCloseButton(
     closeEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
-    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = ThemedControlStateTokens.DISABLED_ALPHA)
+    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = stateTokens.disabledAlpha)
     val handleClose = {
         if (closeEnabled) {
             if (playInteractionSound) {
@@ -800,6 +804,12 @@ internal fun ToolPanelCloseButton(
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .themedInteractiveState(
+                        interactionSource = interactionSource,
+                        enabled = closeEnabled,
+                        shape = RectangleShape,
+                        drawBorder = false,
+                    )
                     .linkpointFocusRingIndicator(interactionSource, shape = RectangleShape)
                     .audioClickable(
                         interactionSource = interactionSource,
@@ -3068,6 +3078,7 @@ fun ThemedToolPanel(
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    enableReaderTypographyToggle: Boolean = false,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
     compactHeightScrollAdaptive: Boolean = true,
@@ -3101,6 +3112,22 @@ fun ThemedToolPanel(
     )
     val resolvedCloseContentDescription = closeContentDescription ?: stringResource(R.string.shell_chrome_close_named_cd, title)
     val effectiveShowBody = showBody && (!collapsible || expanded)
+    val inheritedLargeType = LocalLargeTypeEnabled.current
+    var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
+        mutableStateOf(inheritedLargeType)
+    }
+    val effectiveHeaderActions: (@Composable () -> Unit)? = if (enableReaderTypographyToggle) {
+        {
+            ReaderTypographyToggle(
+                largeText = readerLargeText,
+                onToggle = { readerLargeText = it },
+                playInteractionSound = playToggleSound,
+            )
+            headerActions?.invoke()
+        }
+    } else {
+        headerActions
+    }
     val reducedMotion = rememberReducedMotionEnabled()
     val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
     val resolvedOnClose: (() -> Unit)? = onClose?.let { closeCallback ->
@@ -3156,7 +3183,7 @@ fun ThemedToolPanel(
                 expanded = expanded,
                 onToggleExpanded = onToggleExpanded,
                 collapseToggleTestTag = collapseToggleTestTag,
-                headerActions = headerActions,
+                headerActions = effectiveHeaderActions,
             )
         }
         val maxMeasure = resolvePanelReadingMeasure(
@@ -3174,7 +3201,12 @@ fun ThemedToolPanel(
                 verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
             ) {
                 CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                    content()
+                    ReaderTypographyScopedBody(
+                        enabled = enableReaderTypographyToggle,
+                        largeText = readerLargeText,
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -4056,7 +4088,6 @@ fun ThemedHudChip(
                 )
             },
             modifier = modifier
-                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .themedInteractiveState(
                     interactionSource = interactionSource,
