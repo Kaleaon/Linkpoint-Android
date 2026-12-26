@@ -10059,7 +10059,9 @@ class ViewerHost(
         synchronized(groupNoticeDigestMemoryLock) {
             if (session.state.value != ConnectionState.CONNECTED ||
                 resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-            ) return
+            ) {
+                return
+            }
             if (loadedDigestAccountScope != normalizedScope) {
                 clearInMemoryGroupNoticeDigest()
             }
@@ -10072,7 +10074,9 @@ class ViewerHost(
             synchronized(groupNoticeDigestMemoryLock) {
                 if (session.state.value != ConnectionState.CONNECTED ||
                     resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-                ) return@synchronized
+                ) {
+                    return@synchronized
+                }
                 loadedDigestAccountScope = normalizedScope
                 _cachedGroupNoticeDigest.value = snapshot
                 if (snapshot != null) {
@@ -12328,18 +12332,10 @@ class ViewerHost(
         val state = session.state.value
         val sessionLiveOrReconnecting = state == ConnectionState.CONNECTED || canQueueOutboundChat()
         if (!sessionLiveOrReconnecting) return null
-        return ChatSessionScope.ofOrNull(
-            gridKey = activeChatSessionGridKey(),
-            accountId = activeChatSessionAccountId(),
-        )
+        return ChatSessionScope.ofOrNull(gridKey = activeChatSessionGridKey(), accountId = activeChatSessionAccountId())
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
-        liveBuildStudioSwatchRegistry.bind(
-            activeDirectReplySessionScope().takeIf {
-                session.state.value == ConnectionState.CONNECTED && session.selfId != null
-            },
-        )
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(activeDirectReplySessionScope().takeIf { session.state.value == ConnectionState.CONNECTED && session.selfId != null })
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(

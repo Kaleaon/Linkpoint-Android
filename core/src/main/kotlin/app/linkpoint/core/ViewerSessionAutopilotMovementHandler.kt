@@ -708,11 +708,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 resetSharedSessionState(uploadCancelReason = null)
                 hoverPreferencesJob?.cancel()
                 hoverPreferencesJob = null
-                synchronized(agentLanguageLock) {
-                    agentLanguagePending = null
-                    agentLanguageJob?.cancel()
-                    agentLanguageJob = null
-                }
+                agentLanguageCoordinator.cancel()
                 clearLocalHoverHeightOverride()
                 _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
@@ -2396,7 +2392,6 @@ internal class ViewerSessionAutopilotMovementHandler(
             }
             val seated = _isSeated.value
             val groundSitting = _isGroundSitting.value
-            val clearPosture = seated || groundSitting
             if (worldPos != null) {
                 val p = _agentPosition.value
                 val x = worldPos.x
@@ -2419,42 +2414,12 @@ internal class ViewerSessionAutopilotMovementHandler(
                 groundSitting = groundSitting,
             )
             _locomotion.update { cur ->
-                val nextFalling = if (clearPosture) false else cur.isFalling
-                val nextPreJumping = if (clearPosture) false else cur.isPreJumping
-                val nextJumping = if (clearPosture) false else cur.isJumping
-                val nextLanding = if (clearPosture) false else cur.isLanding
-                val nextSoftLanding = if (clearPosture) false else cur.isSoftLanding
-                val nextFlyingSlow = if (clearPosture) false else cur.isFlyingSlow
-                val nextCrouching = if (clearPosture) false else cur.isCrouching
-                val nextCrouchWalking = if (clearPosture) false else cur.isCrouchWalking
-                if (cur.isSeated == seated &&
-                    cur.isGroundSitting == groundSitting &&
-                    cur.isFalling == nextFalling &&
-                    cur.isPreJumping == nextPreJumping &&
-                    cur.isJumping == nextJumping &&
-                    cur.isLanding == nextLanding &&
-                    cur.isSoftLanding == nextSoftLanding &&
-                    cur.isFlyingSlow == nextFlyingSlow &&
-                    cur.isCrouching == nextCrouching &&
-                    cur.isCrouchWalking == nextCrouchWalking &&
-                    cur.isSwimming == nextSwimming
-                ) {
-                    cur
-                } else {
-                    cur.copy(
-                        isSeated = seated,
-                        isGroundSitting = groundSitting,
-                        isFalling = nextFalling,
-                        isPreJumping = nextPreJumping,
-                        isJumping = nextJumping,
-                        isLanding = nextLanding,
-                        isSoftLanding = nextSoftLanding,
-                        isFlyingSlow = nextFlyingSlow,
-                        isCrouching = nextCrouching,
-                        isCrouchWalking = nextCrouchWalking,
-                        isSwimming = nextSwimming,
-                    )
-                }
+                reconcileLocomotionPostureState(
+                    cur = cur,
+                    seated = seated,
+                    groundSitting = groundSitting,
+                    nextSwimming = nextSwimming,
+                )
             }
         }
     }
