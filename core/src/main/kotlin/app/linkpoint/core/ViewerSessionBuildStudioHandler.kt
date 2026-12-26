@@ -1995,6 +1995,7 @@ internal class ViewerSessionBuildStudioHandler(
     ): LslPreprocessorResult = with(session) {
         withContext(Dispatchers.Default) {
             val localReader = lslLocalIncludeReader
+            val localFolderUri = config.localIncludeFolderUri
             val resolver = InventoryLslIncludeResolver(
                 inventoryProvider = { _inventory.value },
                 fetchAssetText = { includeAssetId ->
@@ -2002,12 +2003,12 @@ internal class ViewerSessionBuildStudioHandler(
                         fetchAssetText(includeAssetId, assetType = 10)
                     }
                 },
-                localIncludeReader = if (config.localIncludeFolderUri.isNullOrBlank() || localReader == null) {
+                localIncludeReader = if (localFolderUri.isNullOrBlank() || localReader == null) {
                     null
                 } else {
                     { includeName ->
                         withContext(Dispatchers.IO) {
-                            localReader(includeName)
+                            localReader(localFolderUri, includeName)
                         }
                     }
                 },

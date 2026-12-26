@@ -2404,6 +2404,7 @@ class Prefs(
      */
     fun setNotificationToneUri(channelId: String, uri: String?) {
         val clean = normalizeNotificationToneUri(uri)
+        if (clean != null) SafReadGrantOwnership.process.retainForOtherConsumer(clean)
         sp.edit {
             if (clean == null) {
                 remove("$KEY_NOTIFY_TONE_PREFIX$channelId")

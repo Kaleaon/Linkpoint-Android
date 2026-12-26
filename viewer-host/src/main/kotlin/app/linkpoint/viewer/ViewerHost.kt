@@ -16,7 +16,6 @@ import android.os.StatFs
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
@@ -358,10 +357,8 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
-import app.linkpoint.viewer.data.loadLslPreprocessorConfig
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
-import app.linkpoint.viewer.data.saveLslPreprocessorConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -1795,7 +1792,7 @@ class ViewerHost(
         },
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
-        lslLocalIncludeReader = { includeName -> readSafLslInclude(includeName) }
+        lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
     }
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -5719,146 +5716,28 @@ class ViewerHost(
         defaultCreationPermissions.value = next
     }
 
-    val lslPreprocessorConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())
+    private val lslFolders = LslLocalIncludeFolderController(app, prefs)
+    val lslPreprocessorConfig = lslFolders.lslPreprocessorConfig
+
+    fun captureLslFolderSelectionVersion(): Long = lslFolders.captureLslFolderSelectionVersion()
 
     fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
-    ) {
-        val next = transform(lslPreprocessorConfig.value).sanitized()
-        if (next == lslPreprocessorConfig.value) return
-        prefs.saveLslPreprocessorConfig(next)
-        lslPreprocessorConfig.value = next
-    }
+    ) = lslFolders.updateLslPreprocessorConfig(transform)
 
-    @androidx.annotation.VisibleForTesting
-    var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
-        app.contentResolver.takePersistableUriPermission(uri, flags)
-    }
+    internal fun reloadLslPreprocessorConfigFromPrefs() = lslFolders.reloadLslPreprocessorConfigFromPrefs()
 
-    fun setLslLocalIncludeFolder(treeUri: android.net.Uri): Result<Unit> {
-        try {
-            takePersistableSafUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (se: SecurityException) {
-            return Result.failure(se)
-        }
-        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
-        val nextUriStr = treeUri.toString()
-        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = nextUriStr) }
-        if (previousUriStr != null && previousUriStr != nextUriStr) {
-            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
-            if (previousUri != null && previousUri != treeUri) {
-                val _ = runCatching {
-                    app.contentResolver.releasePersistableUriPermission(
-                        previousUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-            }
-        }
-        return Result.success(Unit)
-    }
+    fun setLslLocalIncludeFolder(
+        treeUri: android.net.Uri,
+        expectedSelectionVersion: Long = captureLslFolderSelectionVersion(),
+        expectedFolderUri: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
+    ): Result<Unit> = lslFolders.setLslLocalIncludeFolder(treeUri, expectedSelectionVersion, expectedFolderUri)
 
-    fun clearLslLocalIncludeFolder() {
-        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
-        if (previousUriStr != null) {
-            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
-            if (previousUri != null) {
-                val _ = runCatching {
-                    app.contentResolver.releasePersistableUriPermission(
-                        previousUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-            }
-        }
-        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
-    }
+    fun clearLslLocalIncludeFolder(): Result<Unit> = lslFolders.clearLslLocalIncludeFolder()
 
     fun hasPersistedLslIncludeFolderPermission(
         uriString: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
-    ): Boolean {
-        val cleanUri = uriString?.takeIf(String::isNotBlank) ?: return false
-        val treeUri = runCatching { cleanUri.toUri() }.getOrNull() ?: return false
-        return app.contentResolver.persistedUriPermissions.any { permission ->
-            permission.uri == treeUri && permission.isReadPermission
-        }
-    }
-
-    @androidx.annotation.VisibleForTesting
-    fun readSafLslInclude(includeName: String): String? {
-        val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
-        val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
-        val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
-        if (segments.isEmpty()) return null
-        val cr = app.contentResolver
-        if (!hasPersistedLslIncludeFolderPermission(treeUriStr)) {
-            throw SecurityException("Persisted read permission missing or revoked for local #include folder: $treeUriStr")
-        }
-        var currentDocId = runCatching {
-            android.provider.DocumentsContract.getTreeDocumentId(treeUri)
-        }.getOrNull() ?: return null
-
-        val leafName = segments.last()
-        val leafCandidates = buildSet {
-            val _ = add(leafName)
-            if (leafName.endsWith(".lsl", ignoreCase = true)) {
-                val _ = add(leafName.dropLast(4))
-            } else {
-                val _ = add("$leafName.lsl")
-            }
-        }
-
-        for ((index, segment) in segments.withIndex()) {
-            val isLast = index == segments.lastIndex
-            val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentDocId)
-            val projection = arrayOf(
-                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
-            )
-            var matchedDocId: String? = null
-            try {
-                cr.query(childrenUri, projection, null, null, null)?.use { cursor ->
-                    while (cursor.moveToNext()) {
-                        val docId = cursor.getString(0) ?: continue
-                        val displayName = cursor.getString(1) ?: continue
-                        val mimeType = cursor.getString(2) ?: ""
-                        val isDir = mimeType == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
-                        if (!isLast) {
-                            if (isDir && displayName.equals(segment, ignoreCase = true)) {
-                                matchedDocId = docId
-                                break
-                            }
-                        } else if (!isDir) {
-                            if (displayName == leafName) {
-                                matchedDocId = docId
-                                break
-                            }
-                            if (matchedDocId == null && leafCandidates.any { it.equals(displayName, ignoreCase = true) }) {
-                                matchedDocId = docId
-                            }
-                        }
-                    }
-                }
-            } catch (se: SecurityException) {
-                throw se
-            } catch (_: Exception) {
-                // Non-security query errors fall through to return null.
-            }
-            currentDocId = matchedDocId ?: return null
-        }
-
-        val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
-        return try {
-            cr.openInputStream(docUri)?.use { stream ->
-                stream.bufferedReader(Charsets.UTF_8).readText()
-            }
-        } catch (se: SecurityException) {
-            throw se
-        } catch (_: Exception) {
-            null
-        }
-    }
+    ): Boolean = lslFolders.hasPersistedLslIncludeFolderPermission(uriString)
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
