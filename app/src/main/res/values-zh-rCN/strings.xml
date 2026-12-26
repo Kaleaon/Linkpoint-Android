@@ -2128,8 +2128,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s 条未读私信</string>
     <string name="presence_widget_unread_im_cd_other">%1$s 条未读私信</string>
     <string name="profile_classifieds_load_failed">无法从网格加载分类广告。</string>
+    <string name="profile_im_disconnected_feedback">发送即时消息前请先连接到网格。</string>
+    <string name="profile_im_offline_queued_feedback">%1$s 当前离线。您的消息将排队等待送达。</string>
     <string name="profile_load_failed">电网没有回话。</string>
     <string name="profile_notes_load_failed">无法从网格加载备注。</string>
+    <string name="profile_offer_tp_disconnected_feedback">发送传送邀请前请先连接到网格。</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s 当前离线。无法发送传送邀请。</string>
+    <string name="profile_offer_tp_unavailable_state">离线时不可用</string>
     <string name="profile_open_editor">打开完整资料编辑器</string>
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
     <string name="profile_picks_load_failed">无法从网格加载精选内容。</string>

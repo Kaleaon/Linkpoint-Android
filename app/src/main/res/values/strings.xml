@@ -2219,8 +2219,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s unread IM</string>
     <string name="presence_widget_unread_im_cd_other">%1$s unread IMs</string>
     <string name="profile_classifieds_load_failed">Could not load classifieds from the grid.</string>
+    <string name="profile_im_disconnected_feedback">Connect to a grid before sending an instant message.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s is offline. Your message will be queued for delivery.</string>
     <string name="profile_load_failed">The grid did not answer.</string>
     <string name="profile_notes_load_failed">Could not load notes from the grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Connect to a grid before sending a teleport offer.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s is offline. Cannot send teleport offer.</string>
+    <string name="profile_offer_tp_unavailable_state">Unavailable while offline</string>
     <string name="profile_open_editor">Open Full Profile Editor</string>
     <string name="profile_picks_empty">No picks loaded for this resident yet.</string>
     <string name="profile_picks_load_failed">Could not load picks from the grid.</string>

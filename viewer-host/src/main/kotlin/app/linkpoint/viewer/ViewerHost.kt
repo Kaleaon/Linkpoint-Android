@@ -428,6 +428,7 @@ import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesFavoriteReorderLogic
 import app.linkpoint.viewer.ui.PlacesTab
+import app.linkpoint.viewer.ui.ScriptEditorDraftStore
 import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
@@ -445,6 +446,7 @@ import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
+import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -1093,6 +1095,12 @@ class ViewerHost(
     @Volatile
     private var uiSoundsRef: LocalUiSounds? = null
 
+    @Volatile
+    private var spatialPinStoreRef: SpatialPinStore? = null
+
+    @Volatile
+    private var performanceDeckStoreRef: PerformanceDeckStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1397,7 +1405,12 @@ class ViewerHost(
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
-                    trackJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                    trackJournalStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        onAccountReclaimed = { reclaimedScope ->
+                            parcelAudioRef?.clearInMemoryTrackJournalIfAccountMatches(reclaimedScope)
+                        },
+                    ) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
@@ -1454,6 +1467,18 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     studioBuildSyncManifestStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS,
+                purgePriority = 19,
+                perGridBytesProvider = { spatialPinStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK,
+                purgePriority = 20,
+                perGridBytesProvider = { performanceDeckStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -1845,6 +1870,20 @@ class ViewerHost(
      * aggressive trim.
      */
     val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
+
+    private val _scriptEditorTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open script editors can prune
+     * undo/redo history snapshots and non-active draft buffers under memory pressure.
+     */
+    val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent> = _scriptEditorTrimEvent.asStateFlow()
+
+    /**
+     * Bounded session-scoped holder for large active script drafts so configuration changes
+     * preserve unsaved script text without overflowing Android's Binder saved-instance Bundle.
+     */
+    val scriptEditorDrafts = ScriptEditorDraftStore()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -2857,7 +2896,7 @@ class ViewerHost(
     ).also { lindenLedgerStoreRef = it }
     val performanceDeckStore = PerformanceDeckStore(
         rootDir = PerformanceDeckStore.defaultRootDir(app),
-    )
+    ).also { performanceDeckStoreRef = it }
     private val performanceDeckController = ViewerHostPerformanceDeckController(
         store = performanceDeckStore,
         scope = scope,
@@ -2986,7 +3025,7 @@ class ViewerHost(
     ).also { snapshotJournalStoreRef = it }
     val spatialPinStore = SpatialPinStore(
         rootDir = File(app.filesDir, "spatial_pins"),
-    )
+    ).also { spatialPinStoreRef = it }
     val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
@@ -3075,6 +3114,8 @@ class ViewerHost(
     val eventReadyKitCoordinator = EventReadyKitCoordinator(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
+        currentGridScope = { prefs.resolveGridScope(activeGridCacheKey.value) },
+        normalizeGridScope = prefs::resolveGridScope,
         currentRegionFlow = session.region,
         equipOutfit = { folderId, awaitWearablesSync ->
             shortcutOutfitEquipCoordinator.launchEquip(
@@ -4782,8 +4823,10 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
-    fun isAnySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
-        worldSession.value != null ||
+    fun isPrimarySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
+        worldSession.value != null
+
+    fun isAnySessionActiveOrReconnecting(): Boolean = isPrimarySessionActiveOrReconnecting() ||
         companionSessionManager.hasActiveCompanionSessions()
 
     private fun resolveActiveGrid(): Grid {
@@ -4826,7 +4869,7 @@ class ViewerHost(
         val _ = syncActiveGridStateInMemory(
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
-        if (isAnySessionActiveOrReconnecting()) return
+        if (isPrimarySessionActiveOrReconnecting()) return
         trackGridCacheJob(
             scope.launch(Dispatchers.IO) {
                 switchActiveGridCacheToResolvedLocked(
@@ -4864,7 +4907,7 @@ class ViewerHost(
     fun syncActiveGridStateInMemory(
         clearUntilRelogGroupSnoozes: Boolean = false,
     ): Grid {
-        val sessionActive = isAnySessionActiveOrReconnecting()
+        val sessionActive = isPrimarySessionActiveOrReconnecting()
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
         if (sessionActive) {
@@ -4899,7 +4942,7 @@ class ViewerHost(
     suspend fun switchActiveGridCacheForResolvedGridLocked(
         clearUntilRelogGroupSnoozes: Boolean = false,
     ): Boolean {
-        if (isAnySessionActiveOrReconnecting()) return false
+        if (isPrimarySessionActiveOrReconnecting()) return false
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
         val previousCacheKey = caches.activeGridKey()
@@ -5072,6 +5115,12 @@ class ViewerHost(
     }
 
     fun currentNotificationPrivacyPolicy(): NotificationPrivacyPolicy = PrivacyShieldPolicy.resolveNotificationPrivacy(
+        privacyShieldActive = privacyShieldState.value.isActive,
+        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+        canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
+    )
+
+    fun currentWearCompanionPrivacyPolicy(): WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.resolve(
         privacyShieldActive = privacyShieldState.value.isActive,
         canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
         canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
@@ -5681,12 +5730,70 @@ class ViewerHost(
         lslPreprocessorConfig.value = next
     }
 
-    private fun readSafLslInclude(includeName: String): String? {
+    @androidx.annotation.VisibleForTesting
+    var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
+        app.contentResolver.takePersistableUriPermission(uri, flags)
+    }
+
+    fun setLslLocalIncludeFolder(treeUri: android.net.Uri): Result<Unit> {
+        try {
+            takePersistableSafUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (se: SecurityException) {
+            return Result.failure(se)
+        }
+        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
+        val nextUriStr = treeUri.toString()
+        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = nextUriStr) }
+        if (previousUriStr != null && previousUriStr != nextUriStr) {
+            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
+            if (previousUri != null && previousUri != treeUri) {
+                val _ = runCatching {
+                    app.contentResolver.releasePersistableUriPermission(
+                        previousUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    fun clearLslLocalIncludeFolder() {
+        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
+        if (previousUriStr != null) {
+            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
+            if (previousUri != null) {
+                val _ = runCatching {
+                    app.contentResolver.releasePersistableUriPermission(
+                        previousUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
+        }
+        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
+    }
+
+    fun hasPersistedLslIncludeFolderPermission(
+        uriString: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
+    ): Boolean {
+        val cleanUri = uriString?.takeIf(String::isNotBlank) ?: return false
+        val treeUri = runCatching { cleanUri.toUri() }.getOrNull() ?: return false
+        return app.contentResolver.persistedUriPermissions.any { permission ->
+            permission.uri == treeUri && permission.isReadPermission
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    fun readSafLslInclude(includeName: String): String? {
         val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
         val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
         val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
         if (segments.isEmpty()) return null
         val cr = app.contentResolver
+        if (!hasPersistedLslIncludeFolderPermission(treeUriStr)) {
+            throw SecurityException("Persisted read permission missing or revoked for local #include folder: $treeUriStr")
+        }
         var currentDocId = runCatching {
             android.provider.DocumentsContract.getTreeDocumentId(treeUri)
         }.getOrNull() ?: return null
@@ -5710,7 +5817,7 @@ class ViewerHost(
                 android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
             )
             var matchedDocId: String? = null
-            val _ = runCatching {
+            try {
                 cr.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     while (cursor.moveToNext()) {
                         val docId = cursor.getString(0) ?: continue
@@ -5733,16 +5840,24 @@ class ViewerHost(
                         }
                     }
                 }
+            } catch (se: SecurityException) {
+                throw se
+            } catch (_: Exception) {
+                // Non-security query errors fall through to return null.
             }
             currentDocId = matchedDocId ?: return null
         }
 
         val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
-        return runCatching {
+        return try {
             cr.openInputStream(docUri)?.use { stream ->
                 stream.bufferedReader(Charsets.UTF_8).readText()
             }
-        }.getOrNull()
+        } catch (se: SecurityException) {
+            throw se
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
@@ -6964,6 +7079,7 @@ class ViewerHost(
             ),
         )
         session.setVipFriendIds(vipFriendIds.value)
+        session.animFetcher = animations
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
         syncTypingSettingsToSession()
         session.typingAnimationOverrideProvider = {
@@ -8191,34 +8307,65 @@ class ViewerHost(
                 )
             }
         }
+        val wearPrivacyPolicyFlow = kotlinx.coroutines.flow.combine(
+            privacyShieldState.map { it.isActive }.distinctUntilChanged(),
+            rlvaEnabled,
+            session.rlvaRestrictions,
+        ) { shieldActive, rlvaOn, _ ->
+            WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = shieldActive,
+                canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+            )
+        }.distinctUntilChanged()
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.chat,
                 session.unreadImCounts,
-            ) { state, chat, unreadCounts ->
-                WearCompanionSnapshotMapper.mapUnreadIms(
+                wearPrivacyPolicyFlow,
+            ) { state, chat, unreadCounts, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
                     connectionState = state,
                     chatEntries = chat,
                     unreadImCounts = unreadCounts,
                     knownNameLookup = { id -> session.knownName(id) },
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishUnreadIms(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishUnreadIms(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.nearby,
-            ) { state, nearby ->
-                WearCompanionSnapshotMapper.mapNearbyRadar(
+                wearPrivacyPolicyFlow,
+            ) { state, nearby, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapNearbyRadar(
                     connectionState = state,
                     nearby = nearby,
                     knownNameLookup = { id -> session.knownName(id) },
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishNearbyRadar(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishNearbyRadar(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
@@ -8251,16 +8398,26 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.offers,
-            ) { state, offers ->
-                WearCompanionSnapshotMapper.mapPendingOffers(
+                wearPrivacyPolicyFlow,
+            ) { state, offers, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
                     connectionState = state,
                     offers = offers,
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishPendingOffers(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
@@ -9855,6 +10012,7 @@ class ViewerHost(
         voiceLiveCaptions.resetForDisconnect()
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
+        eventReadyKitCoordinator.cancelAll()
         withStreamingCacheResetLocked(
             resetStreamingCache = true,
             audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
@@ -10651,6 +10809,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            scriptEditorDrafts.clear()
             chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             chatNavigationState.clearAll()
@@ -11416,6 +11575,7 @@ class ViewerHost(
         return dispatchReminderAction(
             slurl = trimmedUri.ifEmpty { persistedReminder?.slurl.orEmpty() },
             reminder = persistedReminder,
+            expectedGridScopeOverride = normalizedReminderScope.ifEmpty { null },
         )
     }
 
@@ -11428,17 +11588,20 @@ class ViewerHost(
         val _ = dispatchReminderAction(
             slurl = prompt.slurl,
             reminder = persistedReminder,
+            expectedGridScopeOverride = prompt.activeGridScope,
         )
     }
 
     private fun dispatchReminderAction(
         slurl: String,
         reminder: ScheduledEventReminder?,
+        expectedGridScopeOverride: String? = null,
     ): Boolean {
         if (reminder != null && reminder.hasReadyKit) {
             val _ = eventReadyKitCoordinator.launch(
                 reminder = reminder,
                 slurlOverride = slurl.takeIf { it.isNotBlank() },
+                expectedGridScope = expectedGridScopeOverride,
             )
             return true
         }
@@ -16149,7 +16312,8 @@ class ViewerHost(
         )
     }
 
-    private fun finishCustomGridUpdate(
+    @androidx.annotation.VisibleForTesting
+    fun finishCustomGridUpdate(
         existingGrid: Grid,
         updatedGrid: Grid,
         updatedList: List<Grid>,
@@ -16173,6 +16337,7 @@ class ViewerHost(
                 context = app,
                 gridScope = oldCacheKey,
             )
+            eventReadyKitCoordinator.cancelQueuedForGridScopes(setOf(oldCacheKey))
             if (isSelectedOrActive) {
                 if (!isLindenSessionActiveOrReconnecting()) {
                     retainedGrid = null
@@ -16185,7 +16350,7 @@ class ViewerHost(
                 scope.launch(Dispatchers.IO) {
                     gridCacheMutex.withLock {
                         if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
-                            !isAnySessionActiveOrReconnecting()
+                            !isPrimarySessionActiveOrReconnecting()
                         ) {
                             val _ = switchActiveGridCacheForResolvedGridLocked()
                         }
@@ -16351,6 +16516,9 @@ class ViewerHost(
                     gridScope = removedCacheKey,
                     additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
                 )
+                eventReadyKitCoordinator.cancelQueuedForGridScopes(
+                    setOf(removedCacheKey, cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+                )
             } else {
                 val aliasScopes = buildSet {
                     if (cleanKey != removedCacheKey) add(cleanKey)
@@ -16363,6 +16531,7 @@ class ViewerHost(
                         gridScope = aliasScopes.first(),
                         additionalScopes = aliasScopes.drop(1).toSet(),
                     )
+                    eventReadyKitCoordinator.cancelQueuedForGridScopes(aliasScopes)
                 }
             }
             customGrids.value = updated
@@ -17059,6 +17228,10 @@ class ViewerHost(
         )
         _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
             sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _scriptEditorTrimEvent.value = MemoryTrimEvent(
+            sequence = _scriptEditorTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
@@ -19488,6 +19661,7 @@ class ViewerHost(
                 session = ViewerSessionStudioPlanAdapter(session),
                 manifestStore = studioBuildSyncManifestStore,
                 accountScope = activeAccountKey(),
+                assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
             )
             val preflight = coordinator.evaluatePreflight(project)
             if (!preflight.canRez) {
