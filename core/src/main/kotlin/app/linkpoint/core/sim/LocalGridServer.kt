@@ -1695,7 +1695,7 @@ class LocalGridServer(
                     )
                     peer.physics = next
                     peer.yawDirty = false
-                    peer.input = peer.input.copy(controlFlags = 0L)
+                    peer.input = peer.input.copy(controlFlags = 0L, clientDrivenYaw = false)
                     next
                 } ?: return
                 val update = avatarUpdate(peer, seatedState)
@@ -2003,7 +2003,12 @@ class LocalGridServer(
         val turning = (controls and (AgentControl.TURN_LEFT or AgentControl.TURN_RIGHT or AgentControl.YAW_POS or AgentControl.YAW_NEG)) != 0L
 
         synchronized(peer) {
-            if (!turning && (!peer.hasPacketYaw || abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f)) {
+            val packetYawChanged = if (peer.hasPacketYaw) {
+                abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f
+            } else {
+                abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f
+            }
+            if (!peer.hasPacketYaw || packetYawChanged) {
                 if (!peer.physics.isSeated) {
                     if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
                         peer.yawDirty = true
@@ -2013,9 +2018,17 @@ class LocalGridServer(
                 peer.lastPacketYaw = packetYaw
                 peer.hasPacketYaw = true
             }
+            val clientDrivenYaw = when {
+                !turning -> false
+                packetYawChanged && !peer.physics.isSeated -> true
+                else -> peer.input.clientDrivenYaw
+            }
             // Preserve one-shot SIT_ON_GROUND / STAND_UP bits until the next physics tick consumes them.
             val pendingOneShots = peer.input.controlFlags and (AgentControl.STAND_UP or AgentControl.SIT_ON_GROUND)
-            peer.input = peer.input.copy(controlFlags = controls or pendingOneShots)
+            peer.input = peer.input.copy(
+                controlFlags = controls or pendingOneShots,
+                clientDrivenYaw = clientDrivenYaw,
+            )
         }
     }
 
@@ -2536,7 +2549,7 @@ class LocalGridServer(
                 supportHeight = supportHeight,
             )
             peer.physics = next
-            peer.input = peer.input.copy(controlFlags = 0L)
+            peer.input = peer.input.copy(controlFlags = 0L, clientDrivenYaw = false)
             peer.pendingSitTargetId = null
             peer.yawDirty = false
             peer.lastPacketYaw = targetYaw
