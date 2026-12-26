@@ -4152,17 +4152,14 @@ fun ThemedSurface(
     } else {
         null
     }
-    val resolvedSurfaceColors = resolveThemedClickableSurfaceColors(
+    val resolvedSurfaceColors = resolveThemedSurfaceColorsForBackdrop(
         enabled = enabled,
-        color = surfacePolicy.surfaceColor,
+        surfaceColor = surfacePolicy.surfaceColor,
         contentColor = frostedSurfaceSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
         highContrast = highContrast,
-        surfaceColor = if (surfacePolicy.surfaceColor == Color.Transparent && resolvedTreatmentContainer != Color.Transparent) {
-            resolvedTreatmentContainer
-        } else {
-            cs.surface
-        },
+        resolvedTreatmentContainer = resolvedTreatmentContainer,
+        fallbackSurface = cs.surface,
     )
     val containerContrastColor = resolveThemedContainerContrastColor(
         containerColor = style.containerColor,
@@ -5878,29 +5875,7 @@ fun ThemedClickableSurface(
         colorScheme = cs,
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
-    val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
-        Modifier.drawWithContent {
-            drawContent()
-            if (ruleStyle.topRuleWidth > 0.dp) {
-                val rulePx = ruleStyle.topRuleWidth.toPx()
-                drawRect(
-                    color = ruleStyle.ruleColor,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, rulePx),
-                )
-            }
-            if (ruleStyle.bottomRuleWidth > 0.dp) {
-                val rulePx = ruleStyle.bottomRuleWidth.toPx()
-                drawRect(
-                    color = ruleStyle.ruleColor,
-                    topLeft = Offset(0f, size.height - rulePx),
-                    size = Size(size.width, rulePx),
-                )
-            }
-        }
-    } else {
-        Modifier
-    }
+    val ruleDecorationModifier = Modifier.themedSurfaceRuleDecoration(ruleStyle)
     val becomesFrostedHost = applySurfaceTreatment &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         surfacePolicy.useShaderBackdrop &&
@@ -5941,42 +5916,27 @@ fun ThemedClickableSurface(
     } else {
         null
     }
-    val resolvedSurfaceColors = resolveThemedClickableSurfaceColors(
+    val resolvedSurfaceColors = resolveThemedSurfaceColorsForBackdrop(
         enabled = enabled,
-        color = surfacePolicy.surfaceColor,
+        surfaceColor = surfacePolicy.surfaceColor,
         contentColor = frostedClickableSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
         highContrast = highContrast,
-        surfaceColor = if (surfacePolicy.surfaceColor == Color.Transparent && resolvedTreatmentContainer != Color.Transparent) {
-            resolvedTreatmentContainer
-        } else {
-            cs.surface
-        },
+        resolvedTreatmentContainer = resolvedTreatmentContainer,
+        fallbackSurface = cs.surface,
     )
     val cornerGeometry = resolveThemedSurfaceCornerGeometry(
         shape = style.shape,
         role = role,
         layout = layout,
     )
-    val drawInteractiveBorder = !look.retroControlBevel.enabled &&
-        !look.usesRetroBevelChrome() &&
-        !look.usesSkeuomorphTactileBevel()
-    val sizedModifier = modifier
-        .defaultMinSize(
-            minWidth = look.densityTokens.minTouchTarget,
-            minHeight = look.densityTokens.minTouchTarget,
-        )
-        .minimumInteractiveComponentSize()
-        .themedInteractiveState(
-            interactionSource = resolvedInteractionSource,
-            enabled = enabled,
-            shape = style.shape,
-            pointerIcon = PointerIcon.Hand,
-            stateTokens = stateTokens,
-            borderWidth = look.controlBorderWidth,
-            drawBorder = drawInteractiveBorder,
-        )
-        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = style.shape)
+    val sizedModifier = modifier.themedClickableSurfaceInteractiveModifier(
+        look = look,
+        interactionSource = resolvedInteractionSource,
+        enabled = enabled,
+        shape = style.shape,
+        stateTokens = stateTokens,
+    )
 
     CompositionLocalProvider(LocalFocusRingShape provides style.shape) {
         // ui-audio-primitive: ThemedClickableCard wraps clickable Surface with UI audio

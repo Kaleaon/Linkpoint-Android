@@ -152,7 +152,6 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
-import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -3778,14 +3777,7 @@ private fun SliderNumericValueChip(
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium
         val chipInteractionSource = remember { MutableInteractionSource() }
-        val resolvedChipColors = resolveThemedClickableSurfaceColors(
-            enabled = enabled,
-            color = cs.surfaceContainerHigh,
-            contentColor = cs.onSurface,
-            border = chipBorder,
-            highContrast = LocalHighContrastEnabled.current,
-            surfaceColor = cs.surface,
-        )
+        val resolvedChipColors = rememberSliderNumericValueChipColors(enabled, cs, chipBorder)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
