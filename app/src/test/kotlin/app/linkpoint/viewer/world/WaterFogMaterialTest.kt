@@ -85,6 +85,13 @@ class WaterFogMaterialTest {
         "float t3 = pow(0.98, t2 * l) - 1.0;",
         "float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;",
         "float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);",
+        "vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));",
+    )
+
+    private val spectralLines = listOf(
+        "spectral transmittance maximum" to "float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));",
+        "spectral normalization" to "vec3 spectralTint = beerTrans / max(D, 1e-4);",
+        "spectral tint" to "material.baseColor.rgb *= spectralTint;",
     )
 
     @Test fun fogParametersDeclaredInAllFoggedMaterials() {
@@ -105,14 +112,12 @@ class WaterFogMaterialTest {
             }
         }
         for ((name, src) in unlitFoggedMaterials) {
-            assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
             assertFalse("$name: must not write an intermediate baseColor tint", src.contains("material.baseColor.rgb *= spectralTint;"))
         }
         for ((name, src) in spectralFoggedMaterials) {
-            assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
-            assertTrue("$name: spectral transmittance maximum", src.contains("float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));"))
-            assertTrue("$name: spectral normalization", src.contains("vec3 spectralTint = beerTrans / max(D, 1e-4);"))
-            assertTrue("$name: spectral tint", src.contains("material.baseColor.rgb *= spectralTint;"))
+            for ((label, line) in spectralLines) {
+                assertTrue("$name: $label", src.contains(line))
+            }
         }
     }
 
