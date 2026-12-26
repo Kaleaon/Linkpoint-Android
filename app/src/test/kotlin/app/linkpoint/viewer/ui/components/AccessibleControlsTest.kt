@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.TouchJoystickState
 import app.linkpoint.viewer.ui.VirtualJoystickAccessibility
 import app.linkpoint.viewer.ui.VirtualJoystickActionLabels
 import app.linkpoint.viewer.ui.shouldUseDirectHoldToTalkPill
+import app.linkpoint.viewer.ui.shouldUseExpandedInlineRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -2083,9 +2084,12 @@ class AccessibleControlsTest {
             Regex("""(?<![A-Za-z0-9_])TabRow\s*\(""").containsMatchIn(source),
         )
         assertTrue(
-            "BuildStudioSheet should use BoxWithConstraints for responsive X/Y/Z fields",
-            source.contains("BoxWithConstraints(") && source.contains("maxWidth >= 360.dp"),
+            "BuildStudioSheet should use BoxWithConstraints and the shared responsive X/Y/Z row policy",
+            source.contains("BoxWithConstraints(") && source.contains("rememberShouldUseExpandedInlineRow(maxWidth)"),
         )
+        assertFalse("359dp must stack numeric axis rows", shouldUseExpandedInlineRow(359.dp, 1.0f))
+        assertTrue("360dp must allow expanded axis rows", shouldUseExpandedInlineRow(360.dp, 1.0f))
+        assertFalse("Large text must stack axis rows even with sufficient width", shouldUseExpandedInlineRow(360.dp, 1.5f))
         assertFalse(
             "BuildStudioSheet must not use raw onFocusChanged handlers for world input",
             source.contains(".onFocusChanged"),
