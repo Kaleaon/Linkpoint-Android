@@ -1623,6 +1623,7 @@
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Indicadores de objeto</string>
     <string name="world_build_edit_kind_object_sale">Ajustes de venta</string>
+    <string name="world_build_edit_kind_pbr_material">Material PBR</string>
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformación</string>
