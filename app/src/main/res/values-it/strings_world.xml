@@ -213,6 +213,7 @@
     <string name="bom_layer_sketch_bom">Schizzo BoM</string>
     <string name="bom_layer_sketch_channel_action">Disegna su %1$s</string>
     <string name="bom_layer_sketch_channel_subtitle">Anteprima BoM locale dal vivo su %1$s · %2$d×%3$d px (limite %4$d px)</string>
+    <string name="crowd_diet_rlva_detach_restricted">La rimozione è limitata da RLVa</string>
     <string name="enum_ao_slot_crouch">Accovacciato</string>
     <string name="enum_ao_slot_crouch_short_label">Accovacciati</string>
     <string name="enum_ao_slot_crouch_walk">Camminata accovacciata</string>
@@ -786,6 +787,12 @@
     <string name="roleplay_persona_studio_title">Studio Persona</string>
     <string name="roleplay_persona_switch_action">Attiva</string>
     <string name="roleplay_persona_switch_done">Passato alla persona %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Set AO \"%1$s\" non trovato</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Impossibile indossare l\'outfit</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Non connesso per indossare l\'outfit</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Comando titler non riuscito</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Non connesso per inviare il comando titler</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">Il comando titler deve usare un canale diverso da zero</string>
     <string name="roleplay_persona_switch_partial">Passato a %1$s con avvisi: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canale titler</string>
     <string name="roleplay_persona_titler_command_hint">es. title Capitana Lyra</string>
@@ -2581,6 +2588,8 @@
         <item quantity="many">%1$d / %2$d campioni</item>
         <item quantity="other">%1$d / %2$d campioni</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">Seleziona almeno un canale materiale da applicare</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID dell\'oggetto non disponibile</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizza con UV diffuso</string>
     <string name="world_build_studio_tab_align">Allinea</string>
     <string name="world_build_studio_tab_contents">Contenuti</string>
