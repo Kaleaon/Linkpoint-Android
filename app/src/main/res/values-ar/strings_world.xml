@@ -3412,6 +3412,7 @@
     <string name="world_inspector_card_ownership">الملكية والإنشاء</string>
     <string name="world_inspector_card_permissions">مصفوفة الصلاحيات</string>
     <string name="world_inspector_card_scripts">محرك السكربت والتشغيل</string>
+    <string name="world_inspector_copy_uuid_cd">نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_linkset_created_value">تاريخ الإنشاء: %1$s</string>
     <string name="world_inspector_linkset_creator_value">المنشئ: %1$s</string>
     <string name="world_inspector_linkset_empty">لا توجد أجزاء فرعية في المجموعة المرتبطة</string>
@@ -3446,6 +3447,7 @@
         <item quantity="many">تمت إعادة ضبط %1$d سكربتًا</item>
         <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">تم نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_uuid_label">معرف الكائن</string>
     <string name="world_inventory_restore_no_copy_blocked">تم حظر استعادة العنصر غير القابل للنسخ \"%1$s\" إلى آخر موقع له في Second Life لمنع فقدانه الدائم. استخدم الإظهار في العالم بدلاً من ذلك.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -4104,6 +4106,7 @@
     <string name="world_object_detail_not_for_sale">ليس للبيع</string>
     <string name="world_object_detail_owner">المالك</string>
     <string name="world_object_detail_position">الموضع</string>
+    <string name="world_object_detail_rotation">الدوران</string>
     <string name="world_object_detail_sale">البيع</string>
     <string name="world_object_detail_traits">السمات</string>
     <string name="world_object_detail_your_perms">صلاحياتك</string>

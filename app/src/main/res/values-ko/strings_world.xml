@@ -2847,6 +2847,7 @@
     <string name="world_inspector_card_ownership">소유권 및 제작</string>
     <string name="world_inspector_card_permissions">권한 매트릭스</string>
     <string name="world_inspector_card_scripts">스크립트 엔진 및 런타임</string>
+    <string name="world_inspector_copy_uuid_cd">오브젝트 UUID %1$s 복사</string>
     <string name="world_inspector_linkset_created_value">생성일: %1$s</string>
     <string name="world_inspector_linkset_creator_value">제작자: %1$s</string>
     <string name="world_inspector_linkset_empty">링크셋에 하위 프림이 없습니다</string>
@@ -2871,6 +2872,7 @@
     <plurals name="world_inspector_status_scripts_reset">
         <item quantity="other">스크립트 %1$d개 재설정됨</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">오브젝트 UUID %1$s 복사됨</string>
     <string name="world_inspector_uuid_label">오브젝트 UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">복사 불가 항목 \"%1$s\"의 마지막 위치 복원은 영구 손실을 방지하기 위해 Second Life에서 차단되어 있습니다. 대신 월드에 레즈를 사용하세요.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3434,6 +3436,7 @@
     <string name="world_object_detail_not_for_sale">판매하지 않음</string>
     <string name="world_object_detail_owner">소유자</string>
     <string name="world_object_detail_position">위치</string>
+    <string name="world_object_detail_rotation">회전</string>
     <string name="world_object_detail_sale">판매</string>
     <string name="world_object_detail_traits">특성</string>
     <string name="world_object_detail_your_perms">내 권한</string>

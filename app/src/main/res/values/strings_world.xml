@@ -2969,6 +2969,7 @@
     <string name="world_inspector_card_ownership">Ownership &amp; Creation</string>
     <string name="world_inspector_card_permissions">Permissions Matrix</string>
     <string name="world_inspector_card_scripts">Script Engine &amp; Runtime</string>
+    <string name="world_inspector_copy_uuid_cd">Copy object UUID %1$s</string>
     <string name="world_inspector_linkset_created_value">Created: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Creator: %1$s</string>
     <string name="world_inspector_linkset_empty">No child prims in linkset</string>
@@ -2995,6 +2996,7 @@
         <item quantity="one">Reset %1$d script</item>
         <item quantity="other">Reset %1$d scripts</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">Copied object UUID %1$s</string>
     <string name="world_inspector_uuid_label">Object UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">Restoring no-copy item \"%1$s\" to its last position is blocked on Second Life to prevent permanent item loss. Use Rez in World instead.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3582,6 +3584,7 @@
     <string name="world_object_detail_not_for_sale">Not for sale</string>
     <string name="world_object_detail_owner">Owner</string>
     <string name="world_object_detail_position">Position</string>
+    <string name="world_object_detail_rotation">Rotation</string>
     <string name="world_object_detail_sale">Sale</string>
     <string name="world_object_detail_traits">Traits</string>
     <string name="world_object_detail_your_perms">Your Perms</string>

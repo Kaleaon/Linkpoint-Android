@@ -3073,6 +3073,7 @@
     <string name="world_inspector_card_ownership">Propriedade e criação</string>
     <string name="world_inspector_card_permissions">Matriz de permissões</string>
     <string name="world_inspector_card_scripts">Motor de scripts e execução</string>
+    <string name="world_inspector_copy_uuid_cd">Copiar UUID do objeto %1$s</string>
     <string name="world_inspector_linkset_created_value">Criado em: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Criador: %1$s</string>
     <string name="world_inspector_linkset_empty">Nenhum prim secundário no linkset</string>
@@ -3101,6 +3102,7 @@
         <item quantity="many">%1$d scripts redefinidos</item>
         <item quantity="other">%1$d scripts redefinidos</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID do objeto %1$s copiado</string>
     <string name="world_inspector_uuid_label">UUID do objeto</string>
     <string name="world_inventory_restore_no_copy_blocked">Restaurar o item sem cópia \"%1$s\" para a última posição é bloqueado no Second Life para evitar perda permanente. Use Materializar no mundo.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3702,6 +3704,7 @@
     <string name="world_object_detail_not_for_sale">Não está à venda</string>
     <string name="world_object_detail_owner">Proprietário</string>
     <string name="world_object_detail_position">Posição</string>
+    <string name="world_object_detail_rotation">Rotação</string>
     <string name="world_object_detail_sale">Venda</string>
     <string name="world_object_detail_traits">Características</string>
     <string name="world_object_detail_your_perms">Suas permissões</string>

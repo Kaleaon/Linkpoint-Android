@@ -3073,6 +3073,7 @@
     <string name="world_inspector_card_ownership">Propiedad y creación</string>
     <string name="world_inspector_card_permissions">Matriz de permisos</string>
     <string name="world_inspector_card_scripts">Motor de scripts y ejecución</string>
+    <string name="world_inspector_copy_uuid_cd">Copiar UUID del objeto %1$s</string>
     <string name="world_inspector_linkset_created_value">Creado: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Creador: %1$s</string>
     <string name="world_inspector_linkset_empty">No hay primitivas secundarias en el conjunto enlazado</string>
@@ -3101,6 +3102,7 @@
         <item quantity="many">Se reiniciaron %1$d scripts</item>
         <item quantity="other">Se reiniciaron %1$d scripts</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID del objeto %1$s copiado</string>
     <string name="world_inspector_uuid_label">UUID del objeto</string>
     <string name="world_inventory_restore_no_copy_blocked">Restaurar el objeto sin copia \"%1$s\" a su última posición está bloqueado en Second Life para evitar la pérdida permanente. Usa Rez en el mundo en su lugar.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3702,6 +3704,7 @@
     <string name="world_object_detail_not_for_sale">No está en venta</string>
     <string name="world_object_detail_owner">Propietario</string>
     <string name="world_object_detail_position">Posición</string>
+    <string name="world_object_detail_rotation">Rotación</string>
     <string name="world_object_detail_sale">Venta</string>
     <string name="world_object_detail_traits">Rasgos</string>
     <string name="world_object_detail_your_perms">Tus permisos</string>
