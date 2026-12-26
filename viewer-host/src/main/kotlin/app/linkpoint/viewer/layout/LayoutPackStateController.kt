@@ -60,8 +60,10 @@ class LayoutPackStateController(
         val persisted = switcher.mergeSave(storedWithCurrent, outcome.state)
         saveOverrides(persisted)
         hasUnpersistedChanges = false
-        _shadedPanels.value = _shadedPanels.value.filterNotTo(mutableSetOf()) {
-            LpLayoutModel.isSecondaryInventoryPanelId(it)
+        if (outcome.switched) {
+            _shadedPanels.value = _shadedPanels.value.filterNotTo(mutableSetOf()) {
+                LpLayoutModel.isSecondaryInventoryPanelId(it)
+            }
         }
         _layoutState.value = outcome.state
         outcome
