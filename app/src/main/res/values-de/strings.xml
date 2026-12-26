@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Flächenanker zurücksetzen und Objekt neu platzieren</string>
     <string name="ar_inspector_action_reset_view">Ansicht zurücksetzen</string>
     <string name="ar_inspector_action_reset_view_cd">3D-Orbit-Kameraansicht zurücksetzen</string>
+    <string name="ar_inspector_action_retry_camera">Kamera aktivieren</string>
+    <string name="ar_inspector_action_retry_camera_cd">Kameraberechtigung anfordern, um den AR-Modus zu aktivieren</string>
     <string name="ar_inspector_close_cd">Raum-Inspektor schließen</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Land-Impact %4$d</string>
@@ -2212,8 +2214,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s ungelesene IM</string>
     <string name="presence_widget_unread_im_cd_other">%1$s ungelesene IMs</string>
     <string name="profile_classifieds_load_failed">Kleinanzeigen konnten nicht aus dem Grid geladen werden.</string>
+    <string name="profile_im_disconnected_feedback">Verbinde dich mit einem Grid, bevor du eine Sofortnachricht sendest.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s ist offline. Deine Nachricht wird für die Zustellung eingereiht.</string>
     <string name="profile_load_failed">Das Raster antwortete nicht.</string>
     <string name="profile_notes_load_failed">Notizen konnten nicht aus dem Grid geladen werden.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Verbinde dich mit einem Grid, bevor du ein Teleport-Angebot sendest.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s ist offline. Teleport-Angebot kann nicht gesendet werden.</string>
+    <string name="profile_offer_tp_unavailable_state">Offline nicht verfügbar</string>
     <string name="profile_open_editor">Vollständigen Profil-Editor öffnen</string>
     <string name="profile_picks_empty">Für diesen Bewohner wurden noch keine Empfehlungen geladen.</string>
     <string name="profile_picks_load_failed">Auswahl konnte nicht aus dem Grid geladen werden.</string>
