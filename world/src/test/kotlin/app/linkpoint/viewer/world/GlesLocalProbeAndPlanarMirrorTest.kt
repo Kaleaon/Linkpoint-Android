@@ -36,8 +36,10 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
+import app.linkpoint.viewer.world.gles.buildGlesLocalProbeUniforms
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.handleGlesPlanarMirrorDisabled
+import app.linkpoint.viewer.world.gles.isGlesLocalProbeReadyToBind
 import app.linkpoint.viewer.world.gles.isGlesTerrainChunkVisible
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenReflectionCaptureColorSpace
@@ -2965,6 +2967,103 @@ class GlesLocalProbeAndPlanarMirrorTest {
     }
 
     @Test
+    fun resolveOpaqueInstanceBatchesForPassSharesScratchAcrossLocalProbePlanarMirrorAndMainPasses() {
+        val probeVolume = LocalProbeCullingVolume(
+            probeLocalId = 99L,
+            center = Vec3(128f, 128f, 25f),
+            radiusMeters = 20f,
+        )
+        val buckets = GlesDrawListPlanner.planDrawLists(
+            listOf(
+                drawItemAt(1L, "crate", Vec3(128f, 120f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(2L, "crate", Vec3(130f, 120f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(3L, "probe_wall", Vec3(124f, 128f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(4L, "probe_wall", Vec3(132f, 128f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(5L, "mirror_prim", Vec3(128f, 136f, 25f), radius = 2f, isMirror = true),
+                drawItemAt(6L, "far_pillar", Vec3(220f, 220f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(7L, "far_pillar", Vec3(224f, 220f, 25f), radius = 2f, isMirror = false),
+            ),
+        )
+        val probeOnlyIds = setOf(3L, 4L)
+        val sharedBatchScratch = GlesOpaqueBatchScratch<String>()
+
+        // 1. Local probe pass filters out far pillars (6, 7) and replans into sharedBatchScratch.
+        val probeFilterOut = ArrayList<GlesDrawItem<String>>()
+        val probeOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
+            opaqueItems = buckets.opaque,
+            out = probeFilterOut,
+            probeVolume = probeVolume,
+            allReflectionOnlyLocalIds = probeOnlyIds,
+            localProbeOnlyLocalIds = probeOnlyIds,
+        )
+        val probeBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = probeOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        val probeInstancedIds = probeBatches.filter { it.isInstanced }.map { batch -> batch.items.map { it.localId } }.toSet()
+        assertEquals(setOf(listOf(1L, 2L), listOf(3L, 4L)), probeInstancedIds)
+        assertFalse(probeBatches.flatMap { it.items }.any { it.localId == 6L || it.localId == 7L })
+
+        // 2. Planar mirror pass excludes mirror prims (5) and probe-only items (3, 4), reusing sharedBatchScratch.
+        val mirrorFilterOut = ArrayList<GlesDrawItem<String>>()
+        val mirrorOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
+            opaqueItems = buckets.opaque,
+            out = mirrorFilterOut,
+            allReflectionOnlyLocalIds = probeOnlyIds,
+            planarMirrorOnlyLocalIds = emptySet(),
+        )
+        val mirrorBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = mirrorOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        assertEquals(2, mirrorBatches.size)
+        assertTrue(mirrorBatches.all { it.isInstanced })
+        assertEquals(
+            setOf(listOf(1L, 2L), listOf(6L, 7L)),
+            mirrorBatches.map { batch -> batch.items.map { it.localId } }.toSet(),
+        )
+        assertFalse(mirrorBatches.flatMap { it.items }.any { it.isMirror || it.localId in probeOnlyIds })
+
+        // 3. Main opaque pass excludes probe-only items (3, 4), keeps mirror prim (5), and reuses sharedBatchScratch.
+        val mainFilterOut = ArrayList<GlesDrawItem<String>>()
+        val mainOpaque = filterDrawItemsForMainPass(
+            items = buckets.opaque,
+            reflectionOnlyLocalIds = probeOnlyIds,
+            out = mainFilterOut,
+        )
+        val mainBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = mainOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        assertEquals(
+            setOf(listOf(1L, 2L), listOf(6L, 7L)),
+            mainBatches.filter { it.isInstanced }.map { batch -> batch.items.map { it.localId } }.toSet(),
+        )
+        assertTrue(mainBatches.flatMap { it.items }.any { it.localId == 5L })
+        assertFalse(mainBatches.flatMap { it.items }.any { it.localId in probeOnlyIds })
+
+        // 4. Disabling instancing (ES 2.0 / unready instance UBO) skips batching for filtered offscreen passes.
+        assertTrue(
+            GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+                sourceOpaque = buckets.opaque,
+                sourceBatches = buckets.opaqueBatches,
+                filteredOpaque = probeOpaque,
+                scratch = sharedBatchScratch,
+                instancingEnabled = false,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun prepareMirrorPassMatricesReusesCallerScratchArraysAcrossCalls() {
         val mirror = testMirror(
             planePoint = Vec3(0f, 10f, 20f),
@@ -3031,5 +3130,67 @@ class GlesLocalProbeAndPlanarMirrorTest {
             assertArrayEquals(refSkyViewProj, skyViewProj, 0f)
             assertArrayEquals(refCamPos, camPos, 0f)
         }
+    }
+
+    @Test
+    fun localProbeProjectionSnippetIncludesSphereEllipsoidBranchAndDegeneracyGuards() {
+        val snippet = GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("")
+        assertTrue("Snippet must branch on uLocalProbeParams.z > 0.5", snippet.contains("uLocalProbeParams.z > 0.5"))
+        assertTrue("Snippet must compute ellipsoid falloff via length()", snippet.contains("length(probeSignedNormPos)"))
+        assertTrue("Snippet must guard quadratic denominator and discriminant", snippet.contains("probeA > 1e-6 && probeDisc >= 0.0"))
+        assertTrue("Snippet must guard hit offset normalization with reflDir fallback", snippet.contains("probeHitLenSq > 1e-8"))
+        assertTrue("Snippet must fall back to reflDir on degenerate hit", snippet.contains(": reflDir;"))
+
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+            assertTrue(
+                "ES 3.0 $id fragment shader must include sphere/ellipsoid probe projection branch",
+                es3.fragmentSource.contains("uLocalProbeParams.z > 0.5"),
+            )
+        }
+    }
+
+    @Test
+    fun glesLocalProbeBindingAcceptsSphereAndBoxNonMirrorProbesAndRejectsMirrors() {
+        val sphereProbe = ReflectionProbeParams(ambiance = 0.25f, clipDistance = 0.2f, isBox = false, isMirror = false)
+        val boxProbe = ReflectionProbeParams(ambiance = 0.25f, clipDistance = 0.2f, isBox = true, isMirror = false)
+        val mirrorProbe = ReflectionProbeParams(ambiance = 0f, clipDistance = 0.1f, isBox = true, isMirror = true)
+        val sphereMirrorProbe = ReflectionProbeParams(ambiance = 0f, clipDistance = 0.1f, isBox = false, isMirror = true)
+
+        assertTrue(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereProbe, hasProbeTransform = true))
+        assertTrue(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = boxProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = mirrorProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereMirrorProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 0, probeParams = sphereProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = null, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereProbe, hasProbeTransform = false))
+
+        val center = Vec3(128f, 128f, 25f)
+        val scale = Vec3(12f, 8f, 6f)
+        val sphereUniforms = buildGlesLocalProbeUniforms(
+            probeParams = sphereProbe,
+            center = center,
+            rotation = Quat.IDENTITY,
+            scale = scale,
+            cubemapLevels = 7,
+            reflectionProbeAmbiance = 1.0,
+            weight = 0.8f,
+        )
+        assertTrue("Sphere probe must set isSphere = true", sphereUniforms.isSphere)
+        assertEquals(Vec3(6f, 4f, 3f), sphereUniforms.halfExtents)
+        assertEquals(6f, sphereUniforms.maxMipLevel, 1e-5f)
+        assertEquals(0.8f, sphereUniforms.weight, 1e-5f)
+
+        val boxUniforms = buildGlesLocalProbeUniforms(
+            probeParams = boxProbe,
+            center = center,
+            rotation = Quat.IDENTITY,
+            scale = scale,
+            cubemapLevels = 7,
+            reflectionProbeAmbiance = 1.0,
+            weight = 0.8f,
+        )
+        assertFalse("Box probe must set isSphere = false", boxUniforms.isSphere)
+        assertEquals(Vec3(6f, 4f, 3f), boxUniforms.halfExtents)
     }
 }
