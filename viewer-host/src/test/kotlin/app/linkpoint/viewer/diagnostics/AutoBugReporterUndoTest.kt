@@ -202,7 +202,7 @@ class AutoBugReporterUndoTest {
     }
 
     @Test
-    fun startupLoadFromDiskCleansUpOrphanedUndoStagingDirectories() {
+    fun startupLoadFromDiskPreservesRecoverableOrphanedUndoStagingDirectories() {
         val reportsDir = Files.createTempDirectory("bug-reporter-orphan-staging-test").toFile()
         try {
             val orphanDir = File(File(reportsDir, AutoBugReporter.UNDO_STAGING_DIR_NAME), "orphaned-token")
@@ -222,17 +222,14 @@ class AutoBugReporterUndoTest {
             testDispatcher.scheduler.advanceUntilIdle()
 
             assertTrue(reporter.reports.value.isEmpty())
-            assertFalse(
-                "Startup loadFromDisk must remove orphaned .undo_staging directories",
-                File(reportsDir, AutoBugReporter.UNDO_STAGING_DIR_NAME).exists(),
-            )
+            assertEquals("{}", File(orphanDir, "stale-report.json").readText())
         } finally {
             val _ = reportsDir.deleteRecursively()
         }
     }
 
     @Test
-    fun aggressiveTrimMemoryPurgesUndoStagingAndInvalidatesRestore() {
+    fun aggressiveTrimMemoryPreservesUndoStagingAndRestore() {
         val reportsDir = Files.createTempDirectory("bug-reporter-trim-staging-test").toFile()
         try {
             val testDispatcher = StandardTestDispatcher()
@@ -260,10 +257,10 @@ class AutoBugReporterUndoTest {
 
                 reporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
                 reporter.awaitPendingDiskWork()
-                assertFalse("AGGRESSIVE trimMemory must purge .undo_staging", stagingRoot.exists())
+                assertTrue("AGGRESSIVE trimMemory must retain .undo_staging", stagingRoot.exists())
 
-                reporter.restoreClearedReportsAsync(handle)
-                assertTrue("Restore after AGGRESSIVE trim must be a safe no-op", reporter.reports.value.isEmpty())
+                assertTrue(reporter.restoreClearedReportsAsync(handle))
+                assertEquals(1, reporter.reports.value.size)
             }
         } finally {
             val _ = reportsDir.deleteRecursively()
@@ -271,7 +268,7 @@ class AutoBugReporterUndoTest {
     }
 
     @Test
-    fun reclaimBytesPurgesUndoStagingBeforeActiveReports() {
+    fun reclaimBytesPreservesUndoStagingAndActiveReports() {
         val reportsDir = Files.createTempDirectory("bug-reporter-reclaim-staging-test").toFile()
         try {
             val testDispatcher = StandardTestDispatcher()
@@ -304,14 +301,14 @@ class AutoBugReporterUndoTest {
                 assertTrue(File(stagingRoot, handle.token).isDirectory)
 
                 val reclaimed = reporter.reclaimBytes(1L)
-                assertTrue("reclaimBytes must free bytes from .undo_staging first", reclaimed.bytesFreed > 0L)
-                assertFalse("reclaimBytes must remove purged .undo_staging directory", stagingRoot.exists())
+                assertEquals("No reclaimable report bytes", 0L, reclaimed.bytesFreed)
+                assertTrue("reclaimBytes must retain .undo_staging", stagingRoot.exists())
                 assertTrue("Active report JSON must remain intact", File(reportsDir, "${activeReport.id}.json").isFile)
                 assertEquals(listOf(activeReport.id), reporter.reports.value.map { it.id })
 
-                // Restore after reclaimBytes purge is a safe no-op and preserves the active report.
-                reporter.restoreClearedReportsAsync(handle)
-                assertEquals(listOf(activeReport.id), reporter.reports.value.map { it.id })
+                assertTrue(reporter.restoreClearedReportsAsync(handle))
+                assertEquals(2, reporter.reports.value.size)
+                assertNotNull(reporter.reports.value.firstOrNull { it.id == activeReport.id })
             }
         } finally {
             val _ = reportsDir.deleteRecursively()
@@ -355,8 +352,12 @@ class AutoBugReporterUndoTest {
                 File(stagingDir, collidingFile.name).writeText("stale-bytes")
                 collidingFile.writeText("newer-bytes")
 
-                reporter.restoreClearedReportsAsync(handle)
+                assertFalse(reporter.restoreClearedReportsAsync(handle))
                 assertEquals("newer-bytes", collidingFile.readText())
+                assertEquals("stale-bytes", File(stagingDir, collidingFile.name).readText())
+                reporter.discardUndoClear(handle)
+                reporter.awaitPendingDiskWork()
+                assertEquals("stale-bytes", File(stagingDir, collidingFile.name).readText())
                 assertNotNull(reporter.reports.value.firstOrNull { it.id == original.id })
                 assertNotNull(reporter.reports.value.firstOrNull { it.id == newer.id })
                 assertEquals(newer.id, reporter.pendingCrashPrompt.value?.id)

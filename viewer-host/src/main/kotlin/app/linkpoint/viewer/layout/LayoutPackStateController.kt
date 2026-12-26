@@ -73,8 +73,10 @@ class LayoutPackStateController(
         )
         saveOverrides(persisted)
         hasUnpersistedChanges = false
-        _shadedPanels.value = _shadedPanels.value.filterNotTo(mutableSetOf()) {
-            LpLayoutModel.isSecondaryInventoryPanelId(it)
+        if (outcome.switched) {
+            _shadedPanels.value = _shadedPanels.value.filterNotTo(mutableSetOf()) {
+                LpLayoutModel.isSecondaryInventoryPanelId(it)
+            }
         }
         _layoutState.value = outcome.state
         outcome
@@ -448,8 +450,8 @@ class LayoutPackStateController(
                 )
                 ),
         )
-        canonicalFloatRects[panelId] = clamped
-        persistLocked(updated)
+        // Shading is transient. Refit the expanded window only in the live viewport;
+        // do not replace desktop canonical geometry or flush unrelated pending edits.
         _layoutState.value = updated
     }
 

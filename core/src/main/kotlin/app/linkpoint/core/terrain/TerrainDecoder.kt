@@ -203,20 +203,20 @@ class Heightmap {
     /**
      * Thread-safe pure-Kotlin 2D DDA grid traversal ray-terrain intersection.
      *
-     * Takes a synchronized snapshot of the 256x256 height grid and loaded patch flags, traverses
-     * only cells whose 4 corner samples reside in loaded patches, and intersects each candidate
+     * Traverses the live grid under the same monitor as put/clear, avoiding a 256 KiB snapshot
+     * allocation for every pointer ray. The bounded DDA has no external callbacks and visits
+     * only cells whose 4 corner samples reside in loaded patches, intersecting each candidate
      * cell's two triangles via Möller–Trumbore to return the closest hit in
      * `[minDistance, maxDistance]`.
      */
-    fun raycast(
+    @Synchronized fun raycast(
         ray: Ray3,
         minDistance: Float = DEFAULT_MIN_RAY_DIST,
         maxDistance: Float = DEFAULT_MAX_RAY_DIST,
     ): TerrainRayHit? {
-        if (maxDistance <= minDistance) return null
-        val snapshot = snapshotHeightsAndHave() ?: return null
-        val h = snapshot.first
-        val loaded = snapshot.second
+        if (maxDistance <= minDistance || have.none { it }) return null
+        val h = heights
+        val loaded = have
 
         val maxCoord = (SIZE - 1).toFloat()
         var tMin = minDistance

@@ -4308,6 +4308,39 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun executeDesktopMenuAction_toggleWorldMapTogglesFloaterInDesktopModeAndNavigatesOtherwise() {
+        val host = testHost()
+        val session = host.session
+        val toggledFloaters = mutableListOf<String>()
+        val selectedDestinations = mutableListOf<NavDestination>()
+
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ToggleWorldMap,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = { selectedDestinations += it },
+            onToggleFloater = { toggledFloaters += it },
+            isDesktopFloatersMode = true,
+        )
+        assertEquals(listOf("map"), toggledFloaters)
+        assertTrue(selectedDestinations.isEmpty())
+
+        toggledFloaters.clear()
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ToggleWorldMap,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = { selectedDestinations += it },
+            onToggleFloater = { toggledFloaters += it },
+            isDesktopFloatersMode = false,
+        )
+        assertTrue(toggledFloaters.isEmpty())
+        assertEquals(listOf(NavDestination.MAP), selectedDestinations)
+    }
+
+    @Test
     fun executeDesktopMenuAction_nonFloatersMoreActionsPreserveReturnDestination() {
         val host = testHost()
         val session = host.session
@@ -4349,6 +4382,39 @@ class DesktopChromeComposeRobolectricTest {
         host.pendingTabNavigation.value = null
         host.pendingTabReturnPreserve.value = null
         host.pendingMoreNavigation.value = null
+    }
+
+    @Test
+    fun executeDesktopMenuAction_toggleWorldMapTogglesFloaterInDesktopFloatersModeAndNavigatesOtherwise() {
+        val host = testHost()
+        val session = host.session
+        val toggledFloaters = mutableListOf<String>()
+        val selectedDestinations = mutableListOf<NavDestination>()
+
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ToggleWorldMap,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = { selectedDestinations += it },
+            onToggleFloater = { toggledFloaters += it },
+            isDesktopFloatersMode = true,
+        )
+        assertEquals(listOf("map"), toggledFloaters)
+        assertTrue(selectedDestinations.isEmpty())
+
+        toggledFloaters.clear()
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ToggleWorldMap,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = { selectedDestinations += it },
+            onToggleFloater = { toggledFloaters += it },
+            isDesktopFloatersMode = false,
+        )
+        assertTrue(toggledFloaters.isEmpty())
+        assertEquals(listOf(NavDestination.MAP), selectedDestinations)
     }
 
     @Test

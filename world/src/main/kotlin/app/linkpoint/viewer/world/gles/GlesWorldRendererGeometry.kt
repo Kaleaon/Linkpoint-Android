@@ -1101,7 +1101,7 @@ internal fun GlesWorldRenderer.stepAvatarReveals(
     avatarRevealCoordinator.copyLoadingOrRevealingAvatarIds(scratchRevealAvatarIds)
     if (scratchRevealAvatarIds.isEmpty()) return
 
-    val nowMs = System.currentTimeMillis()
+    val nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs()
     val mode = auroraSettings.avatarLoadingSilhouetteMode
     val batterySaver = effectiveBatterySaver
     val governorTier = currentBudget.tier
