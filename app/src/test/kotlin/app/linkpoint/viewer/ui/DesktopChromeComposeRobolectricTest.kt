@@ -74,6 +74,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextLayoutResult
@@ -120,7 +121,10 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
@@ -3244,6 +3248,137 @@ class DesktopChromeComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
         assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+    }
+
+    @Test
+    fun skeuomorphTaskbarSayButton_appliesAsymmetric8dpBevelWithoutRimAndDepressesOnPress() {
+        val palette = Palettes.byKey("skeuomorph")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(enabled = true),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sayNode = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+        val restingModifiers = sayNode.fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Skeuomorph SAY button must not install sharp Bevel3DFrameElement",
+            restingModifiers.none { it is Bevel3DFrameElement },
+        )
+        val restingBevel = restingModifiers.filterIsInstance<RoundedTactileBevelElement>().single()
+        assertEquals(
+            SurfaceCornerRadii(
+                topStart = 0.dp,
+                bottomStart = 0.dp,
+                topEnd = 8.dp,
+                bottomEnd = 8.dp,
+            ),
+            restingBevel.cornerRadii,
+        )
+        assertFalse("Skeuomorph SAY button bevel must omit outer rim", restingBevel.drawRim)
+        assertTrue("Skeuomorph SAY button bevel must be raised at rest", restingBevel.raised)
+
+        val _ = sayNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+
+        val pressedBevel = sayNode.fetchSemanticsNode().layoutInfo.getModifierInfo()
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertFalse("Skeuomorph SAY button bevel must depress while pressed", pressedBevel.raised)
+        assertFalse("Skeuomorph SAY button bevel must keep drawRim = false while pressed", pressedBevel.drawRim)
+        assertEquals(
+            SurfaceCornerRadii(
+                topStart = 0.dp,
+                bottomStart = 0.dp,
+                topEnd = 8.dp,
+                bottomEnd = 8.dp,
+            ),
+            pressedBevel.cornerRadii,
+        )
+
+        val _ = sayNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        val releasedBevel = sayNode.fetchSemanticsNode().layoutInfo.getModifierInfo()
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertTrue("Skeuomorph SAY button bevel must return to raised after release", releasedBevel.raised)
+    }
+
+    @Test
+    fun desktopTaskbarSayButton_preservesSharpBevelForWin95WinampAndOmitsRoundedBevelForOtherPacks() {
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        var activePalette by mutableStateOf(Palettes.byKey("win95"))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activePack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(enabled = true),
+                        ),
+                    )
+                }
+            }
+        }
+
+        for ((pack, paletteKey) in listOf(LayoutPacks.WIN95 to "win95", LayoutPacks.WINAMP to "winamp")) {
+            composeRule.runOnIdle {
+                activePack = pack
+                activePalette = Palettes.byKey(paletteKey)
+            }
+            composeRule.waitForIdle()
+
+            val modifiers = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            assertTrue(
+                "${pack.key} SAY button must install Bevel3DFrameElement",
+                modifiers.any { it is Bevel3DFrameElement },
+            )
+            assertTrue(
+                "${pack.key} SAY button must install zero RoundedTactileBevelElement",
+                modifiers.none { it is RoundedTactileBevelElement },
+            )
+        }
+
+        for ((pack, paletteKey) in listOf(LayoutPacks.DEFAULT to Palettes.ALL.first().key, LayoutPacks.MAC_AQUA to "mac_aqua")) {
+            composeRule.runOnIdle {
+                activePack = pack
+                activePalette = Palettes.byKey(paletteKey)
+            }
+            composeRule.waitForIdle()
+
+            val modifiers = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            assertTrue(
+                "${pack.key} SAY button must install zero RoundedTactileBevelElement",
+                modifiers.none { it is RoundedTactileBevelElement },
+            )
+        }
     }
 
     private fun collectModifierNames(root: SemanticsNode): List<String> {
