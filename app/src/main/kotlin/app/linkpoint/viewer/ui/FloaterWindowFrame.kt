@@ -636,7 +636,10 @@ internal fun FloaterWindowFrame(
         } else {
             chrome.titleBarBackground
         }
-        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isSharpBevel && !chrome.isStargateTacticalFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped &&
+            !isSharpBevel &&
+            !chrome.isStargateTacticalFrame &&
+            !chrome.isCyberpunkCornerTicksFrame
         val isMacAquaChrome = chrome.isMacAquaChrome
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value

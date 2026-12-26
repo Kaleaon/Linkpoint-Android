@@ -385,6 +385,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
+import app.linkpoint.viewer.media.CastSessionCoordinator
 import app.linkpoint.viewer.media.MediaPlayerFactory
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
@@ -2239,6 +2240,12 @@ class ViewerHost(
     /** Reactive media domain filter snapshot observed by SoundScreen, SharedMediaSheet, and Root. */
     val mediaDomainFilter: StateFlow<MediaFilterSnapshot> = mediaDomainFilterStore.state
 
+    /** Google Cast / Media3 CastPlayer coordinator for parcel streams and video overlays. */
+    val castCoordinator = CastSessionCoordinator(
+        context = app,
+        audioFocusCoordinator = audioFocusCoordinator,
+    )
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -2258,6 +2265,7 @@ class ViewerHost(
         headsetPttStandbyActive = backgroundHeadsetPttStandbyActive,
         onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
+        castCoordinator = castCoordinator,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -5730,12 +5738,70 @@ class ViewerHost(
         lslPreprocessorConfig.value = next
     }
 
-    private fun readSafLslInclude(includeName: String): String? {
+    @androidx.annotation.VisibleForTesting
+    var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
+        app.contentResolver.takePersistableUriPermission(uri, flags)
+    }
+
+    fun setLslLocalIncludeFolder(treeUri: android.net.Uri): Result<Unit> {
+        try {
+            takePersistableSafUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (se: SecurityException) {
+            return Result.failure(se)
+        }
+        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
+        val nextUriStr = treeUri.toString()
+        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = nextUriStr) }
+        if (previousUriStr != null && previousUriStr != nextUriStr) {
+            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
+            if (previousUri != null && previousUri != treeUri) {
+                val _ = runCatching {
+                    app.contentResolver.releasePersistableUriPermission(
+                        previousUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    fun clearLslLocalIncludeFolder() {
+        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
+        if (previousUriStr != null) {
+            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
+            if (previousUri != null) {
+                val _ = runCatching {
+                    app.contentResolver.releasePersistableUriPermission(
+                        previousUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
+        }
+        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
+    }
+
+    fun hasPersistedLslIncludeFolderPermission(
+        uriString: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
+    ): Boolean {
+        val cleanUri = uriString?.takeIf(String::isNotBlank) ?: return false
+        val treeUri = runCatching { cleanUri.toUri() }.getOrNull() ?: return false
+        return app.contentResolver.persistedUriPermissions.any { permission ->
+            permission.uri == treeUri && permission.isReadPermission
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    fun readSafLslInclude(includeName: String): String? {
         val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
         val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
         val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
         if (segments.isEmpty()) return null
         val cr = app.contentResolver
+        if (!hasPersistedLslIncludeFolderPermission(treeUriStr)) {
+            throw SecurityException("Persisted read permission missing or revoked for local #include folder: $treeUriStr")
+        }
         var currentDocId = runCatching {
             android.provider.DocumentsContract.getTreeDocumentId(treeUri)
         }.getOrNull() ?: return null
@@ -5759,7 +5825,7 @@ class ViewerHost(
                 android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
             )
             var matchedDocId: String? = null
-            val _ = runCatching {
+            try {
                 cr.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     while (cursor.moveToNext()) {
                         val docId = cursor.getString(0) ?: continue
@@ -5782,16 +5848,24 @@ class ViewerHost(
                         }
                     }
                 }
+            } catch (se: SecurityException) {
+                throw se
+            } catch (_: Exception) {
+                // Non-security query errors fall through to return null.
             }
             currentDocId = matchedDocId ?: return null
         }
 
         val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
-        return runCatching {
+        return try {
             cr.openInputStream(docUri)?.use { stream ->
                 stream.bufferedReader(Charsets.UTF_8).readText()
             }
-        }.getOrNull()
+        } catch (se: SecurityException) {
+            throw se
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
@@ -5979,6 +6053,7 @@ class ViewerHost(
         val _ = runCatching { inventorySoundPreview.release() }
         val _ = runCatching { incomingCallRingtone.release() }
         val _ = runCatching { voiceTelecomCoordinator.close() }
+        val _ = runCatching { castCoordinator.release() }
         val _ = runCatching { audioFocusCoordinator.release() }
         val _ = runCatching { sharedRenderPool.shutdown() }
     }
