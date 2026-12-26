@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">File d\'envoi hors ligne</string>
     <string name="settings_cache_shared_offline_studio_project_label">Projet de studio hors ligne</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
+    <string name="settings_cache_shared_performance_deck_label">Pupitre de performance</string>
     <string name="settings_cache_shared_rent_leases_label">Baux de location</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Index du carnet de voyage</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
+    <string name="settings_cache_shared_spatial_pins_label">Épingles spatiales</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifestes de synchronisation Build Studio</string>

@@ -1094,6 +1094,12 @@ class ViewerHost(
     @Volatile
     private var uiSoundsRef: LocalUiSounds? = null
 
+    @Volatile
+    private var spatialPinStoreRef: SpatialPinStore? = null
+
+    @Volatile
+    private var performanceDeckStoreRef: PerformanceDeckStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1460,6 +1466,18 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     studioBuildSyncManifestStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS,
+                purgePriority = 19,
+                perGridBytesProvider = { spatialPinStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK,
+                purgePriority = 20,
+                perGridBytesProvider = { performanceDeckStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -2877,7 +2895,7 @@ class ViewerHost(
     ).also { lindenLedgerStoreRef = it }
     val performanceDeckStore = PerformanceDeckStore(
         rootDir = PerformanceDeckStore.defaultRootDir(app),
-    )
+    ).also { performanceDeckStoreRef = it }
     private val performanceDeckController = ViewerHostPerformanceDeckController(
         store = performanceDeckStore,
         scope = scope,
@@ -3006,7 +3024,7 @@ class ViewerHost(
     ).also { snapshotJournalStoreRef = it }
     val spatialPinStore = SpatialPinStore(
         rootDir = File(app.filesDir, "spatial_pins"),
-    )
+    ).also { spatialPinStoreRef = it }
     val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
