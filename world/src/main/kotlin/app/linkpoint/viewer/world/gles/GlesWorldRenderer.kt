@@ -4850,6 +4850,7 @@ class GlesWorldRenderer(
                     o,
                     session.scene,
                     isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                    isAnimesh = drawn[o.localId]?.isAnimesh == true || session.scene.animeshRoot(o) != null,
                 )?.let { it.first to it.second }
             },
             outBatches = particleBatches,
@@ -4870,6 +4871,7 @@ class GlesWorldRenderer(
                 }
             },
             griefGuard = griefGuard,
+            wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
         )
         if (particleBatches.isNotEmpty) {
             sharedPool.pumpAsyncStreams(textureFetcher)
