@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -69,6 +70,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.LinkMatch
@@ -2174,6 +2176,351 @@ class ThemedControlStatesComposeRobolectricTest {
                 exit()
             }
             composeRule.waitForIdle()
+        }
+    }
+
+    private fun layoutChildrenOf(info: androidx.compose.ui.layout.LayoutInfo): List<androidx.compose.ui.layout.LayoutInfo> {
+        val method = info.javaClass.methods.firstOrNull {
+            (it.name == "getChildren" || it.name.startsWith("getChildren$")) && it.parameterCount == 0
+        }
+        val raw = method?.invoke(info) as? List<*> ?: return emptyList()
+        return raw.filterIsInstance<androidx.compose.ui.layout.LayoutInfo>()
+    }
+
+    private fun extractInteractiveOverlayDraws(
+        modifiers: List<androidx.compose.ui.layout.ModifierInfo>,
+    ): List<CapturedInteractiveOverlayDraw> = modifiers.mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawWithContentElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        var capturedShape: Shape? = null
+        var capturedDrawBorder: Boolean? = null
+        var hasVisuals = false
+        lambda.javaClass.declaredFields.forEach { field ->
+            field.isAccessible = true
+            val value = field.get(lambda)
+            when {
+                value is Shape -> capturedShape = value
+
+                value is Boolean && (field.name.contains("drawBorder") || field.type == java.lang.Boolean.TYPE) ->
+                    capturedDrawBorder = value
+
+                value?.javaClass?.simpleName == "InteractiveStateVisuals" -> hasVisuals = true
+            }
+        }
+        if (hasVisuals) {
+            CapturedInteractiveOverlayDraw(shape = capturedShape, drawBorder = capturedDrawBorder)
+        } else {
+            null
+        }
+    }
+
+    private fun collectDescendantInteractiveOverlayDraws(tag: String): List<CapturedInteractiveOverlayDraw> {
+        val root = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+        val results = mutableListOf<CapturedInteractiveOverlayDraw>()
+        val queue = ArrayDeque<androidx.compose.ui.layout.LayoutInfo>()
+        layoutChildrenOf(root).forEach { queue.add(it) }
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            results += extractInteractiveOverlayDraws(current.getModifierInfo())
+            layoutChildrenOf(current).forEach { queue.add(it) }
+        }
+        return results
+    }
+
+    private fun resolveRenderedTextColor(text: String): Color {
+        val node = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+        val results = mutableListOf<TextLayoutResult>()
+        val _ = action?.action?.invoke(results)
+        return requireNotNull(results.firstOrNull()) {
+            "Expected TextLayoutResult for '$text'"
+        }.layoutInput.style.color
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun toggleRowsWireInteractiveStateIndicatorFlagsAndDisabledTokensAcrossThemeFamilies() {
+        val themePairs = listOf(
+            "cyber_ice" to "m3_expressive",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
+            "win95_classic" to "win95",
+        )
+        var activePair by mutableStateOf(themePairs.first())
+        var switchChecked by mutableStateOf(false)
+        var checkboxChecked by mutableStateOf(false)
+        var radioSelected by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var capturedOnSurface by mutableStateOf(Color.Unspecified)
+        var capturedOnSurfaceVariant by mutableStateOf(Color.Unspecified)
+        var capturedSurface by mutableStateOf(Color.Unspecified)
+
+        composeRule.setContent {
+            val (paletteKey, packKey) = activePair
+            LinkpointTheme(
+                palette = Palettes.requireByKey(paletteKey),
+                layout = LayoutPacks.byKey(packKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedLook = look
+                capturedTokens = rememberThemedControlStateTokens()
+                capturedOnSurface = cs.onSurface
+                capturedOnSurfaceVariant = cs.onSurfaceVariant
+                capturedSurface = cs.surface
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedSwitchRow(
+                        title = "Switch Enabled",
+                        summary = "Switch Enabled Summary",
+                        checked = switchChecked,
+                        onCheckedChange = { switchChecked = it },
+                        enabled = true,
+                        modifier = Modifier.testTag("toggle_switch_enabled"),
+                    )
+                    ThemedSwitchRow(
+                        title = "Switch Disabled",
+                        summary = "Switch Disabled Summary",
+                        checked = false,
+                        onCheckedChange = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("toggle_switch_disabled"),
+                    )
+                    ThemedCheckboxRow(
+                        title = "Checkbox Enabled",
+                        summary = "Checkbox Enabled Summary",
+                        checked = checkboxChecked,
+                        onCheckedChange = { checkboxChecked = it },
+                        enabled = true,
+                        modifier = Modifier.testTag("toggle_checkbox_enabled"),
+                    )
+                    ThemedCheckboxRow(
+                        title = "Checkbox Disabled",
+                        summary = "Checkbox Disabled Summary",
+                        checked = false,
+                        onCheckedChange = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("toggle_checkbox_disabled"),
+                    )
+                    ThemedRadioRow(
+                        title = "Radio Enabled",
+                        summary = "Radio Enabled Summary",
+                        selected = radioSelected,
+                        onClick = { radioSelected = true },
+                        enabled = true,
+                        modifier = Modifier.testTag("toggle_radio_enabled"),
+                    )
+                    ThemedRadioRow(
+                        title = "Radio Disabled",
+                        summary = "Radio Disabled Summary",
+                        selected = false,
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("toggle_radio_disabled"),
+                    )
+                }
+            }
+        }
+
+        for (pair in themePairs) {
+            activePair = pair
+            composeRule.waitForIdle()
+
+            val ctx = "${pair.first}/${pair.second}"
+            val look = requireNotNull(capturedLook)
+            val tokens = requireNotNull(capturedTokens)
+            val surfaceOpaque = capturedSurface.copy(alpha = 1f)
+
+            assertNotEquals(
+                "$ctx disabled row title token must differ from enabled onSurface",
+                capturedOnSurface,
+                tokens.listRowDisabledTitleColor,
+            )
+            assertTrue(
+                "$ctx listRowDisabledTitleColor must meet WCAG_AA_CHROME against surface",
+                ColorContrast.contrastRatio(tokens.listRowDisabledTitleColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$ctx disabledSupportingTextColor must meet WCAG_AA_CHROME against surface",
+                ColorContrast.contrastRatio(tokens.disabledSupportingTextColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            data class ToggleRowSpec(
+                val name: String,
+                val enabledTag: String,
+                val disabledTag: String,
+                val enabledTitle: String,
+                val enabledSummary: String,
+                val disabledTitle: String,
+                val disabledSummary: String,
+                val indicatorShape: Shape,
+            )
+
+            val specs = listOf(
+                ToggleRowSpec(
+                    name = "ThemedSwitchRow",
+                    enabledTag = "toggle_switch_enabled",
+                    disabledTag = "toggle_switch_disabled",
+                    enabledTitle = "Switch Enabled",
+                    enabledSummary = "Switch Enabled Summary",
+                    disabledTitle = "Switch Disabled",
+                    disabledSummary = "Switch Disabled Summary",
+                    indicatorShape = look.controlTrackShape,
+                ),
+                ToggleRowSpec(
+                    name = "ThemedCheckboxRow",
+                    enabledTag = "toggle_checkbox_enabled",
+                    disabledTag = "toggle_checkbox_disabled",
+                    enabledTitle = "Checkbox Enabled",
+                    enabledSummary = "Checkbox Enabled Summary",
+                    disabledTitle = "Checkbox Disabled",
+                    disabledSummary = "Checkbox Disabled Summary",
+                    indicatorShape = look.checkboxShape,
+                ),
+                ToggleRowSpec(
+                    name = "ThemedRadioRow",
+                    enabledTag = "toggle_radio_enabled",
+                    disabledTag = "toggle_radio_disabled",
+                    enabledTitle = "Radio Enabled",
+                    enabledSummary = "Radio Enabled Summary",
+                    disabledTitle = "Radio Disabled",
+                    disabledSummary = "Radio Disabled Summary",
+                    indicatorShape = look.radioShape,
+                ),
+            )
+
+            for (spec in specs) {
+                // Enabled row resting state: hoverable + hand cursor, no overlay on row or child indicator.
+                assertTrue(
+                    "$ctx ${spec.name} enabled row must attach HoverableElement",
+                    hasHoverableElement(spec.enabledTag),
+                )
+                assertEquals(
+                    "$ctx ${spec.name} enabled row must attach PointerIcon.Hand",
+                    listOf(PointerIcon.Hand),
+                    collectPointerHoverIcons(spec.enabledTag),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} resting enabled row must not attach interactive overlay",
+                    collectInteractiveOverlayDraws(spec.enabledTag).isEmpty(),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} resting child indicator must not attach interactive overlay",
+                    collectDescendantInteractiveOverlayDraws(spec.enabledTag).isEmpty(),
+                )
+
+                // Hovering enabled row activates overlay on both row (tileShape) and child Skin*Indicator.
+                val _ = composeRule.onNodeWithTag(spec.enabledTag).performMouseInput {
+                    enter(center)
+                }
+                composeRule.waitForIdle()
+
+                val hoveredRowDraws = collectInteractiveOverlayDraws(spec.enabledTag)
+                assertEquals(
+                    "$ctx ${spec.name} hovered row must attach one interactive overlay",
+                    1,
+                    hoveredRowDraws.size,
+                )
+                assertEquals(
+                    "$ctx ${spec.name} hovered row overlay shape must match tileShape",
+                    look.tileShape,
+                    hoveredRowDraws.single().shape,
+                )
+                val hoveredIndicatorDraws = collectDescendantInteractiveOverlayDraws(spec.enabledTag)
+                assertEquals(
+                    "$ctx ${spec.name} hovered child indicator must attach one interactive overlay",
+                    1,
+                    hoveredIndicatorDraws.size,
+                )
+                assertEquals(
+                    "$ctx ${spec.name} hovered child indicator shape mismatch",
+                    spec.indicatorShape,
+                    hoveredIndicatorDraws.single().shape,
+                )
+
+                // Pressing enabled row keeps interactive overlay active on row and child indicator.
+                val _ = composeRule.onNodeWithTag(spec.enabledTag).performMouseInput {
+                    press()
+                }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "$ctx ${spec.name} pressed row must attach one interactive overlay",
+                    1,
+                    collectInteractiveOverlayDraws(spec.enabledTag).size,
+                )
+                assertEquals(
+                    "$ctx ${spec.name} pressed child indicator must attach one interactive overlay",
+                    1,
+                    collectDescendantInteractiveOverlayDraws(spec.enabledTag).size,
+                )
+
+                val _ = composeRule.onNodeWithTag(spec.enabledTag).performMouseInput {
+                    release()
+                    exit()
+                }
+                composeRule.waitForIdle()
+                assertTrue(
+                    "$ctx ${spec.name} row must clear interactive overlay after release and exit",
+                    collectInteractiveOverlayDraws(spec.enabledTag).isEmpty(),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} child indicator must clear interactive overlay after release and exit",
+                    collectDescendantInteractiveOverlayDraws(spec.enabledTag).isEmpty(),
+                )
+
+                // Disabled row: no hoverable, no hand cursor, visually inert on pointer hover.
+                assertFalse(
+                    "$ctx ${spec.name} disabled row must not attach HoverableElement",
+                    hasHoverableElement(spec.disabledTag),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} disabled row must not attach pointer hover icon",
+                    collectPointerHoverIcons(spec.disabledTag).isEmpty(),
+                )
+                val _ = composeRule.onNodeWithTag(spec.disabledTag).performMouseInput {
+                    enter(center)
+                }
+                composeRule.waitForIdle()
+                assertTrue(
+                    "$ctx ${spec.name} disabled row must remain inert on hover",
+                    collectInteractiveOverlayDraws(spec.disabledTag).isEmpty(),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} disabled child indicator must remain inert on hover",
+                    collectDescendantInteractiveOverlayDraws(spec.disabledTag).isEmpty(),
+                )
+                val _ = composeRule.onNodeWithTag(spec.disabledTag).performMouseInput {
+                    exit()
+                }
+                composeRule.waitForIdle()
+
+                // Verify enabled vs disabled title and summary text colors use stateTokens.
+                assertEquals(
+                    "$ctx ${spec.name} enabled title color",
+                    capturedOnSurface,
+                    resolveRenderedTextColor(spec.enabledTitle),
+                )
+                assertEquals(
+                    "$ctx ${spec.name} enabled summary color",
+                    capturedOnSurfaceVariant,
+                    resolveRenderedTextColor(spec.enabledSummary),
+                )
+                assertEquals(
+                    "$ctx ${spec.name} disabled title must use listRowDisabledTitleColor",
+                    tokens.listRowDisabledTitleColor,
+                    resolveRenderedTextColor(spec.disabledTitle),
+                )
+                assertEquals(
+                    "$ctx ${spec.name} disabled summary must use disabledSupportingTextColor",
+                    tokens.disabledSupportingTextColor,
+                    resolveRenderedTextColor(spec.disabledSummary),
+                )
+            }
         }
     }
 }
