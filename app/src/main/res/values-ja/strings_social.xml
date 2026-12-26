@@ -489,6 +489,13 @@
     <string name="notif_offer_lure_fallback">テレポートを招待しました</string>
     <string name="notif_offer_teleport_request">%1$s からのテレポートリクエスト：%2$s</string>
     <string name="notif_offer_teleport_request_fallback">テレポートをリクエストしました</string>
+    <string name="notif_payment_paid">%2$s へ %1$s を支払いました</string>
+    <string name="notif_payment_paid_detail">%2$s へ %1$s を支払いました — %3$s</string>
+    <string name="notif_payment_received">%2$s から %1$s を受け取りました</string>
+    <string name="notif_payment_received_detail">%2$s から %1$s を受け取りました — %3$s</string>
+    <string name="notif_payment_system">支払い更新 (%1$s)</string>
+    <string name="notif_payment_system_detail">支払い更新 (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">支払い更新</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="other">保留中のアラート %1$d 件</item>
     </plurals>
