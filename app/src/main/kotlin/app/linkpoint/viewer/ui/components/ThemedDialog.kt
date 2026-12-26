@@ -1123,8 +1123,8 @@ internal fun ThemedDialog(
                                         .background(cs.surfaceDim.copy(alpha = 0.22f))
                                         .padding(
                                             PaddingValues(
-                                                start = dialogPad,
-                                                end = dialogPad,
+                                                start = dialogPad + 2.dp,
+                                                end = dialogPad + 2.dp,
                                                 top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
                                                 bottom = dialogPad,
                                             ),
