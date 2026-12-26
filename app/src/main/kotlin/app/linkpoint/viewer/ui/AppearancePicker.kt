@@ -67,7 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -1970,8 +1970,10 @@ private fun AppearanceLayoutPackSection(
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
         ) {
-            AdaptiveTwoColumnGrid(
+            AdaptiveTileGrid(
                 items = LayoutPacks.ALL,
+                minColumnWidth = 176.dp,
+                maxColumns = 4,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(gridPad)
@@ -2236,7 +2238,12 @@ private fun AppearanceColourPackSection(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                for (p in palettesInGroup) {
+                                AdaptiveTileGrid(
+                                    items = palettesInGroup,
+                                    minColumnWidth = 260.dp,
+                                    maxColumns = 3,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { p, itemModifier ->
                                     PaletteRow(
                                         palette = p,
                                         groupAccent = groupAccent,
@@ -2245,6 +2252,7 @@ private fun AppearanceColourPackSection(
                                             performHaptic(HapticEffect.CHIP_TAP)
                                             onSelectPalette(p.key)
                                         },
+                                        modifier = itemModifier,
                                     )
                                 }
                             }
@@ -2487,18 +2495,20 @@ internal fun lcarsWireframeElbowColors(
     colorScheme: ColorScheme,
     selected: Boolean,
     frameBg: Color = colorScheme.scrim,
+    highContrast: Boolean = false,
 ): LcarsWireframeElbowColors {
     val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     return LcarsWireframeElbowColors(
         topElbow = ColorContrast.ensureMinContrast(
             rawTopElbow,
             frameBg,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
         lowerElbow = ColorContrast.ensureMinContrast(
             colorScheme.tertiary,
             frameBg,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
     )
 }
@@ -2690,6 +2700,7 @@ internal fun LayoutWireframePreview(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
     val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
@@ -2823,6 +2834,7 @@ internal fun LayoutWireframePreview(
                     colorScheme = cs,
                     selected = selected,
                     frameBg = frameBg,
+                    highContrast = highContrast,
                 )
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
@@ -3215,6 +3227,7 @@ private fun PaletteRow(
     groupAccent: Color,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val activeLayout = LocalLinkpointLayout.current
     val tileLook = LocalLinkpointLook.current
@@ -3223,7 +3236,7 @@ private fun PaletteRow(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,

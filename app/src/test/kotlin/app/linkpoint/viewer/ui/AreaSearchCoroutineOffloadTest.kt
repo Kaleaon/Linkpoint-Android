@@ -318,8 +318,8 @@ class AreaSearchCoroutineOffloadTest {
 
     @Test
     fun allThreeCallersOffloadAreaSearchToDispatchersDefaultAndFollowGuardrails() {
-        // 1. RadarScreen (PeopleScreens.kt)
-        val peopleSrc = readUiSource("PeopleScreens.kt")
+        // 1. RadarScreen (PeopleRadarTab.kt)
+        val peopleSrc = readUiSource("PeopleRadarTab.kt")
         val radarSection = peopleSrc.substringAfter("fun RadarScreen(").substringBefore("val radarPlot:")
         assertTrue(
             "RadarScreen must quantize top-level agentPosition to 1.0 m",
