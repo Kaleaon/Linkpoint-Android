@@ -904,4 +904,20 @@ class VoiceLiveCaptionUiRobolectricTest {
         assertEquals(initialSegments, segments)
         composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed()
     }
+
+    @Test
+    fun pendingTranscriptExportCannotBeReplacedByNewSessionText() {
+        val export = PendingVoiceCaptionExport()
+        assertFalse(export.begin(""))
+        assertTrue(export.begin("Transcript selected when Save was pressed"))
+        assertFalse(export.begin("New session transcript"))
+        assertEquals("Transcript selected when Save was pressed", export.take())
+        assertEquals(null, export.take())
+
+        assertTrue(export.begin("Cancelled transcript"))
+        export.cancel()
+        assertEquals(null, export.take())
+        assertTrue(export.begin("Next explicit request"))
+        assertEquals("Next explicit request", export.take())
+    }
 }
