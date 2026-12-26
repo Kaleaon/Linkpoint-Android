@@ -6070,27 +6070,36 @@ class GlesWorldRenderer(
                 GLES20.glDepthFunc(GLES20.GL_LESS)
                 GLES20.glDepthMask(true)
 
+                val readyProbeScale = probeObj?.scale
                 val hasReadyLocalProbe = isGlesLocalProbeReadyToBind(
                     readyProbeTex = readyProbeTex,
                     probeParams = probeParams,
-                    hasProbeTransform = probeTransform != null,
+                    hasProbeTransform = probeTransform != null && readyProbeScale != null,
                 )
-                val fadeWeight = localProbeCrossFade.update(hasReadyLocalProbe, lastFrameDtSeconds)
-                if (hasReadyLocalProbe && probeParams != null && probeTransform != null && fadeWeight > 1e-4f) {
-                    activeLocalProbeTexId = readyProbeTex
-                    activeLocalProbeUniforms = buildGlesLocalProbeUniforms(
-                        probeParams = probeParams,
-                        center = probeTransform.first,
-                        rotation = probeTransform.second,
-                        scale = probeObj.scale,
+                val probeBinding = resolveGlesLocalProbeBinding(
+                    crossFade = localProbeCrossFade,
+                    dtSeconds = lastFrameDtSeconds,
+                    readyProbeTex = readyProbeTex,
+                    hasReadyBoxProbe = hasReadyLocalProbe,
+                    previousTexId = activeLocalProbeTexId,
+                    previousUniforms = activeLocalProbeUniforms,
+                    isTextureCached = probePass::isCachedTexture,
+                ) { fadeWeight ->
+                    val params = checkNotNull(probeParams)
+                    val transform = checkNotNull(probeTransform)
+                    val scale = checkNotNull(readyProbeScale)
+                    buildGlesLocalProbeUniforms(
+                        probeParams = params,
+                        center = transform.first,
+                        rotation = transform.second,
+                        scale = scale,
                         cubemapLevels = probePass.cubemapLevels,
                         reflectionProbeAmbiance = latestEnvSample.sky.reflectionProbeAmbiance,
                         weight = fadeWeight,
                     )
-                } else {
-                    activeLocalProbeTexId = 0
-                    activeLocalProbeUniforms = null
                 }
+                activeLocalProbeTexId = probeBinding.texId
+                activeLocalProbeUniforms = probeBinding.uniforms
                 probePass.destroyRetired()
             }
         }
@@ -10871,6 +10880,59 @@ internal fun runGlesShaderProfileSwitch(
 
         GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> false
     }
+}
+
+/**
+ * Resolved active GLES local box reflection probe binding for a single frame.
+ */
+internal data class GlesLocalProbeBindingState(
+    val texId: Int = 0,
+    val uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null,
+)
+
+internal const val GLES_LOCAL_PROBE_MIN_ACTIVE_WEIGHT: Float = 1e-4f
+
+/**
+ * Pure-Kotlin coordinator that advances [crossFade] and resolves the active GLES local box
+ * reflection probe binding.
+ *
+ * When the camera leaves a ready box probe (`hasReadyBoxProbe == false`), preserves the previous
+ * live cached cubemap handle and uniforms with the decaying [GlesLocalProbeCrossFade] weight until
+ * the fade completes (`<= 1e-4f`) or the cached cubemap is evicted/retired/released.
+ */
+internal inline fun resolveGlesLocalProbeBinding(
+    crossFade: GlesLocalProbeCrossFade,
+    dtSeconds: Float,
+    readyProbeTex: Int,
+    hasReadyBoxProbe: Boolean,
+    previousTexId: Int,
+    previousUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+    isTextureCached: (Int) -> Boolean,
+    buildReadyUniforms: (weight: Float) -> LocalBoxProbeBindingLogic.BoxProbeUniforms,
+): GlesLocalProbeBindingState {
+    val effectiveHasReadyBoxProbe = hasReadyBoxProbe && readyProbeTex != 0
+    val fadeWeight = crossFade.update(effectiveHasReadyBoxProbe, dtSeconds)
+    if (effectiveHasReadyBoxProbe && fadeWeight > GLES_LOCAL_PROBE_MIN_ACTIVE_WEIGHT) {
+        return GlesLocalProbeBindingState(
+            texId = readyProbeTex,
+            uniforms = buildReadyUniforms(fadeWeight),
+        )
+    }
+    if (!effectiveHasReadyBoxProbe &&
+        fadeWeight > GLES_LOCAL_PROBE_MIN_ACTIVE_WEIGHT &&
+        previousTexId != 0 &&
+        previousUniforms != null &&
+        isTextureCached(previousTexId)
+    ) {
+        return GlesLocalProbeBindingState(
+            texId = previousTexId,
+            uniforms = previousUniforms.copy(weight = fadeWeight),
+        )
+    }
+    if (!effectiveHasReadyBoxProbe && fadeWeight > GLES_LOCAL_PROBE_MIN_ACTIVE_WEIGHT) {
+        crossFade.reset()
+    }
+    return GlesLocalProbeBindingState()
 }
 
 /**
